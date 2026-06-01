@@ -6,20 +6,8 @@ const workspaceRoot = path.resolve(projectRoot, '../..');
 
 const config = getDefaultConfig(projectRoot);
 
-config.watchFolders = [
-  workspaceRoot,
-  path.resolve(workspaceRoot, 'packages', 'mobile-shared'),
-];
-
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, 'node_modules'),
-  path.resolve(workspaceRoot, 'node_modules'),
-];
-
-config.resolver.sourceExts = Array.from(
-  new Set([...config.resolver.sourceExts, 'ts', 'tsx'])
-);
-
-config.resolver.disableHierarchicalLookup = true;
+// Allow resolving the local shared package located outside the app root.
+config.watchFolders = [workspaceRoot];
+config.resolver.nodeModulesPaths = [path.resolve(projectRoot, 'node_modules')];
 
 module.exports = config;
