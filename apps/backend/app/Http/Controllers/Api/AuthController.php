@@ -1,0 +1,1115 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Country;
+use App\Models\KycSubmission;
+use App\Models\RegistrationSuccessSetting;
+use App\Models\TransactionPinPolicy;
+use App\Models\User;
+use App\Models\UserAppPreference;
+use App\Models\UsernamePolicy;
+use App\Models\UsernameReservation;
+use App\Models\Wallet;
+use App\Services\ResendMailService;
+use App\Services\UserNotificationService;
+use App\Services\WalletFlowService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class AuthController extends Controller
+{
+    private const OTP_EXPIRY_SECONDS = 300;
+
+    private const OTP_RESEND_SECONDS = 30;
+
+    private const OTP_MAX_ATTEMPTS = 5;
+
+    private const REGISTER_VERIFICATION_SECONDS = 600;
+
+    private const RESET_TOKEN_SECONDS = 600;
+
+    public function __construct(
+        private readonly ResendMailService $mailService,
+        private readonly UserNotificationService $notifications,
+        private readonly WalletFlowService $walletFlow,
+    ) {}
+
+    public function checkUsername(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'username' => $this->usernameRules(required: true),
+        ]);
+
+        $username = strtolower(trim($validated['username']));
+        $available = $this->isUsernameAvailable($username);
+
+        return response()->json([
+            'username' => $username,
+            'available' => $available,
+        ]);
+    }
+
+    public function checkMobile(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'country_code' => ['required', 'string', 'size:2'],
+            'mobile_number' => ['required', 'string', 'max:25'],
+        ]);
+
+        $country = $this->resolveCountry((string) $validated['country_code']);
+        if (! $country) {
+            throw ValidationException::withMessages([
+                'country_code' => ['Selected country is invalid or inactive.'],
+            ]);
+        }
+
+        $mobileDigits = $this->sanitizeMobileDigits((string) $validated['mobile_number']);
+        if ($mobileDigits === '') {
+            throw ValidationException::withMessages([
+                'mobile_number' => ['Mobile number is required.'],
+            ]);
+        }
+
+        $this->assertMobileLengthForCountry($country, $mobileDigits);
+
+        $normalizedPhone = $this->normalizePhone($country->dial_code, $mobileDigits);
+        $available = ! $this->phoneExists($normalizedPhone, $mobileDigits);
+
+        return response()->json([
+            'country_code' => strtoupper((string) $country->code),
+            'mobile_number' => $mobileDigits,
+            'phone' => $normalizedPhone,
+            'available' => $available,
+            'expected_digits' => $country->mobile_number_digit,
+        ]);
+    }
+
+    public function usernamePolicy(): JsonResponse
+    {
+        $policy = $this->currentUsernamePolicy();
+
+        return response()->json([
+            'min_length' => (int) $policy->min_length,
+            'max_length' => (int) $policy->max_length,
+            'allowed_pattern' => '^[a-z][a-z0-9._]*$',
+            'allowed_chars_hint' => 'letters, numbers, dot, underscore',
+        ]);
+    }
+
+    public function pinPolicy(): JsonResponse
+    {
+        $policy = $this->currentPinPolicy();
+
+        return response()->json([
+            'min_length' => (int) $policy->min_length,
+            'max_length' => (int) $policy->max_length,
+        ]);
+    }
+
+    public function checkEmail(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:190'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $exists = User::where('email', $email)->exists();
+
+        return response()->json([
+            'email' => $email,
+            'available' => ! $exists,
+            'draft_exists' => false,
+            'draft' => null,
+            'resume' => null,
+            'recoverable_existing_account' => $exists,
+        ]);
+    }
+
+    public function registerDraftStatus(Request $request): JsonResponse
+    {
+        return $this->checkEmail($request);
+    }
+
+    public function registerDraftReset(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:190'],
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'email' => strtolower(trim($validated['email'])),
+        ]);
+    }
+
+    public function updateRegisterDraft(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'registration_otp_token' => ['required', 'string', 'min:24'],
+            'first_name' => ['nullable', 'string', 'max:120'],
+            'last_name' => ['nullable', 'string', 'max:120'],
+            'username' => $this->usernameRules(),
+            'country' => ['nullable', 'string', 'max:12'],
+            'mobile_number' => ['nullable', 'string', 'max:25'],
+        ]);
+
+        $cacheKey = $this->registerVerificationCacheKey($validated['registration_otp_token']);
+        $verification = Cache::get($cacheKey);
+        if (! is_array($verification) || empty($verification['email'])) {
+            throw ValidationException::withMessages([
+                'registration_otp_token' => ['Registration OTP verification token is invalid or expired.'],
+            ]);
+        }
+
+        $draft = is_array($verification['draft'] ?? null) ? $verification['draft'] : [];
+        $username = array_key_exists('username', $validated)
+            ? strtolower(trim((string) $validated['username']))
+            : strtolower(trim((string) ($draft['username'] ?? '')));
+        $countryCandidate = array_key_exists('country', $validated)
+            ? (string) $validated['country']
+            : (string) ($draft['country'] ?? '');
+        $country = $this->resolveCountry($countryCandidate);
+        if (array_key_exists('country', $validated) && $countryCandidate !== '' && ! $country) {
+            throw ValidationException::withMessages([
+                'country' => ['Selected country is invalid or inactive.'],
+            ]);
+        }
+        $mobileDigits = array_key_exists('mobile_number', $validated)
+            ? $this->sanitizeMobileDigits((string) $validated['mobile_number'])
+            : $this->sanitizeMobileDigits((string) ($draft['mobile_number'] ?? ''));
+
+        if ($username !== '') {
+            if (! $this->isUsernameAvailable($username)) {
+                throw ValidationException::withMessages([
+                    'username' => ['This username is not available.'],
+                ]);
+            }
+            $draft['username'] = $username;
+        } elseif (array_key_exists('username', $validated)) {
+            $draft['username'] = null;
+        }
+
+        if ($mobileDigits !== '' && $country) {
+            $this->assertMobileLengthForCountry($country, $mobileDigits);
+        }
+
+        $expiresAt = now()->addSeconds(self::REGISTER_VERIFICATION_SECONDS);
+
+        $updatedDraft = [
+            'step' => 'security_pin',
+            'first_name' => $validated['first_name'] ?? ($draft['first_name'] ?? null),
+            'last_name' => $validated['last_name'] ?? ($draft['last_name'] ?? null),
+            'username' => $draft['username'] ?? null,
+            'country' => $country ? strtoupper((string) $country->code) : ($draft['country'] ?? null),
+            'mobile_number' => $mobileDigits !== '' ? $mobileDigits : ($draft['mobile_number'] ?? null),
+            'expires_at' => $expiresAt->toIso8601String(),
+        ];
+
+        $verification['draft'] = $updatedDraft;
+        $verification['expires_at'] = $expiresAt->timestamp;
+        Cache::put($cacheKey, $verification, $expiresAt);
+
+        return response()->json([
+            'ok' => true,
+            'draft' => $updatedDraft,
+        ]);
+    }
+
+    public function registerOtpStart(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:190'],
+            'first_name' => ['nullable', 'string', 'max:120'],
+            'last_name' => ['nullable', 'string', 'max:120'],
+            'country' => ['nullable', 'string', 'max:12'],
+            'mobile_number' => ['nullable', 'string', 'max:25'],
+            'phone' => ['nullable', 'string', 'max:25'],
+            'request_id' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        if (User::where('email', $email)->exists()) {
+            throw ValidationException::withMessages([
+                'email' => ['An account already exists with this email. Please login.'],
+            ]);
+        }
+
+        $draft = [
+            'step' => 'email_otp_pending',
+            'first_name' => $validated['first_name'] ?? null,
+            'last_name' => $validated['last_name'] ?? null,
+            'country' => $validated['country'] ?? null,
+            'mobile_number' => $validated['mobile_number'] ?? ($validated['phone'] ?? null),
+        ];
+
+        $otp = $this->createOtpSession(
+            scope: 'register',
+            email: $email,
+            userId: null,
+            existingId: $validated['request_id'] ?? null,
+            draft: $draft,
+        );
+
+        try {
+            $this->mailService->sendOtp($email, 'register', $otp['code'], self::OTP_EXPIRY_SECONDS);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 503);
+        }
+
+        $response = [
+            'request_id' => $otp['id'],
+            'sent_to' => [
+                'email' => $email,
+            ],
+            'expires_in_seconds' => self::OTP_EXPIRY_SECONDS,
+            'resend_in_seconds' => self::OTP_RESEND_SECONDS,
+            'remaining_resends' => 5,
+            'remaining_attempts' => self::OTP_MAX_ATTEMPTS,
+        ];
+
+        return response()->json($response);
+    }
+
+    public function registerOtpVerify(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'request_id' => ['required', 'string', 'max:80'],
+            'email' => ['required', 'email', 'max:190'],
+            'email_token' => ['required', 'digits:6'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $otpSession = $this->verifyOtpSession('register', $validated['request_id'], $email, $validated['email_token']);
+
+        $verificationToken = Str::random(64);
+        Cache::put(
+            $this->registerVerificationCacheKey($verificationToken),
+            [
+                'email' => $email,
+                'draft' => $otpSession['draft'] ?? null,
+                'expires_at' => now()->addSeconds(self::REGISTER_VERIFICATION_SECONDS)->timestamp,
+            ],
+            now()->addSeconds(self::REGISTER_VERIFICATION_SECONDS),
+        );
+
+        return response()->json([
+            'verification_token' => $verificationToken,
+            'expires_in_seconds' => self::REGISTER_VERIFICATION_SECONDS,
+            'draft' => [
+                'step' => 'security_pin',
+                'first_name' => $otpSession['draft']['first_name'] ?? null,
+                'last_name' => $otpSession['draft']['last_name'] ?? null,
+                'country' => $otpSession['draft']['country'] ?? null,
+                'mobile_number' => $otpSession['draft']['mobile_number'] ?? null,
+            ],
+        ]);
+    }
+
+    public function register(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'first_name' => ['nullable', 'string', 'max:80'],
+            'last_name' => ['nullable', 'string', 'max:80'],
+            'username' => array_merge($this->usernameRules(), ['unique:users,username']),
+            'email' => ['required', 'email', 'max:190', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8'],
+            'pin' => $this->pinRules(),
+            'phone' => ['nullable', 'string', 'max:25'],
+            'mobile_number' => ['nullable', 'string', 'max:25'],
+            'country_dial_code' => ['nullable', 'string', 'max:12'],
+            'country_code' => ['nullable', 'string', 'size:2'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'registration_otp_token' => ['required', 'string', 'min:24'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $verification = Cache::get($this->registerVerificationCacheKey($validated['registration_otp_token']));
+
+        if (! $verification || strtolower((string) ($verification['email'] ?? '')) !== $email) {
+            throw ValidationException::withMessages([
+                'registration_otp_token' => ['Registration OTP verification token is invalid or expired.'],
+            ]);
+        }
+
+        $draft = is_array($verification['draft'] ?? null) ? $verification['draft'] : [];
+        $providedCountryCode = trim((string) ($validated['country_code'] ?? ''));
+        $providedCountryDialCode = trim((string) ($validated['country_dial_code'] ?? ''));
+        $username = isset($validated['username'])
+            ? strtolower(trim($validated['username']))
+            : strtolower(trim((string) ($draft['username'] ?? '')));
+        $country = $this->resolveCountry(
+            (string) ($validated['country_code'] ?? $validated['country_dial_code'] ?? ($draft['country'] ?? '')),
+        );
+        $mobileDigits = $this->sanitizeMobileDigits((string) ($validated['mobile_number'] ?? ($draft['mobile_number'] ?? '')));
+        $normalizedPhone = $this->normalizePhoneFromPayload($validated, $country, $mobileDigits);
+
+        if (($providedCountryCode !== '' || $providedCountryDialCode !== '') && ! $country) {
+            throw ValidationException::withMessages([
+                'country_code' => ['Selected country is invalid or inactive.'],
+            ]);
+        }
+
+        if ($username !== '') {
+            $policy = $this->currentUsernamePolicy();
+            $min = (int) $policy->min_length;
+            $max = (int) $policy->max_length;
+
+            if (! preg_match('/^[a-z][a-z0-9._]*$/', $username) || strlen($username) < $min || strlen($username) > $max) {
+                throw ValidationException::withMessages([
+                    'username' => ['Username format is invalid.'],
+                ]);
+            }
+
+            if (! $this->isUsernameAvailable($username)) {
+                throw ValidationException::withMessages([
+                    'username' => ['This username is not available.'],
+                ]);
+            }
+        } else {
+            $username = null;
+        }
+
+        if ($mobileDigits !== '') {
+            if (! $country) {
+                throw ValidationException::withMessages([
+                    'country_code' => ['Country is required for mobile number.'],
+                ]);
+            }
+            $this->assertMobileLengthForCountry($country, $mobileDigits);
+        }
+
+        if ($normalizedPhone !== null && $this->phoneExists($normalizedPhone, $mobileDigits)) {
+            throw ValidationException::withMessages([
+                'mobile_number' => ['This mobile number is already in use.'],
+            ]);
+        }
+
+        $draftFirstName = trim((string) ($draft['first_name'] ?? ''));
+        $draftLastName = trim((string) ($draft['last_name'] ?? ''));
+        $firstName = trim((string) ($validated['first_name'] ?? $draftFirstName));
+        $lastName = trim((string) ($validated['last_name'] ?? $draftLastName));
+        $displayName = trim((string) ($validated['name'] ?? ''));
+
+        if ($firstName !== '' || $lastName !== '') {
+            $displayName = trim($firstName.' '.$lastName);
+        }
+
+        if ($displayName === '') {
+            $displayName = 'NyZen User';
+        }
+
+        $user = User::create([
+            'name' => $displayName,
+            'firstname' => $firstName !== '' ? $firstName : null,
+            'lastname' => $lastName !== '' ? $lastName : null,
+            'username' => $username,
+            'email' => $email,
+            'password' => $validated['password'],
+            'transaction_pin' => $validated['pin'] ?? null,
+            'phone' => $normalizedPhone,
+            'country_code' => $country ? strtoupper((string) $country->code) : null,
+            'role' => 'user',
+            'account_status' => 'active',
+        ]);
+
+        $wallet = Wallet::create([
+            'user_id' => $user->id,
+            'currency' => $this->walletFlow->resolveCurrency(
+                $user,
+                isset($validated['currency']) ? (string) $validated['currency'] : null,
+            ),
+            'balance' => 0,
+            'status' => 'active',
+        ]);
+
+        UserAppPreference::query()->updateOrCreate(
+            ['user_id' => $user->id],
+            [
+                'currency' => (string) $wallet->currency,
+                'theme' => 'system',
+                'language' => 'en',
+                'balance_hidden' => false,
+                'haptics_enabled' => true,
+            ],
+        );
+
+        Cache::forget($this->registerVerificationCacheKey($validated['registration_otp_token']));
+
+        $token = $user->createToken('mobile')->plainTextToken;
+
+        try {
+            $this->mailService->sendWelcome($email, $user->name);
+        } catch (\Throwable) {
+            // Keep signup flow resilient if email provider is temporarily unavailable.
+        }
+
+        $this->notifications->notify(
+            $user,
+            'Welcome to NyZen',
+            'Your account is ready. Complete your profile and start using your wallet.',
+            [
+                'category' => 'system',
+                'type' => 'welcome',
+            ],
+            [
+                'category' => 'system',
+                'type' => 'welcome',
+                'send_email' => false,
+            ],
+        );
+
+        $successSetting = RegistrationSuccessSetting::current();
+        $nextSteps = $successSetting->nextStepsArray();
+
+        return response()->json([
+            'message' => 'Registration successful',
+            'token' => $token,
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'expires_in' => 3600,
+            'user' => $this->serializeAuthUser($user->fresh()),
+            'wallet' => $wallet,
+            'registration_success' => [
+                'title' => (string) $successSetting->title,
+                'subtitle' => (string) $successSetting->subtitle,
+                'kyc_required' => (bool) $successSetting->kyc_required,
+                'next_steps' => $nextSteps,
+                'account' => [
+                    'email' => $user->email,
+                    'username' => $user->username,
+                    'country_code' => $user->country_code,
+                    'wallet_currency' => $wallet->currency,
+                    'created_at' => optional($user->created_at)?->toIso8601String(),
+                ],
+            ],
+        ], 201);
+    }
+
+    public function login(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $user = User::where('email', strtolower($validated['email']))->first();
+
+        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'email' => ['The provided credentials are incorrect.'],
+            ]);
+        }
+
+        if ($user->account_status !== 'active') {
+            return response()->json([
+                'message' => 'Your account is not active.',
+            ], 403);
+        }
+
+        $user->update([
+            'last_login_at' => now(),
+        ]);
+
+        $this->notifications->notify(
+            $user,
+            'New login detected',
+            'Your account was accessed successfully.',
+            [
+                'category' => 'system',
+                'type' => 'login',
+            ],
+            [
+                'category' => 'security',
+                'type' => 'login',
+            ],
+        );
+
+        $token = $user->createToken('mobile')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Login successful',
+            'token' => $token,
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'expires_in' => 3600,
+            'user' => $this->serializeAuthUser($user->fresh()),
+        ]);
+    }
+
+    public function passwordResetStart(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:190'],
+            'reset_id' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $user = User::where('email', $email)->first();
+
+        $otp = $this->createOtpSession(
+            scope: 'password_reset',
+            email: $email,
+            userId: $user?->id,
+            existingId: $validated['reset_id'] ?? null,
+        );
+
+        if ($user) {
+            try {
+                $this->mailService->sendOtp($email, 'password_reset', $otp['code'], self::OTP_EXPIRY_SECONDS);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                ], 503);
+            }
+        }
+
+        $response = [
+            'reset_id' => $otp['id'],
+            'sent_to' => ['email' => $email],
+            'expires_in_seconds' => self::OTP_EXPIRY_SECONDS,
+            'resend_in_seconds' => self::OTP_RESEND_SECONDS,
+            'remaining_resends' => 5,
+            'remaining_attempts' => self::OTP_MAX_ATTEMPTS,
+        ];
+
+        return response()->json($response);
+    }
+
+    public function passwordResetVerify(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reset_id' => ['required', 'string', 'max:80'],
+            'email' => ['required', 'email', 'max:190'],
+            'code' => ['required', 'digits:6'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $otpSession = $this->verifyOtpSession('password_reset', $validated['reset_id'], $email, $validated['code']);
+
+        if (empty($otpSession['user_id'])) {
+            throw ValidationException::withMessages([
+                'email' => ['Account not found.'],
+            ]);
+        }
+
+        $resetToken = Str::random(64);
+        Cache::put(
+            $this->resetTokenCacheKey('password', $resetToken),
+            [
+                'user_id' => $otpSession['user_id'],
+                'email' => $email,
+                'expires_at' => now()->addSeconds(self::RESET_TOKEN_SECONDS)->timestamp,
+            ],
+            now()->addSeconds(self::RESET_TOKEN_SECONDS),
+        );
+
+        return response()->json([
+            'reset_token' => $resetToken,
+            'expires_in_seconds' => self::RESET_TOKEN_SECONDS,
+        ]);
+    }
+
+    public function passwordResetConfirm(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reset_token' => ['required', 'string', 'min:24'],
+            'password' => ['required', 'string', 'min:8'],
+        ]);
+
+        $tokenKey = $this->resetTokenCacheKey('password', $validated['reset_token']);
+        $tokenState = Cache::get($tokenKey);
+
+        if (! $tokenState || empty($tokenState['user_id'])) {
+            throw ValidationException::withMessages([
+                'reset_token' => ['Reset token is invalid or expired.'],
+            ]);
+        }
+
+        $user = User::find($tokenState['user_id']);
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'reset_token' => ['Account not found.'],
+            ]);
+        }
+
+        $user->update([
+            'password' => $validated['password'],
+        ]);
+
+        Cache::forget($tokenKey);
+
+        try {
+            $this->mailService->sendSecurityNotice(
+                $user->email,
+                'NyZen Password Updated',
+                'Your NyZen account password was updated successfully.',
+            );
+        } catch (\Throwable) {
+            // Keep reset flow resilient if email provider is temporarily unavailable.
+        }
+
+        $this->notifications->notify(
+            $user,
+            'Password updated',
+            'Your NyZen account password was updated successfully.',
+            [
+                'category' => 'security',
+                'type' => 'password_updated',
+            ],
+            [
+                'category' => 'security',
+                'type' => 'password_updated',
+                'send_email' => false,
+            ],
+        );
+
+        return response()->json([
+            'ok' => true,
+        ]);
+    }
+
+    public function pinResetStart(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:190'],
+            'reset_id' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $user = User::where('email', $email)->first();
+
+        $otp = $this->createOtpSession(
+            scope: 'pin_reset',
+            email: $email,
+            userId: $user?->id,
+            existingId: $validated['reset_id'] ?? null,
+        );
+
+        if ($user) {
+            try {
+                $this->mailService->sendOtp($email, 'pin_reset', $otp['code'], self::OTP_EXPIRY_SECONDS);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                ], 503);
+            }
+        }
+
+        $response = [
+            'reset_id' => $otp['id'],
+            'sent_to' => ['email' => $email],
+            'expires_in_seconds' => self::OTP_EXPIRY_SECONDS,
+            'resend_in_seconds' => self::OTP_RESEND_SECONDS,
+            'remaining_resends' => 5,
+            'remaining_attempts' => self::OTP_MAX_ATTEMPTS,
+        ];
+
+        return response()->json($response);
+    }
+
+    public function pinResetVerify(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reset_id' => ['required', 'string', 'max:80'],
+            'email' => ['required', 'email', 'max:190'],
+            'code' => ['required', 'digits:6'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $otpSession = $this->verifyOtpSession('pin_reset', $validated['reset_id'], $email, $validated['code']);
+
+        if (empty($otpSession['user_id'])) {
+            throw ValidationException::withMessages([
+                'email' => ['Account not found.'],
+            ]);
+        }
+
+        $resetToken = Str::random(64);
+        Cache::put(
+            $this->resetTokenCacheKey('pin', $resetToken),
+            [
+                'user_id' => $otpSession['user_id'],
+                'email' => $email,
+                'expires_at' => now()->addSeconds(self::RESET_TOKEN_SECONDS)->timestamp,
+            ],
+            now()->addSeconds(self::RESET_TOKEN_SECONDS),
+        );
+
+        return response()->json([
+            'reset_token' => $resetToken,
+            'expires_in_seconds' => self::RESET_TOKEN_SECONDS,
+        ]);
+    }
+
+    public function pinResetConfirm(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reset_token' => ['required', 'string', 'min:24'],
+            'pin' => $this->pinRules(required: true),
+        ]);
+
+        $tokenKey = $this->resetTokenCacheKey('pin', $validated['reset_token']);
+        $tokenState = Cache::get($tokenKey);
+
+        if (! $tokenState || empty($tokenState['user_id'])) {
+            throw ValidationException::withMessages([
+                'reset_token' => ['Reset token is invalid or expired.'],
+            ]);
+        }
+
+        $user = User::find($tokenState['user_id']);
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'reset_token' => ['Account not found.'],
+            ]);
+        }
+
+        $user->update([
+            'transaction_pin' => $validated['pin'],
+        ]);
+
+        Cache::forget($tokenKey);
+
+        try {
+            $this->mailService->sendSecurityNotice(
+                $user->email,
+                'NyZen Transaction PIN Updated',
+                'Your NyZen transaction PIN was updated successfully.',
+            );
+        } catch (\Throwable) {
+            // Keep reset flow resilient if email provider is temporarily unavailable.
+        }
+
+        $this->notifications->notify(
+            $user,
+            'Transaction PIN updated',
+            'Your NyZen transaction PIN was updated successfully.',
+            [
+                'category' => 'security',
+                'type' => 'pin_updated',
+            ],
+            [
+                'category' => 'security',
+                'type' => 'pin_updated',
+                'send_email' => false,
+            ],
+        );
+
+        return response()->json([
+            'ok' => true,
+        ]);
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        return response()->json([
+            'user' => $this->serializeAuthUser($request->user()->fresh()),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function serializeAuthUser(User $user): array
+    {
+        $walletSummary = $this->walletFlow->summarizeWallets($user);
+        $activeCurrency = (string) ($walletSummary['active_currency'] ?? 'USD');
+        $wallet = is_array($walletSummary['wallet'] ?? null) ? $walletSummary['wallet'] : [];
+        $latestKycStatus = $this->resolveEffectiveKycStatus((int) $user->id);
+        $kv = $this->resolveKycFlag(is_string($latestKycStatus) ? $latestKycStatus : null);
+        $sv = trim((string) $user->phone) !== '' ? 1 : 0;
+        $ev = trim((string) $user->email) !== '' ? 1 : 0;
+        $profileCompleteness = [
+            'next_step' => $kv === 1 ? 'ready' : 'complete_kyc',
+            'missing' => $kv === 1 ? [] : ['kyc'],
+        ];
+
+        return array_merge($user->toArray(), [
+            'balance' => (float) ($wallet['available_balance'] ?? 0),
+            'active_currency' => $activeCurrency,
+            'kv' => $kv,
+            'sv' => $sv,
+            'ev' => $ev,
+            'profile_completeness' => $profileCompleteness,
+            'wallet' => [
+                'id' => $wallet['id'] ?? null,
+                'balance' => (float) ($wallet['available_balance'] ?? 0),
+                'currency' => (string) ($wallet['currency'] ?? $activeCurrency),
+                'status' => (string) ($wallet['status'] ?? 'active'),
+            ],
+            'wallets' => $walletSummary['wallets'],
+            'supported_currencies' => $walletSummary['supported_currencies'],
+        ]);
+    }
+
+    private function resolveKycFlag(?string $status): int
+    {
+        $value = strtolower(trim((string) $status));
+
+        return match ($value) {
+            'approved', 'verified', 'success' => 1,
+            'pending', 'submitted', 'processing', 'in_review', 'session_created', 'escalated' => 2,
+            'rejected', 'declined', 'failed', 'expired' => 3,
+            default => 0,
+        };
+    }
+
+    private function resolveEffectiveKycStatus(int $userId): ?string
+    {
+        return KycSubmission::effectiveStatusForUser($userId);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $token = $request->user()?->currentAccessToken();
+
+        if ($token) {
+            $token->delete();
+        }
+
+        return response()->json([
+            'message' => 'Logged out successfully',
+        ]);
+    }
+
+    private function createOtpSession(
+        string $scope,
+        string $email,
+        ?int $userId,
+        ?string $existingId = null,
+        ?array $draft = null,
+    ): array {
+        $id = (is_string($existingId) && trim($existingId) !== '') ? trim($existingId) : (string) Str::uuid();
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = now()->addSeconds(self::OTP_EXPIRY_SECONDS)->timestamp;
+
+        Cache::put(
+            $this->otpCacheKey($scope, $id),
+            [
+                'email' => $email,
+                'user_id' => $userId,
+                'code_hash' => hash('sha256', $code),
+                'attempts' => 0,
+                'max_attempts' => self::OTP_MAX_ATTEMPTS,
+                'expires_at' => $expiresAt,
+                'draft' => $draft,
+            ],
+            now()->addSeconds(self::OTP_EXPIRY_SECONDS),
+        );
+
+        return [
+            'id' => $id,
+            'code' => $code,
+        ];
+    }
+
+    private function verifyOtpSession(string $scope, string $id, string $email, string $code): array
+    {
+        $cacheKey = $this->otpCacheKey($scope, $id);
+        $state = Cache::get($cacheKey);
+
+        if (! $state || ! is_array($state)) {
+            throw ValidationException::withMessages([
+                'code' => ['OTP is invalid or expired.'],
+            ]);
+        }
+
+        if (strtolower((string) ($state['email'] ?? '')) !== strtolower($email)) {
+            throw ValidationException::withMessages([
+                'email' => ['Email does not match this OTP session.'],
+            ]);
+        }
+
+        $attempts = (int) ($state['attempts'] ?? 0);
+        $maxAttempts = (int) ($state['max_attempts'] ?? self::OTP_MAX_ATTEMPTS);
+        if ($attempts >= $maxAttempts) {
+            Cache::forget($cacheKey);
+            throw ValidationException::withMessages([
+                'code' => ['Too many invalid attempts. Please request a new OTP.'],
+            ]);
+        }
+
+        $candidateHash = hash('sha256', trim($code));
+        if (! hash_equals((string) ($state['code_hash'] ?? ''), $candidateHash)) {
+            $state['attempts'] = $attempts + 1;
+            $ttl = max(1, ((int) ($state['expires_at'] ?? time())) - time());
+            Cache::put($cacheKey, $state, now()->addSeconds($ttl));
+
+            throw ValidationException::withMessages([
+                'code' => ['The OTP code is incorrect.'],
+            ]);
+        }
+
+        Cache::forget($cacheKey);
+
+        return $state;
+    }
+
+    private function otpCacheKey(string $scope, string $id): string
+    {
+        return "auth:otp:{$scope}:{$id}";
+    }
+
+    private function registerVerificationCacheKey(string $token): string
+    {
+        return "auth:register:verification:{$token}";
+    }
+
+    private function resetTokenCacheKey(string $scope, string $token): string
+    {
+        return "auth:reset:{$scope}:{$token}";
+    }
+
+    private function isUsernameAvailable(string $username): bool
+    {
+        $normalized = strtolower(trim($username));
+        if ($normalized === '') {
+            return false;
+        }
+
+        $userExists = User::whereRaw('LOWER(username) = ?', [$normalized])->exists();
+        if ($userExists) {
+            return false;
+        }
+
+        $reserved = UsernameReservation::query()
+            ->where('is_active', true)
+            ->whereRaw('LOWER(username) = ?', [$normalized])
+            ->exists();
+
+        return ! $reserved;
+    }
+
+    private function usernameRules(bool $required = false): array
+    {
+        $policy = $this->currentUsernamePolicy();
+
+        return [
+            $required ? 'required' : 'nullable',
+            'string',
+            'min:'.(int) $policy->min_length,
+            'max:'.(int) $policy->max_length,
+            'regex:/^[a-z][a-z0-9._]*$/',
+        ];
+    }
+
+    private function pinRules(bool $required = false): array
+    {
+        $policy = $this->currentPinPolicy();
+        $min = (int) $policy->min_length;
+        $max = (int) $policy->max_length;
+        $regex = sprintf('/^\\d{%d,%d}$/', $min, $max);
+
+        return [
+            $required ? 'required' : 'nullable',
+            'string',
+            'regex:'.$regex,
+        ];
+    }
+
+    private function currentUsernamePolicy(): UsernamePolicy
+    {
+        return UsernamePolicy::current();
+    }
+
+    private function currentPinPolicy(): TransactionPinPolicy
+    {
+        return TransactionPinPolicy::current();
+    }
+
+    private function resolveCountry(?string $value): ?Country
+    {
+        $candidate = trim((string) $value);
+        if ($candidate === '') {
+            return null;
+        }
+
+        $upper = strtoupper($candidate);
+        if (strlen($upper) === 2) {
+            return Country::query()
+                ->where('is_active', true)
+                ->whereRaw('UPPER(code) = ?', [$upper])
+                ->first();
+        }
+
+        return Country::query()
+            ->where('is_active', true)
+            ->where('dial_code', $candidate)
+            ->first();
+    }
+
+    private function sanitizeMobileDigits(string $mobile): string
+    {
+        return preg_replace('/\D+/', '', $mobile) ?? '';
+    }
+
+    private function assertMobileLengthForCountry(Country $country, string $mobileDigits): void
+    {
+        $expected = (int) ($country->mobile_number_digit ?? 0);
+        if ($expected > 0 && strlen($mobileDigits) !== $expected) {
+            throw ValidationException::withMessages([
+                'mobile_number' => ["Mobile number must be exactly {$expected} digits for {$country->name}."],
+            ]);
+        }
+    }
+
+    private function normalizePhone(string $dialCode, string $mobileDigits): string
+    {
+        $cleanDial = trim($dialCode);
+        if ($cleanDial === '') {
+            return $mobileDigits;
+        }
+
+        if ($cleanDial[0] !== '+') {
+            $cleanDial = '+'.ltrim($cleanDial, '+');
+        }
+
+        return $cleanDial.$mobileDigits;
+    }
+
+    private function normalizePhoneFromPayload(array $validated, ?Country $country, string $mobileDigits): ?string
+    {
+        $rawPhone = trim((string) ($validated['phone'] ?? ''));
+        if ($rawPhone !== '') {
+            return $rawPhone;
+        }
+
+        if ($mobileDigits === '') {
+            return null;
+        }
+
+        $dial = trim((string) ($validated['country_dial_code'] ?? ''));
+        if ($dial === '' && $country) {
+            $dial = (string) $country->dial_code;
+        }
+
+        if ($dial === '') {
+            return $mobileDigits;
+        }
+
+        return $this->normalizePhone($dial, $mobileDigits);
+    }
+
+    private function phoneExists(string $normalizedPhone, string $mobileDigits = ''): bool
+    {
+        $plain = ltrim($normalizedPhone, '+');
+        $query = User::query()
+            ->where('phone', $normalizedPhone)
+            ->orWhereRaw("REPLACE(phone, '+', '') = ?", [$plain]);
+
+        if ($mobileDigits !== '') {
+            $query->orWhere('phone', $mobileDigits);
+        }
+
+        return $query->exists();
+    }
+}

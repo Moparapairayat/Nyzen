@@ -1,0 +1,84 @@
+import * as SecureStore from 'expo-secure-store';
+
+export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'BDT';
+
+const CURRENCY_KEY = 'currency_code';
+const allowedCurrencies: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+const listeners = new Set<() => void>();
+
+export function getCurrencySnapshot(): CurrencyCode {
+  return resolveCurrency((globalThis as any).__nyzenCurrency as CurrencyCode | undefined);
+}
+
+export function subscribeCurrency(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function notifyCurrency() {
+  listeners.forEach((listener) => listener());
+}
+
+export function resolveCurrency(code?: CurrencyCode | null): CurrencyCode {
+  if (code && allowedCurrencies.includes(code)) {
+    return code;
+  }
+  return 'USD';
+}
+
+export async function getCurrency(): Promise<CurrencyCode | null> {
+  const raw = await SecureStore.getItemAsync(CURRENCY_KEY);
+  if (raw && allowedCurrencies.includes(raw as CurrencyCode)) {
+    return raw as CurrencyCode;
+  }
+  return null;
+}
+
+export async function setCurrency(code: CurrencyCode) {
+  await SecureStore.setItemAsync(CURRENCY_KEY, code);
+}
+
+export async function applyCurrency(code: CurrencyCode) {
+  const resolved = resolveCurrency(code);
+  (globalThis as any).__nyzenCurrency = resolved;
+  notifyCurrency();
+  await setCurrency(resolved);
+}
+
+export function getActiveCurrency(): CurrencyCode {
+  return getCurrencySnapshot();
+}
+
+export function getCurrencySymbol(code?: CurrencyCode): string {
+  const resolved = resolveCurrency(code ?? getActiveCurrency());
+  switch (resolved) {
+    case 'EUR':
+      return '\u20AC';
+    case 'GBP':
+      return '\u00A3';
+    case 'BDT':
+      return '\u09F3';
+    case 'USD':
+    default:
+      return '$';
+  }
+}
+
+export function formatCurrencyAmount(amount: number | string, code?: CurrencyCode): string {
+  const value =
+    typeof amount === 'string'
+      ? Number(amount.replace(/[^0-9.-]/g, ''))
+      : Number(amount);
+  const safe = Number.isFinite(value) ? value : 0;
+  return `${getCurrencySymbol(code)}${safe.toFixed(2)}`;
+}
+
+export function formatSignedAmount(amount: number | string, code?: CurrencyCode): string {
+  const value =
+    typeof amount === 'string'
+      ? Number(amount.replace(/[^0-9.-]/g, ''))
+      : Number(amount);
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < 0 ? '-' : '+';
+  return `${sign}${formatCurrencyAmount(Math.abs(safe), code)}`;
+}

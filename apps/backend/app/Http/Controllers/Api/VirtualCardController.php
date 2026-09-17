@@ -1,0 +1,1882 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\KycSubmission;
+use App\Models\ProviderSetting;
+use App\Models\User;
+use App\Models\UserBankAccount;
+use App\Models\VirtualCard;
+use App\Models\VirtualCardTransaction;
+use App\Services\StrowalletVirtualCardService;
+use App\Services\UserNotificationService;
+use App\Services\WalletFlowService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+class VirtualCardController extends Controller
+{
+    public function __construct(
+        private readonly WalletFlowService $walletFlow,
+        private readonly UserNotificationService $notifications,
+    ) {}
+
+    public function index(
+        Request $request,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $forceSync = $request->boolean('sync');
+        $syncTransactions = $request->boolean('sync_transactions');
+        $cards = $request->user()
+            ->virtualCards()
+            ->latest('id')
+            ->get();
+
+        foreach ($cards as $card) {
+            $this->syncCardFromProviderIfNeeded(
+                $card,
+                $strowallet,
+                force: $forceSync,
+                withTransactions: $syncTransactions,
+                minimumIntervalSeconds: 90,
+            );
+        }
+
+        return response()->json([
+            'cards' => $cards->map(fn (VirtualCard $card) => $this->transformCard($card))->values(),
+        ]);
+    }
+
+    public function show(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $card = $this->findUserCard($request, $id);
+        $this->syncCardFromProviderIfNeeded(
+            $card,
+            $strowallet,
+            force: $request->boolean('sync', true),
+            withTransactions: $request->boolean('sync_transactions'),
+        );
+
+        return response()->json([
+            'card' => $this->transformCard($card),
+        ]);
+    }
+
+    public function store(
+        Request $request,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'card_name' => ['nullable', 'string', 'max:120'],
+            'holder_name' => ['nullable', 'string', 'max:140'],
+            'legal_name' => ['nullable', 'string', 'max:140'],
+            'first_name' => ['nullable', 'string', 'max:80'],
+            'last_name' => ['nullable', 'string', 'max:80'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'issue_fee' => ['nullable', 'numeric', 'min:0'],
+            'prefund_amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $user = $request->user();
+        $kycStatus = KycSubmission::effectiveStatusForUser((int) $user->id);
+        if (! KycSubmission::isApprovedStatus($kycStatus)) {
+            throw ValidationException::withMessages([
+                'card' => ['KYC must be approved before creating a virtual card.'],
+            ]);
+        }
+
+        $fullName = trim((string) (
+            $validated['holder_name']
+            ?? $validated['legal_name']
+            ?? trim((string) ($validated['first_name'] ?? '')).' '.trim((string) ($validated['last_name'] ?? ''))
+        ));
+        if ($fullName === '') {
+            $fullName = trim((string) $user->name) !== '' ? trim((string) $user->name) : 'NyZen User';
+        }
+
+        $cardName = trim((string) ($validated['card_name'] ?? ''));
+        if ($cardName === '') {
+            $first = trim((string) ($validated['first_name'] ?? ''));
+            $cardName = $first !== '' ? "{$first} Card" : 'NyZen Card';
+        }
+
+        $virtualProvider = strtolower(trim((string) (
+            ProviderSetting::resolve()?->virtual_card_provider
+            ?: config('services.card_providers.virtual', 'strowallet')
+        )));
+        if ($virtualProvider !== 'strowallet') {
+            throw ValidationException::withMessages([
+                'card' => ['Virtual card provider is not set to Strowallet.'],
+            ]);
+        }
+
+        $issueFee = round(max((float) ($validated['issue_fee'] ?? 10), 0), 2);
+        $prefundAmount = round(max((float) ($validated['prefund_amount'] ?? 5), 0), 2);
+        if ($this->isStrowalletSandboxMode() && $prefundAmount < 3) {
+            $prefundAmount = 3.00;
+        }
+
+        $totalDebit = round($issueFee + $prefundAmount, 2);
+        $wallet = $this->walletFlow->walletFor($user, 'USD');
+        $availableUsdBalance = $this->walletFlow->displayBalance($wallet, 'USD');
+        if ($availableUsdBalance < $totalDebit) {
+            throw ValidationException::withMessages([
+                'amount' => ['Insufficient USD wallet balance for card issue and initial funding.'],
+            ]);
+        }
+
+        try {
+            $providerPayload = $strowallet->createVirtualCard($user, strtoupper($fullName), $prefundAmount);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'card' => [$exception->getMessage()],
+            ]);
+        }
+
+        $providerCardId = $this->extractProviderCardId($providerPayload);
+        if ($providerCardId === '') {
+            throw ValidationException::withMessages([
+                'card' => ['Card provider did not return a card ID. Please try again.'],
+            ]);
+        }
+
+        $providerStatus = $this->normalizeSandboxCardStatus(
+            $this->extractProviderStatus($providerPayload, 'active'),
+        );
+        $providerReference = $this->extractProviderReference($providerPayload);
+
+        $card = DB::transaction(function () use (
+            $user,
+            $wallet,
+            $cardName,
+            $fullName,
+            $virtualProvider,
+            $providerCardId,
+            $providerPayload,
+            $providerStatus,
+            $providerReference,
+            $issueFee,
+            $prefundAmount,
+            $totalDebit
+        ): VirtualCard {
+            $card = VirtualCard::create([
+                'user_id' => $user->id,
+                'wallet_id' => $wallet->id,
+                'name' => $cardName,
+                'holder_name' => strtoupper($fullName),
+                'provider' => $virtualProvider,
+                'provider_card_id' => $providerCardId,
+                'provider_customer_id' => $this->extractProviderCustomerId($providerPayload),
+                'status' => $providerStatus,
+                'currency' => 'USD',
+                'balance' => $prefundAmount,
+                'controls' => [
+                    'freeze_card' => false,
+                    'online_enabled' => true,
+                    'atm_enabled' => false,
+                ],
+                'meta' => [
+                    'provider_status' => $providerStatus,
+                    'provider_reference' => $providerReference,
+                    'provider_card_user_id' => $this->extractProviderCardUserId($providerPayload),
+                    'provider_payload_last' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+                    'provider_created_at' => now()->toIso8601String(),
+                    'issue_fee' => $issueFee,
+                    'prefund_amount' => $prefundAmount,
+                    'total_debit' => $totalDebit,
+                ],
+            ]);
+
+            if ($issueFee > 0) {
+                $this->walletFlow->record(
+                    $user,
+                    $wallet,
+                    'virtual_card_issue',
+                    'debit',
+                    $issueFee,
+                    0,
+                    -$issueFee,
+                    'Virtual card issue fee',
+                    [
+                        'card_id' => $card->id,
+                        'provider_card_id' => $providerCardId,
+                    ],
+                );
+            }
+
+            if ($prefundAmount > 0) {
+                $fundingTx = $this->walletFlow->record(
+                    $user,
+                    $wallet,
+                    'virtual_card_fund',
+                    'debit',
+                    $prefundAmount,
+                    0,
+                    -$prefundAmount,
+                    'Initial card funding',
+                    [
+                        'card_id' => $card->id,
+                        'provider_card_id' => $providerCardId,
+                    ],
+                );
+
+                VirtualCardTransaction::create([
+                    'virtual_card_id' => $card->id,
+                    'user_id' => $user->id,
+                    'transaction_id' => $fundingTx->tx_ref,
+                    'provider_ref' => $providerReference,
+                    'type' => 'top_up',
+                    'direction' => 'credit',
+                    'amount' => $prefundAmount,
+                    'currency' => 'USD',
+                    'merchant' => 'Initial funding',
+                    'note' => 'Card issuance prefund',
+                    'status' => 'completed',
+                    'meta' => [
+                        'wallet_reference' => $fundingTx->tx_ref,
+                        'provider_payload' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+                    ],
+                    'posted_at' => now(),
+                ]);
+            }
+
+            return $card;
+        });
+
+        if (! $this->isStrowalletSandboxMode()) {
+            try {
+                $detailsPayload = $strowallet->fetchCardDetails($providerCardId);
+                $card = $this->syncCardFromProviderDetails($card, $detailsPayload);
+            } catch (RuntimeException) {
+                // Keep the card record even when provider detail sync is temporarily unavailable.
+            }
+        }
+
+        $this->notifyCardEvent(
+            $user,
+            $card->fresh() ?? $card,
+            'Virtual card created',
+            'Your new virtual card is ready to use.',
+            'virtual_card_created',
+        );
+
+        return response()->json([
+            'message' => 'Virtual card created successfully.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+            'charged' => [
+                'issue_fee' => $issueFee,
+                'prefund_amount' => $prefundAmount,
+                'total' => $totalDebit,
+            ],
+        ], 201);
+    }
+
+    public function addFund(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'pin' => ['required', 'string', 'min:4', 'max:12'],
+            'note' => ['nullable', 'string', 'max:180'],
+        ]);
+
+        $user = $request->user();
+        $card = $this->findUserCard($request, $id);
+        if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'card' => ['Canceled card cannot be funded.'],
+            ]);
+        }
+        $this->assertPin($user, (string) $validated['pin']);
+
+        $amount = round((float) $validated['amount'], 2);
+        $wallet = $this->walletFlow->walletFor($user, 'USD');
+        if ((float) $wallet->balance < $amount) {
+            throw ValidationException::withMessages([
+                'amount' => ['Insufficient wallet balance.'],
+            ]);
+        }
+
+        $providerCardId = trim((string) $card->provider_card_id);
+        if ($providerCardId === '') {
+            throw ValidationException::withMessages([
+                'card' => ['Provider card reference is missing.'],
+            ]);
+        }
+
+        try {
+            $providerPayload = $strowallet->fundCard($providerCardId, $amount);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'card' => [$exception->getMessage()],
+            ]);
+        }
+
+        $providerNewBalance = $this->extractProviderBalance($providerPayload);
+        $providerStatus = $this->normalizeSandboxCardStatus(
+            $this->extractProviderStatus(
+                $providerPayload,
+                (string) data_get($card->meta, 'provider_status', $card->status),
+            ),
+        );
+        $providerReference = $this->extractProviderReference($providerPayload);
+
+        $tx = null;
+        $row = null;
+        DB::transaction(function () use (
+            $user,
+            $wallet,
+            $card,
+            $amount,
+            $validated,
+            $providerCardId,
+            $providerNewBalance,
+            $providerStatus,
+            $providerReference,
+            $providerPayload,
+            &$tx,
+            &$row
+        ): void {
+            $tx = $this->walletFlow->record(
+                $user,
+                $wallet,
+                'virtual_card_fund',
+                'debit',
+                $amount,
+                0,
+                -$amount,
+                $validated['note'] ?? 'Virtual card top-up',
+                [
+                    'card_id' => $card->id,
+                    'provider_card_id' => $providerCardId,
+                ],
+            );
+
+            $card->refresh();
+            $card->update([
+                'balance' => $providerNewBalance !== null
+                    ? round(max($providerNewBalance, 0), 2)
+                    : round((float) $card->balance + $amount, 2),
+                'status' => $providerStatus,
+                'meta' => array_merge((array) $card->meta, [
+                    'provider_status' => $providerStatus,
+                    'provider_fund_reference' => $providerReference,
+                    'provider_fund_last_payload' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+                    'provider_fund_last_at' => now()->toIso8601String(),
+                ]),
+            ]);
+
+            $row = VirtualCardTransaction::create([
+                'virtual_card_id' => $card->id,
+                'user_id' => $user->id,
+                'transaction_id' => $tx->tx_ref,
+                'provider_ref' => $providerReference,
+                'type' => 'top_up',
+                'direction' => 'credit',
+                'amount' => $amount,
+                'currency' => strtoupper((string) $card->currency),
+                'merchant' => 'Wallet Top-up',
+                'note' => $validated['note'] ?? null,
+                'status' => 'completed',
+                'meta' => [
+                    'wallet_reference' => $tx->tx_ref,
+                    'provider_payload' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+                ],
+                'posted_at' => now(),
+            ]);
+        });
+
+        if (! $row instanceof VirtualCardTransaction) {
+            throw new RuntimeException('Card funding transaction could not be saved.');
+        }
+
+        return response()->json([
+            'message' => 'Card funded successfully.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+            'transaction' => $this->mapTransactionRow($row->fresh(['card'])),
+            'new_balance' => (float) ($wallet->fresh()->balance ?? 0),
+        ]);
+    }
+
+    public function controls(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'freeze' => ['nullable', 'boolean'],
+            'online_enabled' => ['nullable', 'boolean'],
+            'atm_enabled' => ['nullable', 'boolean'],
+        ]);
+
+        if (
+            ! array_key_exists('freeze', $validated)
+            && ! array_key_exists('online_enabled', $validated)
+            && ! array_key_exists('atm_enabled', $validated)
+        ) {
+            throw ValidationException::withMessages([
+                'controls' => ['At least one control field is required.'],
+            ]);
+        }
+
+        $card = $this->findUserCard($request, $id);
+        if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'card' => ['Canceled card cannot be updated.'],
+            ]);
+        }
+
+        $meta = (array) $card->meta;
+        $controls = array_merge([
+            'freeze_card' => false,
+            'online_enabled' => true,
+            'atm_enabled' => false,
+        ], (array) $card->controls);
+
+        if (array_key_exists('freeze', $validated)) {
+            $providerCardId = trim((string) $card->provider_card_id);
+            if ($providerCardId === '') {
+                throw ValidationException::withMessages([
+                    'card' => ['Provider card reference is missing.'],
+                ]);
+            }
+
+            try {
+                $providerPayload = $strowallet->setFreezeStatus($providerCardId, (bool) $validated['freeze']);
+                $meta['provider_control_last_payload'] = Arr::only($providerPayload, ['success', 'message', 'response', 'data']);
+                $meta['provider_status'] = $this->extractProviderStatus(
+                    $providerPayload,
+                    $validated['freeze'] ? 'frozen' : 'active',
+                );
+            } catch (RuntimeException $exception) {
+                throw ValidationException::withMessages([
+                    'card' => [$exception->getMessage()],
+                ]);
+            }
+
+            $controls['freeze_card'] = (bool) $validated['freeze'];
+            $card->status = $controls['freeze_card'] ? 'frozen' : 'active';
+        }
+
+        if (array_key_exists('online_enabled', $validated)) {
+            $controls['online_enabled'] = (bool) $validated['online_enabled'];
+        }
+
+        if (array_key_exists('atm_enabled', $validated)) {
+            $controls['atm_enabled'] = false;
+        }
+
+        $meta['provider_control_last_at'] = now()->toIso8601String();
+
+        $card->update([
+            'controls' => $controls,
+            'status' => $card->status,
+            'meta' => $meta,
+        ]);
+
+        if (array_key_exists('freeze', $validated)) {
+            $updatedCard = $card->fresh() ?? $card;
+            $isFrozen = (bool) $controls['freeze_card'];
+            $this->notifyCardEvent(
+                $request->user(),
+                $updatedCard,
+                $isFrozen ? 'Virtual card frozen' : 'Virtual card active again',
+                $isFrozen
+                    ? 'Your virtual card has been frozen. Transactions are temporarily blocked.'
+                    : 'Your virtual card has been unfrozen and is ready for new transactions.',
+                $isFrozen ? 'virtual_card_frozen' : 'virtual_card_unfrozen',
+            );
+        }
+
+        return response()->json([
+            'message' => 'Card controls updated successfully.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+        ]);
+    }
+
+    public function withdraw(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'pin' => ['required', 'string', 'min:4', 'max:12'],
+            'note' => ['nullable', 'string', 'max:180'],
+        ]);
+
+        $user = $request->user();
+        $card = $this->findUserCard($request, $id);
+        if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'card' => ['Canceled card cannot be used for withdrawal.'],
+            ]);
+        }
+        $this->assertPin($user, (string) $validated['pin']);
+
+        $amount = round((float) $validated['amount'], 2);
+        $providerCardId = trim((string) $card->provider_card_id);
+        if ($providerCardId === '') {
+            throw ValidationException::withMessages([
+                'card' => ['Provider card reference is missing.'],
+            ]);
+        }
+
+        $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: false);
+        if ((float) $card->balance < $amount) {
+            throw ValidationException::withMessages([
+                'amount' => ['Insufficient card balance.'],
+            ]);
+        }
+
+        try {
+            $providerPayload = $strowallet->withdrawFromCard($providerCardId, $amount);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'card' => [$exception->getMessage()],
+            ]);
+        }
+
+        $providerNewBalance = $this->extractProviderBalance($providerPayload);
+        $providerStatus = $this->normalizeSandboxCardStatus(
+            $this->extractProviderStatus(
+                $providerPayload,
+                (string) data_get($card->meta, 'provider_status', $card->status),
+            ),
+        );
+        $providerReference = $this->extractProviderReference($providerPayload);
+
+        $wallet = $this->walletFlow->walletFor($user, 'USD');
+        $tx = null;
+        $row = null;
+        DB::transaction(function () use (
+            $user,
+            $wallet,
+            $card,
+            $amount,
+            $validated,
+            $providerCardId,
+            $providerNewBalance,
+            $providerStatus,
+            $providerReference,
+            $providerPayload,
+            &$tx,
+            &$row
+        ): void {
+            $tx = $this->walletFlow->record(
+                $user,
+                $wallet,
+                'virtual_card_withdraw',
+                'credit',
+                $amount,
+                0,
+                $amount,
+                $validated['note'] ?? 'Virtual card withdrawal',
+                [
+                    'card_id' => $card->id,
+                    'provider_card_id' => $providerCardId,
+                ],
+            );
+
+            $card->refresh();
+            $card->update([
+                'balance' => $providerNewBalance !== null
+                    ? round(max($providerNewBalance, 0), 2)
+                    : round(max((float) $card->balance - $amount, 0), 2),
+                'status' => $providerStatus,
+                'meta' => array_merge((array) $card->meta, [
+                    'provider_status' => $providerStatus,
+                    'provider_withdraw_reference' => $providerReference,
+                    'provider_withdraw_last_payload' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+                    'provider_withdraw_last_at' => now()->toIso8601String(),
+                ]),
+            ]);
+
+            $row = VirtualCardTransaction::create([
+                'virtual_card_id' => $card->id,
+                'user_id' => $user->id,
+                'transaction_id' => $tx->tx_ref,
+                'provider_ref' => $providerReference,
+                'type' => 'withdraw',
+                'direction' => 'debit',
+                'amount' => $amount,
+                'currency' => strtoupper((string) $card->currency),
+                'merchant' => 'Card Withdrawal',
+                'note' => $validated['note'] ?? null,
+                'status' => 'completed',
+                'meta' => [
+                    'wallet_reference' => $tx->tx_ref,
+                    'provider_payload' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+                ],
+                'posted_at' => now(),
+            ]);
+        });
+
+        if (! $row instanceof VirtualCardTransaction) {
+            throw new RuntimeException('Card withdrawal transaction could not be saved.');
+        }
+
+        return response()->json([
+            'message' => 'Card withdrawal completed successfully.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+            'transaction' => $this->mapTransactionRow($row->fresh(['card'])),
+            'new_balance' => (float) ($wallet->fresh()->balance ?? 0),
+        ]);
+    }
+
+    public function upgradeLimit(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'pin' => ['required', 'string', 'min:4', 'max:12'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $card = $this->findUserCard($request, $id);
+        if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'card' => ['Canceled card cannot be upgraded.'],
+            ]);
+        }
+
+        $this->assertPin($user, (string) $validated['pin']);
+
+        $providerCardId = trim((string) $card->provider_card_id);
+        if ($providerCardId === '') {
+            throw ValidationException::withMessages([
+                'card' => ['Provider card reference is missing.'],
+            ]);
+        }
+
+        $upgradeProfile = $this->buildUpgradeLimitProfile($user, $card);
+
+        try {
+            $providerPayload = $strowallet->upgradeCardLimit($providerCardId, $upgradeProfile);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'card' => [$exception->getMessage()],
+            ]);
+        }
+
+        $providerStatus = $this->normalizeSandboxCardStatus(
+            $this->extractProviderStatus(
+                $providerPayload,
+                (string) data_get($card->meta, 'provider_status', $card->status),
+            ),
+        );
+
+        $card->update([
+            'status' => $providerStatus,
+            'meta' => array_merge((array) $card->meta, [
+                'provider_status' => $providerStatus,
+                'provider_card_user_id' => $upgradeProfile['cardUserId'] ?? data_get($card->meta, 'provider_card_user_id'),
+                'provider_upgrade_limit_reference' => $this->extractProviderReference($providerPayload),
+                'provider_upgrade_limit_last_payload' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+                'provider_upgrade_limit_last_at' => now()->toIso8601String(),
+            ]),
+        ]);
+
+        $this->notifyCardEvent(
+            $user,
+            $card->fresh() ?? $card,
+            'Card limit upgrade submitted',
+            'Your virtual card limit upgrade request has been submitted successfully.',
+            'virtual_card_limit_upgraded',
+        );
+
+        return response()->json([
+            'message' => trim((string) (data_get($providerPayload, 'message') ?: 'Card limit upgrade request submitted successfully.')),
+            'card' => $this->transformCard($card->fresh() ?? $card),
+        ]);
+    }
+
+    public function cancel(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $card = $this->findUserCard($request, $id);
+
+        if (! in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
+            $providerCardId = trim((string) $card->provider_card_id);
+            if ($providerCardId !== '') {
+                try {
+                    $providerPayload = $strowallet->terminateCard($providerCardId);
+                    $meta = (array) $card->meta;
+                    $meta['provider_cancel_payload'] = Arr::only($providerPayload, ['success', 'message', 'response', 'data']);
+                    $meta['provider_status'] = $this->extractProviderStatus(
+                        $providerPayload,
+                        'canceled',
+                    );
+                    $card->meta = $meta;
+                } catch (RuntimeException $exception) {
+                    throw ValidationException::withMessages([
+                        'card' => [$exception->getMessage()],
+                    ]);
+                }
+            }
+
+            $card->status = 'canceled';
+            $card->canceled_at = now();
+            $card->controls = array_merge((array) $card->controls, ['freeze_card' => true]);
+            $card->save();
+        }
+
+        $this->notifyCardEvent(
+            $request->user(),
+            $card->fresh() ?? $card,
+            'Virtual card canceled',
+            'Your virtual card was canceled successfully.',
+            'virtual_card_canceled',
+        );
+
+        return response()->json([
+            'message' => 'Card canceled successfully.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+        ]);
+    }
+
+    public function confidential(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'pin' => ['required', 'string', 'min:4', 'max:12'],
+        ]);
+
+        $this->assertPin($request->user(), (string) $validated['pin']);
+        $card = $this->findUserCard($request, $id);
+        $providerCardId = trim((string) $card->provider_card_id);
+        if ($providerCardId === '') {
+            throw ValidationException::withMessages([
+                'card' => ['Provider card reference is missing.'],
+            ]);
+        }
+
+        try {
+            $detailsPayload = $strowallet->fetchCardDetails($providerCardId);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'card' => [$exception->getMessage()],
+            ]);
+        }
+
+        $details = $this->extractCardDetailsPayload($detailsPayload);
+        $digitsOnly = $this->sanitizeCardNumber((string) (
+            data_get($details, 'card_number')
+            ?: data_get($details, 'pan')
+            ?: data_get($details, 'full_pan')
+            ?: ''
+        ));
+        $last4 = $digitsOnly !== '' ? substr($digitsOnly, -4) : (string) ($card->last4 ?? '');
+        $maskedPan = $digitsOnly !== '' ? $this->maskCardNumber($digitsOnly, $last4) : ('**** **** **** '.$last4);
+        $formattedPan = $digitsOnly !== '' ? trim(chunk_split($digitsOnly, 4, ' ')) : null;
+        $cvv = trim((string) (data_get($details, 'cvv2') ?: data_get($details, 'cvv') ?: '***'));
+        $validThru = trim((string) (
+            data_get($details, 'expiry')
+            ?: data_get($details, 'valid_thru')
+            ?: $card->valid_thru
+            ?: '--/--'
+        ));
+
+        $updatedCard = $this->syncCardFromProviderDetails($card, $detailsPayload);
+
+        return response()->json([
+            'card' => [
+                'card_number' => $formattedPan,
+                'masked_pan' => $maskedPan,
+                'last4' => $last4,
+                'cvv' => $cvv,
+                'valid_thru' => $validThru,
+                'card_id' => $updatedCard->provider_card_id ?: (string) $updatedCard->id,
+            ],
+        ]);
+    }
+
+    public function refresh(
+        Request $request,
+        string $id,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $card = $this->findUserCard($request, $id);
+        $syncTransactions = $request->boolean('sync_transactions', true);
+
+        $synced = $this->syncCardFromProviderIfNeeded(
+            $card,
+            $strowallet,
+            force: true,
+            withTransactions: $syncTransactions,
+        );
+
+        return response()->json([
+            'message' => $synced ? 'Card synced from provider.' : 'Card sync skipped.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+        ]);
+    }
+
+    public function transaction(
+        Request $request,
+        StrowalletVirtualCardService $strowallet,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'card_id' => ['nullable', 'string', 'max:160'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
+            'direction' => ['nullable', 'in:debit,credit'],
+            'status' => ['nullable', 'string', 'max:80'],
+            'type' => ['nullable', 'string', 'max:80'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+            'sort' => ['nullable', 'in:asc,desc'],
+        ]);
+
+        $card = null;
+        if (! empty($validated['card_id'])) {
+            $card = $this->findUserCard($request, (string) $validated['card_id']);
+            $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: true);
+        }
+
+        $limit = (int) ($validated['limit'] ?? 50);
+        $page = (int) ($validated['page'] ?? 1);
+        $sort = (string) ($validated['sort'] ?? 'desc');
+
+        $query = VirtualCardTransaction::query()
+            ->where('user_id', $request->user()->id)
+            ->with('card');
+
+        if ($card instanceof VirtualCard) {
+            $query->where('virtual_card_id', $card->id);
+        }
+        if (! empty($validated['direction'])) {
+            $query->where('direction', strtolower((string) $validated['direction']));
+        }
+        if (! empty($validated['status'])) {
+            $query->where('status', strtolower((string) $validated['status']));
+        }
+        if (! empty($validated['type'])) {
+            $query->whereRaw('LOWER(type) = ?', [strtolower((string) $validated['type'])]);
+        }
+        if (! empty($validated['search'])) {
+            $term = '%'.strtolower(trim((string) $validated['search'])).'%';
+            $query->where(function ($builder) use ($term): void {
+                $builder->whereRaw('LOWER(transaction_id) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(provider_ref) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(merchant) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(note) LIKE ?', [$term]);
+            });
+        }
+        if (! empty($validated['from'])) {
+            $query->where('posted_at', '>=', Carbon::parse((string) $validated['from'])->startOfDay());
+        }
+        if (! empty($validated['to'])) {
+            $query->where('posted_at', '<=', Carbon::parse((string) $validated['to'])->endOfDay());
+        }
+
+        $rows = $query
+            ->orderBy('posted_at', $sort)
+            ->orderBy('id', $sort)
+            ->paginate($limit, ['*'], 'page', $page);
+
+        return response()->json([
+            'transactions' => collect($rows->items())->map(fn (VirtualCardTransaction $row) => $this->mapTransactionRow($row))->values(),
+            'pagination' => [
+                'page' => $rows->currentPage(),
+                'total_pages' => $rows->lastPage(),
+                'total' => $rows->total(),
+                'limit' => $rows->perPage(),
+            ],
+        ]);
+    }
+
+    public function transactionExport(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'card_id' => ['nullable', 'string', 'max:160'],
+            'direction' => ['nullable', 'in:debit,credit'],
+            'status' => ['nullable', 'string', 'max:80'],
+            'type' => ['nullable', 'string', 'max:80'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+            'sort' => ['nullable', 'in:asc,desc'],
+            'format' => ['nullable', 'in:csv,json'],
+        ]);
+
+        $query = VirtualCardTransaction::query()
+            ->where('user_id', $request->user()->id)
+            ->with('card');
+
+        if (! empty($validated['card_id'])) {
+            $card = $this->findUserCard($request, (string) $validated['card_id']);
+            $query->where('virtual_card_id', $card->id);
+        }
+        if (! empty($validated['direction'])) {
+            $query->where('direction', strtolower((string) $validated['direction']));
+        }
+        if (! empty($validated['status'])) {
+            $query->where('status', strtolower((string) $validated['status']));
+        }
+        if (! empty($validated['type'])) {
+            $query->whereRaw('LOWER(type) = ?', [strtolower((string) $validated['type'])]);
+        }
+        if (! empty($validated['search'])) {
+            $term = '%'.strtolower(trim((string) $validated['search'])).'%';
+            $query->where(function ($builder) use ($term): void {
+                $builder->whereRaw('LOWER(transaction_id) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(provider_ref) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(merchant) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(note) LIKE ?', [$term]);
+            });
+        }
+        if (! empty($validated['from'])) {
+            $query->where('posted_at', '>=', Carbon::parse((string) $validated['from'])->startOfDay());
+        }
+        if (! empty($validated['to'])) {
+            $query->where('posted_at', '<=', Carbon::parse((string) $validated['to'])->endOfDay());
+        }
+
+        $sort = (string) ($validated['sort'] ?? 'desc');
+        $rows = $query
+            ->orderBy('posted_at', $sort)
+            ->orderBy('id', $sort)
+            ->limit(2000)
+            ->get();
+
+        $format = strtolower((string) ($validated['format'] ?? 'csv'));
+        $filenameDate = now()->format('Ymd-His');
+
+        if ($format === 'json') {
+            $payload = [
+                'generated_at' => now()->toIso8601String(),
+                'count' => $rows->count(),
+                'transactions' => $rows->map(fn (VirtualCardTransaction $row) => $this->mapTransactionRow($row))->values(),
+            ];
+            $content = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) ?: '{}';
+
+            return response()->json([
+                'filename' => "virtual-card-transactions-{$filenameDate}.json",
+                'mime_type' => 'application/json',
+                'content_base64' => base64_encode($content),
+                'count' => $rows->count(),
+            ]);
+        }
+
+        $lines = [
+            'transaction_id,provider_ref,card_name,card_id,merchant,type,direction,amount,currency,status,posted_at,note',
+        ];
+
+        foreach ($rows as $row) {
+            $lines[] = implode(',', [
+                $this->csvValue((string) ($row->transaction_id ?: $row->id)),
+                $this->csvValue((string) ($row->provider_ref ?: '')),
+                $this->csvValue((string) ($row->card?->name ?: 'Virtual Card')),
+                $this->csvValue((string) ($row->card?->provider_card_id ?: $row->virtual_card_id)),
+                $this->csvValue((string) ($row->merchant ?: '')),
+                $this->csvValue((string) $row->type),
+                $this->csvValue((string) $row->direction),
+                $this->csvValue(number_format((float) $row->amount, 2, '.', '')),
+                $this->csvValue((string) $row->currency),
+                $this->csvValue((string) $row->status),
+                $this->csvValue(optional($row->posted_at)->toIso8601String() ?? optional($row->created_at)->toIso8601String() ?? ''),
+                $this->csvValue((string) ($row->note ?: '')),
+            ]);
+        }
+
+        $csv = implode("\n", $lines);
+
+        return response()->json([
+            'filename' => "virtual-card-transactions-{$filenameDate}.csv",
+            'mime_type' => 'text/csv',
+            'content_base64' => base64_encode($csv),
+            'count' => $rows->count(),
+        ]);
+    }
+
+    public function transactionDetails(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'card_id' => ['nullable', 'string', 'max:160'],
+        ]);
+
+        $query = VirtualCardTransaction::query()
+            ->where('user_id', $request->user()->id)
+            ->with('card');
+
+        if (! empty($validated['card_id'])) {
+            $card = $this->findUserCard($request, (string) $validated['card_id']);
+            $query->where('virtual_card_id', $card->id);
+        }
+
+        $item = $query
+            ->where(function ($builder) use ($id): void {
+                $builder->where('id', $id)
+                    ->orWhere('transaction_id', $id)
+                    ->orWhere('provider_ref', $id);
+            })
+            ->latest('id')
+            ->first();
+
+        if (! $item instanceof VirtualCardTransaction) {
+            return response()->json([
+                'message' => 'Virtual card transaction not found.',
+            ], 404);
+        }
+
+        return response()->json([
+            'transaction' => $this->mapTransactionRow($item),
+        ]);
+    }
+
+    private function findUserCard(Request $request, string $id): VirtualCard
+    {
+        $lookup = trim($id);
+        $card = $request->user()
+            ->virtualCards()
+            ->where(function ($builder) use ($lookup): void {
+                $builder->where('id', $lookup)
+                    ->orWhere('provider_card_id', $lookup);
+            })
+            ->latest('id')
+            ->first();
+
+        abort_unless($card instanceof VirtualCard, 404);
+
+        return $card;
+    }
+
+    private function assertPin($user, string $pin): void
+    {
+        if (! $user->transaction_pin) {
+            throw ValidationException::withMessages([
+                'pin' => ['Transaction PIN is not set for this account.'],
+            ]);
+        }
+
+        if ($pin === '' || ! Hash::check($pin, (string) $user->transaction_pin)) {
+            throw ValidationException::withMessages([
+                'pin' => ['Invalid transaction PIN.'],
+            ]);
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function buildUpgradeLimitProfile(User $user, VirtualCard $card): array
+    {
+        $meta = is_array($card->meta) ? $card->meta : [];
+        $bankMeta = [];
+        $latestBankAccount = UserBankAccount::query()
+            ->where('user_id', $user->id)
+            ->latest('id')
+            ->first();
+        if ($latestBankAccount instanceof UserBankAccount) {
+            $bankMeta = is_array($latestBankAccount->meta) ? $latestBankAccount->meta : [];
+        }
+
+        [$firstName, $lastName] = $this->splitUserName($user);
+        $addressLine = trim((string) ($user->address ?: ($bankMeta['address'] ?? '')));
+        $city = trim((string) ($user->city ?: ($bankMeta['city'] ?? '')));
+        $state = trim((string) ($user->state ?: ($bankMeta['state'] ?? '')));
+        $postalCode = trim((string) ($user->zip ?: ($bankMeta['postal_code'] ?? $bankMeta['zip'] ?? '')));
+        $country = strtoupper(trim((string) ($user->country_code ?: ($bankMeta['country_code'] ?? $bankMeta['country'] ?? ''))));
+        $dateOfBirth = $this->resolveUpgradeLimitDateOfBirth($user, $bankMeta);
+
+        $profile = [
+            'customerId' => trim((string) (
+                $card->provider_customer_id
+                ?: ($meta['provider_customer_id'] ?? '')
+                ?: data_get($meta, 'provider_details.customer_id')
+                ?: data_get($meta, 'provider_payload_last.response.customer_id')
+                ?: data_get($meta, 'provider_payload_last.data.customer_id')
+            )),
+            'cardUserId' => trim((string) (
+                $meta['provider_card_user_id'] ?? ''
+                ?: data_get($meta, 'provider_details.card_user_id')
+                ?: data_get($meta, 'provider_payload_last.response.card_user_id')
+                ?: data_get($meta, 'provider_payload_last.data.card_user_id')
+            )),
+            'firstName' => $firstName,
+            'lastName' => $lastName,
+            'dateOfBirth' => $dateOfBirth,
+            'line1' => $addressLine,
+            'city' => $city,
+            'state' => $state,
+            'postalCode' => $postalCode,
+            'zipCode' => $postalCode,
+            'country' => $country,
+            'email' => strtolower(trim((string) $user->email)),
+            'phoneNumber' => trim((string) $user->phone),
+        ];
+
+        $missing = [];
+        foreach ([
+            'customerId' => 'provider customer reference',
+            'cardUserId' => 'provider card user reference',
+            'firstName' => 'first name',
+            'lastName' => 'last name',
+            'dateOfBirth' => 'date of birth',
+            'line1' => 'address',
+        ] as $key => $label) {
+            if (trim((string) ($profile[$key] ?? '')) === '') {
+                $missing[] = $label;
+            }
+        }
+
+        if ($missing !== []) {
+            throw ValidationException::withMessages([
+                'card' => [
+                    'Complete your profile and approved verification details before upgrading the card limit. Missing: '
+                    .implode(', ', $missing)
+                    .'.',
+                ],
+            ]);
+        }
+
+        return $profile;
+    }
+
+    /**
+     * @param  array<string, mixed>  $bankMeta
+     */
+    private function resolveUpgradeLimitDateOfBirth(User $user, array $bankMeta = []): string
+    {
+        $candidateValues = [
+            $bankMeta['dob'] ?? null,
+        ];
+
+        $latestApprovedKyc = KycSubmission::query()
+            ->where('user_id', $user->id)
+            ->whereRaw('LOWER(status) = ?', ['approved'])
+            ->latest('id')
+            ->first();
+
+        $providerPayload = $latestApprovedKyc instanceof KycSubmission && is_array($latestApprovedKyc->provider_payload)
+            ? $latestApprovedKyc->provider_payload
+            : [];
+
+        $candidateValues[] = $this->searchPayloadValue(
+            $providerPayload,
+            ['date_of_birth', 'dateofbirth', 'dob', 'birth_date', 'birthdate'],
+        );
+
+        foreach ($candidateValues as $candidate) {
+            $normalized = $this->normalizeDateForProvider($candidate);
+            if ($normalized !== '') {
+                return $normalized;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<int, string>  $candidateKeys
+     */
+    private function searchPayloadValue(array $payload, array $candidateKeys): ?string
+    {
+        $normalizedKeys = array_map(
+            fn (string $key): string => $this->normalizeLookupKey($key),
+            $candidateKeys,
+        );
+
+        foreach ($payload as $key => $value) {
+            if (is_string($key) && in_array($this->normalizeLookupKey($key), $normalizedKeys, true) && is_scalar($value)) {
+                $stringValue = trim((string) $value);
+                if ($stringValue !== '') {
+                    return $stringValue;
+                }
+            }
+
+            if (is_array($value)) {
+                $nested = $this->searchPayloadValue($value, $candidateKeys);
+                if ($nested !== null) {
+                    return $nested;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeDateForProvider(mixed $value): string
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return '';
+        }
+
+        try {
+            return Carbon::parse($raw)->format('Y-m-d');
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    private function normalizeLookupKey(string $value): string
+    {
+        return strtolower((string) preg_replace('/[^a-z0-9]+/', '', $value));
+    }
+
+    /**
+     * @return array{0:string,1:string}
+     */
+    private function splitUserName(User $user): array
+    {
+        $firstName = trim((string) $user->firstname);
+        $lastName = trim((string) $user->lastname);
+        if ($firstName !== '' && $lastName !== '') {
+            return [$firstName, $lastName];
+        }
+
+        $fullName = trim((string) $user->name);
+        if ($fullName === '') {
+            return [$firstName, $lastName];
+        }
+
+        $parts = preg_split('/\s+/', $fullName) ?: [];
+        if ($firstName === '' && $parts !== []) {
+            $firstName = (string) array_shift($parts);
+        }
+        if ($lastName === '' && $parts !== []) {
+            $lastName = implode(' ', $parts);
+        }
+
+        return [trim($firstName), trim($lastName)];
+    }
+
+    private function transformCard(VirtualCard $card): array
+    {
+        $meta = is_array($card->meta) ? $card->meta : [];
+        $controls = is_array($card->controls) ? $card->controls : [];
+        $providerStatus = $this->normalizeSandboxCardStatus(
+            strtolower((string) ($meta['provider_status'] ?? $card->status)),
+        );
+
+        return [
+            'id' => (string) $card->id,
+            'card_id' => (string) ($card->provider_card_id ?: $card->id),
+            'name' => (string) $card->name,
+            'holder_name' => (string) $card->holder_name,
+            'last4' => (string) ($card->last4 ?: '0000'),
+            'balance' => (float) $card->balance,
+            'currency' => strtoupper((string) $card->currency),
+            'valid_from' => (string) ($card->valid_from ?: '--/--'),
+            'valid_thru' => (string) ($card->valid_thru ?: '--/--'),
+            'status' => (string) $card->status,
+            'provider_status' => $providerStatus,
+            'controls' => [
+                'freeze_card' => (bool) ($controls['freeze_card'] ?? false),
+                'online_enabled' => (bool) ($controls['online_enabled'] ?? true),
+                'atm_enabled' => (bool) ($controls['atm_enabled'] ?? false),
+            ],
+            'metadata' => [
+                'provider' => (string) ($card->provider ?: 'strowallet'),
+                'provider_ref' => (string) ($meta['provider_reference'] ?? ''),
+                'provider_card_id' => (string) ($card->provider_card_id ?: ''),
+                'provider_customer_id' => (string) ($card->provider_customer_id ?: ''),
+                'provider_card_user_id' => (string) ($meta['provider_card_user_id'] ?? ''),
+                'provider_synced_at' => (string) ($meta['provider_sync_at'] ?? ''),
+                'canceled_at' => optional($card->canceled_at)->toIso8601String(),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     */
+    private function syncCardFromProviderDetails(VirtualCard $card, array $providerPayload): VirtualCard
+    {
+        $details = $this->extractCardDetailsPayload($providerPayload);
+        $digitsOnly = $this->sanitizeCardNumber((string) (
+            data_get($details, 'card_number')
+            ?: data_get($details, 'pan')
+            ?: data_get($details, 'full_pan')
+            ?: ''
+        ));
+        $last4 = $digitsOnly !== '' ? substr($digitsOnly, -4) : ((string) $card->last4 ?: null);
+        $expiry = trim((string) (
+            data_get($details, 'expiry')
+            ?: data_get($details, 'valid_thru')
+            ?: ''
+        ));
+        [$month, $year] = $this->parseExpiry($expiry);
+
+        $status = $this->normalizeSandboxCardStatus(
+            $this->extractProviderStatus($providerPayload, (string) $card->status, $details),
+        );
+        $balance = $this->extractProviderBalance($providerPayload, $details);
+        $providerCardId = $this->extractProviderCardId($providerPayload, $details);
+        $providerCustomerId = $this->extractProviderCustomerId($providerPayload, $details);
+        $providerCardUserId = $this->extractProviderCardUserId($providerPayload, $details);
+        $providerReference = $this->extractProviderReference($providerPayload, $details);
+        $validFrom = trim((string) (
+            data_get($details, 'valid_from')
+            ?: data_get($details, 'start_date')
+            ?: ''
+        ));
+
+        $meta = array_merge((array) $card->meta, [
+            'provider_status' => $status,
+            'provider_reference' => $providerReference,
+            'provider_card_user_id' => $providerCardUserId,
+            'provider_details' => Arr::only($details, [
+                'card_id',
+                'card_user_id',
+                'reference',
+                'card_status',
+                'last4',
+                'expiry',
+                'balance',
+                'card_brand',
+                'card_type',
+            ]),
+            'provider_payload_last' => Arr::only($providerPayload, ['success', 'message', 'response', 'data']),
+            'provider_sync_at' => now()->toIso8601String(),
+        ]);
+
+        $card->update([
+            'provider_card_id' => $providerCardId !== '' ? $providerCardId : $card->provider_card_id,
+            'provider_customer_id' => $providerCustomerId !== '' ? $providerCustomerId : $card->provider_customer_id,
+            'status' => $status,
+            'balance' => round(max($balance ?? (float) $card->balance, 0), 2),
+            'last4' => $last4,
+            'valid_from' => $validFrom !== ''
+                ? $validFrom
+                : ($card->valid_from ?: ($month !== null && $year !== null ? sprintf('%02d/%02d', 1, $year % 100) : null)),
+            'valid_thru' => $expiry !== '' ? $expiry : $card->valid_thru,
+            'meta' => $meta,
+        ]);
+
+        return $card;
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @return array<string, mixed>
+     */
+    private function extractCardDetailsPayload(array $providerPayload): array
+    {
+        $details = data_get($providerPayload, 'response.card_detail');
+        if (is_array($details)) {
+            return $details;
+        }
+
+        $details = data_get($providerPayload, 'response.card');
+        if (is_array($details)) {
+            return $details;
+        }
+
+        $details = data_get($providerPayload, 'data.card');
+        if (is_array($details)) {
+            return $details;
+        }
+
+        $details = data_get($providerPayload, 'card');
+        if (is_array($details)) {
+            return $details;
+        }
+
+        $details = data_get($providerPayload, 'response');
+        if (is_array($details) && $this->looksLikeCardDetails($details)) {
+            return $details;
+        }
+
+        $details = data_get($providerPayload, 'data');
+        if (is_array($details) && $this->looksLikeCardDetails($details)) {
+            return $details;
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function looksLikeCardDetails(array $payload): bool
+    {
+        return
+            isset($payload['card_id'])
+            || isset($payload['cardId'])
+            || isset($payload['card_number'])
+            || isset($payload['pan'])
+            || isset($payload['card_status'])
+            || isset($payload['expiry']);
+    }
+
+    private function syncCardFromProviderIfNeeded(
+        VirtualCard $card,
+        StrowalletVirtualCardService $strowallet,
+        bool $force = false,
+        bool $withTransactions = false,
+        int $minimumIntervalSeconds = 45,
+    ): bool {
+        if ($this->isStrowalletSandboxMode()) {
+            return false;
+        }
+
+        $providerCardId = trim((string) $card->provider_card_id);
+        if ($providerCardId === '') {
+            return false;
+        }
+
+        if (! $force && ! $this->shouldSyncCardFromProvider($card, $minimumIntervalSeconds)) {
+            return false;
+        }
+
+        try {
+            $detailsPayload = $strowallet->fetchCardDetails($providerCardId);
+            $this->syncCardFromProviderDetails($card, $detailsPayload);
+            if ($withTransactions) {
+                $this->syncProviderTransactions($card, $strowallet);
+            }
+
+            return true;
+        } catch (RuntimeException) {
+            return false;
+        }
+    }
+
+    private function shouldSyncCardFromProvider(VirtualCard $card, int $minimumIntervalSeconds = 45): bool
+    {
+        $meta = (array) $card->meta;
+        $lastSyncAt = trim((string) ($meta['provider_sync_at'] ?? ''));
+        if ($lastSyncAt === '') {
+            return true;
+        }
+
+        try {
+            $lastSync = Carbon::parse($lastSyncAt);
+        } catch (\Throwable) {
+            return true;
+        }
+
+        return $lastSync->lte(now()->subSeconds(max($minimumIntervalSeconds, 0)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @param  array<string, mixed>  $details
+     */
+    private function extractProviderCardId(array $providerPayload, array $details = []): string
+    {
+        return trim((string) (
+            data_get($details, 'card_id')
+            ?: data_get($details, 'cardId')
+            ?: data_get($details, 'id')
+            ?: data_get($providerPayload, 'response.card_id')
+            ?: data_get($providerPayload, 'response.cardId')
+            ?: data_get($providerPayload, 'response.id')
+            ?: data_get($providerPayload, 'data.card_id')
+            ?: data_get($providerPayload, 'data.cardId')
+            ?: data_get($providerPayload, 'data.card.id')
+            ?: data_get($providerPayload, 'card.card_id')
+            ?: data_get($providerPayload, 'card.id')
+            ?: ''
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @param  array<string, mixed>  $details
+     */
+    private function extractProviderCustomerId(array $providerPayload, array $details = []): ?string
+    {
+        $value = trim((string) (
+            data_get($details, 'customer_id')
+            ?: data_get($details, 'customerId')
+            ?: data_get($providerPayload, 'response.customer_id')
+            ?: data_get($providerPayload, 'response.customerId')
+            ?: data_get($providerPayload, 'data.customer_id')
+            ?: data_get($providerPayload, 'data.customerId')
+            ?: data_get($providerPayload, 'card.customer_id')
+            ?: data_get($providerPayload, 'card.customerId')
+            ?: ''
+        ));
+
+        return $value !== '' ? $value : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @param  array<string, mixed>  $details
+     */
+    private function extractProviderCardUserId(array $providerPayload, array $details = []): ?string
+    {
+        $value = trim((string) (
+            data_get($details, 'card_user_id')
+            ?: data_get($details, 'cardUserId')
+            ?: data_get($providerPayload, 'response.card_user_id')
+            ?: data_get($providerPayload, 'response.cardUserId')
+            ?: data_get($providerPayload, 'data.card_user_id')
+            ?: data_get($providerPayload, 'data.cardUserId')
+            ?: data_get($providerPayload, 'card.card_user_id')
+            ?: data_get($providerPayload, 'card.cardUserId')
+            ?: ''
+        ));
+
+        return $value !== '' ? $value : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @param  array<string, mixed>  $details
+     */
+    private function extractProviderReference(array $providerPayload, array $details = []): string
+    {
+        return trim((string) (
+            data_get($details, 'reference')
+            ?: data_get($details, 'provider_ref')
+            ?: data_get($details, 'provider_reference')
+            ?: data_get($providerPayload, 'response.reference')
+            ?: data_get($providerPayload, 'response.provider_ref')
+            ?: data_get($providerPayload, 'response.provider_reference')
+            ?: data_get($providerPayload, 'data.reference')
+            ?: data_get($providerPayload, 'data.provider_ref')
+            ?: data_get($providerPayload, 'provider_ref')
+            ?: data_get($providerPayload, 'reference')
+            ?: ''
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @param  array<string, mixed>  $details
+     */
+    private function extractProviderStatus(array $providerPayload, string $fallback, array $details = []): string
+    {
+        $rawStatus = trim((string) (
+            data_get($details, 'card_status')
+            ?: data_get($details, 'status')
+            ?: data_get($providerPayload, 'response.card_status')
+            ?: data_get($providerPayload, 'response.status')
+            ?: data_get($providerPayload, 'data.card_status')
+            ?: data_get($providerPayload, 'data.status')
+            ?: data_get($providerPayload, 'status')
+            ?: $fallback
+        ));
+
+        return $this->normalizeCardStatus($rawStatus, $fallback);
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @param  array<string, mixed>  $details
+     */
+    private function extractProviderBalance(array $providerPayload, array $details = []): ?float
+    {
+        $raw = data_get($details, 'balance')
+            ?? data_get($details, 'available_balance')
+            ?? data_get($details, 'card_balance')
+            ?? data_get($providerPayload, 'response.balance')
+            ?? data_get($providerPayload, 'response.card_balance')
+            ?? data_get($providerPayload, 'data.balance')
+            ?? data_get($providerPayload, 'data.card.balance')
+            ?? null;
+
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        return (float) $raw;
+    }
+
+    private function normalizeCardStatus(string $status, string $fallback = 'active'): string
+    {
+        $normalized = strtolower(trim($status));
+        if ($normalized === '') {
+            return strtolower(trim($fallback)) ?: 'active';
+        }
+
+        if (str_contains($normalized, 'cancel')) {
+            return 'canceled';
+        }
+        if (str_contains($normalized, 'freeze')) {
+            return 'frozen';
+        }
+        if (in_array($normalized, ['active', 'inactive', 'pending', 'suspended', 'blocked', 'failed'], true)) {
+            return $normalized;
+        }
+
+        return $normalized;
+    }
+
+    private function normalizeSandboxCardStatus(string $status): string
+    {
+        $normalized = strtolower(trim($status));
+
+        if ($this->isStrowalletSandboxMode() && $normalized === 'pending') {
+            return 'active';
+        }
+
+        return $normalized !== '' ? $normalized : 'active';
+    }
+
+    private function isStrowalletSandboxMode(): bool
+    {
+        $mode = strtolower(trim((string) (
+            ProviderSetting::resolve()?->strowallet_mode
+            ?: config('services.strowallet.mode', '')
+        )));
+
+        return in_array($mode, ['sandbox', 'test'], true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $providerPayload
+     * @return array<int, array<string, mixed>>
+     */
+    private function normalizeProviderTransactions(array $providerPayload): array
+    {
+        $rows = data_get($providerPayload, 'response.card_transactions');
+        if (! is_array($rows)) {
+            $rows = data_get($providerPayload, 'response.transactions');
+        }
+        if (! is_array($rows)) {
+            $rows = data_get($providerPayload, 'data.transactions');
+        }
+        if (! is_array($rows)) {
+            $rows = data_get($providerPayload, 'transactions');
+        }
+        if (! is_array($rows)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $amountRaw = (float) (
+                $row['amount']
+                ?? $row['transaction_amount']
+                ?? $row['value']
+                ?? 0
+            );
+            $direction = strtolower(trim((string) ($row['direction'] ?? '')));
+            if ($direction === '') {
+                $direction = $amountRaw >= 0 ? 'debit' : 'credit';
+            }
+            $amount = abs($amountRaw);
+
+            $postedAtRaw = (string) (
+                $row['created_at']
+                ?? $row['createdAt']
+                ?? $row['date']
+                ?? $row['timestamp']
+                ?? ''
+            );
+
+            $transactionId = trim((string) (
+                $row['transaction_id']
+                ?? $row['id']
+                ?? $row['reference']
+                ?? ''
+            ));
+            $providerRef = trim((string) (
+                $row['provider_ref']
+                ?? $row['reference']
+                ?? $row['provider_reference']
+                ?? ''
+            ));
+            if ($transactionId === '' && $providerRef !== '') {
+                $transactionId = $providerRef;
+            }
+            if ($transactionId === '') {
+                $transactionId = 'sw-'.md5(json_encode($row));
+            }
+
+            $normalized[] = [
+                'transaction_id' => $transactionId,
+                'provider_ref' => $providerRef !== '' ? $providerRef : $transactionId,
+                'type' => strtolower((string) ($row['type'] ?? $row['transaction_type'] ?? 'transaction')),
+                'direction' => in_array($direction, ['debit', 'credit'], true) ? $direction : 'debit',
+                'amount' => round($amount, 2),
+                'currency' => strtoupper((string) ($row['currency'] ?? 'USD')),
+                'merchant' => (string) ($row['merchant'] ?? $row['merchant_name'] ?? $row['title'] ?? 'Card activity'),
+                'note' => (string) ($row['note'] ?? $row['description'] ?? ''),
+                'status' => strtolower((string) ($row['status'] ?? 'completed')),
+                'posted_at' => $postedAtRaw,
+                'raw' => $row,
+            ];
+        }
+
+        return $normalized;
+    }
+
+    private function syncProviderTransactions(
+        VirtualCard $card,
+        StrowalletVirtualCardService $strowallet,
+    ): void {
+        $providerCardId = trim((string) $card->provider_card_id);
+        if ($providerCardId === '') {
+            return;
+        }
+
+        try {
+            $providerPayload = $strowallet->fetchCardTransactions($providerCardId);
+        } catch (RuntimeException) {
+            return;
+        }
+
+        $rows = $this->normalizeProviderTransactions($providerPayload);
+        $syncedCount = 0;
+        foreach ($rows as $row) {
+            $postedAt = null;
+            if (trim((string) $row['posted_at']) !== '') {
+                try {
+                    $postedAt = Carbon::parse((string) $row['posted_at']);
+                } catch (\Throwable) {
+                    $postedAt = null;
+                }
+            }
+
+            VirtualCardTransaction::query()->updateOrCreate(
+                [
+                    'virtual_card_id' => $card->id,
+                    'transaction_id' => (string) $row['transaction_id'],
+                ],
+                [
+                    'user_id' => $card->user_id,
+                    'provider_ref' => (string) $row['provider_ref'],
+                    'type' => (string) $row['type'],
+                    'direction' => (string) $row['direction'],
+                    'amount' => (float) $row['amount'],
+                    'currency' => (string) $row['currency'],
+                    'merchant' => (string) $row['merchant'],
+                    'note' => (string) $row['note'],
+                    'status' => (string) $row['status'],
+                    'meta' => ['provider_row' => $row['raw']],
+                    'posted_at' => $postedAt ?? now(),
+                ],
+            );
+            $syncedCount++;
+        }
+
+        $card->update([
+            'meta' => array_merge((array) $card->meta, [
+                'provider_transactions_sync_at' => now()->toIso8601String(),
+                'provider_transactions_synced_count' => $syncedCount,
+            ]),
+        ]);
+    }
+
+    private function mapTransactionRow(VirtualCardTransaction $row): array
+    {
+        $card = $row->relationLoaded('card') ? $row->card : $row->card()->first();
+        $cardId = $card?->provider_card_id ?: (string) $row->virtual_card_id;
+        $cardName = $card?->name ?: 'Virtual Card';
+
+        return [
+            'id' => (string) $row->id,
+            'transaction_id' => (string) ($row->transaction_id ?: $row->id),
+            'provider_ref' => (string) ($row->provider_ref ?: ''),
+            'card_id' => (string) $cardId,
+            'card_name' => (string) $cardName,
+            'card' => [
+                'id' => (string) ($card?->id ?: $row->virtual_card_id),
+                'card_id' => (string) $cardId,
+                'name' => (string) $cardName,
+            ],
+            'merchant' => (string) ($row->merchant ?: 'Card activity'),
+            'note' => (string) ($row->note ?: ''),
+            'type' => (string) $row->type,
+            'direction' => (string) $row->direction,
+            'amount' => (float) $row->amount,
+            'currency' => strtoupper((string) $row->currency),
+            'status' => (string) $row->status,
+            'provider_reference' => (string) ($row->provider_ref ?: ''),
+            'created_at' => optional($row->posted_at)->toIso8601String() ?? optional($row->created_at)->toIso8601String(),
+            'created_at_diff' => optional($row->posted_at)->toIso8601String() ?? optional($row->created_at)->toIso8601String(),
+        ];
+    }
+
+    private function notifyCardEvent(
+        User $user,
+        VirtualCard $card,
+        string $title,
+        string $message,
+        string $type,
+    ): void {
+        $this->notifications->notify(
+            $user,
+            $title,
+            $message,
+            [
+                'category' => 'system',
+                'type' => $type,
+                'card_id' => $card->id,
+                'provider_card_id' => $card->provider_card_id,
+                'status' => strtoupper((string) $card->status),
+                'currency' => strtoupper((string) $card->currency),
+            ],
+            [
+                'category' => 'system',
+                'type' => $type,
+                'email_subject' => $title,
+            ],
+        );
+    }
+
+    private function sanitizeCardNumber(string $value): string
+    {
+        return preg_replace('/\D+/', '', $value) ?? '';
+    }
+
+    private function maskCardNumber(string $digitsOnly, string $last4): string
+    {
+        if ($digitsOnly === '' || strlen($digitsOnly) < 4) {
+            return '**** **** **** '.$last4;
+        }
+
+        return '**** **** **** '.substr($digitsOnly, -4);
+    }
+
+    /**
+     * @return array{0:int|null,1:int|null}
+     */
+    private function parseExpiry(string $expiry): array
+    {
+        if (preg_match('/^(?<month>\d{1,2})\/(?<year>\d{2,4})$/', trim($expiry), $matches) !== 1) {
+            return [null, null];
+        }
+
+        $month = (int) $matches['month'];
+        $year = (int) $matches['year'];
+        if ($year < 100) {
+            $year += 2000;
+        }
+
+        if ($month < 1 || $month > 12) {
+            return [null, null];
+        }
+
+        return [$month, $year];
+    }
+
+    private function csvValue(string $value): string
+    {
+        $escaped = str_replace('"', '""', $value);
+
+        return '"'.$escaped.'"';
+    }
+}

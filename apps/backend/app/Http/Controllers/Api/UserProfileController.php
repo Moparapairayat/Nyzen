@@ -1,0 +1,1161 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Country;
+use App\Models\KycSubmission;
+use App\Models\User;
+use App\Models\UserAppPreference;
+use App\Models\UserDeviceToken;
+use App\Models\UserNotification;
+use App\Models\UserNotificationSetting;
+use App\Models\UserPrivacyPreference;
+use App\Services\BenefitOfferService;
+use App\Services\StatementService;
+use App\Services\UserNotificationService;
+use App\Services\WalletFlowService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
+
+class UserProfileController extends Controller
+{
+    public function __construct(
+        private readonly WalletFlowService $walletFlow,
+        private readonly UserNotificationService $notifications,
+        private readonly StatementService $statementService,
+        private readonly BenefitOfferService $benefitOffers,
+    ) {}
+
+    public function userInfo(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user()->fresh();
+
+        return response()->json([
+            'user' => $this->serializeUserProfile($user),
+        ]);
+    }
+
+    public function profileSetting(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:120'],
+            'firstname' => ['nullable', 'string', 'max:80'],
+            'lastname' => ['nullable', 'string', 'max:80'],
+            'username' => ['nullable', 'string', 'min:3', 'max:40', 'regex:/^[a-z][a-z0-9._]*$/'],
+            'mobile' => ['nullable', 'string', 'max:25'],
+            'country_code' => ['nullable', 'string', 'size:2'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:80'],
+            'state' => ['nullable', 'string', 'max:80'],
+            'zip' => ['nullable', 'string', 'max:20'],
+            'gender' => ['nullable', 'string', 'max:20'],
+            'image' => ['nullable', 'string', 'max:255'],
+            'remove_avatar' => ['nullable', 'boolean'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $updates = [];
+
+        if (array_key_exists('username', $validated)) {
+            $username = strtolower(trim((string) $validated['username']));
+            if ($username !== '') {
+                $exists = User::query()
+                    ->whereRaw('LOWER(username) = ?', [$username])
+                    ->where('id', '!=', $user->id)
+                    ->exists();
+                if ($exists) {
+                    throw ValidationException::withMessages([
+                        'username' => ['This username is already in use.'],
+                    ]);
+                }
+            }
+            $updates['username'] = $username !== '' ? $username : null;
+        }
+
+        if (array_key_exists('mobile', $validated)) {
+            $mobile = trim((string) $validated['mobile']);
+            if ($mobile !== '') {
+                $exists = User::query()
+                    ->where('id', '!=', $user->id)
+                    ->where(function ($builder) use ($mobile): void {
+                        $builder->where('phone', $mobile)
+                            ->orWhereRaw("REPLACE(phone, '+', '') = ?", [ltrim($mobile, '+')]);
+                    })
+                    ->exists();
+                if ($exists) {
+                    throw ValidationException::withMessages([
+                        'mobile' => ['This mobile number is already in use.'],
+                    ]);
+                }
+                $updates['phone'] = $mobile;
+            } else {
+                $updates['phone'] = null;
+            }
+        }
+
+        if (array_key_exists('country_code', $validated)) {
+            $countryCode = strtoupper(trim((string) $validated['country_code']));
+            if ($countryCode !== '') {
+                $country = Country::query()
+                    ->whereRaw('UPPER(code) = ?', [$countryCode])
+                    ->first();
+                if (! $country) {
+                    throw ValidationException::withMessages([
+                        'country_code' => ['Selected country is invalid.'],
+                    ]);
+                }
+                $updates['country_code'] = $countryCode;
+            } else {
+                $updates['country_code'] = null;
+            }
+        }
+
+        foreach (['firstname', 'lastname', 'address', 'city', 'state', 'zip', 'gender'] as $field) {
+            if (! array_key_exists($field, $validated)) {
+                continue;
+            }
+            $value = trim((string) $validated[$field]);
+            $updates[$field] = $value !== '' ? $value : null;
+        }
+
+        if (
+            array_key_exists('name', $validated)
+            || array_key_exists('firstname', $validated)
+            || array_key_exists('lastname', $validated)
+        ) {
+            $name = trim((string) ($validated['name'] ?? ''));
+            $first = (string) ($updates['firstname'] ?? $user->firstname ?? '');
+            $last = (string) ($updates['lastname'] ?? $user->lastname ?? '');
+            if ($name === '') {
+                $name = trim(implode(' ', array_filter([$first, $last])));
+            }
+            if ($name !== '') {
+                $updates['name'] = $name;
+            }
+        }
+
+        if (! empty($validated['remove_avatar'])) {
+            $oldPath = trim((string) ($user->profile_photo_path ?? ''));
+            if ($oldPath !== '') {
+                Storage::disk('public')->delete($oldPath);
+            }
+            $updates['profile_photo_path'] = null;
+        }
+
+        if ($updates !== []) {
+            $user->fill($updates)->save();
+        }
+
+        return response()->json([
+            'user' => $this->serializeUserProfile($user->fresh()),
+        ]);
+    }
+
+    public function userDataSubmit(Request $request): JsonResponse
+    {
+        return $this->profileSetting($request);
+    }
+
+    public function uploadAvatar(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'avatar' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $oldPath = trim((string) ($user->profile_photo_path ?? ''));
+        if ($oldPath !== '') {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        $avatarFile = $validated['avatar'];
+        $path = $avatarFile->store('avatars', 'public');
+
+        $user->forceFill([
+            'profile_photo_path' => $path,
+        ])->save();
+
+        return response()->json([
+            'message' => 'Profile photo updated successfully.',
+            'avatar' => [
+                'path' => $path,
+                'url' => $this->publicAssetUrl($path),
+            ],
+            'user' => $this->serializeUserProfile($user->fresh()),
+        ]);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'string', 'min:8'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! Hash::check($validated['current_password'], (string) $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $user->update([
+            'password' => (string) $validated['new_password'],
+        ]);
+
+        return response()->json([
+            'message' => 'Password changed successfully.',
+            'ok' => true,
+        ]);
+    }
+
+    public function offersList(): JsonResponse
+    {
+        return response()->json(
+            $this->benefitOffers->listForUser(request()->user(), ['limit' => 24]),
+        );
+    }
+
+    public function notificationSettings(Request $request): JsonResponse
+    {
+        $settings = $this->ensureNotificationSettings($request->user()->id);
+
+        return response()->json($this->formatNotificationSettings($settings));
+    }
+
+    public function updateNotificationSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'push_enabled' => ['nullable', 'boolean'],
+            'email_enabled' => ['nullable', 'boolean'],
+            'sms_enabled' => ['nullable', 'boolean'],
+            'marketing_enabled' => ['nullable', 'boolean'],
+            'login_alerts' => ['nullable', 'boolean'],
+            'transaction_alerts' => ['nullable', 'boolean'],
+            'promo_alerts' => ['nullable', 'boolean'],
+            'email_alerts' => ['nullable', 'boolean'],
+            'sms_alerts' => ['nullable', 'boolean'],
+        ]);
+
+        $settings = $this->ensureNotificationSettings($request->user()->id);
+
+        $updates = [];
+        if (array_key_exists('push_enabled', $validated)) {
+            $updates['push_enabled'] = (bool) $validated['push_enabled'];
+        }
+        if (array_key_exists('email_enabled', $validated)) {
+            $updates['email_enabled'] = (bool) $validated['email_enabled'];
+        }
+        if (array_key_exists('sms_enabled', $validated)) {
+            $updates['sms_enabled'] = (bool) $validated['sms_enabled'];
+        }
+        if (array_key_exists('marketing_enabled', $validated)) {
+            $updates['marketing_enabled'] = (bool) $validated['marketing_enabled'];
+        }
+        if (array_key_exists('login_alerts', $validated)) {
+            $updates['login_alerts'] = (bool) $validated['login_alerts'];
+        }
+        if (array_key_exists('transaction_alerts', $validated)) {
+            $updates['transaction_alerts'] = (bool) $validated['transaction_alerts'];
+        }
+        if (array_key_exists('promo_alerts', $validated)) {
+            $updates['promo_alerts'] = (bool) $validated['promo_alerts'];
+            $updates['marketing_enabled'] = (bool) $validated['promo_alerts'];
+        }
+        if (array_key_exists('email_alerts', $validated)) {
+            $updates['email_enabled'] = (bool) $validated['email_alerts'];
+        }
+        if (array_key_exists('sms_alerts', $validated)) {
+            $updates['sms_enabled'] = (bool) $validated['sms_alerts'];
+        }
+
+        if ($updates !== []) {
+            $settings->update($updates);
+        }
+
+        return response()->json($this->formatNotificationSettings($settings->fresh()));
+    }
+
+    public function notifications(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'filter' => ['nullable', 'string', 'in:all,unread,read'],
+            'category' => ['nullable', 'string', 'in:all,transactions,security,offers,system'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
+        ]);
+
+        $filter = strtolower((string) ($validated['filter'] ?? 'all'));
+        $category = strtolower((string) ($validated['category'] ?? 'all'));
+        $limit = (int) ($validated['limit'] ?? 100);
+        $userId = (int) $request->user()->id;
+
+        $baseQuery = UserNotification::query()->where('user_id', $userId);
+        $totalCount = (clone $baseQuery)->count();
+        $unreadCount = (clone $baseQuery)->whereNull('read_at')->count();
+
+        if ($filter === 'unread') {
+            $baseQuery->whereNull('read_at');
+        } elseif ($filter === 'read') {
+            $baseQuery->whereNotNull('read_at');
+        }
+
+        $fetchLimit = max($limit, 100);
+        $items = (clone $baseQuery)
+            ->latest('id')
+            ->limit($fetchLimit)
+            ->get()
+            ->map(function (UserNotification $item): array {
+                $meta = is_array($item->meta) ? $item->meta : [];
+                $resolvedCategory = $this->resolveNotificationCategory($item, $meta);
+
+                return [
+                    'id' => $item->id,
+                    'title' => $item->title,
+                    'message' => $item->message,
+                    'details' => $item->message,
+                    'category' => $resolvedCategory,
+                    'type' => isset($meta['type']) ? (string) $meta['type'] : null,
+                    'created_at' => optional($item->created_at)?->toIso8601String(),
+                    'created_at_diff' => optional($item->created_at)?->diffForHumans(),
+                    'read_at' => optional($item->read_at)?->toIso8601String(),
+                    'meta' => $item->meta,
+                ];
+            });
+
+        if ($category !== 'all') {
+            $items = $items
+                ->filter(fn (array $row): bool => strtolower((string) ($row['category'] ?? '')) === $category)
+                ->values();
+        }
+
+        $items = $items
+            ->take($limit)
+            ->values()
+            ->all();
+
+        return response()->json([
+            'notifications' => $items,
+            'meta' => [
+                'total' => (int) $totalCount,
+                'unread' => (int) $unreadCount,
+                'read' => max((int) $totalCount - (int) $unreadCount, 0),
+                'returned' => count($items),
+                'filter' => $filter,
+                'category' => $category,
+            ],
+        ]);
+    }
+
+    public function notificationRead(Request $request, int $id): JsonResponse
+    {
+        $item = UserNotification::query()
+            ->where('user_id', $request->user()->id)
+            ->where('id', $id)
+            ->firstOrFail();
+
+        if (! $item->read_at) {
+            $item->update([
+                'read_at' => now(),
+            ]);
+        }
+
+        $unread = UserNotification::query()
+            ->where('user_id', $request->user()->id)
+            ->whereNull('read_at')
+            ->count();
+
+        return response()->json([
+            'ok' => true,
+            'id' => $item->id,
+            'read_at' => optional($item->fresh()->read_at)?->toIso8601String(),
+            'unread' => (int) $unread,
+        ]);
+    }
+
+    public function notificationReadAll(Request $request): JsonResponse
+    {
+        $updated = UserNotification::query()
+            ->where('user_id', $request->user()->id)
+            ->whereNull('read_at')
+            ->update([
+                'read_at' => now(),
+            ]);
+
+        $unread = UserNotification::query()
+            ->where('user_id', $request->user()->id)
+            ->whereNull('read_at')
+            ->count();
+
+        return response()->json([
+            'ok' => true,
+            'updated_count' => (int) $updated,
+            'unread' => (int) $unread,
+        ]);
+    }
+
+    public function activeDevices(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $currentTokenId = (int) ($user->currentAccessToken()?->id ?? 0);
+
+        $devices = $user->tokens()
+            ->orderByDesc('last_used_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (PersonalAccessToken $token) use ($currentTokenId): array {
+                $lastActiveAt = $token->last_used_at ?? $token->created_at;
+
+                return [
+                    'id' => $token->id,
+                    'name' => $this->deviceNameFromToken($token),
+                    'platform' => $this->platformFromToken($token),
+                    'location' => 'Unknown',
+                    'last_active_at' => optional($lastActiveAt)?->toIso8601String(),
+                    'last_active' => optional($lastActiveAt)?->diffForHumans(),
+                    'current' => $currentTokenId > 0 && $token->id === $currentTokenId,
+                ];
+            })
+            ->values()
+            ->all();
+
+        return response()->json([
+            'devices' => $devices,
+            'current_device_id' => $currentTokenId > 0 ? $currentTokenId : null,
+        ]);
+    }
+
+    public function revokeDevice(Request $request, int $id): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $target = $user->tokens()->where('id', $id)->first();
+        if (! $target) {
+            return response()->json([
+                'message' => 'Device session not found.',
+            ], 404);
+        }
+
+        $target->delete();
+
+        return response()->json([
+            'ok' => true,
+            'revoked_device_id' => $id,
+        ]);
+    }
+
+    public function revokeAllDevices(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $currentTokenId = (int) ($user->currentAccessToken()?->id ?? 0);
+
+        $query = $user->tokens();
+        if ($currentTokenId > 0) {
+            $query->where('id', '!=', $currentTokenId);
+        }
+        $revoked = $query->delete();
+
+        return response()->json([
+            'ok' => true,
+            'revoked_count' => (int) $revoked,
+            'current_device_id' => $currentTokenId > 0 ? $currentTokenId : null,
+        ]);
+    }
+
+    public function appPreferences(Request $request): JsonResponse
+    {
+        $settings = UserAppPreference::query()->firstOrCreate(
+            ['user_id' => $request->user()->id],
+            [
+                'currency' => 'USD',
+                'theme' => 'system',
+                'language' => 'en',
+                'balance_hidden' => false,
+                'haptics_enabled' => true,
+            ],
+        );
+
+        return response()->json([
+            'preferences' => [
+                'currency' => strtoupper((string) $settings->currency),
+                'theme' => (string) $settings->theme,
+                'language' => strtolower((string) ($settings->language ?: 'en')),
+                'balance_hidden' => (bool) $settings->balance_hidden,
+                'haptics_enabled' => (bool) $settings->haptics_enabled,
+            ],
+        ]);
+    }
+
+    public function updateAppPreferences(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+            'theme' => ['nullable', 'string', 'in:light,dark,system'],
+            'language' => ['nullable', 'string', 'in:en,bn'],
+            'balance_hidden' => ['nullable', 'boolean'],
+            'haptics_enabled' => ['nullable', 'boolean'],
+        ]);
+
+        $settings = UserAppPreference::query()->firstOrCreate(
+            ['user_id' => $request->user()->id],
+            [
+                'currency' => 'USD',
+                'theme' => 'system',
+                'language' => 'en',
+                'balance_hidden' => false,
+                'haptics_enabled' => true,
+            ],
+        );
+
+        $updates = [];
+        $nextCurrency = strtoupper((string) ($settings->currency ?: 'USD'));
+        if (array_key_exists('currency', $validated)) {
+            $nextCurrency = strtoupper((string) $validated['currency']);
+            $updates['currency'] = $nextCurrency;
+        }
+        if (array_key_exists('theme', $validated)) {
+            $updates['theme'] = (string) $validated['theme'];
+        }
+        if (array_key_exists('language', $validated)) {
+            $updates['language'] = strtolower((string) $validated['language']);
+        }
+        if (array_key_exists('balance_hidden', $validated)) {
+            $updates['balance_hidden'] = (bool) $validated['balance_hidden'];
+        }
+        if (array_key_exists('haptics_enabled', $validated)) {
+            $updates['haptics_enabled'] = (bool) $validated['haptics_enabled'];
+        }
+
+        if ($updates !== []) {
+            $settings->update($updates);
+        }
+
+        $fresh = $settings->fresh();
+        $walletSummary = array_key_exists('currency', $validated)
+            ? $this->walletFlow->consolidateBalances($request->user(), $nextCurrency)
+            : $this->walletFlow->summarizeWallets($request->user(), $nextCurrency);
+        $activeCurrency = (string) ($walletSummary['active_currency'] ?? $nextCurrency);
+        $wallet = is_array($walletSummary['wallet'] ?? null) ? $walletSummary['wallet'] : [];
+
+        return response()->json([
+            'preferences' => [
+                'currency' => strtoupper((string) ($fresh?->currency ?? 'USD')),
+                'theme' => (string) ($fresh?->theme ?? 'system'),
+                'language' => strtolower((string) (($fresh?->language ?? 'en'))),
+                'balance_hidden' => (bool) ($fresh?->balance_hidden ?? false),
+                'haptics_enabled' => (bool) ($fresh?->haptics_enabled ?? true),
+            ],
+            'wallet' => [
+                'available_balance' => (float) ($wallet['available_balance'] ?? 0),
+                'current_balance' => (float) ($wallet['current_balance'] ?? 0),
+                'ledger_balance' => (float) ($wallet['ledger_balance'] ?? 0),
+                'currency' => (string) ($wallet['currency'] ?? $activeCurrency),
+                'status' => (string) ($wallet['status'] ?? 'active'),
+            ],
+            'wallets' => $walletSummary['wallets'],
+            'supported_currencies' => $walletSummary['supported_currencies'],
+            'active_currency' => $activeCurrency,
+            'total_balance' => (float) ($walletSummary['total_balance'] ?? 0),
+        ]);
+    }
+
+    public function privacySettings(Request $request): JsonResponse
+    {
+        $settings = UserPrivacyPreference::query()->firstOrCreate(
+            ['user_id' => $request->user()->id],
+            [
+                'data_sharing_enabled' => false,
+                'analytics_enabled' => true,
+                'personalized_ads_enabled' => false,
+            ],
+        );
+
+        return response()->json([
+            'settings' => [
+                'data_sharing_enabled' => (bool) $settings->data_sharing_enabled,
+                'analytics_enabled' => (bool) $settings->analytics_enabled,
+                'personalized_ads_enabled' => (bool) $settings->personalized_ads_enabled,
+                'last_data_export_requested_at' => optional($settings->last_data_export_requested_at)?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    public function updatePrivacySettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'data_sharing_enabled' => ['nullable', 'boolean'],
+            'analytics_enabled' => ['nullable', 'boolean'],
+            'personalized_ads_enabled' => ['nullable', 'boolean'],
+        ]);
+
+        $settings = UserPrivacyPreference::query()->firstOrCreate(
+            ['user_id' => $request->user()->id],
+            [
+                'data_sharing_enabled' => false,
+                'analytics_enabled' => true,
+                'personalized_ads_enabled' => false,
+            ],
+        );
+
+        if ($validated !== []) {
+            $settings->update($validated);
+        }
+
+        return response()->json([
+            'settings' => [
+                'data_sharing_enabled' => (bool) $settings->fresh()->data_sharing_enabled,
+                'analytics_enabled' => (bool) $settings->analytics_enabled,
+                'personalized_ads_enabled' => (bool) $settings->personalized_ads_enabled,
+                'last_data_export_requested_at' => optional($settings->last_data_export_requested_at)?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    public function requestPrivacyDataExport(Request $request): JsonResponse
+    {
+        $settings = UserPrivacyPreference::query()->firstOrCreate(
+            ['user_id' => $request->user()->id],
+            [
+                'data_sharing_enabled' => false,
+                'analytics_enabled' => true,
+                'personalized_ads_enabled' => false,
+            ],
+        );
+
+        $settings->update([
+            'last_data_export_requested_at' => now(),
+        ]);
+
+        $this->notifications->notify(
+            $request->user(),
+            'Data export requested',
+            'Your personal data export request was received and will be prepared shortly.',
+            [
+                'type' => 'privacy_data_export',
+                'category' => 'system',
+            ],
+            [
+                'category' => 'system',
+                'type' => 'privacy_data_export',
+            ],
+        );
+
+        return response()->json([
+            'ok' => true,
+            'status' => 'queued',
+            'requested_at' => now()->toIso8601String(),
+            'message' => 'Data export request submitted successfully.',
+        ]);
+    }
+
+    public function statements(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'period' => ['nullable', 'string', 'in:monthly,custom'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'min:2020', 'max:2100'],
+            'from' => ['required_if:period,custom', 'date_format:Y-m-d'],
+            'to' => ['required_if:period,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'direction' => ['nullable', 'string', 'in:all,credit,debit'],
+            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth,crypto'],
+            'status' => ['nullable', 'string', 'in:all,pending,completed,failed'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'order' => ['nullable', 'string', 'in:latest,oldest'],
+            'display_currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        return response()->json(
+            $this->statementService->buildStatement($request->user(), $validated),
+        );
+    }
+
+    public function statementPreferences(Request $request): JsonResponse
+    {
+        return response()->json([
+            'preferences' => $this->statementService->getPreferences($request->user()),
+        ]);
+    }
+
+    public function updateStatementPreferences(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'statement_email' => ['nullable', 'email:rfc,dns', 'max:190'],
+            'statement_auto_send' => ['nullable', 'boolean'],
+        ]);
+
+        return response()->json([
+            'preferences' => $this->statementService->updatePreferences($request->user(), $validated),
+        ]);
+    }
+
+    public function emailStatement(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['nullable', 'email:rfc,dns', 'max:190'],
+            'period' => ['nullable', 'string', 'in:monthly,custom'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'min:2020', 'max:2100'],
+            'from' => ['required_if:period,custom', 'date_format:Y-m-d'],
+            'to' => ['required_if:period,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'direction' => ['nullable', 'string', 'in:all,credit,debit'],
+            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth,crypto'],
+            'status' => ['nullable', 'string', 'in:all,pending,completed,failed'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'order' => ['nullable', 'string', 'in:latest,oldest'],
+            'display_currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+        ]);
+
+        return response()->json(
+            $this->statementService->emailStatement($request->user(), $validated),
+        );
+    }
+
+    public function deleteAccount(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'pin' => ['nullable', 'string'],
+            'reason' => ['nullable', 'string', 'max:190'],
+            'feedback' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if ($user->transaction_pin) {
+            if (! isset($validated['pin']) || trim((string) $validated['pin']) === '') {
+                throw ValidationException::withMessages([
+                    'pin' => ['Transaction pin is required.'],
+                ]);
+            }
+            if (! Hash::check((string) $validated['pin'], (string) $user->transaction_pin)) {
+                throw ValidationException::withMessages([
+                    'pin' => ['Invalid transaction pin.'],
+                ]);
+            }
+        }
+
+        $user->update([
+            'account_status' => 'disabled',
+        ]);
+        $user->tokens()->delete();
+
+        return response()->json([
+            'ok' => true,
+        ]);
+    }
+
+    public function checkUser(Request $request): JsonResponse
+    {
+        return $this->checkByRole($request, 'user');
+    }
+
+    public function checkMerchant(Request $request): JsonResponse
+    {
+        return $this->checkByRole($request, 'merchant');
+    }
+
+    public function addDeviceToken(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'max:255'],
+            'platform' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        $token = UserDeviceToken::query()->firstOrCreate(
+            [
+                'user_id' => $request->user()->id,
+                'token' => $validated['token'],
+            ],
+            [
+                'platform' => $validated['platform'] ?? null,
+            ],
+        );
+
+        if (isset($validated['platform'])) {
+            $token->update([
+                'platform' => $validated['platform'],
+            ]);
+        }
+
+        return response()->json([
+            'ok' => true,
+        ]);
+    }
+
+    private function checkByRole(Request $request, string $role): JsonResponse
+    {
+        $validated = $request->validate([
+            'identifier' => ['nullable', 'string', 'max:190'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'username' => ['nullable', 'string', 'max:40'],
+            'mobile' => ['nullable', 'string', 'max:25'],
+        ]);
+
+        $identifier = trim((string) ($validated['identifier'] ?? ''));
+        $email = strtolower(trim((string) ($validated['email'] ?? '')));
+        $username = strtolower(trim((string) ($validated['username'] ?? '')));
+        $mobile = trim((string) ($validated['mobile'] ?? ''));
+
+        $query = User::query()->where('role', $role);
+        if ($identifier !== '') {
+            $query->where(function ($builder) use ($identifier): void {
+                $builder->where('email', strtolower($identifier))
+                    ->orWhereRaw('LOWER(username) = ?', [strtolower(ltrim($identifier, '@'))])
+                    ->orWhere('phone', $identifier)
+                    ->orWhereRaw("REPLACE(phone, '+', '') = ?", [ltrim($identifier, '+')]);
+            });
+        } else {
+            if ($email !== '') {
+                $query->where('email', $email);
+            }
+            if ($username !== '') {
+                $query->whereRaw('LOWER(username) = ?', [ltrim($username, '@')]);
+            }
+            if ($mobile !== '') {
+                $query->where(function ($builder) use ($mobile): void {
+                    $builder->where('phone', $mobile)
+                        ->orWhereRaw("REPLACE(phone, '+', '') = ?", [ltrim($mobile, '+')]);
+                });
+            }
+        }
+
+        $user = $query->first();
+
+        return response()->json([
+            'exists' => (bool) $user,
+            'user' => $user ? [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'username' => $user->username,
+                'mobile' => $user->phone,
+                'role' => $user->role,
+            ] : null,
+        ]);
+    }
+
+    private function ensureNotificationSettings(int $userId): UserNotificationSetting
+    {
+        return UserNotificationSetting::query()->firstOrCreate(
+            [
+                'user_id' => $userId,
+            ],
+            [
+                'push_enabled' => true,
+                'email_enabled' => true,
+                'sms_enabled' => false,
+                'marketing_enabled' => true,
+                'login_alerts' => true,
+                'transaction_alerts' => true,
+                'promo_alerts' => false,
+            ],
+        );
+    }
+
+    /**
+     * @param  array<string,mixed>  $meta
+     */
+    private function resolveNotificationCategory(UserNotification $item, array $meta): string
+    {
+        $fromMeta = strtolower(trim((string) ($meta['category'] ?? '')));
+        if (in_array($fromMeta, ['transactions', 'security', 'offers', 'system'], true)) {
+            return $fromMeta;
+        }
+
+        $text = strtolower(trim((string) $item->title.' '.(string) $item->message));
+        if (preg_match('/login|sign-in|sign in|password|pin|security|device|biometric/', $text)) {
+            return 'security';
+        }
+        if (preg_match('/payment|pay|transfer|send|receive|cash|add money|bill|top\\s?up|airtime|withdraw/', $text)) {
+            return 'transactions';
+        }
+        if (preg_match('/offer|reward|coupon|promo|cashback|discount/', $text)) {
+            return 'offers';
+        }
+
+        return 'system';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatNotificationSettings(UserNotificationSetting $settings): array
+    {
+        $payload = [
+            'push_enabled' => (bool) $settings->push_enabled,
+            'email_enabled' => (bool) $settings->email_enabled,
+            'sms_enabled' => (bool) $settings->sms_enabled,
+            'marketing_enabled' => (bool) $settings->marketing_enabled,
+            'login_alerts' => (bool) $settings->login_alerts,
+            'transaction_alerts' => (bool) $settings->transaction_alerts,
+            'promo_alerts' => (bool) $settings->promo_alerts,
+        ];
+
+        return array_merge($payload, [
+            'push_alerts' => $payload['push_enabled'],
+            'email_alerts' => $payload['email_enabled'],
+            'sms_alerts' => $payload['sms_enabled'],
+            'pushAlerts' => $payload['push_enabled'],
+            'loginAlerts' => $payload['login_alerts'],
+            'transactionAlerts' => $payload['transaction_alerts'],
+            'promoAlerts' => $payload['promo_alerts'],
+            'emailAlerts' => $payload['email_enabled'],
+            'smsAlerts' => $payload['sms_enabled'],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function serializeUserProfile(User $user): array
+    {
+        $user->loadMissing('wallets');
+        $walletSummary = $this->walletFlow->summarizeWallets($user);
+        $activeCurrency = (string) ($walletSummary['active_currency'] ?? 'USD');
+        $wallet = is_array($walletSummary['wallet'] ?? null) ? $walletSummary['wallet'] : [];
+
+        [$fallbackFirst, $fallbackLast] = $this->splitName((string) $user->name);
+        $firstName = trim((string) ($user->firstname ?? $fallbackFirst));
+        $lastName = trim((string) ($user->lastname ?? $fallbackLast));
+        $countryCode = strtoupper(trim((string) ($user->country_code ?? '')));
+        $country = $countryCode !== ''
+            ? Country::query()->whereRaw('UPPER(code) = ?', [$countryCode])->first()
+            : null;
+        $kycStatus = KycSubmission::effectiveStatusForUser((int) $user->id);
+        $kv = $this->resolveKycFlag($kycStatus);
+        $avatarUrl = $this->publicAssetUrl($user->profile_photo_path);
+        $sv = trim((string) $user->phone) !== '' ? 1 : 0;
+        $ev = trim((string) $user->email) !== '' ? 1 : 0;
+        $completeness = $this->profileCompleteness($user, $kv);
+
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'firstname' => $firstName,
+            'lastname' => $lastName,
+            'username' => $user->username,
+            'email' => $user->email,
+            'mobile' => $user->phone,
+            'phone' => $user->phone,
+            'dial_code' => $country?->dial_code,
+            'country_code' => $countryCode !== '' ? $countryCode : null,
+            'country_name' => $country?->name,
+            'address' => $user->address,
+            'city' => $user->city,
+            'state' => $user->state,
+            'zip' => $user->zip,
+            'gender' => $user->gender,
+            'profile_photo_path' => $user->profile_photo_path,
+            'image' => $avatarUrl,
+            'avatar' => $avatarUrl,
+            'image_url' => $avatarUrl,
+            'profile_image' => $avatarUrl,
+            'image_src' => $avatarUrl,
+            'balance' => (float) ($wallet['available_balance'] ?? 0),
+            'active_currency' => $activeCurrency,
+            'kv' => $kv,
+            'sv' => $sv,
+            'ev' => $ev,
+            'profile_complete_percent' => (int) ($completeness['percent'] ?? 0),
+            'profile_completeness' => $completeness,
+            'wallet_count' => ! empty($wallet['id']) ? 1 : 0,
+            'card_count' => $user->virtualCards()->count(),
+            'created_at' => optional($user->created_at)?->toIso8601String(),
+            'wallet' => $wallet ? [
+                'id' => $wallet['id'] ?? null,
+                'balance' => (float) ($wallet['available_balance'] ?? 0),
+                'currency' => (string) ($wallet['currency'] ?? $activeCurrency),
+                'status' => (string) ($wallet['status'] ?? 'active'),
+            ] : null,
+            'wallets' => $walletSummary['wallets'],
+            'supported_currencies' => $walletSummary['supported_currencies'],
+        ];
+    }
+
+    /**
+     * @return array{0:string,1:string}
+     */
+    private function splitName(string $name): array
+    {
+        $parts = preg_split('/\s+/', trim($name)) ?: [];
+        $parts = array_values(array_filter($parts, static fn ($part) => $part !== ''));
+
+        if ($parts === []) {
+            return ['', ''];
+        }
+
+        $first = (string) ($parts[0] ?? '');
+        $last = (string) implode(' ', array_slice($parts, 1));
+
+        return [$first, $last];
+    }
+
+    private function resolveKycFlag(?string $status): int
+    {
+        $value = strtolower(trim((string) $status));
+
+        return match ($value) {
+            'approved', 'verified', 'success' => 1,
+            'pending', 'submitted', 'processing', 'in_review' => 2,
+            'rejected', 'declined', 'failed' => 3,
+            default => 0,
+        };
+    }
+
+    private function publicAssetUrl(?string $path): ?string
+    {
+        $cleanPath = trim((string) $path);
+        if ($cleanPath === '') {
+            return null;
+        }
+
+        $relativeUrl = Storage::disk('public')->url($cleanPath);
+
+        if (
+            str_starts_with($relativeUrl, 'http://')
+            || str_starts_with($relativeUrl, 'https://')
+        ) {
+            return $relativeUrl;
+        }
+
+        return url($relativeUrl);
+    }
+
+    /**
+     * @return array{
+     *   percent:int,
+     *   profile_complete:int,
+     *   next_step:string,
+     *   missing:list<string>,
+     *   steps:list<array{key:string,label:string,done:bool,score:int,maxScore:int}>
+     * }
+     */
+    private function profileCompleteness(User $user, int $kv): array
+    {
+        $hasBasic = trim((string) $user->firstname) !== ''
+            && trim((string) $user->lastname) !== ''
+            && trim((string) $user->email) !== '';
+        $hasAddress = trim((string) $user->address) !== ''
+            && trim((string) $user->city) !== ''
+            && trim((string) $user->state) !== ''
+            && trim((string) $user->zip) !== '';
+        $hasPin = ! empty($user->transaction_pin);
+        $hasKyc = $kv === 1;
+
+        $steps = [
+            ['key' => 'basic_profile', 'label' => 'Basic Profile', 'done' => $hasBasic, 'score' => $hasBasic ? 25 : 0, 'maxScore' => 25],
+            ['key' => 'address', 'label' => 'Address Information', 'done' => $hasAddress, 'score' => $hasAddress ? 25 : 0, 'maxScore' => 25],
+            ['key' => 'transaction_pin', 'label' => 'Transaction PIN', 'done' => $hasPin, 'score' => $hasPin ? 25 : 0, 'maxScore' => 25],
+            ['key' => 'kyc', 'label' => 'KYC Verification', 'done' => $hasKyc, 'score' => $hasKyc ? 25 : 0, 'maxScore' => 25],
+        ];
+
+        $percent = (int) array_sum(array_map(static fn (array $step): int => $step['score'], $steps));
+        if (! $hasKyc && $percent >= 100) {
+            $percent = 90;
+        }
+
+        $missing = [];
+        if (! $hasBasic) {
+            if (trim((string) $user->firstname) === '') {
+                $missing[] = 'firstname';
+            }
+            if (trim((string) $user->lastname) === '') {
+                $missing[] = 'lastname';
+            }
+            if (trim((string) $user->email) === '') {
+                $missing[] = 'email';
+            }
+        }
+        if (! $hasAddress) {
+            if (trim((string) $user->address) === '') {
+                $missing[] = 'address';
+            }
+            if (trim((string) $user->city) === '') {
+                $missing[] = 'city';
+            }
+            if (trim((string) $user->state) === '') {
+                $missing[] = 'state';
+            }
+            if (trim((string) $user->zip) === '') {
+                $missing[] = 'zip';
+            }
+        }
+        if (! $hasPin) {
+            $missing[] = 'transaction_pin';
+        }
+        if (! $hasKyc) {
+            $missing[] = 'kyc';
+        }
+
+        $nextStep = ! $hasBasic
+            ? 'complete_basic_profile'
+            : (! $hasAddress
+                ? 'complete_address'
+                : (! $hasPin
+                    ? 'set_transaction_pin'
+                    : (! $hasKyc ? 'complete_kyc' : 'ready')));
+
+        return [
+            'percent' => max(0, min(100, $percent)),
+            'profile_complete' => $hasKyc ? 1 : 0,
+            'next_step' => $nextStep,
+            'missing' => $missing,
+            'steps' => $steps,
+        ];
+    }
+
+    private function deviceNameFromToken(PersonalAccessToken $token): string
+    {
+        $name = trim((string) $token->name);
+        if ($name === '') {
+            return 'Unknown Device';
+        }
+
+        if (str_contains($name, '|')) {
+            $parts = explode('|', $name);
+            $candidate = trim((string) ($parts[0] ?? ''));
+            if ($candidate !== '') {
+                return $candidate;
+            }
+        }
+
+        return $name;
+    }
+
+    private function platformFromToken(PersonalAccessToken $token): string
+    {
+        $name = strtolower(trim((string) $token->name));
+
+        if (str_contains($name, '|')) {
+            $parts = explode('|', $name);
+            $candidate = strtolower(trim((string) ($parts[1] ?? '')));
+            if (in_array($candidate, ['android', 'ios', 'web', 'windows', 'macos'], true)) {
+                return $candidate;
+            }
+        }
+
+        if (str_contains($name, 'android')) {
+            return 'android';
+        }
+        if (str_contains($name, 'ios') || str_contains($name, 'iphone')) {
+            return 'ios';
+        }
+        if (str_contains($name, 'web') || str_contains($name, 'chrome') || str_contains($name, 'firefox')) {
+            return 'web';
+        }
+
+        return 'unknown';
+    }
+}

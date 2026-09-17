@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, bcmath, intl, pdo_sqlite, sqlite3
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ matrix.php }}-${{ hashFiles('apps/backend/composer.lock') }}
+          restore-keys: composer-${{ matrix.php }}-
+
+      - name: Install dependencies
+        working-directory: apps/backend
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare environment
+        working-directory: apps/backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      # Fails the build on any known CVE in a dependency.
+      - name: Security audit
+        working-directory: apps/backend
+        run: composer audit --no-interaction
+
+      - name: Code style (Pint)
+        working-directory: apps/backend
+        run: vendor/bin/pint --test
+
+      - name: Static analysis (PHPStan)
+        working-directory: apps/backend
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
+      - name: Tests (Pest)
+        working-directory: apps/backend
+        run: vendor/bin/pest --ci
+
+  mobile:
+    name: Mobile (shared package + user app)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install workspace dependencies
+        run: npm ci || npm install
+
+      - name: Typecheck shared package
+        run: npm run typecheck:shared
+
+      - name: Typecheck user app
+        run: npm run typecheck:user
+
+  hygiene:
+    name: Repo hygiene
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # A committed .env is how production keys leaked once already.
+      - name: No committed env files
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example'; then
+            echo "::error::A .env file is tracked in git. Remove it and rotate the keys."
+            exit 1
+          fi
+          echo "No tracked .env files."
+
+      - name: No committed private keys
+        run: |
+          if git ls-files | grep -E '\.(pem|key|p12|p8|jks|keystore)$|_deploy_key$|_rsa$|_ed25519$'; then
+            echo "::error::A key file is tracked in git. Remove it and rotate it."
+            exit 1
+          fi
+          echo "No tracked key files."
+
+      - name: No scratch files
+        run: |
+          if git ls-files | grep -E '(^|/)(tmp_|\.tmp_)'; then
+            echo "::error::Temporary scratch files are tracked in git."
+            exit 1
+          fi
+          echo "No tracked scratch files."

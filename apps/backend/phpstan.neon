@@ -1,0 +1,28 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    # Start at the level the codebase passes today, then raise one level at a
+    # time. The target is level 9 (max) — see docs/TECH-STACK-DECISION.md.
+    level: 5
+
+    paths:
+        - app
+        - config
+        - database
+        - routes
+
+    excludePaths:
+        - app/Console/Commands/Backfill*.php
+
+    # Money must never be handled as float. These are the calls that let it
+    # happen silently; PHPStan cannot ban a cast, so they are documented here
+    # and enforced by the architecture tests in tests/Architecture.
+    checkModelProperties: true
+    checkOctaneCompatibility: false
+    reportUnmatchedIgnoredErrors: true
+
+    ignoreErrors:
+        # Eloquent dynamic properties on models without generated docblocks.
+        - identifier: property.notFound
+          path: app/Http/Controllers/Admin/*
