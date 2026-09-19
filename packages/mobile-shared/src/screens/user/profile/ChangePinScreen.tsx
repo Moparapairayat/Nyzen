@@ -1,158 +1,132 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation } from '@tanstack/react-query';
-import { Button, Card, Input, TopBar, fonts, radius, spacing } from '../../../components/ui';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { PageHeader, PinPad, fonts, radius, spacing, usePinPolicy } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 import { userService } from '../../../services/ui/user';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 
-const steps = ['Verify', 'Update'];
+type Stage = 'current' | 'new' | 'confirm';
+
+const STAGES: Stage[] = ['current', 'new', 'confirm'];
+const COPY: Record<Stage, { title: string; body: string }> = {
+  current: { title: 'Enter your current PIN', body: 'We need to check it’s you first.' },
+  new: { title: 'Create a new PIN', body: 'Avoid birthdays and repeated or sequential numbers.' },
+  confirm: { title: 'Confirm your new PIN', body: 'Enter the same PIN again.' },
+};
 
 export function ChangePinScreen() {
   const navigation = useNavigation<any>();
-  const { colors, gradients } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const [stepIndex, setStepIndex] = useState(0);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const policy = usePinPolicy();
+  const [stage, setStage] = useState<Stage>('current');
+  const [pin, setPin] = useState('');
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
-  const [error, setError] = useState('');
-  const progressPercent = useMemo(() => Math.round(((stepIndex + 1) / steps.length) * 100), [stepIndex]);
-  const isLastStep = stepIndex === steps.length - 1;
+  const [error, setError] = useState<string | null>(null);
 
   const changePinMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (payload: { current: string; next: string }) =>
       userService.changePin({
-        current_pin: currentPin.trim(),
-        pin: newPin.trim(),
-        pin_confirmation: confirmPin.trim(),
+        current_pin: payload.current,
+        pin: payload.next,
+        pin_confirmation: payload.next,
       }),
     onSuccess: () => {
-      Alert.alert('Updated', 'Transaction PIN updated successfully.');
+      Alert.alert('PIN changed', 'Use your new PIN from now on.');
       if (navigation.canGoBack()) navigation.goBack();
     },
     onError: (apiError) => {
+      // The server can only reject the current PIN or the new one, so start over.
       setError(extractApiErrorMessage(apiError, 'Could not update PIN right now.'));
+      setCurrentPin('');
+      setNewPin('');
+      setPin('');
+      setStage('current');
     },
   });
 
-  const goNextOrSubmit = () => {
-    setError('');
-    if (!isLastStep) {
-      if (currentPin.trim().length < 4) {
-        setError('Current PIN is required.');
+  const handleComplete = (value: string) => {
+    setError(null);
+    if (stage === 'current') {
+      setCurrentPin(value);
+      setPin('');
+      setStage('new');
+      return;
+    }
+    if (stage === 'new') {
+      if (value === currentPin) {
+        setError('Choose a PIN different from your current one.');
+        setPin('');
         return;
       }
-      setStepIndex((prev) => prev + 1);
+      setNewPin(value);
+      setPin('');
+      setStage('confirm');
       return;
     }
-
-    if (newPin.trim().length < 4) {
-      setError('New PIN must be at least 4 digits.');
+    if (value !== newPin) {
+      setError("The PINs didn't match. Create your new PIN again.");
+      setNewPin('');
+      setPin('');
+      setStage('new');
       return;
     }
-    if (newPin.trim() !== confirmPin.trim()) {
-      setError('PIN confirmation does not match.');
-      return;
-    }
-    changePinMutation.mutate();
+    changePinMutation.mutate({ current: currentPin, next: newPin });
   };
+
+  const goBack = () => {
+    if (stage === 'current' || changePinMutation.isPending) {
+      if (navigation.canGoBack()) navigation.goBack();
+      return;
+    }
+    setError(null);
+    setPin('');
+    setStage(stage === 'confirm' ? 'new' : 'current');
+  };
+
+  const stageIndex = STAGES.indexOf(stage);
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Change PIN" subtitle={`Step ${stepIndex + 1} of ${steps.length}`} onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <PageHeader title="Change PIN" onBack={goBack} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={gradients.brandSoft} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.progressCard}>
-          <View style={styles.progressHeader}>
-            <View>
-              <Text style={styles.progressTitle}>Secure your account</Text>
-              <Text style={styles.progressSubtitle}>{steps[stepIndex]}</Text>
-            </View>
-            <View style={styles.progressIcon}>
-              <Ionicons name="key-outline" size={18} color={colors.white} />
-            </View>
+        <View style={styles.progress}>
+          {STAGES.map((item, index) => (
+            <View key={item} style={[styles.progressBar, index <= stageIndex && styles.progressBarOn]} />
+          ))}
+        </View>
+
+        <View style={styles.hero}>
+          <View style={styles.iconCircle}>
+            <AppIcon name={stage === 'current' ? 'lock' : 'key'} size={24} color={colors.primary} />
           </View>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
-          </View>
-        </LinearGradient>
+          <Text style={styles.title}>{COPY[stage].title}</Text>
+          <Text style={styles.body}>{COPY[stage].body}</Text>
+        </View>
 
-        {stepIndex === 0 && (
-          <Card>
-            <Text style={styles.sectionTitle}>Verify Current PIN</Text>
-            <Input
-              label="Current PIN"
-              placeholder="Enter current PIN"
-              secureTextEntry
-              keyboardType="numeric"
-              value={currentPin}
-              onChangeText={setCurrentPin}
-            />
-          </Card>
-        )}
-
-        {stepIndex === 1 && (
-          <Card>
-            <Text style={styles.sectionTitle}>Set New PIN</Text>
-            <Input
-              label="New PIN"
-              placeholder="Enter new PIN"
-              secureTextEntry
-              keyboardType="numeric"
-              value={newPin}
-              onChangeText={setNewPin}
-            />
-            <Input
-              label="Confirm PIN"
-              placeholder="Re-enter new PIN"
-              secureTextEntry
-              keyboardType="numeric"
-              value={confirmPin}
-              onChangeText={setConfirmPin}
-            />
-          </Card>
-        )}
-
-        <Card>
-          <Text style={styles.sectionTitle}>Security Tips</Text>
-          <View style={styles.tipRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
-            <Text style={styles.tipText}>Avoid using repeated or sequential numbers.</Text>
-          </View>
-          <View style={styles.tipRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
-            <Text style={styles.tipText}>Never share your PIN with anyone.</Text>
-          </View>
-        </Card>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <View style={styles.actionRow}>
-          <Button
-            label={stepIndex === 0 ? 'Cancel' : 'Back'}
-            variant="secondary"
-            fullWidth={false}
-            style={styles.actionButton}
-            onPress={() => {
-              if (stepIndex === 0) {
-                if (navigation.canGoBack()) navigation.goBack();
-              } else {
-                setStepIndex((prev) => prev - 1);
-              }
+        <View style={styles.pad}>
+          <PinPad
+            pin={pin}
+            onChange={(value) => {
+              setPin(value);
+              if (error) setError(null);
             }}
-            disabled={changePinMutation.isPending}
+            onComplete={handleComplete}
+            policy={policy}
+            busy={changePinMutation.isPending}
+            error={error}
+            hint={policy.minLength === policy.maxLength ? `${policy.maxLength} digits` : `${policy.minLength}–${policy.maxLength} digits`}
           />
-          <Button
-            label={isLastStep ? (changePinMutation.isPending ? 'Updating...' : 'Update PIN') : 'Next'}
-            fullWidth={false}
-            style={styles.actionButton}
-            onPress={goNextOrSubmit}
-            disabled={changePinMutation.isPending}
-          />
+        </View>
+
+        <View style={styles.tip}>
+          <AppIcon name="shieldCheck" size={16} color={colors.muted} />
+          <Text style={styles.tipText}>NyZen will never ask for your PIN by phone, email or chat.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -161,87 +135,77 @@ export function ChangePinScreen() {
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
-const createStyles = (colors: ThemeColors) =>
+const createStyles = (colors: ThemeColors, _isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.xl,
     },
-    progressCard: {
-      borderRadius: radius.xl,
-      padding: spacing.m,
-      marginBottom: spacing.m,
-    },
-    progressHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    progressTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 15,
-      color: colors.white,
-    },
-    progressSubtitle: {
+    progress: {
       marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: 'rgba(255,255,255,0.85)',
+      flexDirection: 'row',
+      gap: 6,
     },
-    progressIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: 'rgba(255,255,255,0.2)',
+    progressBar: {
+      flex: 1,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+    },
+    progressBarOn: {
+      backgroundColor: colors.primary,
+    },
+    hero: {
+      marginTop: spacing.l,
+      alignItems: 'center',
+    },
+    iconCircle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
-    progressTrack: {
-      marginTop: spacing.s,
-      height: 6,
-      borderRadius: 999,
-      backgroundColor: 'rgba(255,255,255,0.25)',
-      overflow: 'hidden',
-    },
-    progressFill: {
-      height: '100%',
-      borderRadius: 999,
-      backgroundColor: colors.white,
-    },
-    sectionTitle: {
+    title: {
+      marginTop: spacing.m,
+      textAlign: 'center',
+      fontSize: 20,
       fontFamily: fonts.bold,
-      fontSize: 14,
       color: colors.text,
-      marginBottom: spacing.s,
     },
-    tipRow: {
+    body: {
+      marginTop: 4,
+      paddingHorizontal: spacing.l,
+      textAlign: 'center',
+      fontSize: 14,
+      lineHeight: 20,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    pad: {
+      marginTop: spacing.l,
+    },
+    tip: {
+      marginTop: spacing.l,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s,
-      marginBottom: spacing.s,
+      padding: spacing.m,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
     tipText: {
       flex: 1,
-      fontFamily: fonts.regular,
       fontSize: 12,
-      color: colors.body,
-    },
-    error: {
-      marginTop: spacing.s,
-      color: colors.danger,
+      lineHeight: 17,
       fontFamily: fonts.regular,
-      fontSize: 12,
-    },
-    actionRow: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    actionButton: {
-      flex: 1,
+      color: colors.muted,
     },
   });

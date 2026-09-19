@@ -1,7 +1,7 @@
 ﻿import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
@@ -95,7 +95,7 @@ export function BankTransferReviewScreen() {
           <Text style={styles.sectionTitle}>Recipient</Text>
           <View style={styles.bankRow}>
             <View style={styles.bankIcon}>
-              <Ionicons name="business-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="business-outline" size={18} color={colors.primary} />
             </View>
             <View>
               <Text style={styles.bankName}>{bank.name}</Text>
@@ -151,30 +151,30 @@ export function BankTransferReviewScreen() {
             <Text style={styles.summaryValue}>{formatCurrencyAmount(source?.wallet?.post_transfer_balance ?? 0, sourceCurrency as any)}</Text>
           </View>
           <View style={styles.noteRow}>
-            <Ionicons name="time-outline" size={16} color={colors.body} />
+            <AppIcon ionicon="time-outline" size={16} color={colors.body} />
             <Text style={styles.noteText}>{quote?.settlement_eta ?? 'Same day'} settlement expected.</Text>
           </View>
           {quote?.fx_label ? (
             <View style={styles.noteRow}>
-              <Ionicons name="swap-horizontal-outline" size={16} color={colors.body} />
+              <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.body} />
               <Text style={styles.noteText}>{quote.fx_label}</Text>
             </View>
           ) : null}
           {quote?.fee_note ? (
             <View style={styles.noteRow}>
-              <Ionicons name="information-circle-outline" size={16} color={colors.body} />
+              <AppIcon ionicon="information-circle-outline" size={16} color={colors.body} />
               <Text style={styles.noteText}>{quote.fee_note}</Text>
             </View>
           ) : null}
           {reference ? (
             <View style={styles.noteRow}>
-              <Ionicons name="document-text-outline" size={16} color={colors.body} />
+              <AppIcon ionicon="document-text-outline" size={16} color={colors.body} />
               <Text style={styles.noteText}>{reference}</Text>
             </View>
           ) : null}
           {note ? (
             <View style={styles.noteRow}>
-              <Ionicons name="create-outline" size={16} color={colors.body} />
+              <AppIcon ionicon="create-outline" size={16} color={colors.body} />
               <Text style={styles.noteText}>{note}</Text>
             </View>
           ) : null}

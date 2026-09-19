@@ -1,31 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import { Button, Card, fonts, radius, spacing } from '../../../components/ui';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { fonts, radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
+import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
 import { ApplyFlowHeader } from './components/ApplyFlowHeader';
 import { VirtualCardView } from './components/VirtualCardView';
-import { CardPreviewTheme, mapThemeFromApi, mapThemeToPalette } from './components/cardTheme';
+import { CARD_FIRST_TOP_UP, CARD_ISSUE_FEE, CardPreviewTheme, mapThemeFromApi, networkFromApi } from './components/cardTheme';
 
 type RouteParams = {
   cardType?: 'virtual' | 'physical';
   cardName?: string;
   holderName?: string;
   theme?: CardPreviewTheme | string;
+  network?: string;
   chipStyle?: 'gold' | 'platinum';
-};
-
-type FundingOption = {
-  id: 'usd_wallet';
-  label: string;
-  subtitle: string;
-  eta: string;
-  feeLabel: string;
-  icon: keyof typeof Ionicons.glyphMap;
 };
 
 export function CreateVCCardScreen() {
@@ -33,184 +26,159 @@ export function CreateVCCardScreen() {
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const { width } = useWindowDimensions();
 
   const params = (route.params ?? {}) as RouteParams;
   const cardType = params.cardType ?? 'virtual';
   const cardName = String(params.cardName ?? 'NyZen Card').trim() || 'NyZen Card';
   const holderName = String(params.holderName ?? 'NYZEN USER').trim() || 'NYZEN USER';
   const theme = mapThemeFromApi(params.theme);
+  const network = networkFromApi(params.network);
   const chipStyle = params.chipStyle ?? 'gold';
 
-  const [fundingSource, setFundingSource] = useState<'usd_wallet'>('usd_wallet');
-  const [usdSubtitle, setUsdSubtitle] = useState('Available balance: loading...');
+  const [usdBalance, setUsdBalance] = useState<number | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
 
-  const issueFee = 10;
-  const prefundAmount = 5;
+  const issueFee = CARD_ISSUE_FEE;
+  const prefundAmount = CARD_FIRST_TOP_UP;
   const totalDebit = issueFee + prefundAmount;
-  const isPhysicalCard = cardType === 'physical';
+  const shortfall = usdBalance === null ? 0 : Math.max(totalDebit - usdBalance, 0);
+  // If the balance cannot be read, the server still checks it when the card is issued.
+  const canContinue = cardType === 'virtual' && (usdBalance === null ? Boolean(walletError) : shortfall === 0);
+  const cardWidth = Math.min(width - spacing.xl * 2, 320);
 
-  const fundingOptions: FundingOption[] = [
-    {
-      id: 'usd_wallet',
-      label: 'USD Wallet',
-      subtitle: usdSubtitle,
-      eta: 'Settlement: instant',
-      feeLabel: 'FX fee: 0%',
-      icon: 'wallet-outline',
-    },
-  ];
-  const selectedFunding = fundingOptions.find((option) => option.id === fundingSource);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const loadWallet = async () => {
-      try {
-        const response = await userService.getDashboard();
-        const user: Record<string, any> =
-          response?.user && typeof response.user === 'object' ? response.user : {};
-        const balance = Number(user.balance ?? 0);
-        if (!mounted) {
-          return;
-        }
-        setUsdSubtitle(`Available balance: $${Number.isFinite(balance) ? balance.toFixed(2) : '0.00'}`);
-      } catch (error) {
-        if (!mounted) {
-          return;
-        }
-        setWalletError(extractApiErrorMessage(error, 'Unable to load wallet balance.'));
-        setUsdSubtitle('Unable to load balance');
-      }
-    };
-
-    void loadWallet();
-
-    return () => {
-      mounted = false;
-    };
+  // The card is paid from the USD balance, so that is the balance shown.
+  const loadBalance = useCallback(async () => {
+    try {
+      setWalletError(null);
+      const summary = await userService.getWalletSummary();
+      const rows: any[] = Array.isArray(summary?.wallets) ? summary.wallets : [];
+      const usd = rows.find((row) => String(row?.currency ?? '').toUpperCase() === 'USD');
+      const fallback = String(summary?.wallet?.currency ?? '').toUpperCase() === 'USD' ? summary?.wallet?.available_balance : 0;
+      const balance = Number(usd?.available_balance ?? usd?.balance ?? fallback ?? 0);
+      setUsdBalance(Number.isFinite(balance) ? balance : 0);
+    } catch (error) {
+      setWalletError(extractApiErrorMessage(error, 'Unable to load your USD balance.'));
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadBalance();
+    }, [loadBalance]),
+  );
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <View style={styles.headerWrap}>
         <ApplyFlowHeader
           onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
           step={1}
-          subtitle="Configure your NyZen card profile and funding source"
-          title="Create card"
+          title="Card setup"
           totalSteps={3}
         />
+      </View>
 
-        <View style={styles.cardPreviewWrap}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <View style={styles.stage}>
           <VirtualCardView
             holderName={holderName}
-            last4="0000"
+            last4="••••"
             balance="USD 0.00"
-            validFrom="01/26"
-            validThru="01/31"
+            validFrom="--/--"
+            validThru="MM/YY"
             cardName={cardName}
-            width={340}
-            palette={mapThemeToPalette(theme)}
+            brand={network === 'mastercard' ? 'MASTERCARD' : 'VISA'}
+            width={cardWidth}
+            height={Math.round(cardWidth * 0.63)}
+            palette={theme}
           />
         </View>
 
-        <View style={styles.badgeRow}>
-          <View style={styles.badge}>
-            <Ionicons color={colors.success} name="flash-outline" size={14} />
-            <Text style={styles.badgeText}>Instant issue</Text>
+        <Text style={styles.sectionTitle}>Pay from</Text>
+        <View style={[styles.sourceCard, shortfall > 0 && styles.sourceCardShort]}>
+          <View style={styles.flagCircle}>
+            <Text style={styles.flag}>🇺🇸</Text>
           </View>
-          <View style={styles.badge}>
-            <Ionicons color={colors.primary} name="pricetag-outline" size={14} />
-            <Text style={styles.badgeText}>Total debit ${totalDebit.toFixed(2)}</Text>
+          <View style={styles.rowText}>
+            <Text style={styles.sourceTitle}>USD balance</Text>
+            <Text style={styles.sourceMeta}>
+              {usdBalance === null
+                ? walletError
+                  ? 'Balance unavailable'
+                  : 'Checking balance…'
+                : `${formatCurrencyAmount(usdBalance, 'USD')} available`}
+            </Text>
           </View>
+          {usdBalance === null && !walletError ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <View style={[styles.radio, shortfall === 0 && usdBalance !== null && styles.radioOn]}>
+              {shortfall === 0 && usdBalance !== null ? <View style={styles.radioDot} /> : null}
+            </View>
+          )}
         </View>
 
-        <Card style={styles.block}>
-          <Text style={styles.blockTitle}>Application profile</Text>
-          <View style={styles.line}>
-            <Text style={styles.key}>Card type</Text>
-            <Text style={styles.val}>{cardType === 'virtual' ? 'Virtual' : 'Physical'}</Text>
-          </View>
-          <View style={styles.line}>
-            <Text style={styles.key}>Card name</Text>
-            <Text style={styles.val}>{cardName}</Text>
-          </View>
-          <View style={styles.lineLast}>
-            <Text style={styles.key}>Cardholder</Text>
-            <Text style={styles.val}>{holderName.toUpperCase()}</Text>
-          </View>
-        </Card>
-
-        <Card style={styles.block}>
-          <View style={styles.blockTitleRow}>
-            <Text style={styles.blockTitle}>Funding source</Text>
-            <View style={styles.blockHintWrap}>
-              <Text style={styles.blockHint}>Required</Text>
+        {shortfall > 0 ? (
+          <View style={styles.shortBanner}>
+            <AppIcon name="warning" size={18} color={colors.warning} weight="fill" />
+            <View style={styles.rowText}>
+              <Text style={styles.shortTitle}>Add {formatCurrencyAmount(shortfall, 'USD')} to continue</Text>
+              <Text style={styles.shortBody}>Your USD balance needs {formatCurrencyAmount(totalDebit, 'USD')} for this card.</Text>
             </View>
+            <Pressable
+              style={styles.shortAction}
+              onPress={() => navigation.navigate('AddMoneyScreen', { currency: 'USD' })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.shortActionText}>Add money</Text>
+            </Pressable>
           </View>
+        ) : null}
 
-          {fundingOptions.map((option) => {
-            const selected = fundingSource === option.id;
+        {walletError ? (
+          <Pressable style={styles.errorBanner} onPress={() => void loadBalance()} accessibilityRole="button">
+            <Text style={styles.errorText}>{walletError}</Text>
+            <Text style={styles.retryText}>Retry</Text>
+          </Pressable>
+        ) : null}
 
-            return (
-              <Pressable
-                key={option.id}
-                onPress={() => setFundingSource(option.id)}
-                style={({ pressed }) => [
-                  styles.optionRow,
-                  selected && styles.optionRowSelected,
-                  pressed && styles.optionRowPressed,
-                ]}
-              >
-                <View style={styles.optionLeft}>
-                  <View style={[styles.optionIconWrap, selected && styles.optionIconWrapSelected]}>
-                    <Ionicons
-                      color={selected ? colors.primary : colors.body}
-                      name={option.icon}
-                      size={16}
-                    />
-                  </View>
+        <Text style={styles.sectionTitle}>What you'll pay</Text>
+        <View style={styles.card}>
+          <View style={[styles.row, styles.rowFirst]}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Card fee</Text>
+              <Text style={styles.rowHint}>One-time</Text>
+            </View>
+            <Text style={styles.rowValue}>{formatCurrencyAmount(issueFee, 'USD')}</Text>
+          </View>
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>First top-up</Text>
+              <Text style={styles.rowHint}>Goes onto your card to spend</Text>
+            </View>
+            <Text style={styles.rowValue}>{formatCurrencyAmount(prefundAmount, 'USD')}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalValue}>{formatCurrencyAmount(totalDebit, 'USD')}</Text>
+          </View>
+        </View>
+      </ScrollView>
 
-                  <View style={styles.optionMeta}>
-                    <Text style={styles.optionLabel}>{option.label}</Text>
-                    <Text style={styles.optionSub}>{option.subtitle}</Text>
-                    <Text style={styles.optionMetaLine}>
-                      {option.eta} | {option.feeLabel}
-                    </Text>
-                  </View>
-                </View>
-
-                <Ionicons
-                  color={selected ? colors.primary : colors.muted}
-                  name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={18}
-                />
-              </Pressable>
-            );
-          })}
-        </Card>
-
-        <Card style={styles.infoCard}>
-          <Ionicons color={colors.primary} name="information-circle-outline" size={16} />
-          <Text style={styles.infoText}>
-            {selectedFunding?.label ?? 'Wallet'} powers instant issue fee and first card funding.
-          </Text>
-        </Card>
-
-        {walletError ? <Text style={styles.errorText}>{walletError}</Text> : null}
-
-        <Button
-          label={isPhysicalCard ? 'Physical card | Coming soon' : 'Continue to review'}
-          disabled={isPhysicalCard}
+      <View style={styles.footer}>
+        <Pressable
+          style={({ pressed }) => [styles.primaryButton, !canContinue && styles.primaryButtonDisabled, pressed && canContinue && styles.pressed]}
+          disabled={!canContinue}
           onPress={() =>
             navigation.navigate('VirtualCardReviewScreen', {
               cardType,
               cardName,
               holderName,
               theme,
+              network,
               chipStyle,
-              fundingSource,
+              fundingSource: 'usd_wallet',
               issueFee,
               prefundAmount,
               dailyLimit: 500,
@@ -219,8 +187,12 @@ export function CreateVCCardScreen() {
               allowInternational: true,
             })
           }
-        />
-      </ScrollView>
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canContinue }}
+        >
+          <Text style={styles.primaryText}>Review</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -233,170 +205,202 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
+    },
+    headerWrap: {
+      paddingHorizontal: spacing.m,
+    },
     content: {
       paddingHorizontal: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingBottom: spacing.l,
     },
-    cardPreviewWrap: {
-      alignItems: 'center',
-      marginBottom: spacing.s,
-    },
-    badgeRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: spacing.s,
-      justifyContent: 'center',
-      marginBottom: spacing.l,
+    stage: {
       marginTop: spacing.s,
-    },
-    badge: {
       alignItems: 'center',
-      backgroundColor: isDark ? '#1A1535' : '#F0EAFF',
-      borderColor: isDark ? '#4E3D8C' : '#CEC1F8',
-      borderRadius: radius.max,
-      borderWidth: 1,
-      flexDirection: 'row',
-      gap: 6,
-      minHeight: 32,
-      paddingHorizontal: spacing.m,
     },
-    badgeText: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-    },
-    block: {
-      marginBottom: spacing.l,
-    },
-    blockTitleRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: spacing.m,
-    },
-    blockTitle: {
+    sectionTitle: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s + 4,
+      fontSize: 15,
+      fontFamily: fonts.bold,
       color: colors.text,
-      fontFamily: fonts.bold,
-      fontSize: 17,
     },
-    blockHintWrap: {
-      backgroundColor: isDark ? '#1A1535' : '#F2ECFF',
-      borderColor: isDark ? '#4E3D8C' : '#D8CCFB',
-      borderRadius: radius.max,
-      borderWidth: 1,
-      paddingHorizontal: 9,
-      paddingVertical: 3,
-    },
-    blockHint: {
-      color: colors.primaryDark,
-      fontFamily: fonts.bold,
-      fontSize: 11,
-    },
-    line: {
-      borderBottomColor: isDark ? colors.border : '#E5ECE8',
-      borderBottomWidth: 1,
+    sourceCard: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: spacing.m,
-      paddingBottom: spacing.m,
-    },
-    lineLast: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-    },
-    key: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 13,
-    },
-    val: {
-      color: colors.text,
-      fontFamily: fonts.bold,
-      fontSize: 13,
-      maxWidth: '62%',
-      textAlign: 'right',
-    },
-    optionRow: {
       alignItems: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.white,
-      borderColor: colors.border,
-      borderRadius: radius.m,
-      borderWidth: 1,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: spacing.s,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.m,
-    },
-    optionRowSelected: {
-      backgroundColor: isDark ? colors.surface : colors.surfaceAlt,
+      gap: spacing.s + 4,
+      padding: spacing.s + 6,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
       borderColor: colors.primary,
     },
-    optionRowPressed: {
-      opacity: 0.86,
-      transform: [{ scale: 0.99 }],
+    sourceCardShort: {
+      borderColor: colors.borderLight,
     },
-    optionLeft: {
+    flagCircle: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
       alignItems: 'center',
-      flex: 1,
-      flexDirection: 'row',
-      paddingRight: spacing.s,
-    },
-    optionIconWrap: {
-      alignItems: 'center',
-      backgroundColor: isDark ? '#221C45' : '#F6F2FF',
-      borderColor: isDark ? '#4E3D8C' : '#DDD2FC',
-      borderRadius: radius.m,
-      borderWidth: 1,
-      height: 34,
       justifyContent: 'center',
-      marginRight: spacing.s,
-      width: 34,
+      backgroundColor: colors.surfaceAlt,
     },
-    optionIconWrapSelected: {
-      backgroundColor: isDark ? colors.surfaceAlt : '#E5F3EB',
-      borderColor: isDark ? colors.border : '#C7E1D1',
+    flag: {
+      fontSize: 22,
     },
-    optionMeta: {
+    rowText: {
       flex: 1,
+      minWidth: 0,
     },
-    optionLabel: {
-      color: colors.text,
+    sourceTitle: {
+      fontSize: 15,
       fontFamily: fonts.bold,
-      fontSize: 14,
+      color: colors.text,
     },
-    optionSub: {
+    sourceMeta: {
+      marginTop: 2,
+      fontSize: 13,
+      fontFamily: fonts.regular,
       color: colors.muted,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      marginTop: 2,
     },
-    optionMetaLine: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      marginTop: 2,
-    },
-    infoCard: {
+    radio: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
       alignItems: 'center',
-      backgroundColor: isDark ? '#1A1535' : '#F3EEFF',
-      borderColor: isDark ? '#4E3D8C' : '#D8CCFB',
-      flexDirection: 'row',
-      gap: spacing.s,
-      marginBottom: spacing.l,
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.border,
     },
-    infoText: {
-      color: isDark ? '#E3D9FF' : '#3D2B80',
-      flex: 1,
-      fontFamily: fonts.regular,
+    radioOn: {
+      borderColor: colors.primary,
+    },
+    radioDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.primary,
+    },
+    shortBanner: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 2,
+      padding: spacing.s + 6,
+      borderRadius: radius.l,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.1)' : '#FEF6E4',
+    },
+    shortTitle: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    shortBody: {
+      marginTop: 2,
       fontSize: 12,
-      lineHeight: 17,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    shortAction: {
+      paddingHorizontal: spacing.s + 4,
+      height: 34,
+      borderRadius: radius.max,
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    shortActionText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    errorBanner: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s + 2,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
     },
     errorText: {
-      color: colors.danger,
-      fontFamily: fonts.regular,
+      flex: 1,
       fontSize: 12,
-      marginBottom: spacing.m,
-      textAlign: 'center',
+      fontFamily: fonts.regular,
+      color: colors.danger,
+    },
+    retryText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    card: {
+      paddingHorizontal: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    row: {
+      minHeight: 54,
+      paddingVertical: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.m,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    rowFirst: {
+      borderTopWidth: 0,
+    },
+    rowLabel: {
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    rowHint: {
+      marginTop: 1,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    rowValue: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    totalLabel: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    totalValue: {
+      fontSize: 18,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.s,
+    },
+    primaryButton: {
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    primaryButtonDisabled: {
+      opacity: 0.45,
+    },
+    primaryText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
     },
   });

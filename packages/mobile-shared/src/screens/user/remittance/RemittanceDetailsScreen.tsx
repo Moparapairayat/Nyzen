@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, Chip, Input, TopBar, fonts, spacing } from '../../../components/ui';
@@ -265,8 +265,8 @@ export function RemittanceDetailsScreen() {
                 <Text style={styles.saveToggleTitle}>Save this recipient</Text>
                 <Text style={styles.saveToggleText}>Reuse this payout profile for future remittance transfers.</Text>
               </View>
-              <Ionicons
-                name={saveBeneficiary ? 'checkmark-circle' : 'ellipse-outline'}
+              <AppIcon
+                ionicon={saveBeneficiary ? 'checkmark-circle' : 'ellipse-outline'}
                 size={20}
                 color={saveBeneficiary ? colors.success : colors.muted}
               />
@@ -282,7 +282,7 @@ export function RemittanceDetailsScreen() {
               />
               {!selectedBeneficiary ? (
                 <Pressable style={[styles.favoriteToggle, markFavorite && styles.favoriteToggleActive]} onPress={() => setMarkFavorite((value) => !value)}>
-                  <Ionicons name={markFavorite ? 'star' : 'star-outline'} size={16} color={markFavorite ? colors.warning : colors.body} />
+                  <AppIcon ionicon={markFavorite ? 'star' : 'star-outline'} size={16} color={markFavorite ? colors.warning : colors.body} />
                   <Text style={styles.favoriteToggleText}>Mark as favorite</Text>
                 </Pressable>
               ) : null}
@@ -348,7 +348,7 @@ export function RemittanceDetailsScreen() {
               <Text style={styles.helperText}>{quote.settlement_eta ?? corridor?.eta ?? ''}</Text>
               {quoteExpired ? (
                 <Pressable style={styles.refreshQuoteButton} onPress={() => previewQuery.refetch()}>
-                  <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+                  <AppIcon ionicon="refresh-outline" size={14} color={colors.primary} />
                   <Text style={styles.refreshQuoteText}>Refresh quote</Text>
                 </Pressable>
               ) : null}

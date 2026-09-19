@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, StatCard, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -134,11 +134,11 @@ export function RewardsScreen() {
           <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
             <View style={styles.heroTopRow}>
               <View style={styles.heroPill}>
-                <Ionicons name="trophy-outline" size={14} color={colors.white} />
+                <AppIcon ionicon="trophy-outline" size={14} color={colors.white} />
                 <Text style={styles.heroPillText}>{summary.tier} tier</Text>
               </View>
               <View style={styles.heroPill}>
-                <Ionicons name="flash-outline" size={14} color={colors.white} />
+                <AppIcon ionicon="flash-outline" size={14} color={colors.white} />
                 <Text style={styles.heroPillText}>{formatPoints(summary.points_this_month)} this month</Text>
               </View>
             </View>
@@ -165,15 +165,15 @@ export function RewardsScreen() {
             <Text style={styles.sectionTitle}>Quick Actions</Text>
             <View style={styles.quickRow}>
               <Pressable style={styles.quickAction} onPress={() => navigation.navigate('RewardsRedeemScreen')}>
-                <Ionicons name="gift-outline" size={18} color={colors.primary} />
+                <AppIcon ionicon="gift-outline" size={18} color={colors.primary} />
                 <Text style={styles.quickLabel}>Redeem</Text>
               </Pressable>
               <Pressable style={styles.quickAction} onPress={() => navigation.navigate('RewardsHistoryScreen')}>
-                <Ionicons name="time-outline" size={18} color={colors.primary} />
+                <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
                 <Text style={styles.quickLabel}>History</Text>
               </Pressable>
               <Pressable style={styles.quickAction} onPress={() => navigation.navigate('RewardsEarnScreen')}>
-                <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+                <AppIcon ionicon="sparkles-outline" size={18} color={colors.primary} />
                 <Text style={styles.quickLabel}>Earn More</Text>
               </Pressable>
             </View>
@@ -189,7 +189,7 @@ export function RewardsScreen() {
             {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
             {!recent.length && !errorText ? (
               <View style={styles.emptyWrap}>
-                <Ionicons name="trophy-outline" size={22} color={colors.primary} />
+                <AppIcon ionicon="trophy-outline" size={22} color={colors.primary} />
                 <Text style={styles.emptyTitle}>No reward activity yet</Text>
                 <Text style={styles.emptySubtitle}>Eligible payments and missions will show up here.</Text>
               </View>
@@ -197,8 +197,8 @@ export function RewardsScreen() {
             {recent.map((item) => (
               <View key={item.id} style={styles.rewardRow}>
                 <View style={styles.iconBubble}>
-                  <Ionicons
-                    name={item.type === 'earned' ? 'add-circle-outline' : item.type === 'expired' ? 'time-outline' : 'remove-circle-outline'}
+                  <AppIcon
+                    ionicon={item.type === 'earned' ? 'add-circle-outline' : item.type === 'expired' ? 'time-outline' : 'remove-circle-outline'}
                     size={18}
                     color={item.type === 'earned' ? colors.success : item.type === 'expired' ? colors.warning : colors.danger}
                   />
@@ -230,7 +230,7 @@ export function RewardsScreen() {
             </View>
             {!waysToEarn.length ? (
               <View style={styles.emptyWrap}>
-                <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
+                <AppIcon ionicon="sparkles-outline" size={22} color={colors.primary} />
                 <Text style={styles.emptyTitle}>No active missions</Text>
                 <Text style={styles.emptySubtitle}>Reward campaigns will appear here once they become available.</Text>
               </View>
@@ -238,7 +238,7 @@ export function RewardsScreen() {
             {waysToEarn.map((item) => (
               <View key={item.id} style={styles.rewardRow}>
                 <View style={styles.iconBubble}>
-                  <Ionicons name={item.icon as any} size={18} color={colors.primary} />
+                  <AppIcon ionicon={item.icon as any} size={18} color={colors.primary} />
                 </View>
                 <View style={styles.rewardBody}>
                   <Text style={styles.rewardTitle}>{item.title}</Text>
@@ -250,7 +250,6 @@ export function RewardsScreen() {
               </View>
             ))}
             <View style={styles.footerActions}>
-              <Button label="Explore Reward Partners" variant="secondary" onPress={() => navigation.navigate('MyOffersScreen')} />
               <Button label="Browse Coupons" onPress={() => navigation.navigate('CouponsScreen')} />
             </View>
           </Card>

@@ -2,7 +2,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Card, Chip, TopBar, fonts, gradients, radius, spacing } from '../../../components/ui';
@@ -25,7 +25,7 @@ function statusTone(status: string, colors: any, isDark: boolean) {
   if (normalized === 'overdue') {
     return {
       text: colors.warning,
-      bg: isDark ? 'rgba(225,179,90,0.18)' : 'rgba(200,142,47,0.12)',
+      bg: isDark ? 'rgba(251, 191, 36, 0.18)' : 'rgba(180, 83, 9, 0.12)',
       border: colors.warning,
       icon: 'alert-circle-outline' as const,
     };
@@ -33,7 +33,7 @@ function statusTone(status: string, colors: any, isDark: boolean) {
   if (normalized === 'paid') {
     return {
       text: colors.success,
-      bg: isDark ? 'rgba(53,200,138,0.18)' : 'rgba(43,182,115,0.12)',
+      bg: isDark ? 'rgba(52, 211, 153, 0.18)' : 'rgba(21, 128, 61, 0.12)',
       border: colors.success,
       icon: 'checkmark-circle-outline' as const,
     };
@@ -48,7 +48,7 @@ function statusTone(status: string, colors: any, isDark: boolean) {
   }
   return {
     text: colors.primary,
-    bg: isDark ? 'rgba(142,68,255,0.18)' : 'rgba(90,108,255,0.12)',
+    bg: isDark ? 'rgba(18, 160, 138, 0.18)' : 'rgba(37, 99, 235, 0.12)',
     border: colors.primary,
     icon: 'time-outline' as const,
   };
@@ -111,7 +111,7 @@ export function LoanHistoryScreen() {
               <Text style={styles.heroSubnote}>Total tracked loans</Text>
             </View>
             <View style={styles.heroBadge}>
-              <Ionicons name="shield-checkmark-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="shield-checkmark-outline" size={14} color={colors.white} />
               <Text style={styles.heroBadgeText}>Bangladesh</Text>
             </View>
           </View>
@@ -181,7 +181,7 @@ export function LoanHistoryScreen() {
                     </Text>
                   </View>
                   <View style={[styles.statusChip, { backgroundColor: tone.bg }]}> 
-                    <Ionicons name={tone.icon} size={13} color={tone.text} />
+                    <AppIcon ionicon={tone.icon} size={13} color={tone.text} />
                     <Text style={[styles.statusChipText, { color: tone.text }]}>{statusLabel}</Text>
                   </View>
                 </View>
@@ -211,7 +211,7 @@ export function LoanHistoryScreen() {
 
                 {Number(loan.overdue_amount_bdt ?? 0) > 0 ? (
                   <View style={styles.overdueNotice}>
-                    <Ionicons name="warning-outline" size={14} color={colors.warning} />
+                    <AppIcon ionicon="warning-outline" size={14} color={colors.warning} />
                     <Text style={styles.overdueNoticeText}>
                       Overdue amount {formatCurrencyAmount(Number(loan.overdue_amount_bdt ?? 0), 'BDT' as any)}
                     </Text>
@@ -385,7 +385,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       gap: spacing.s,
       padding: spacing.s,
       borderRadius: radius.l,
-      backgroundColor: isDark ? 'rgba(225,179,90,0.14)' : 'rgba(200,142,47,0.08)',
+      backgroundColor: isDark ? 'rgba(251, 191, 36, 0.14)' : 'rgba(180, 83, 9, 0.08)',
     },
     overdueNoticeText: {
       flex: 1,

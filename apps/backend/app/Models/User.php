@@ -40,6 +40,11 @@ class User extends Authenticatable
         'state',
         'zip',
         'gender',
+        'date_of_birth',
+        'terms_accepted_at',
+        'terms_version',
+        'privacy_accepted_at',
+        'privacy_version',
         'profile_photo_path',
         'last_login_at',
     ];
@@ -68,6 +73,9 @@ class User extends Authenticatable
             'transaction_pin' => 'hashed',
             'biometric_enabled' => 'boolean',
             'last_login_at' => 'datetime',
+            'date_of_birth' => 'date:Y-m-d',
+            'terms_accepted_at' => 'datetime',
+            'privacy_accepted_at' => 'datetime',
         ];
     }
 
@@ -167,11 +175,6 @@ class User extends Authenticatable
     public function deviceTokens(): HasMany
     {
         return $this->hasMany(UserDeviceToken::class);
-    }
-
-    public function benefitOfferStates(): HasMany
-    {
-        return $this->hasMany(BenefitOfferUserState::class);
     }
 
     public function rewardEvents(): HasMany

@@ -41,6 +41,8 @@ class AppModuleSetting extends Model
             return $setting;
         }
 
-        return static::query()->create();
+        // Reload so the column defaults (modules on, maintenance off) are
+        // present; a bare create() leaves them null and would lock the app.
+        return static::query()->create()->refresh();
     }
 }

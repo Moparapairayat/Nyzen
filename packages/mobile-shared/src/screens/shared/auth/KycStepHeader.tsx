@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { fonts, radius, spacing } from '../../../components/ui';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useTheme } from '../../../hooks/useTheme';
@@ -20,13 +20,13 @@ export function KycStepHeader({ step, total, title, subtitle }: KycStepHeaderPro
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const progress = Math.min(Math.max(step / total, 0), 1);
   const steps = Array.from({ length: total }, (_, index) => index + 1);
-  const gradientColors = isDark ? gradients.brandSoft : ['#F3EEFF', '#E8E0FF'];
+  const gradientColors = isDark ? gradients.brandSoft : ['#F4F9F9', '#EAF5F3'];
 
   return (
     <LinearGradient colors={gradientColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
       <View style={styles.headerRow}>
         <View style={styles.iconBadge}>
-          <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />
+          <AppIcon ionicon="shield-checkmark-outline" size={20} color={colors.primary} />
         </View>
         <View style={styles.headerText}>
           <Text style={styles.kicker}>
@@ -41,15 +41,15 @@ export function KycStepHeader({ step, total, title, subtitle }: KycStepHeaderPro
       </View>
       <View style={styles.metaRow}>
         <View style={styles.metaPill}>
-          <Ionicons name="lock-closed-outline" size={12} color={colors.primary} />
+          <AppIcon ionicon="lock-closed-outline" size={12} color={colors.primary} />
           <Text style={styles.metaText}>{t('Encrypted')}</Text>
         </View>
         <View style={styles.metaPill}>
-          <Ionicons name="time-outline" size={12} color={colors.primary} />
+          <AppIcon ionicon="time-outline" size={12} color={colors.primary} />
           <Text style={styles.metaText}>{t('3-4 min')}</Text>
         </View>
         <View style={styles.metaPill}>
-          <Ionicons name="checkmark-circle-outline" size={12} color={colors.primary} />
+          <AppIcon ionicon="checkmark-circle-outline" size={12} color={colors.primary} />
           <Text style={styles.metaText}>{t('Compliant')}</Text>
         </View>
       </View>

@@ -30,6 +30,7 @@ export function OtpCodeInput({
   const { width } = useWindowDimensions();
   const inputRef = useRef<TextInput>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const [rowWidth, setRowWidth] = useState(0);
 
   const safeValue = useMemo(() => value.replace(/\D/g, '').slice(0, length), [value, length]);
   const digits = useMemo(() => safeValue.split(''), [safeValue]);
@@ -47,23 +48,22 @@ export function OtpCodeInput({
 
   const activeIndex = Math.min(safeValue.length, length);
   const gap = spacing.s;
-  const maxCellWidth = 44;
+  const maxCellWidth = 54;
   const minCellWidth = 34;
 
-  // Designed to fit inside our default Screen (16px padding) + Card (22px padding).
-  // This keeps 6 boxes visible even on narrower devices (e.g., 360dp width).
-  const estimatedAvailableWidth = Math.max(0, width - spacing.m * 2 - (spacing.l - 2) * 2);
+  // Sized from the row's measured width; until then, assume a card inside the screen.
+  const estimatedAvailableWidth = rowWidth || Math.max(0, width - spacing.m * 2 - (spacing.l - 2) * 2);
   const computedCellWidth = Math.floor((estimatedAvailableWidth - gap * (length - 1)) / length);
   const cellWidth = Math.max(minCellWidth, Math.min(maxCellWidth, computedCellWidth || maxCellWidth));
   const cellHeight = Math.round(cellWidth * 1.23);
   const cellRadius = Math.min(radius.l, Math.floor(cellWidth / 2));
-  const fontSize = Math.max(16, Math.min(20, Math.round(cellWidth * 0.45)));
+  const fontSize = Math.max(16, Math.min(24, Math.round(cellWidth * 0.45)));
 
   return (
     <View style={styles.container}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
 
-      <View style={styles.codeRow}>
+      <View style={styles.codeRow} onLayout={(event) => setRowWidth(Math.floor(event.nativeEvent.layout.width))}>
         {Array.from({ length }).map((_, idx) => {
           const char = digits[idx] ?? '';
           const isActive = isFocused && activeIndex === idx && activeIndex < length;

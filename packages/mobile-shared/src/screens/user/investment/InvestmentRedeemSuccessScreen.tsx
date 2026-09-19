@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, ReceiptActions, SuccessDetailsCard, TopBar, buildSuccessDetails, fonts, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
@@ -93,7 +93,7 @@ export function InvestmentRedeemSuccessScreen() {
               </Text>
             </View>
             <View style={styles.heroIconWrap}>
-              <Ionicons name="checkmark-circle" size={44} color={colors.white} />
+              <AppIcon ionicon="checkmark-circle" size={44} color={colors.white} />
             </View>
           </View>
           <View style={styles.heroStats}>

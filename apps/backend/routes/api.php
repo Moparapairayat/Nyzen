@@ -6,7 +6,7 @@ use App\Http\Controllers\Api\AuthLegacyController;
 use App\Http\Controllers\Api\BankingController;
 use App\Http\Controllers\Api\BenefitsController;
 use App\Http\Controllers\Api\CountryController;
-use App\Http\Controllers\Api\CryptoController;
+use App\Http\Controllers\Api\CurrencyConversionController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\GiftCardController;
 use App\Http\Controllers\Api\InvestmentController;
@@ -104,7 +104,6 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/profile/avatar', [UserProfileController::class, 'uploadAvatar']);
         Route::post('/change-password', [UserProfileController::class, 'changePassword']);
         Route::post('/user-data-submit', [UserProfileController::class, 'userDataSubmit']);
-        Route::get('/offers/list', [UserProfileController::class, 'offersList']);
         Route::get('/notification/settings', [UserProfileController::class, 'notificationSettings']);
         Route::post('/notification/settings', [UserProfileController::class, 'updateNotificationSettings']);
         Route::get('/push-notifications', [UserProfileController::class, 'notifications']);
@@ -129,21 +128,13 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/dashboard', [DashboardController::class, 'show']);
         Route::get('/wallet/summary', [DashboardController::class, 'walletSummary']);
+        Route::get('/wallet/fx/rates', [CurrencyConversionController::class, 'rates']);
+        Route::post('/wallet/convert/quote', [CurrencyConversionController::class, 'quote']);
+        Route::post('/wallet/convert', [CurrencyConversionController::class, 'convert']);
 
         Route::get('/wallet', [WalletController::class, 'show']);
         Route::post('/wallet/top-up', [WalletController::class, 'topUp']);
         Route::post('/wallet/withdraw', [WalletController::class, 'withdraw']);
-
-        Route::get('/crypto/overview', [CryptoController::class, 'overview']);
-        Route::get('/crypto/assets/{symbol}', [CryptoController::class, 'asset']);
-        Route::get('/crypto/receive', [CryptoController::class, 'receive']);
-        Route::get('/crypto/history', [CryptoController::class, 'history']);
-        Route::post('/crypto/buy/quote', [CryptoController::class, 'buyQuote']);
-        Route::post('/crypto/buy', [CryptoController::class, 'buy']);
-        Route::post('/crypto/sell/quote', [CryptoController::class, 'sellQuote']);
-        Route::post('/crypto/sell', [CryptoController::class, 'sell']);
-        Route::post('/crypto/send/quote', [CryptoController::class, 'sendQuote']);
-        Route::post('/crypto/send', [CryptoController::class, 'send']);
 
         Route::get('/wallet/transactions', [WalletFeatureController::class, 'transactions']);
         Route::get('/wallet/transactions/{reference}', [WalletFeatureController::class, 'transactionDetails']);
@@ -182,13 +173,6 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/transactions', [TransactionController::class, 'index']);
         Route::post('/transactions', [TransactionController::class, 'store']);
         Route::get('/transactions/{transaction}', [TransactionController::class, 'show']);
-
-        Route::get('/benefits/offers', [BenefitsController::class, 'offers']);
-        Route::get('/benefits/offers/{offer}', [BenefitsController::class, 'showOffer']);
-        Route::post('/benefits/offers/{offer}/preview', [BenefitsController::class, 'previewOffer']);
-        Route::post('/benefits/offers/{offer}/save', [BenefitsController::class, 'saveOffer']);
-        Route::delete('/benefits/offers/{offer}/save', [BenefitsController::class, 'unsaveOffer']);
-        Route::post('/benefits/offers/{offer}/claim', [BenefitsController::class, 'claimOffer']);
         Route::get('/benefits/coupons', [BenefitsController::class, 'coupons']);
         Route::get('/benefits/coupons/{coupon}', [BenefitsController::class, 'showCoupon']);
         Route::post('/benefits/coupons/{coupon}/save', [BenefitsController::class, 'saveCoupon']);

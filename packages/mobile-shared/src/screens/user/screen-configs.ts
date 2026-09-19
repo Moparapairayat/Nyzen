@@ -305,17 +305,6 @@ export const screenConfigs: Record<string, ScreenConfig> = {
     subtitle: 'Wallet summary and quick actions.',
     variant: 'dashboard',
   },
-  PromotionalOffersScreen: {
-    title: 'Promotional Offers',
-    subtitle: 'Active offers for your wallet.',
-    variant: 'list',
-    showSearch: false,
-    api: {
-      queryKey: ['offers'],
-      queryFn: () => userService.getOffers(),
-      mapItems: mapOffers,
-    },
-  },
   DonationHistoryScreen: {
     title: 'Donation History',
     subtitle: 'Your recent activity and updates.',
@@ -613,7 +602,6 @@ export const screenConfigs: Record<string, ScreenConfig> = {
     showSearch: false,
     items: [
       { title: 'Change PIN', subtitle: 'Update your PIN', right: 'Open', icon: 'key-outline', route: 'ChangePinScreen' },
-      { title: 'Two-Factor Auth', subtitle: 'Add extra security', right: 'Enabled', icon: 'lock-closed-outline', route: 'TwoFactorSetupScreen' },
       { title: 'Biometric Login', subtitle: 'Use fingerprint', right: 'On', icon: 'finger-print-outline', route: 'SetupBiometricScreen' },
     ],
   },

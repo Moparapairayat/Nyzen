@@ -1,11 +1,10 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, Input, TopBar, fonts, spacing } from '../../../components/ui';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { CountryPickerModal } from '../../shared/auth/CountryPickerModal';
 import { buildCountryList, getCountryFlag, getPreferredCountry } from '../../../data/countryDirectory';
 import { authService } from '../../../services/ui/auth';
@@ -15,7 +14,7 @@ import type { Country } from '../../../services/ui/types';
 import { userService } from '../../../services/ui/user';
 import { useTheme } from '../../../hooks/useTheme';
 
-type TabKey = 'recent' | 'favorites' | 'contacts' | 'new';
+type TabKey = 'recent' | 'contacts';
 type InputMode = 'mobile' | 'username';
 
 type Contact = {
@@ -27,10 +26,13 @@ type Contact = {
   mobileIdentifier: string | null;
   countryCode: string | null;
   dialCode: string | null;
+  avatarUrl: string | null;
   isFavorite: boolean;
   isVerified: boolean;
   source: 'recent' | 'favorite' | 'contact' | 'manual';
 };
+
+type ResolveTarget = { kind: 'contact'; contact: Contact } | { kind: 'manual'; mode: InputMode; value: string };
 
 const digitsOnly = (value: string) => String(value ?? '').replace(/[^\d]/g, '');
 
@@ -51,12 +53,8 @@ const buildUsernameIdentifier = (value: string): string | null => {
 
 const normalizeUsernameInput = (value: string): string => buildUsernameIdentifier(value) ?? '';
 
-const normalizeMobileInput = (value: string, maxDigits = 0): string => {
-  const digits = digitsOnly(value);
-  if (!digits) return '';
-  if (maxDigits > 0) return digits.slice(0, maxDigits);
-  return digits;
-};
+/** A search that is only digits (and phone punctuation) is a mobile number. */
+const looksLikePhone = (value: string) => /^\+?[\d\s\-()]+$/.test(value.trim()) && digitsOnly(value).length > 0;
 
 const getExpectedDigitsForCountry = (country: Country | null): number => {
   const fallback = String(country?.code ?? '').trim().toUpperCase() === 'BD' ? 11 : 0;
@@ -110,53 +108,74 @@ const findCountryForPhone = (
   return null;
 };
 
-const buildMobileInputValue = (phone: string, country: Country | null): string => {
-  const normalizedPhone = sanitizePhone(phone);
-  const phoneDigits = digitsOnly(normalizedPhone);
-  if (!phoneDigits) return '';
+/** "01711112222" with "+880" -> "+88001711112222"; numbers that already carry a code are kept. */
+const withDialCode = (value: string, dialCode?: string | null): string => {
+  const normalizedRaw = sanitizePhone(value);
+  if (!normalizedRaw) return '';
+  if (normalizedRaw.startsWith('+')) return normalizedRaw;
 
-  const dialDigits = digitsOnly(String(country?.dial_code ?? ''));
-  const expectedDigits = getExpectedDigitsForCountry(country);
-  const canStripDialFromIntl = normalizedPhone.startsWith('+') && dialDigits && phoneDigits.startsWith(dialDigits);
-  const canStripDialFromRaw =
-    !normalizedPhone.startsWith('+') &&
-    dialDigits &&
-    expectedDigits > 0 &&
-    phoneDigits.startsWith(dialDigits) &&
-    phoneDigits.length > expectedDigits;
+  const selectedDialCode = String(dialCode ?? '').trim();
+  const dialDigits = digitsOnly(selectedDialCode);
+  if (!dialDigits) return normalizedRaw;
+  if (digitsOnly(normalizedRaw).startsWith(dialDigits)) return `+${digitsOnly(normalizedRaw)}`;
 
-  let localDigits = phoneDigits;
-  if (canStripDialFromIntl || canStripDialFromRaw) {
-    localDigits = phoneDigits.slice(dialDigits.length);
-  }
-
-  if (String(country?.code ?? '').trim().toUpperCase() === 'BD' && localDigits && !localDigits.startsWith('0')) {
-    localDigits = `0${localDigits}`;
-  }
-
-  if (!localDigits) return phoneDigits;
-  if (expectedDigits > 0) return localDigits.slice(0, expectedDigits);
-  return localDigits;
+  return `${selectedDialCode}${digitsOnly(normalizedRaw)}`;
 };
 
-const recipientTabs: Array<{ key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
-  { key: 'recent', label: 'Recent', icon: 'time-outline' },
-  { key: 'favorites', label: 'Favorites', icon: 'star-outline' },
-  { key: 'contacts', label: 'Contacts', icon: 'people-outline' },
-  { key: 'new', label: 'New', icon: 'add-circle-outline' },
+/** Same as withDialCode, but drops the local trunk zero: "01711…" -> "+8801711…". */
+const withDialCodeWithoutTrunkZero = (value: string, dialCode?: string | null): string => {
+  const normalizedRaw = sanitizePhone(value);
+  if (!normalizedRaw || normalizedRaw.startsWith('+')) return '';
+
+  const selectedDialCode = String(dialCode ?? '').trim();
+  if (!selectedDialCode) return '';
+
+  const normalizedDigits = digitsOnly(normalizedRaw);
+  const normalizedWithoutZero = normalizedDigits.replace(/^0+/, '');
+  if (!normalizedWithoutZero || normalizedWithoutZero === normalizedDigits) return '';
+
+  const dialDigits = digitsOnly(selectedDialCode);
+  if (!dialDigits) return '';
+  if (normalizedWithoutZero.startsWith(dialDigits)) return `+${normalizedWithoutZero}`;
+
+  return `${selectedDialCode}${normalizedWithoutZero}`;
+};
+
+const recipientKey = (contact: Contact) =>
+  contact.usernameIdentifier ? `u:${contact.usernameIdentifier.toLowerCase()}` : `p:${digitsOnly(contact.phone)}`;
+
+const matchesQuery = (contact: Contact, rawQuery: string) => {
+  const query = rawQuery.trim().toLowerCase().replace(/^@+/, '');
+  if (!query) return true;
+  if (contact.name.toLowerCase().includes(query)) return true;
+  if (contact.username.toLowerCase().includes(query)) return true;
+  const queryDigits = digitsOnly(query).replace(/^0+/, '');
+  return queryDigits.length >= 3 && digitsOnly(contact.phone).includes(queryDigits);
+};
+
+const flagOf = (code?: string | null) => {
+  const flag = getCountryFlag(code ?? undefined);
+  return flag === '--' ? '' : flag;
+};
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+const recipientTabs: Array<{ key: TabKey; label: string }> = [
+  { key: 'recent', label: 'Recent' },
+  { key: 'contacts', label: 'Contacts' },
 ];
 
 export function SendMoneyScreen() {
   const navigation = useNavigation<any>();
-  const { colors, gradients, isDark, shadows } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark, shadows), [colors, isDark, shadows]);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const searchRef = useRef<TextInput>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>('recent');
-  const [mode, setMode] = useState<InputMode>('mobile');
   const [query, setQuery] = useState('');
-  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [isResolving, setIsResolving] = useState(false);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [favoriteBusyId, setFavoriteBusyId] = useState<string | null>(null);
 
   const [country, setCountry] = useState<Country | null>(null);
@@ -262,18 +281,12 @@ export function SendMoneyScreen() {
       mobileIdentifier: phone || null,
       countryCode: String(row?.country_code ?? '').trim().toUpperCase() || null,
       dialCode: String(row?.dial_code ?? '').trim() || null,
+      avatarUrl: String(row?.avatar_url ?? row?.avatar ?? row?.image_url ?? '').trim() || null,
       isFavorite: Boolean(row?.is_favorite) || source === 'favorite',
       isVerified: Boolean(row?.is_verified),
       source,
     };
   };
-
-  const recentRecipients = useMemo(() => {
-    const rows = Array.isArray(recentQuery.data?.recipients) ? recentQuery.data.recipients : [];
-    return rows
-      .map((row) => mapApiRecipient(row, 'recent'))
-      .filter((row): row is Contact => Boolean(row));
-  }, [recentQuery.data]);
 
   const favoriteRecipients = useMemo(() => {
     const rows = Array.isArray(favoritesQuery.data?.recipients) ? favoritesQuery.data.recipients : [];
@@ -282,13 +295,23 @@ export function SendMoneyScreen() {
       .filter((row): row is Contact => Boolean(row));
   }, [favoritesQuery.data]);
 
+  const favoriteKeys = useMemo(() => new Set(favoriteRecipients.map(recipientKey)), [favoriteRecipients]);
+
+  const recentRecipients = useMemo(() => {
+    const rows = Array.isArray(recentQuery.data?.recipients) ? recentQuery.data.recipients : [];
+    return rows
+      .map((row) => mapApiRecipient(row, 'recent'))
+      .filter((row): row is Contact => Boolean(row))
+      .map((row) => (favoriteKeys.has(recipientKey(row)) ? { ...row, isFavorite: true } : row));
+  }, [favoriteKeys, recentQuery.data]);
+
   const contactRecipients = useMemo(() => {
     const merged: Contact[] = [];
     const seen = new Set<string>();
 
     for (const item of [...favoriteRecipients, ...recentRecipients]) {
       if (!item.mobileIdentifier) continue;
-      const key = item.usernameIdentifier ? `u:${item.usernameIdentifier.toLowerCase()}` : `p:${digitsOnly(item.phone)}`;
+      const key = recipientKey(item);
       if (!key || seen.has(key)) continue;
       seen.add(key);
       merged.push(item);
@@ -309,6 +332,7 @@ export function SendMoneyScreen() {
         mobileIdentifier: phone || null,
         countryCode: String(matchedCountry?.code ?? '').trim().toUpperCase() || null,
         dialCode: String(matchedCountry?.dial_code ?? '').trim() || null,
+        avatarUrl: null,
         isFavorite: false,
         isVerified: false,
         source: 'contact',
@@ -318,101 +342,62 @@ export function SendMoneyScreen() {
     return merged.slice(0, 300);
   }, [availableCountries, favoriteRecipients, recentRecipients, localContacts]);
 
-  const applyCountryDialCode = (value: string): string => {
-    const normalizedRaw = sanitizePhone(value);
-    if (!normalizedRaw) return '';
-    if (normalizedRaw.startsWith('+')) return normalizedRaw;
+  // Everyone we know about, once each, for search.
+  const allRecipients = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: Contact[] = [];
+    for (const item of [...favoriteRecipients, ...recentRecipients, ...contactRecipients]) {
+      const key = recipientKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+    return merged;
+  }, [contactRecipients, favoriteRecipients, recentRecipients]);
 
-    const selectedDialCode = String(country?.dial_code ?? '').trim();
-    if (!selectedDialCode) return normalizedRaw;
-
-    const dialDigits = selectedDialCode.replace(/[^\d]/g, '');
-    if (!dialDigits) return normalizedRaw;
-    if (digitsOnly(normalizedRaw).startsWith(dialDigits)) return `+${digitsOnly(normalizedRaw)}`;
-
-    return `${selectedDialCode}${digitsOnly(normalizedRaw)}`;
-  };
-
-  const applyCountryDialCodeWithoutTrunkZero = (value: string): string => {
-    const normalizedRaw = sanitizePhone(value);
-    if (!normalizedRaw || normalizedRaw.startsWith('+')) return '';
-
-    const selectedDialCode = String(country?.dial_code ?? '').trim();
-    if (!selectedDialCode) return '';
-
-    const normalizedDigits = digitsOnly(normalizedRaw);
-    const normalizedWithoutZero = normalizedDigits.replace(/^0+/, '');
-    if (!normalizedWithoutZero || normalizedWithoutZero === normalizedDigits) return '';
-
-    const dialDigits = selectedDialCode.replace(/[^\d]/g, '');
-    if (!dialDigits) return '';
-    if (normalizedWithoutZero.startsWith(dialDigits)) return `+${normalizedWithoutZero}`;
-
-    return `${selectedDialCode}${normalizedWithoutZero}`;
-  };
-
+  const trimmedQuery = query.trim();
+  const searching = trimmedQuery.length > 0;
+  const queryMode: InputMode = looksLikePhone(trimmedQuery) ? 'mobile' : 'username';
   const expectedMobileDigits = useMemo(() => getExpectedDigitsForCountry(country), [country]);
+  const queryDigits = digitsOnly(trimmedQuery);
 
-  const normalizedQuery = useMemo(
-    () => (mode === 'username' ? normalizeUsernameInput(query) : normalizeMobileInput(query, expectedMobileDigits)),
-    [expectedMobileDigits, mode, query],
+  const searchResults = useMemo(
+    () => (searching ? allRecipients.filter((item) => matchesQuery(item, trimmedQuery)).slice(0, 50) : []),
+    [allRecipients, searching, trimmedQuery],
   );
 
-  const mobileDigitsCount = useMemo(() => digitsOnly(query).length, [query]);
+  const hasExactMatch = useMemo(() => {
+    if (!searching) return false;
+    if (queryMode === 'username') {
+      const wanted = normalizeUsernameInput(trimmedQuery).toLowerCase();
+      return searchResults.some((item) => item.usernameIdentifier?.toLowerCase() === wanted);
+    }
+    const wanted = queryDigits.replace(/^0+/, '');
+    return searchResults.some((item) => digitsOnly(item.phone).replace(/^0+/, '').endsWith(wanted) && wanted.length >= 8);
+  }, [queryDigits, queryMode, searchResults, searching, trimmedQuery]);
 
-  useEffect(() => {
-    if (mode !== 'mobile') return;
-    setQuery((previous) => normalizeMobileInput(previous, expectedMobileDigits));
-  }, [expectedMobileDigits, mode]);
+  const showManualEntry =
+    searching &&
+    !hasExactMatch &&
+    (queryMode === 'username' ? normalizeUsernameInput(trimmedQuery).length > 2 : queryDigits.length >= 4);
 
-  const listForActiveTab = useMemo(() => {
-    if (activeTab === 'recent') return recentRecipients;
-    if (activeTab === 'favorites') return favoriteRecipients;
-    if (activeTab === 'contacts') return contactRecipients;
-    return [];
-  }, [activeTab, recentRecipients, favoriteRecipients, contactRecipients]);
+  const manualLabel =
+    queryMode === 'username'
+      ? normalizeUsernameInput(trimmedQuery)
+      : trimmedQuery.startsWith('+')
+        ? sanitizePhone(trimmedQuery)
+        : `${country?.dial_code ?? ''} ${queryDigits}`.trim();
 
-  const canContinue = useMemo(() => {
-    if (selectedContact) return true;
-    return activeTab === 'new' && Boolean(normalizedQuery);
-  }, [activeTab, normalizedQuery, selectedContact]);
+  const listForActiveTab = activeTab === 'recent' ? recentRecipients : contactRecipients;
+  const isListLoading =
+    activeTab === 'recent'
+      ? recentQuery.isLoading
+      : (recentQuery.isLoading || favoritesQuery.isLoading || isLoadingLocalContacts) && contactRecipients.length === 0;
 
   const getUsernameIdentifier = (contact: Contact): string =>
     contact.usernameIdentifier ?? buildUsernameIdentifier(contact.username) ?? '';
 
   const getMobileIdentifier = (contact: Contact): string => contact.mobileIdentifier ?? sanitizePhone(contact.phone);
-
-  const getPreferredModeForContact = (contact: Contact): InputMode =>
-    getMobileIdentifier(contact) ? 'mobile' : 'username';
-
-  const getModeDisplayIdentifier = (contact: Contact, inputMode: InputMode): string =>
-    inputMode === 'username' ? getUsernameIdentifier(contact) : getMobileIdentifier(contact);
-
-  const getModeInputValue = (
-    contact: Contact,
-    inputMode: InputMode,
-    countriesList: Country[],
-    fallbackCountry: Country | null,
-  ): string => {
-    if (inputMode === 'username') return getUsernameIdentifier(contact);
-
-    const matchedCountry =
-      findCountryForPhone(countriesList, getMobileIdentifier(contact), contact.countryCode, contact.dialCode) ??
-      fallbackCountry ??
-      null;
-
-    return buildMobileInputValue(getMobileIdentifier(contact), matchedCountry);
-  };
-
-  const selectedInputValue = useMemo(() => {
-    if (!selectedContact) return '';
-    return getModeInputValue(selectedContact, mode, availableCountries, country);
-  }, [availableCountries, country, mode, selectedContact]);
-
-  const selectedIdentifier = useMemo(() => {
-    if (!selectedContact) return '';
-    return getModeDisplayIdentifier(selectedContact, mode);
-  }, [mode, selectedContact]);
 
   const handleToggleFavorite = async (contact: Contact) => {
     const identifier = getUsernameIdentifier(contact) || getMobileIdentifier(contact);
@@ -424,9 +409,6 @@ export function SendMoneyScreen() {
         favorite: !contact.isFavorite,
       });
       await Promise.all([recentQuery.refetch(), favoritesQuery.refetch()]);
-      setSelectedContact((prev) =>
-        prev && prev.id === contact.id ? { ...prev, isFavorite: !contact.isFavorite } : prev,
-      );
     } catch (error) {
       setLookupError(extractApiErrorMessage(error, 'Could not update favorite right now.'));
     } finally {
@@ -434,365 +416,507 @@ export function SendMoneyScreen() {
     }
   };
 
-  const renderRecipientRow = (contact: Contact) => {
-    const selected = selectedContact?.id === contact.id;
-    const displayMode = getPreferredModeForContact(contact);
-    const identifier = getModeDisplayIdentifier(contact, displayMode);
+  /** Checks the recipient with the wallet, then moves straight on to the amount. */
+  const openAmount = async (target: ResolveTarget) => {
+    if (resolvingId) return;
+
+    const contact = target.kind === 'contact' ? target.contact : null;
+    let candidates: string[];
+
+    if (target.kind === 'manual') {
+      const enteredDigits = digitsOnly(target.value);
+      if (
+        target.mode === 'mobile' &&
+        !target.value.startsWith('+') &&
+        expectedMobileDigits > 0 &&
+        enteredDigits.length !== expectedMobileDigits
+      ) {
+        setLookupError(
+          `Use exactly ${expectedMobileDigits} digits for ${country?.name ?? 'this country'}, or start with the country code (+).`,
+        );
+        return;
+      }
+      const username = normalizeUsernameInput(target.value);
+      candidates =
+        target.mode === 'username'
+          ? [username, username.replace(/^@/, '')]
+          : [
+              withDialCode(target.value, country?.dial_code),
+              withDialCodeWithoutTrunkZero(target.value, country?.dial_code),
+              sanitizePhone(target.value),
+            ];
+    } else {
+      const item = target.contact;
+      const contactCountry =
+        findCountryForPhone(availableCountries, getMobileIdentifier(item), item.countryCode, item.dialCode) ?? country;
+      candidates = [
+        getUsernameIdentifier(item),
+        item.username,
+        getMobileIdentifier(item),
+        withDialCode(item.phone, contactCountry?.dial_code),
+        withDialCodeWithoutTrunkZero(item.phone, contactCountry?.dial_code),
+      ];
+    }
+
+    const resolveCandidates = [...new Set(candidates.map((item) => String(item ?? '').trim()).filter(Boolean))];
+    if (!resolveCandidates.length) {
+      setLookupError('Recipient is required.');
+      return;
+    }
+
+    try {
+      setLookupError(null);
+      setResolvingId(contact ? contact.id : 'manual');
+
+      let resolved: Awaited<ReturnType<typeof userService.resolveWalletRecipient>> | null = null;
+      let lastError: unknown = null;
+
+      for (const candidate of resolveCandidates) {
+        try {
+          resolved = await userService.resolveWalletRecipient(candidate);
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+
+      if (!resolved) {
+        throw lastError ?? new Error('Recipient not found.');
+      }
+      const recipient = resolved?.recipient ?? {};
+      const recipientType = String(recipient?.type ?? '').trim().toUpperCase();
+      if (recipientType && recipientType !== 'USER') {
+        throw new Error('Recipient type is not supported for send money.');
+      }
+
+      const resolvedUsername = String(recipient?.username ?? '').trim().replace(/^@+/, '');
+      const resolvedUsernameIdentifier = buildUsernameIdentifier(
+        String(recipient?.identifiers?.username ?? '').trim() || resolvedUsername,
+      );
+      const resolvedMobile = sanitizePhone(String(recipient?.mobile ?? recipient?.identifiers?.mobile ?? '').trim());
+      const resolvedName = String(recipient?.display_name ?? '').trim();
+
+      if (target.kind === 'manual' && target.mode === 'mobile') {
+        const resolvedCountry = findCountryForPhone(
+          availableCountries,
+          resolvedMobile,
+          String(recipient?.country_code ?? '').trim().toUpperCase() || null,
+          String(recipient?.dial_code ?? '').trim() || null,
+        );
+        if (resolvedCountry) setCountry(resolvedCountry);
+      }
+
+      // Typed numbers stay numbers; everything else goes by username when there is one.
+      const identifier =
+        target.kind === 'manual' && target.mode === 'mobile'
+          ? resolvedMobile || resolveCandidates[0]
+          : resolvedUsernameIdentifier || resolvedMobile || resolveCandidates[0];
+
+      navigation.navigate('SendMoneyAmountScreen', {
+        recipient: {
+          name: resolvedName || contact?.name || 'Recipient',
+          phone: resolvedMobile || identifier,
+          identifier,
+          username: resolvedUsername || undefined,
+          avatar_url: String(recipient?.avatar_url ?? '').trim() || contact?.avatarUrl || undefined,
+          is_favorite: Boolean(recipient?.is_favorite ?? contact?.isFavorite),
+          is_verified: Boolean(recipient?.is_verified ?? contact?.isVerified),
+        },
+        recipientIdentifier: identifier,
+      });
+    } catch (error: any) {
+      const message = extractApiErrorMessage(error, 'Recipient not found. Check the username or mobile number.');
+      setLookupError(
+        contact?.source === 'contact' && /not found/i.test(message) ? `${contact.name} isn't on NyZen yet.` : message,
+      );
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
+  const submitSearch = () => {
+    if (showManualEntry) {
+      void openAmount({ kind: 'manual', mode: queryMode, value: trimmedQuery });
+    } else if (searchResults.length === 1) {
+      void openAmount({ kind: 'contact', contact: searchResults[0] });
+    }
+  };
+
+  const renderRecipientRow = (contact: Contact, index: number, list: Contact[]) => {
+    const flag = flagOf(contact.countryCode);
+    const subtitle = [contact.usernameIdentifier, contact.phone].filter(Boolean).join('  ·  ');
     const isFavoriteBusy = favoriteBusyId === contact.id;
+    const canFavorite = contact.source !== 'contact';
 
     return (
-      <Pressable
-        key={contact.id}
-        style={({ pressed }) => [styles.contactRow, pressed && styles.contactRowPressed, selected && styles.contactRowSelected]}
-        onPress={() => {
-          setLookupError(null);
-          setSelectedContact(contact);
-          const nextMode = getPreferredModeForContact(contact);
-          setMode(nextMode);
-          if (nextMode === 'mobile') {
-            const matchedCountry =
-              findCountryForPhone(availableCountries, getMobileIdentifier(contact), contact.countryCode, contact.dialCode) ??
-              country ??
-              null;
-            if (matchedCountry) setCountry(matchedCountry);
-            setQuery(getModeInputValue(contact, 'mobile', availableCountries, matchedCountry));
-            return;
-          }
-
-          setQuery(getUsernameIdentifier(contact));
-        }}
-      >
-        <View style={styles.contactAvatar}>
-          <Text style={styles.contactAvatarText}>{contact.name.split(' ').map((n) => n[0]).join('')}</Text>
-        </View>
-        <View style={styles.contactInfo}>
-          <Text style={styles.contactName} numberOfLines={1}>{contact.name}</Text>
-          <Text style={styles.contactMeta} numberOfLines={1}>{identifier}</Text>
-          <View style={styles.contactBadges}>
-            {contact.isVerified ? (
-              <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark-circle" size={12} color={colors.success} />
-                <Text style={styles.verifiedBadgeText}>Verified</Text>
+      <React.Fragment key={contact.id}>
+        <Pressable
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          onPress={() => void openAmount({ kind: 'contact', contact })}
+          disabled={Boolean(resolvingId)}
+          accessibilityRole="button"
+          accessibilityLabel={`Send money to ${contact.name}`}
+        >
+          <View>
+            <UserAvatar
+              user={{ avatar: contact.avatarUrl ?? undefined }}
+              name={contact.name}
+              size={46}
+              imageSize={46}
+              preferInitials
+            />
+            {flag ? (
+              <View style={styles.flagBadge}>
+                <Text style={styles.flagBadgeText}>{flag}</Text>
               </View>
-            ) : (
-              <View style={styles.basicBadge}>
-                <Text style={styles.basicBadgeText}>Basic</Text>
-              </View>
-            )}
-            <Text style={styles.sourceText}>
-              {contact.source === 'favorite' ? 'Favorite' : contact.source === 'recent' ? 'Recent' : contact.source === 'contact' ? 'Contact' : 'Manual'}
+            ) : null}
+          </View>
+          <View style={styles.rowText}>
+            <View style={styles.nameRow}>
+              <Text style={styles.rowName} numberOfLines={1}>
+                {contact.name}
+              </Text>
+              {contact.isVerified ? <AppIcon name="shieldCheck" size={15} color={colors.success} weight="fill" /> : null}
+            </View>
+            <Text style={styles.rowMeta} numberOfLines={1}>
+              {subtitle || 'No identifier'}
             </Text>
           </View>
-        </View>
-        <View style={styles.contactActions}>
-          <Pressable
-            style={styles.favoriteButton}
-            onPress={(event) => {
-              event.stopPropagation?.();
-              void handleToggleFavorite(contact);
-            }}
-          >
-            {isFavoriteBusy ? (
+          {canFavorite ? (
+            <Pressable
+              style={styles.starButton}
+              hitSlop={8}
+              disabled={isFavoriteBusy}
+              onPress={(event) => {
+                event.stopPropagation?.();
+                void handleToggleFavorite(contact);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={contact.isFavorite ? `Remove ${contact.name} from favorites` : `Add ${contact.name} to favorites`}
+            >
+              {isFavoriteBusy ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <AppIcon
+                  name="star"
+                  size={20}
+                  color={contact.isFavorite ? colors.accent : colors.muted}
+                  weight={contact.isFavorite ? 'fill' : 'regular'}
+                />
+              )}
+            </Pressable>
+          ) : null}
+          <View style={styles.rowEnd}>
+            {resolvingId === contact.id ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <Ionicons name={contact.isFavorite ? 'star' : 'star-outline'} size={18} color={contact.isFavorite ? colors.warning : colors.muted} />
+              <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
             )}
-          </Pressable>
-          <Ionicons
-            name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-            size={18}
-            color={selected ? colors.primary : colors.border}
-          />
-        </View>
-      </Pressable>
+          </View>
+        </Pressable>
+        {index < list.length - 1 ? <View style={styles.divider} /> : null}
+      </React.Fragment>
     );
   };
 
+  const renderSkeleton = () =>
+    [0, 1, 2].map((item) => (
+      <React.Fragment key={item}>
+        <View style={styles.row}>
+          <View style={styles.skeletonAvatar} />
+          <View style={styles.rowText}>
+            <View style={[styles.skeletonBar, { width: '55%' }]} />
+            <View style={[styles.skeletonBar, styles.skeletonBarThin, { width: '35%' }]} />
+          </View>
+        </View>
+        {item < 2 ? <View style={styles.divider} /> : null}
+      </React.Fragment>
+    ));
+
+  const renderEmpty = (icon: AppIconName, title: string, body: string) => (
+    <View style={styles.empty}>
+      <View style={styles.emptyIcon}>
+        <AppIcon name={icon} size={24} color={colors.primary} />
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.emptyBody}>{body}</Text>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="Send Money"
-        subtitle="Step 1 of 3"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-        right={
-          <Pressable style={styles.iconButton} onPress={() => navigation.navigate('SendMoneyHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
-          </Pressable>
-        }
-      />
+      <View style={styles.header}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={6}
+        >
+          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+        <Text style={styles.headerTitle}>Send Money</Text>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => navigation.navigate('SendMoneyHistoryScreen')}
+          accessibilityRole="button"
+          accessibilityLabel="Send history"
+          hitSlop={6}
+        >
+          <AppIcon name="history" size={20} color={colors.text} weight="regular" />
+        </Pressable>
+      </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-          <Text style={styles.heroTitle}>Choose recipient</Text>
-          <Text style={styles.heroSubtitle}>Recent, favorites, contacts or add a new recipient.</Text>
-        </LinearGradient>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.title}>Who are you sending to?</Text>
 
-        <Card>
-          <View style={styles.tabRow}>
-            {recipientTabs.map((tab) => (
+        <View style={styles.searchRow}>
+          <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
+            {searching && queryMode === 'mobile' ? (
               <Pressable
-                key={tab.key}
-                style={[styles.tabButton, activeTab === tab.key && styles.tabButtonActive]}
-                onPress={() => {
-                  setActiveTab(tab.key);
-                  setLookupError(null);
-                  if (tab.key === 'new') {
-                    setSelectedContact(null);
-                    setQuery('');
-                    return;
-                  }
-
-                  if (selectedContact) {
-                    setMode(getPreferredModeForContact(selectedContact));
-                  }
-                }}
+                style={styles.countryPill}
+                onPress={() => setCountryPickerVisible(true)}
+                disabled={isLoadingCountries}
+                accessibilityRole="button"
+                accessibilityLabel="Change country code"
               >
-                <Ionicons name={tab.icon} size={14} color={activeTab === tab.key ? colors.primary : colors.muted} />
-                <Text style={[styles.tabLabel, activeTab === tab.key && styles.tabLabelActive]}>{tab.label}</Text>
+                <Text style={styles.countryFlag}>{flagOf(country?.code) || '🌐'}</Text>
+                <Text style={styles.countryDial}>{isLoadingCountries ? '…' : country?.dial_code ?? '--'}</Text>
+                <AppIcon name="chevronDown" size={12} color={colors.muted} weight="bold" />
               </Pressable>
-            ))}
-          </View>
-
-          {activeTab === 'new' ? (
-            <>
-              <View style={styles.modeSwitch}>
-                <Pressable
-                  onPress={() => {
-                    setMode('mobile');
-                    setSelectedContact(null);
-                    setQuery('');
-                  }}
-                  style={[styles.modeItem, mode === 'mobile' && styles.modeItemActive]}
-                >
-                  <Ionicons name="call-outline" size={14} color={mode === 'mobile' ? colors.primary : colors.muted} />
-                  <Text style={[styles.modeText, mode === 'mobile' && styles.modeTextActive]}>Mobile</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    setMode('username');
-                    setSelectedContact(null);
-                    setQuery('');
-                  }}
-                  style={[styles.modeItem, mode === 'username' && styles.modeItemActive]}
-                >
-                  <Ionicons name="at-outline" size={14} color={mode === 'username' ? colors.primary : colors.muted} />
-                  <Text style={[styles.modeText, mode === 'username' && styles.modeTextActive]}>Username</Text>
-                </Pressable>
-              </View>
-
-              <Input
-                label={mode === 'mobile' ? 'Mobile number' : 'Username'}
-                placeholder={mode === 'mobile' ? 'Enter recipient mobile number' : 'Enter @username'}
-                value={query}
-                onChangeText={(value) => {
-                  const nextValue = mode === 'mobile' ? normalizeMobileInput(value, expectedMobileDigits) : value;
-                  setQuery(nextValue);
-                  setLookupError(null);
-                  if (!nextValue.trim()) {
-                    setSelectedContact(null);
-                    return;
-                  }
-                  if (selectedContact && nextValue.trim() !== selectedInputValue.trim()) {
-                    setSelectedContact(null);
-                  }
-                }}
-                keyboardType={mode === 'mobile' ? 'phone-pad' : 'default'}
-                leftAdornment={
-                  mode === 'mobile' ? (
-                    <Pressable
-                      style={styles.countryPill}
-                      onPress={() => setCountryPickerVisible(true)}
-                      disabled={isLoadingCountries}
-                    >
-                      <Text style={styles.countryEmoji}>{getCountryFlag(country?.code)}</Text>
-                      <Text style={styles.countryText}>
-                        {isLoadingCountries ? '...' : country?.dial_code ?? '--'}
-                      </Text>
-                      <Ionicons name="chevron-down" size={12} color={colors.muted} />
-                    </Pressable>
-                  ) : undefined
-                }
-              />
-              {mode === 'mobile' ? (
-                <Text style={styles.mobileHint}>
-                  Country code will be applied automatically.
-                  {expectedMobileDigits > 0 ? ` Digits ${mobileDigitsCount}/${expectedMobileDigits}.` : ''}
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <Text style={styles.listHint}>
-              {activeTab === 'favorites'
-                ? 'Quick pay your trusted recipients.'
-                : activeTab === 'recent'
-                  ? 'Your latest transfer recipients.'
-                  : 'Phone contacts from your device and app history.'}
-            </Text>
-          )}
-
-          {mode === 'mobile' && contactsPermission !== 'unavailable' ? (
-            <Pressable
-              style={styles.contactsAccessRow}
-              onPress={() => void loadLocalContacts(true)}
-              disabled={isLoadingLocalContacts || contactsPermission === 'granted'}
-            >
-              <Ionicons name="people-outline" size={14} color={colors.primary} />
-              <Text style={styles.contactsAccessText}>
-                {contactsPermission === 'granted'
-                  ? `Local contacts synced (${localContacts.length})`
-                  : isLoadingLocalContacts
-                    ? 'Syncing local contacts...'
-                    : 'Allow local contacts access'}
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <Pressable style={styles.scanRow} onPress={() => navigation.navigate('ScanQrCodeScreen')}>
-            <Ionicons name="qr-code-outline" size={18} color={colors.primary} />
-            <Text style={styles.scanText}>Scan QR to pay</Text>
-          </Pressable>
-        </Card>
-
-        {activeTab !== 'new' ? (
-          <Card title={activeTab === 'favorites' ? 'Favorite Recipients' : activeTab === 'recent' ? 'Recent Recipients' : 'Contacts'}>
-            {recentQuery.isLoading || favoritesQuery.isLoading ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color={colors.primary} />
-              </View>
-            ) : listForActiveTab.length > 0 ? (
-              listForActiveTab.map(renderRecipientRow)
             ) : (
-              <Text style={styles.emptyText}>
-                {activeTab === 'favorites'
-                  ? 'No favorites yet. Mark a recipient with the star icon.'
-                  : activeTab === 'recent'
-                    ? 'No recent recipients yet.'
-                    : 'No contacts available.'}
-              </Text>
+              <AppIcon name="search" size={20} color={searchFocused ? colors.primary : colors.muted} weight="regular" />
             )}
-          </Card>
+            <TextInput
+              ref={searchRef}
+              style={styles.searchInput}
+              value={query}
+              onChangeText={(value) => {
+                setQuery(value);
+                setLookupError(null);
+              }}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onSubmitEditing={submitSearch}
+              placeholder="Name, @username or phone"
+              placeholderTextColor={colors.muted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="go"
+            />
+            {query ? (
+              <Pressable
+                onPress={() => {
+                  setQuery('');
+                  setLookupError(null);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <AppIcon name="closeCircle" size={20} color={colors.muted} weight="fill" />
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            style={({ pressed }) => [styles.scanButton, pressed && styles.rowPressed]}
+            onPress={() => navigation.navigate('ScanQrCodeScreen')}
+            accessibilityRole="button"
+            accessibilityLabel="Scan a QR code"
+          >
+            <AppIcon name="qr" size={22} color={colors.primary} />
+          </Pressable>
+        </View>
+
+        {lookupError ? (
+          <View style={styles.errorBanner}>
+            <AppIcon name="warning" size={18} color={colors.danger} weight="fill" />
+            <Text style={styles.errorText}>{lookupError}</Text>
+          </View>
         ) : null}
 
-        {selectedContact ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Selected recipient</Text>
-            {renderRecipientRow(selectedContact)}
-          </Card>
-        ) : null}
+        {searching ? (
+          <>
+            {showManualEntry ? (
+              <Pressable
+                style={({ pressed }) => [styles.manualCard, pressed && styles.rowPressed]}
+                onPress={() => void openAmount({ kind: 'manual', mode: queryMode, value: trimmedQuery })}
+                disabled={Boolean(resolvingId)}
+                accessibilityRole="button"
+                accessibilityLabel={`Send to ${manualLabel}`}
+              >
+                <View style={styles.manualIcon}>
+                  <AppIcon name={queryMode === 'mobile' ? 'phone' : 'at'} size={20} color={colors.primary} />
+                </View>
+                <View style={styles.rowText}>
+                  <Text style={styles.manualTitle} numberOfLines={1}>
+                    Send to {manualLabel}
+                  </Text>
+                  <Text style={styles.rowMeta} numberOfLines={1}>
+                    {queryMode === 'username'
+                      ? 'NyZen username'
+                      : trimmedQuery.startsWith('+')
+                        ? 'Mobile number'
+                        : `${country?.name ?? 'Mobile number'}${expectedMobileDigits > 0 ? `  ·  ${queryDigits.length}/${expectedMobileDigits} digits` : ''}`}
+                  </Text>
+                </View>
+                <View style={styles.manualGo}>
+                  {resolvingId === 'manual' ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <AppIcon name="arrowRight" size={18} color={colors.white} weight="bold" />
+                  )}
+                </View>
+              </Pressable>
+            ) : null}
 
-        {lookupError ? <Text style={styles.errorText}>{lookupError}</Text> : null}
+            {searchResults.length > 0 ? (
+              <>
+                <Text style={styles.sectionTitle}>On NyZen and in your contacts</Text>
+                <View style={styles.listCard}>{searchResults.map(renderRecipientRow)}</View>
+              </>
+            ) : !showManualEntry ? (
+              <View style={styles.listCard}>
+                {renderEmpty('search', 'No matches', 'Try a full @username or mobile number.')}
+              </View>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>Favorites</Text>
+              {favoriteRecipients.length > 0 ? <Text style={styles.sectionCount}>{favoriteRecipients.length}</Text> : null}
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.quickRow}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Pressable
+                style={styles.quickItem}
+                onPress={() => searchRef.current?.focus()}
+                accessibilityRole="button"
+                accessibilityLabel="New recipient"
+              >
+                <View style={styles.newCircle}>
+                  <AppIcon name="userPlus" size={22} color={colors.primary} />
+                </View>
+                <Text style={styles.quickName}>New</Text>
+              </Pressable>
+              {favoriteRecipients.map((contact) => {
+                const flag = flagOf(contact.countryCode);
+                return (
+                  <Pressable
+                    key={contact.id}
+                    style={styles.quickItem}
+                    onPress={() => void openAmount({ kind: 'contact', contact })}
+                    disabled={Boolean(resolvingId)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Send money to ${contact.name}`}
+                  >
+                    <View>
+                      <UserAvatar
+                        user={{ avatar: contact.avatarUrl ?? undefined }}
+                        name={contact.name}
+                        size={56}
+                        imageSize={56}
+                        preferInitials
+                      />
+                      {resolvingId === contact.id ? (
+                        <View style={styles.quickBusy}>
+                          <ActivityIndicator size="small" color={colors.white} />
+                        </View>
+                      ) : null}
+                      {flag ? (
+                        <View style={styles.flagBadge}>
+                          <Text style={styles.flagBadgeText}>{flag}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.quickName} numberOfLines={1}>
+                      {firstName(contact.name)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              {favoriteRecipients.length === 0 && !favoritesQuery.isLoading ? (
+                <View style={styles.favoriteHint}>
+                  <AppIcon name="star" size={16} color={colors.accent} weight="fill" />
+                  <Text style={styles.favoriteHintText}>Tap the star on anyone to pin them here.</Text>
+                </View>
+              ) : null}
+            </ScrollView>
 
-        <Button
-          label={isResolving ? 'Checking...' : 'Continue'}
-          disabled={isResolving || !canContinue}
-          onPress={async () => {
-            if (!canContinue) return;
+            <View style={styles.segment}>
+              {recipientTabs.map((tab) => {
+                const active = activeTab === tab.key;
+                const count = tab.key === 'recent' ? recentRecipients.length : contactRecipients.length;
+                return (
+                  <Pressable
+                    key={tab.key}
+                    style={[styles.segmentItem, active && styles.segmentItemActive]}
+                    onPress={() => {
+                      setActiveTab(tab.key);
+                      setLookupError(null);
+                    }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{tab.label}</Text>
+                    {count > 0 ? (
+                      <View style={[styles.segmentCount, active && styles.segmentCountActive]}>
+                        <Text style={[styles.segmentCountText, active && styles.segmentCountTextActive]}>{count}</Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
 
-            const enteredDigits = digitsOnly(query);
-            const usingSelectedContact = Boolean(selectedContact && query.trim() === selectedInputValue.trim());
-            if (activeTab === 'new' && mode === 'mobile' && expectedMobileDigits > 0 && !usingSelectedContact) {
-              if (enteredDigits.length !== expectedMobileDigits) {
-                setLookupError(`Use exactly ${expectedMobileDigits} digits for ${country?.name ?? 'this country'}.`);
-                return;
-              }
-            }
+            {activeTab === 'contacts' && contactsPermission !== 'granted' && contactsPermission !== 'unavailable' ? (
+              <Pressable
+                style={({ pressed }) => [styles.syncCard, pressed && styles.rowPressed]}
+                onPress={() => void loadLocalContacts(true)}
+                disabled={isLoadingLocalContacts}
+                accessibilityRole="button"
+              >
+                <View style={styles.manualIcon}>
+                  <AppIcon name="users" size={20} color={colors.primary} />
+                </View>
+                <View style={styles.rowText}>
+                  <Text style={styles.manualTitle}>Find friends on NyZen</Text>
+                  <Text style={styles.rowMeta}>
+                    {isLoadingLocalContacts ? 'Syncing your contacts…' : 'Allow access to your phone contacts.'}
+                  </Text>
+                </View>
+                {isLoadingLocalContacts ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={styles.syncAction}>Allow</Text>
+                )}
+              </Pressable>
+            ) : null}
 
-            const manualIdentifier =
-              activeTab === 'new'
-                ? mode === 'username'
-                  ? normalizeUsernameInput(query)
-                  : applyCountryDialCode(query)
-                : selectedIdentifier;
-            const draftIdentifier = selectedIdentifier || manualIdentifier;
+            <View style={styles.listCard}>
+              {isListLoading
+                ? renderSkeleton()
+                : listForActiveTab.length > 0
+                  ? listForActiveTab.map(renderRecipientRow)
+                  : activeTab === 'recent'
+                    ? renderEmpty('history', 'No transfers yet', 'People you send money to will show up here.')
+                    : renderEmpty('users', 'No contacts yet', 'Search for a @username or mobile number to send.')}
+            </View>
 
-            if (!draftIdentifier) {
-              setLookupError('Recipient is required.');
-              return;
-            }
-
-            try {
-              setLookupError(null);
-              setIsResolving(true);
-              const resolveCandidates = (() => {
-                if (mode === 'username') {
-                  const usernameCandidates = [
-                    selectedContact ? getUsernameIdentifier(selectedContact) : '',
-                    selectedContact ? String(selectedContact.username ?? '').trim() : '',
-                    normalizeUsernameInput(query),
-                    normalizeUsernameInput(query).replace(/^@/, ''),
-                  ];
-                  return [...new Set(usernameCandidates.map((item) => String(item ?? '').trim()).filter(Boolean))];
-                }
-
-                const mobileCandidates = [
-                  selectedContact ? getMobileIdentifier(selectedContact) : '',
-                  applyCountryDialCode(query),
-                  applyCountryDialCodeWithoutTrunkZero(query),
-                  sanitizePhone(query),
-                ];
-                return [...new Set(mobileCandidates.map((item) => String(item ?? '').trim()).filter(Boolean))];
-              })();
-
-              let resolved: Awaited<ReturnType<typeof userService.resolveWalletRecipient>> | null = null;
-              let lastError: unknown = null;
-
-              for (const candidate of resolveCandidates) {
-                try {
-                  resolved = await userService.resolveWalletRecipient(candidate);
-                  break;
-                } catch (error) {
-                  lastError = error;
-                }
-              }
-
-              if (!resolved) {
-                throw lastError ?? new Error('Recipient not found.');
-              }
-              const recipient = resolved?.recipient ?? {};
-              const recipientType = String(recipient?.type ?? '').trim().toUpperCase();
-              if (recipientType && recipientType !== 'USER') {
-                throw new Error('Recipient type is not supported for send money.');
-              }
-
-              const resolvedUsername = String(recipient?.username ?? '').trim().replace(/^@+/, '');
-              const resolvedUsernameIdentifier = buildUsernameIdentifier(
-                String(recipient?.identifiers?.username ?? '').trim() || resolvedUsername,
-              );
-              const resolvedMobile = sanitizePhone(String(recipient?.mobile ?? recipient?.identifiers?.mobile ?? '').trim());
-              const resolvedName = String(recipient?.display_name ?? '').trim();
-              const resolvedCountry =
-                findCountryForPhone(
-                  availableCountries,
-                  resolvedMobile,
-                  String(recipient?.country_code ?? '').trim().toUpperCase() || null,
-                  String(recipient?.dial_code ?? '').trim() || null,
-                ) ?? null;
-              if (mode === 'mobile' && resolvedCountry) {
-                setCountry(resolvedCountry);
-              }
-              const identifier =
-                mode === 'username'
-                  ? resolvedUsernameIdentifier || normalizeUsernameInput(query)
-                  : resolvedMobile || (selectedContact ? getMobileIdentifier(selectedContact) : applyCountryDialCode(query));
-
-              navigation.navigate('SendMoneyAmountScreen', {
-                recipient: {
-                  name: resolvedName || selectedContact?.name || 'Recipient',
-                  phone: resolvedMobile || identifier,
-                  identifier,
-                  username: resolvedUsername || undefined,
-                  is_favorite: Boolean(recipient?.is_favorite),
-                  is_verified: Boolean(recipient?.is_verified),
-                },
-                recipientIdentifier: identifier,
-              });
-            } catch (error: any) {
-              setLookupError(extractApiErrorMessage(error, 'Recipient not found. Check username/mobile.'));
-            } finally {
-              setIsResolving(false);
-            }
-          }}
-        />
+            {activeTab === 'contacts' && contactsPermission === 'granted' ? (
+              <Text style={styles.footnote}>{localContacts.length} phone contacts synced</Text>
+            ) : null}
+          </>
+        )}
       </ScrollView>
 
       <CountryPickerModal
@@ -805,10 +929,6 @@ export function SendMoneyScreen() {
         onSelect={(value) => {
           setCountry(value);
           setLookupError(null);
-          if (mode === 'mobile') {
-            setSelectedContact(null);
-            setQuery((previous) => normalizeMobileInput(previous, getExpectedDigitsForCountry(value)));
-          }
         }}
       />
     </SafeAreaView>
@@ -816,278 +936,405 @@ export function SendMoneyScreen() {
 }
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-type ThemeShadows = typeof import('../../../components/ui/theme').lightShadows;
 
-const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadows) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
+    },
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    headerTitle: {
+      fontSize: 17,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
     content: {
-      padding: spacing.m,
+      paddingHorizontal: spacing.m,
       paddingBottom: spacing.xxl,
     },
-    heroCard: {
-      borderRadius: 22,
-      padding: spacing.l,
-      marginBottom: spacing.m,
-    },
-    heroTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      color: colors.white,
-    },
-    heroSubtitle: {
+    title: {
       marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: 'rgba(255,255,255,0.86)',
-    },
-    iconButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: isDark ? colors.surface : colors.white,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.border,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    tabRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.xs,
-      marginBottom: spacing.s,
-    },
-    tabButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: spacing.s + 2,
-      paddingVertical: spacing.xs + 3,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surfaceAlt,
-    },
-    tabButtonActive: {
-      borderColor: colors.primary,
-      backgroundColor: isDark ? colors.surface : colors.white,
-      ...shadows.soft,
-    },
-    tabLabel: {
+      fontSize: 24,
+      lineHeight: 30,
       fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.muted,
+      color: colors.text,
     },
-    tabLabelActive: {
-      color: colors.primary,
-    },
-    listHint: {
-      marginBottom: spacing.s,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    modeSwitch: {
+    searchRow: {
+      marginTop: spacing.m,
       flexDirection: 'row',
-      borderRadius: 999,
-      padding: 4,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      marginBottom: spacing.s,
+      alignItems: 'center',
+      gap: spacing.s,
     },
-    modeItem: {
+    searchBox: {
       flex: 1,
+      height: 52,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      paddingVertical: 8,
-      borderRadius: 999,
+      gap: spacing.s,
+      paddingHorizontal: spacing.m - 2,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
     },
-    modeItemActive: {
-      backgroundColor: isDark ? colors.surface : colors.card,
-      ...shadows.soft,
+    searchBoxFocused: {
+      borderColor: colors.primary,
     },
-    modeText: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.muted,
-    },
-    modeTextActive: {
-      color: colors.primary,
+    searchInput: {
+      flex: 1,
+      height: '100%',
+      paddingVertical: 0,
+      fontSize: 15,
+      fontFamily: fonts.regular,
+      color: colors.text,
     },
     countryPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
       paddingHorizontal: spacing.s,
-      paddingVertical: spacing.xs,
-      borderRadius: 999,
-      backgroundColor: isDark ? colors.surface : colors.background,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
+      height: 32,
+      borderRadius: radius.m,
+      backgroundColor: colors.surfaceAlt,
     },
-    countryEmoji: {
-      fontSize: 14,
-      lineHeight: 16,
+    countryFlag: {
+      fontSize: 15,
+      lineHeight: 18,
     },
-    countryText: {
+    countryDial: {
+      fontSize: 13,
       fontFamily: fonts.bold,
-      fontSize: 11,
       color: colors.text,
     },
-    mobileHint: {
-      marginTop: -spacing.xs,
-      marginBottom: spacing.s,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.muted,
-    },
-    contactsAccessRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      marginBottom: spacing.s,
-    },
-    contactsAccessText: {
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.primary,
-    },
-    scanRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingVertical: spacing.s,
-    },
-    scanText: {
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    contactRow: {
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      borderRadius: 14,
-      paddingHorizontal: spacing.s,
-      paddingVertical: spacing.s,
-      marginBottom: spacing.s,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      backgroundColor: isDark ? colors.surface : colors.white,
-    },
-    contactRowPressed: {
-      opacity: 0.95,
-    },
-    contactRowSelected: {
-      borderColor: colors.primary,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
-    },
-    contactAvatar: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.borderLight,
+    scanButton: {
+      width: 52,
+      height: 52,
+      borderRadius: radius.l,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
-    contactAvatarText: {
+    errorBanner: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.s + 4,
+      paddingVertical: spacing.s + 2,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
+    },
+    errorText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.danger,
+    },
+    sectionHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+    },
+    sectionTitle: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s + 4,
+      fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.text,
-      fontSize: 12,
     },
-    contactInfo: {
+    sectionCount: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s + 4,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    quickRow: {
+      gap: spacing.m,
+      paddingRight: spacing.m,
+      alignItems: 'flex-start',
+    },
+    quickItem: {
+      width: 60,
+      alignItems: 'center',
+    },
+    newCircle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: colors.primary,
+    },
+    quickName: {
+      marginTop: 6,
+      maxWidth: 60,
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    quickBusy: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.35)',
+    },
+    favoriteHint: {
+      height: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m,
+      borderRadius: 28,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    favoriteHintText: {
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    segment: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s + 4,
+      flexDirection: 'row',
+      padding: 4,
+      borderRadius: radius.l,
+      backgroundColor: colors.surfaceAlt,
+    },
+    segmentItem: {
+      flex: 1,
+      height: 40,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      borderRadius: radius.m,
+    },
+    segmentItemActive: {
+      backgroundColor: colors.surface,
+      shadowColor: '#000000',
+      shadowOpacity: isDark ? 0 : 0.06,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: isDark ? 0 : 2,
+    },
+    segmentText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    segmentTextActive: {
+      color: colors.text,
+    },
+    segmentCount: {
+      minWidth: 20,
+      height: 20,
+      paddingHorizontal: 5,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.border,
+    },
+    segmentCountActive: {
+      backgroundColor: colors.primarySoft,
+    },
+    segmentCountText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    segmentCountTextActive: {
+      color: colors.primary,
+    },
+    syncCard: {
+      marginBottom: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    syncAction: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    manualCard: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+    },
+    manualIcon: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    manualTitle: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    manualGo: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    listCard: {
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      overflow: 'hidden',
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      paddingHorizontal: spacing.s + 6,
+      paddingVertical: spacing.s + 4,
+    },
+    rowPressed: {
+      opacity: 0.7,
+    },
+    rowText: {
       flex: 1,
       minWidth: 0,
     },
-    contactName: {
+    nameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    rowName: {
+      flexShrink: 1,
+      fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.text,
-      fontSize: 14,
     },
-    contactMeta: {
-      marginTop: spacing.xs,
+    rowMeta: {
+      marginTop: 2,
+      fontSize: 13,
       fontFamily: fonts.regular,
-      color: colors.body,
+      color: colors.muted,
+    },
+    starButton: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    rowEnd: {
+      width: 20,
+      alignItems: 'center',
+    },
+    divider: {
+      height: 1,
+      marginLeft: spacing.s + 6 + 46 + spacing.s + 4,
+      backgroundColor: colors.borderLight,
+    },
+    flagBadge: {
+      position: 'absolute',
+      right: -3,
+      bottom: -2,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.surface,
+    },
+    flagBadgeText: {
       fontSize: 12,
+      lineHeight: 15,
     },
-    contactBadges: {
-      flexDirection: 'row',
+    skeletonAvatar: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      backgroundColor: colors.surfaceAlt,
+    },
+    skeletonBar: {
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: colors.surfaceAlt,
+    },
+    skeletonBarThin: {
+      marginTop: 8,
+      height: 10,
+    },
+    empty: {
       alignItems: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.xs,
-    },
-    verifiedBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: 'rgba(43,182,115,0.35)',
-      backgroundColor: 'rgba(43,182,115,0.12)',
-      paddingHorizontal: spacing.xs + 2,
-      paddingVertical: 2,
-    },
-    verifiedBadgeText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      color: colors.success,
-    },
-    basicBadge: {
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surface,
-      paddingHorizontal: spacing.xs + 2,
-      paddingVertical: 2,
-    },
-    basicBadgeText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      color: colors.muted,
-    },
-    sourceText: {
-      fontFamily: fonts.regular,
-      fontSize: 10,
-      color: colors.muted,
-    },
-    contactActions: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-    },
-    favoriteButton: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    loadingBox: {
       paddingVertical: spacing.l,
+      paddingHorizontal: spacing.l,
+    },
+    emptyIcon: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
-    emptyText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
+    emptyTitle: {
+      marginTop: spacing.s + 4,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
     },
-    errorText: {
-      marginBottom: spacing.s,
+    emptyBody: {
+      marginTop: 4,
+      fontSize: 13,
+      lineHeight: 18,
       fontFamily: fonts.regular,
+      color: colors.muted,
+      textAlign: 'center',
+    },
+    footnote: {
+      marginTop: spacing.s + 4,
+      textAlign: 'center',
       fontSize: 12,
-      color: colors.danger,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
   });
-

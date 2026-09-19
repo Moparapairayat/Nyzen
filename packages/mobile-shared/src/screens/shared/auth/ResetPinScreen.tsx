@@ -1,10 +1,11 @@
-﻿import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Input, Screen, fonts, spacing } from '../../../components/ui';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { FormField, Screen, spacing } from '../../../components/ui';
 import { AuthHeader } from './AuthHeader';
-import { userImages } from '../../../media/userImages';
+import { AuthButton } from './AuthButton';
+import { AuthError } from './AuthBits';
 import { useTheme } from '../../../hooks/useTheme';
 import { authService } from '../../../services/ui/auth';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
@@ -81,105 +82,53 @@ export function ResetPinScreen() {
     }
   };
 
+  const matches = confirmPin.length > 0 && confirmPin === pin;
+
   return (
     <Screen scroll contentStyle={styles.content}>
-      <AuthHeader
-        title="Set new PIN"
-        subtitle="Create a new PIN to secure your account."
-        logoSource={userImages.logoIcon}
-        flatLogo
+      <AuthHeader title="Set a new PIN" subtitle={`${pinDigits} digits. You'll use it to log in and approve payments.`} />
+
+      <FormField
+        label="New PIN"
+        icon="lock"
+        placeholder={`${pinDigits}-digit PIN`}
+        secureTextEntry
+        keyboardType="number-pad"
+        value={pin}
+        onChangeText={handlePinChange}
+        maxLength={pinDigits}
+      />
+      <FormField
+        label="Confirm new PIN"
+        icon="lock"
+        placeholder="Enter it again"
+        secureTextEntry
+        keyboardType="number-pad"
+        value={confirmPin}
+        onChangeText={handlePinConfirmChange}
+        maxLength={pinDigits}
+        error={confirmPin.length === pinDigits && !matches ? "PINs don't match." : null}
+        right={matches ? <AppIcon name="checkCircle" size={20} color={colors.success} weight="fill" /> : undefined}
       />
 
-      <Card>
-        <View style={styles.cardHeader}>
-          <View>
-            <Text style={styles.cardTitle}>Create new PIN</Text>
-            <Text style={styles.cardSubtitle}>Your PIN protects sensitive actions in the app.</Text>
-          </View>
-          <View style={styles.cardBadge}>
-            <Ionicons name="key-outline" size={16} color={colors.primary} />
-          </View>
-        </View>
-
-        <Input
-          label="New PIN"
-          placeholder="Enter new PIN"
-          secureTextEntry
-          keyboardType="numeric"
-          value={pin}
-          onChangeText={handlePinChange}
-          maxLength={pinDigits}
-        />
-        <Input
-          label="Confirm PIN"
-          placeholder="Re-enter new PIN"
-          secureTextEntry
-          keyboardType="numeric"
-          value={confirmPin}
-          onChangeText={handlePinConfirmChange}
-          maxLength={pinDigits}
-        />
-      </Card>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button
-        label={isSubmitting ? 'Updating...' : 'Confirm PIN'}
-        style={styles.primaryAction}
-        onPress={handleReset}
-        disabled={isSubmitting || pin.length !== pinDigits || confirmPin.length !== pinDigits}
+      <AuthError message={error} />
+      <AuthButton
+        label="Save new PIN"
+        onPress={() => void handleReset()}
+        loading={isSubmitting}
+        disabled={pin.length !== pinDigits || confirmPin.length !== pinDigits}
+        style={styles.primary}
       />
     </Screen>
   );
 }
 
-const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
+const createStyles = (_colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
     content: {
-      paddingTop: spacing.l,
+      paddingBottom: spacing.xl,
     },
-    cardHeader: {
-      position: 'relative',
-      paddingRight: 44,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.m,
-      marginBottom: spacing.s,
-    },
-    cardBadge: {
-      position: 'absolute',
-      right: 0,
-      top: 0,
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    cardTitle: {
-      fontSize: 16,
-      lineHeight: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.m,
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.body,
-      lineHeight: 18,
-    },
-    error: {
-      marginTop: spacing.s,
-      color: colors.danger,
-      fontFamily: fonts.regular,
-    },
-    primaryAction: {
-      width: '100%',
-      marginTop: spacing.s,
+    primary: {
+      marginTop: spacing.m,
     },
   });
-

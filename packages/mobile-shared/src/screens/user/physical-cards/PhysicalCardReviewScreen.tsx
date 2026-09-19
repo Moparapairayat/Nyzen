@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
@@ -60,7 +60,7 @@ export function PhysicalCardReviewScreen() {
 
         <Card>
           <View style={styles.noticeRow}>
-            <Ionicons name="shield-checkmark-outline" size={18} color={colors.success} />
+            <AppIcon ionicon="shield-checkmark-outline" size={18} color={colors.success} />
             <Text style={styles.noticeText}>Your card will be dispatched after verification.</Text>
           </View>
         </Card>

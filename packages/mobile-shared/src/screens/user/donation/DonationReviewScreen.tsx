@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
@@ -71,7 +71,7 @@ export function DonationReviewScreen() {
           <Text style={styles.sectionTitle}>Campaign</Text>
           <View style={styles.identityRow}>
             <View style={[styles.identityIcon, { backgroundColor: `${previewCampaign.color ?? colors.primary}1A`, borderColor: previewCampaign.color ?? colors.primary }]}>
-              <Ionicons name="heart-outline" size={18} color={previewCampaign.color ?? colors.primary} />
+              <AppIcon ionicon="heart-outline" size={18} color={previewCampaign.color ?? colors.primary} />
             </View>
             <View style={styles.identityBody}>
               <Text style={styles.identityTitle}>{previewCampaign.name || 'Campaign'}</Text>
@@ -125,13 +125,13 @@ export function DonationReviewScreen() {
               </View>
               {quote.fx_label ? (
                 <View style={styles.noteRow}>
-                  <Ionicons name="swap-horizontal-outline" size={16} color={colors.body} />
+                  <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.body} />
                   <Text style={styles.noteText}>{String(quote.fx_label)}</Text>
                 </View>
               ) : null}
               {quote.impact_summary ? (
                 <View style={styles.impactCard}>
-                  <Ionicons name="sparkles-outline" size={16} color={colors.primary} />
+                  <AppIcon ionicon="sparkles-outline" size={16} color={colors.primary} />
                   <Text style={styles.impactText}>{String(quote.impact_summary)}</Text>
                 </View>
               ) : null}

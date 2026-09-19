@@ -1,0 +1,99 @@
+<?php
+
+use App\Models\KycSubmission;
+use App\Models\User;
+use App\Services\StrowalletVirtualCardService;
+use App\Services\WalletFlowService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+
+    $this->user = User::factory()->create();
+    KycSubmission::create(['user_id' => $this->user->id, 'level' => 1, 'status' => 'approved']);
+
+    $wallets = app(WalletFlowService::class);
+    $wallets->record($this->user, $wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 100, 0, 100);
+
+    // The provider issues the card; its detail lookup is down, which the API tolerates.
+    $this->networksOnOffer = ['visa', 'mastercard'];
+    $this->networkSentToProvider = null;
+    $test = $this;
+    $this->mock(StrowalletVirtualCardService::class, function ($mock) use ($test) {
+        $mock->shouldReceive('availableCardNetworks')->andReturnUsing(fn () => $test->networksOnOffer);
+        $mock->shouldReceive('createVirtualCard')->andReturnUsing(function ($user, $holder, $amount, $network = null) use ($test) {
+            $test->networkSentToProvider = $network;
+
+            return [
+                'success' => true,
+                'response' => ['card_id' => 'prov-card-1', 'card_status' => 'active', 'reference' => 'ref-1'],
+            ];
+        });
+        $mock->shouldReceive('fetchCardDetails')->andThrow(new RuntimeException('Provider unavailable.'));
+    });
+});
+
+test('the chosen card design is kept and returned with the card', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Travel', 'theme' => 'ocean'])
+        ->assertCreated()
+        ->assertJsonPath('card.theme', 'ocean');
+
+    $this->actingAs($this->user, 'sanctum')
+        ->getJson('/api/v1/virtual-card/list')
+        ->assertOk()
+        ->assertJsonPath('cards.0.theme', 'ocean');
+});
+
+test('a card issued without a design gets the default one', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Everyday'])
+        ->assertCreated()
+        ->assertJsonPath('card.theme', 'nebula');
+});
+
+test('an unknown design is rejected', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Odd', 'theme' => 'rainbow'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('theme');
+});
+
+test('the card list says which networks can be ordered', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->getJson('/api/v1/virtual-card/list')
+        ->assertOk()
+        ->assertJsonPath('available_networks', ['visa', 'mastercard']);
+});
+
+test('the chosen network is ordered from the provider and returned with the card', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Travel', 'network' => 'mastercard'])
+        ->assertCreated()
+        ->assertJsonPath('card.brand', 'mastercard');
+
+    expect($this->networkSentToProvider)->toBe('mastercard');
+});
+
+test('without a choice the card is ordered on the default network', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Everyday'])
+        ->assertCreated()
+        ->assertJsonPath('card.brand', 'visa');
+
+    expect($this->networkSentToProvider)->toBe('visa');
+});
+
+test('a network that is switched off cannot be ordered', function () {
+    $this->networksOnOffer = ['visa'];
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Travel', 'network' => 'mastercard'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('network');
+
+    expect($this->networkSentToProvider)->toBeNull();
+});

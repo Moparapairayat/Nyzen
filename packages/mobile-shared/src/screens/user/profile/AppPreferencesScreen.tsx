@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Chip, TopBar, fonts, radius, spacing } from '../../../components/ui';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../components/ui';
 import { applyThemeMode, getThemeMode, ThemeMode } from '../../../services/themeStore';
 import { applyCurrency, getCurrency, CurrencyCode } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
@@ -13,24 +12,32 @@ import { userService } from '../../../services/ui/user';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { useAuth } from '../../../auth/AuthProvider';
 
-const currencies: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
-const themes: { label: string; value: ThemeMode }[] = [
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
-  { label: 'System', value: 'system' },
+const CURRENCIES: Array<{ code: CurrencyCode; name: string; flag: string }> = [
+  { code: 'USD', name: 'US Dollar', flag: '🇺🇸' },
+  { code: 'EUR', name: 'Euro', flag: '🇪🇺' },
+  { code: 'GBP', name: 'British Pound', flag: '🇬🇧' },
+  { code: 'BDT', name: 'Bangladeshi Taka', flag: '🇧🇩' },
 ];
+
+const THEMES: Array<{ label: string; value: ThemeMode; icon: AppIconName }> = [
+  { label: 'Light', value: 'light', icon: 'sun' },
+  { label: 'Dark', value: 'dark', icon: 'moon' },
+  { label: 'System', value: 'system', icon: 'phone' },
+];
+
+type Prefs = { currency: CurrencyCode; theme: ThemeMode; balanceHidden: boolean; haptics: boolean };
 
 export function AppPreferencesScreen() {
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
   const { session, updateSession } = useAuth();
-  const { colors, gradients, isDark } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [theme, setTheme] = useState<ThemeMode>('system');
   const [balanceHidden, setBalanceHidden] = useState(false);
   const [haptics, setHaptics] = useState(true);
-  const [loadedFromBackend, setLoadedFromBackend] = useState(false);
+  const [saved, setSaved] = useState<Prefs | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -59,19 +66,15 @@ export function AppPreferencesScreen() {
         haptics_enabled: haptics,
       }),
     onSuccess: async (response) => {
-      const nextWallet =
-        response?.wallet && typeof response.wallet === 'object' ? response.wallet : undefined;
+      const nextWallet = response?.wallet && typeof response.wallet === 'object' ? response.wallet : undefined;
       const nextBalance = Number(nextWallet?.available_balance ?? nextWallet?.balance ?? 0);
 
       if (nextWallet) {
         queryClient.setQueryData(['wallet-summary'], {
           wallet: nextWallet,
           wallets: Array.isArray(response?.wallets) ? response.wallets : [],
-          supported_currencies: Array.isArray(response?.supported_currencies)
-            ? response.supported_currencies
-            : [],
-          active_currency:
-            typeof response?.active_currency === 'string' ? response.active_currency : currency,
+          supported_currencies: Array.isArray(response?.supported_currencies) ? response.supported_currencies : [],
+          active_currency: typeof response?.active_currency === 'string' ? response.active_currency : currency,
           total_balance: Number(response?.total_balance ?? nextBalance),
         });
       }
@@ -91,7 +94,7 @@ export function AppPreferencesScreen() {
           },
         } as any);
       }
-      Alert.alert('Saved', 'Preferences updated successfully.');
+      setSaved({ currency, theme, balanceHidden, haptics });
     },
     onError: (error) => {
       Alert.alert('Failed', extractApiErrorMessage(error, 'Could not update preferences.'));
@@ -99,25 +102,29 @@ export function AppPreferencesScreen() {
   });
 
   useEffect(() => {
-    if (loadedFromBackend) return;
+    if (saved) return;
     const payload = preferencesQuery.data?.preferences;
     if (!payload || typeof payload !== 'object') return;
 
     const nextCurrency = String(payload.currency ?? '').toUpperCase() as CurrencyCode;
     const nextTheme = String(payload.theme ?? '').toLowerCase() as ThemeMode;
-    if (currencies.includes(nextCurrency)) {
-      setCurrency(nextCurrency);
-      void applyCurrency(nextCurrency);
-    }
-    if (nextTheme === 'light' || nextTheme === 'dark' || nextTheme === 'system') {
-      setTheme(nextTheme);
-      void applyThemeMode(nextTheme);
-    }
-    setBalanceHidden(Boolean(payload.balance_hidden));
-    setHaptics(Boolean(payload.haptics_enabled ?? true));
-    setLoadedFromBackend(true);
-  }, [preferencesQuery.data, loadedFromBackend]);
+    const loaded: Prefs = {
+      currency: CURRENCIES.some((item) => item.code === nextCurrency) ? nextCurrency : currency,
+      theme: nextTheme === 'light' || nextTheme === 'dark' || nextTheme === 'system' ? nextTheme : theme,
+      balanceHidden: Boolean(payload.balance_hidden),
+      haptics: Boolean(payload.haptics_enabled ?? true),
+    };
+    setCurrency(loaded.currency);
+    void applyCurrency(loaded.currency);
+    setTheme(loaded.theme);
+    void applyThemeMode(loaded.theme);
+    setBalanceHidden(loaded.balanceHidden);
+    setHaptics(loaded.haptics);
+    setSaved(loaded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preferencesQuery.data, saved]);
 
+  // Currency and theme preview straight away; Save stores them on the account.
   const handleThemeChange = async (mode: ThemeMode) => {
     setTheme(mode);
     await applyThemeMode(mode);
@@ -128,263 +135,218 @@ export function AppPreferencesScreen() {
     await applyCurrency(code);
   };
 
+  const dirty =
+    !saved || saved.currency !== currency || saved.theme !== theme || saved.balanceHidden !== balanceHidden || saved.haptics !== haptics;
+
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="App Preferences" subtitle="Customize your experience" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <PageHeader title="App preferences" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={gradients.brandSoft} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-          <View style={styles.heroHeader}>
-            <View>
-              <Text style={styles.heroTitle}>Personalize NyZen</Text>
-              <Text style={styles.heroSubtitle}>Your display and currency settings</Text>
-            </View>
-            <View style={styles.heroIcon}>
-              <Ionicons name="options" size={18} color={colors.white} />
-            </View>
-          </View>
-          <View style={styles.heroRow}>
-            <View style={styles.heroPill}>
-              <Ionicons name="wallet-outline" size={14} color={colors.white} />
-              <Text style={styles.heroPillText}>{currency}</Text>
-            </View>
-            <View style={styles.heroPill}>
-              <Ionicons name="moon-outline" size={14} color={colors.white} />
-              <Text style={styles.heroPillText}>{theme}</Text>
-            </View>
-            <View style={styles.heroPill}>
-              <Ionicons name={balanceHidden ? 'eye-off-outline' : 'eye-outline'} size={14} color={colors.white} />
-              <Text style={styles.heroPillText}>{balanceHidden ? 'Hidden' : 'Visible'}</Text>
-            </View>
-          </View>
-        </LinearGradient>
+        <SettingsGroup title="Main currency" footer="Balances and totals are shown in this currency. Your money is not converted.">
+          {CURRENCIES.map((item) => {
+            const selected = currency === item.code;
+            return (
+              <Pressable
+                key={item.code}
+                style={({ pressed }) => [styles.currencyRow, pressed && styles.rowPressed]}
+                onPress={() => void handleCurrencyChange(item.code)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+              >
+                <View style={styles.flagCircle}>
+                  <Text style={styles.flag}>{item.flag}</Text>
+                </View>
+                <View style={styles.rowText}>
+                  <Text style={styles.currencyCode}>{item.code}</Text>
+                  <Text style={styles.currencyName}>{item.name}</Text>
+                </View>
+                <View style={[styles.radio, selected && styles.radioOn]}>{selected ? <View style={styles.radioDot} /> : null}</View>
+              </Pressable>
+            );
+          })}
+        </SettingsGroup>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Currency</Text>
-          <View style={styles.chipRow}>
-            {currencies.map((item) => (
-              <Chip key={item} label={item} selected={currency === item} onPress={() => handleCurrencyChange(item)} />
-            ))}
-          </View>
-          <View style={styles.currencyNote}>
-            <Ionicons name="swap-horizontal-outline" size={16} color={colors.primary} />
-            <Text style={styles.currencyNoteText}>
-              Changing currency converts your wallet balance view and updates supported payment flows.
-            </Text>
-          </View>
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Theme</Text>
-          <View style={styles.chipRow}>
-            {themes.map((item) => (
-              <Chip
+        <Text style={styles.groupTitle}>Appearance</Text>
+        <View style={styles.themeRow}>
+          {THEMES.map((item) => {
+            const selected = theme === item.value;
+            return (
+              <Pressable
                 key={item.value}
-                label={item.label}
-                selected={theme === item.value}
-                onPress={() => handleThemeChange(item.value)}
-              />
-            ))}
-          </View>
-        </Card>
+                style={[styles.themeTile, selected && styles.themeTileSelected]}
+                onPress={() => void handleThemeChange(item.value)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+              >
+                <View style={[styles.themeIcon, selected && styles.themeIconSelected]}>
+                  <AppIcon name={item.icon} size={20} color={selected ? colors.white : colors.primary} weight={selected ? 'fill' : 'regular'} />
+                </View>
+                <Text style={[styles.themeLabel, selected && styles.themeLabelSelected]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Display</Text>
-          <PreferenceRow
-            title="Hide balance"
-            subtitle="Mask wallet balance on dashboard"
-            enabled={balanceHidden}
-            onToggle={() => setBalanceHidden((prev) => !prev)}
-            icon="eye-off-outline"
-            styles={styles}
-            colors={colors}
+        <SettingsGroup title="Display">
+          <SettingsRow
+            icon="eyeOff"
+            title="Hide balances"
+            subtitle="Show •••• until you tap to reveal"
+            toggle={{ value: balanceHidden, onChange: setBalanceHidden }}
           />
-          <PreferenceRow
-            title="Haptic feedback"
-            subtitle="Vibrate on key actions"
-            enabled={haptics}
-            onToggle={() => setHaptics((prev) => !prev)}
-            icon="pulse-outline"
-            styles={styles}
-            colors={colors}
-          />
-        </Card>
-
-        <Button
-          label={saveMutation.isPending ? 'Saving...' : 'Save Preferences'}
-          onPress={() => saveMutation.mutate()}
-          disabled={saveMutation.isPending || preferencesQuery.isLoading}
-        />
+          <SettingsRow icon="pulse" title="Vibration" subtitle="A light tap on key actions" toggle={{ value: haptics, onChange: setHaptics }} />
+        </SettingsGroup>
       </ScrollView>
-    </SafeAreaView>
-  );
-}
 
-function PreferenceRow({
-  title,
-  subtitle,
-  enabled,
-  onToggle,
-  icon,
-  styles,
-  colors,
-}: {
-  title: string;
-  subtitle: string;
-  enabled: boolean;
-  onToggle: () => void;
-  icon: string;
-  styles: ReturnType<typeof createStyles>;
-  colors: ThemeColors;
-}) {
-  return (
-    <View style={styles.preferenceRow}>
-      <View style={styles.preferenceIcon}>
-        <Ionicons name={icon as any} size={18} color={colors.primary} />
+      <View style={styles.footer}>
+        <Pressable
+          style={({ pressed }) => [styles.saveButton, (!dirty || saveMutation.isPending) && styles.saveDisabled, pressed && dirty && styles.pressed]}
+          onPress={() => saveMutation.mutate()}
+          disabled={!dirty || saveMutation.isPending}
+          accessibilityRole="button"
+        >
+          {saveMutation.isPending ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.saveText}>{dirty ? 'Save changes' : 'Saved'}</Text>
+          )}
+        </Pressable>
       </View>
-      <View style={styles.preferenceText}>
-        <Text style={styles.preferenceTitle}>{title}</Text>
-        <Text style={styles.preferenceSubtitle}>{subtitle}</Text>
-      </View>
-      <Pressable onPress={onToggle} style={[styles.toggle, enabled && styles.toggleOn]}>
-        <View style={[styles.toggleKnob, enabled && styles.toggleKnobOn]} />
-      </Pressable>
-    </View>
+    </SafeAreaView>
   );
 }
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: ThemeColors, _isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.xl,
     },
-    hero: {
-      borderRadius: radius.xl,
-      padding: spacing.m,
-      marginBottom: spacing.m,
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
     },
-    heroHeader: {
+    rowPressed: {
+      opacity: 0.7,
+    },
+    currencyRow: {
+      minHeight: 62,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      gap: spacing.s + 4,
     },
-    heroTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 16,
-      color: colors.white,
-    },
-    heroSubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: 'rgba(255,255,255,0.85)',
-    },
-    heroIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: 'rgba(255,255,255,0.2)',
+    flagCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
     },
-    heroRow: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s,
+    flag: {
+      fontSize: 20,
     },
-    heroPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 6,
-      borderRadius: radius.max,
-      backgroundColor: 'rgba(255,255,255,0.2)',
-    },
-    heroPillText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.white,
-      textTransform: 'capitalize',
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-    },
-    currencyNote: {
-      marginTop: spacing.s,
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.xs,
-      borderRadius: radius.l,
-      padding: spacing.s,
-      backgroundColor: isDark ? 'rgba(34,197,94,0.10)' : colors.primarySoft,
-    },
-    currencyNoteText: {
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.body,
-    },
-    preferenceRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: spacing.m,
-    },
-    preferenceIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
-      backgroundColor: isDark ? 'rgba(34,197,94,0.18)' : colors.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginRight: spacing.s,
-    },
-    preferenceText: {
+    rowText: {
       flex: 1,
     },
-    preferenceTitle: {
+    currencyCode: {
+      fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.text,
     },
-    preferenceSubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
+    currencyName: {
+      marginTop: 1,
       fontSize: 12,
-      color: colors.body,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
-    toggle: {
-      width: 46,
-      height: 26,
-      borderRadius: 13,
-      backgroundColor: isDark ? colors.border : colors.borderLight,
-      padding: 3,
+    radio: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.border,
     },
-    toggleOn: {
-      backgroundColor: isDark ? 'rgba(34,197,94,0.22)' : colors.primarySoft,
+    radioOn: {
+      borderColor: colors.primary,
     },
-    toggleKnob: {
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      backgroundColor: colors.white,
-    },
-    toggleKnobOn: {
-      marginLeft: 20,
+    radioDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
       backgroundColor: colors.primary,
+    },
+    groupTitle: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s,
+      marginLeft: spacing.xs,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    themeRow: {
+      flexDirection: 'row',
+      gap: spacing.s + 2,
+    },
+    themeTile: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+    },
+    themeTileSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    themeIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    themeIconSelected: {
+      backgroundColor: colors.primary,
+    },
+    themeLabel: {
+      marginTop: spacing.s,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.body,
+    },
+    themeLabelSelected: {
+      color: colors.primary,
+    },
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.s,
+    },
+    saveButton: {
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    saveDisabled: {
+      opacity: 0.45,
+    },
+    saveText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
     },
   });

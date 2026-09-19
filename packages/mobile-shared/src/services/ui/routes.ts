@@ -79,6 +79,9 @@
     privacySettings: '/profile/preferences/privacy',
     privacyDataExport: '/profile/preferences/privacy/data-export',
     walletSummary: '/wallet/summary',
+    fxRates: '/wallet/fx/rates',
+    walletConvertQuote: '/wallet/convert/quote',
+    walletConvert: '/wallet/convert',
     walletTransactions: '/wallet/transactions',
     walletTransactionDetails: (reference: string) =>
       `/wallet/transactions/${encodeURIComponent(reference)}`,
@@ -110,11 +113,6 @@
     walletRequestMoneyRespond: (requestId: string) => `/wallet/request-money/${requestId}/respond`,
   },
   benefits: {
-    offers: '/benefits/offers',
-    offerDetails: (offerId: string | number) => `/benefits/offers/${encodeURIComponent(String(offerId))}`,
-    offerPreview: (offerId: string | number) => `/benefits/offers/${encodeURIComponent(String(offerId))}/preview`,
-    offerSave: (offerId: string | number) => `/benefits/offers/${encodeURIComponent(String(offerId))}/save`,
-    offerClaim: (offerId: string | number) => `/benefits/offers/${encodeURIComponent(String(offerId))}/claim`,
     coupons: '/benefits/coupons',
     couponDetails: (couponId: string | number) => `/benefits/coupons/${encodeURIComponent(String(couponId))}`,
     couponSave: (couponId: string | number) => `/benefits/coupons/${encodeURIComponent(String(couponId))}/save`,

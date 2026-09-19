@@ -1,0 +1,23 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Currency conversion
+    |--------------------------------------------------------------------------
+    |
+    | The spread is NyZen's margin on a conversion, taken from the amount the
+    | customer receives and booked to the FX revenue account. Quotes hold their
+    | rate for a short window so the customer converts at the rate they saw.
+    |
+    */
+
+    'spread_percent' => (string) env('FX_SPREAD_PERCENT', '0.50'),
+
+    'quote_ttl_seconds' => (int) env('FX_QUOTE_TTL_SECONDS', 30),
+
+    // Smallest amount that can be converted, in the source currency's major unit.
+    'min_amount' => (string) env('FX_MIN_AMOUNT', '1'),
+
+];

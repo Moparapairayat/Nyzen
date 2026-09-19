@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { Button, Card, Input, TopBar, fonts, spacing } from '../../../components/ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
@@ -52,7 +52,7 @@ export function PhysicalCardScreen() {
             />
           </View>
           <View style={styles.noticeRow}>
-            <Ionicons name="shield-checkmark-outline" size={18} color={colors.success} />
+            <AppIcon ionicon="shield-checkmark-outline" size={18} color={colors.success} />
             <Text style={styles.noticeText}>Linked to your virtual card balance for instant top-ups.</Text>
           </View>
         </Card>
@@ -128,15 +128,15 @@ export function PhysicalCardScreen() {
         <Card>
           <Text style={styles.sectionTitle}>What you get</Text>
           <View style={styles.featureRow}>
-            <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+            <AppIcon ionicon="checkmark-circle-outline" size={16} color={colors.success} />
             <Text style={styles.featureText}>Worldwide acceptance with Visa</Text>
           </View>
           <View style={styles.featureRow}>
-            <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+            <AppIcon ionicon="checkmark-circle-outline" size={16} color={colors.success} />
             <Text style={styles.featureText}>Freeze or unfreeze anytime in the app</Text>
           </View>
           <View style={styles.featureRow}>
-            <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+            <AppIcon ionicon="checkmark-circle-outline" size={16} color={colors.success} />
             <Text style={styles.featureText}>Instant top-ups from your wallet balance</Text>
           </View>
         </Card>

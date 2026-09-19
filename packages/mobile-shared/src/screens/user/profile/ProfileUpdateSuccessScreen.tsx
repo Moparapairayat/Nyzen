@@ -1,10 +1,9 @@
-import React, { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Animated, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Button, SuccessDetailsCard, TopBar, fonts, spacing } from '../../../components/ui';
-import type { SuccessDetail } from '../../../components/ui/SuccessDetailsCard';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { SettingsGroup, SettingsRow, UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useTheme } from '../../../hooks/useTheme';
 
@@ -12,109 +11,143 @@ type Params = {
   profile?: Record<string, any>;
 };
 
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
+
 export function ProfileUpdateSuccessScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { session } = useAuth();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const appear = useRef(new Animated.Value(0)).current;
 
   const params = (route.params ?? {}) as Params;
   const profile = params.profile ?? session?.user ?? {};
+  const name = [profile.firstname, profile.lastname].filter(Boolean).join(' ') || profile.name || 'User';
+  const address = [profile.address, profile.city, profile.state, profile.zip].filter(Boolean).join(', ');
 
-  const name =
-    [profile.firstname, profile.lastname].filter(Boolean).join(' ') ||
-    profile.name ||
-    'User';
-  const email = profile.email ?? '';
-  const phone = profile.mobile
-    ? `${profile.dial_code ?? ''}${profile.mobile}`
-    : profile.phone ?? '';
-  const address = profile.address ?? '';
-  const city = profile.city ?? '';
-  const state = profile.state ?? '';
-  const zip = profile.zip ?? '';
+  useEffect(() => {
+    Animated.spring(appear, { toValue: 1, useNativeDriver: true, friction: 5, tension: 70 }).start();
+  }, [appear]);
 
-  const details: SuccessDetail[] = [
-    { label: 'Name', value: String(name) },
-    ...(email ? [{ label: 'Email', value: String(email) }] : []),
-    ...(phone ? [{ label: 'Phone', value: String(phone) }] : []),
-    ...(address ? [{ label: 'Address', value: String(address) }] : []),
-    ...(city ? [{ label: 'City', value: String(city) }] : []),
-    ...(state ? [{ label: 'State', value: String(state) }] : []),
-    ...(zip ? [{ label: 'ZIP', value: String(zip) }] : []),
-    { label: 'Updated', value: new Date().toLocaleString() },
-  ];
+  const goToProfile = () => navigation.navigate('DashboardScreen', { tab: 'Profile', at: Date.now() });
+  const goToProfileRef = useRef(goToProfile);
+  goToProfileRef.current = goToProfile;
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      goToProfileRef.current();
+      return true;
+    });
+    return () => subscription.remove();
+  }, []);
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Profile" subtitle="Updated" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.iconWrap}>
-          <Ionicons name="checkmark-circle" size={64} color={colors.success} />
+        <View style={styles.hero}>
+          <View>
+            <UserAvatar user={profile} name={name} size={88} imageSize={88} preferInitials />
+            <AnimatedView style={[styles.check, { opacity: appear, transform: [{ scale: appear }] }]}>
+              <AppIcon name="check" size={16} color={colors.white} weight="bold" />
+            </AnimatedView>
+          </View>
+          <Text style={styles.title}>Profile updated</Text>
+          <Text style={styles.subtitle}>Your changes are saved.</Text>
         </View>
-        <Text style={styles.title}>Profile Updated Successfully</Text>
-        <Text style={styles.subtitle}>
-          Your changes have been saved. Make sure your information is accurate before continuing.
-        </Text>
 
-        <SuccessDetailsCard title="Updated Details" details={details} />
-
-        <View style={styles.actionRow}>
-          <Button label="Done" onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-          <Button
-            label="Go to Dashboard"
-            variant="secondary"
-            onPress={() => navigation.navigate('DashboardScreen')}
-          />
-        </View>
+        <SettingsGroup>
+          <SettingsRow icon="profile" title="Name" subtitle={String(name)} />
+          {address ? <SettingsRow icon="location" title="Address" subtitle={address} /> : null}
+        </SettingsGroup>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <Pressable style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]} onPress={goToProfile} accessibilityRole="button">
+          <Text style={styles.doneText}>Done</Text>
+        </Pressable>
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => navigation.replace('ProfileInformationScreen')}
+          accessibilityRole="button"
+          hitSlop={6}
+        >
+          <Text style={styles.secondaryText}>View my details</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: ThemeColors, _isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
     content: {
-      flexGrow: 1,
-      padding: spacing.l,
-      alignItems: 'center',
-      justifyContent: 'flex-start',
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.l,
     },
-    iconWrap: {
-      width: 96,
-      height: 96,
-      borderRadius: 48,
-      backgroundColor: isDark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.12)',
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
+    },
+    hero: {
+      marginTop: spacing.xl,
+      alignItems: 'center',
+    },
+    check: {
+      position: 'absolute',
+      right: -2,
+      bottom: 0,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: spacing.m,
+      backgroundColor: colors.success,
+      borderWidth: 3,
+      borderColor: colors.background,
     },
     title: {
+      marginTop: spacing.m,
+      fontSize: 24,
       fontFamily: fonts.bold,
-      fontSize: 18,
       color: colors.text,
-      marginBottom: spacing.s,
-      textAlign: 'center',
     },
     subtitle: {
+      marginTop: 4,
+      fontSize: 14,
       fontFamily: fonts.regular,
-      fontSize: 13,
-      color: colors.body,
-      textAlign: 'center',
-      marginBottom: spacing.l,
-      lineHeight: 18,
+      color: colors.muted,
     },
-    actionRow: {
-      width: '100%',
-      gap: spacing.s,
-      marginTop: spacing.m,
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.xs,
+    },
+    doneButton: {
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    doneText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    secondaryButton: {
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    secondaryText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
     },
   });
-

@@ -1,201 +1,151 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { spacing } from '../../../components/ui/theme';
-import { nyzenSplashLogoDataUri } from '../../../media/nyzenSplashBase64';
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import { fonts } from '../../../components/ui/theme';
+import { nyzenMarkDataUri } from '../../../media/nyzenMarkBase64';
 
+/**
+ * First screen while the app restores the session: the NyZen mark on the
+ * brand's midnight jade, with a quiet three-dot pulse.
+ */
 export function SplashScreen() {
-  const loaderSpin = useRef(new Animated.Value(0)).current;
-  const loaderPulse = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(0)).current;
+  const reveal = useRef(new Animated.Value(0)).current;
   const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 
   useEffect(() => {
-    Animated.loop(
-      Animated.timing(loaderSpin, {
+    Animated.timing(reveal, {
+      toValue: 1,
+      duration: 700,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+
+    const loop = Animated.loop(
+      Animated.timing(pulse, {
         toValue: 1,
-        duration: 1400,
+        duration: 1200,
         easing: Easing.linear,
         useNativeDriver: true,
       }),
-    ).start();
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reveal]);
 
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(loaderPulse, {
-          toValue: 1,
-          duration: 900,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(loaderPulse, {
-          toValue: 0,
-          duration: 900,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]),
-    ).start();
-  }, [loaderPulse, loaderSpin]);
+  // Each dot peaks a third of a cycle after the one before it.
+  const dotOpacity = (offset: number) =>
+    pulse.interpolate({
+      inputRange: [0, offset, offset + 0.2, offset + 0.4, 1],
+      outputRange: [0.3, 0.3, 1, 0.3, 0.3],
+      extrapolate: 'clamp',
+    });
 
   return (
-    <LinearGradient colors={['#FFFFFF', '#FFFFFF']} style={styles.container}>
-      <View style={styles.backgroundLayer} pointerEvents="none">
-        <View style={styles.blobTopLeft} />
-        <View style={styles.blobTopRight} />
-        <View style={styles.blobBottom} />
-        <View style={styles.blobCenter} />
-        <View style={styles.ring} />
-        <View style={styles.ringSoft} />
-      </View>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <LinearGradient
+        colors={['#01443D', '#021A17', '#010B0A']}
+        locations={[0, 0.5, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <RadialGradient id="splashGlow" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor="#2FD3B5" stopOpacity={0.28} />
+            <Stop offset="1" stopColor="#2FD3B5" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx="50%" cy="44%" rx="70%" ry="32%" fill="url(#splashGlow)" />
+      </Svg>
 
-      <View style={styles.content}>
-        <View style={styles.logoWrap}>
-          <Image
-            source={{ uri: nyzenSplashLogoDataUri }}
-            style={styles.logo}
-            resizeMode="contain"
-            fadeDuration={0}
-          />
+      <AnimatedView
+        style={[
+          styles.center,
+          {
+            opacity: reveal,
+            transform: [{ scale: reveal.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }],
+          },
+        ]}
+      >
+        <View style={styles.markWrap}>
+          <Image source={{ uri: nyzenMarkDataUri }} style={styles.mark} resizeMode="contain" fadeDuration={0} />
         </View>
+        <Text style={styles.wordmark}>NyZen</Text>
+        <Text style={styles.tagline}>Banking without borders</Text>
+      </AnimatedView>
 
-        <View style={styles.loader}>
-          <AnimatedView
-            style={[
-              styles.loaderRing,
-              {
-                transform: [
-                  {
-                    rotate: loaderSpin.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: ['0deg', '360deg'],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          />
-          <AnimatedView
-            style={[
-              styles.loaderDot,
-              {
-                opacity: loaderPulse.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.5, 1],
-                }),
-                transform: [
-                  {
-                    scale: loaderPulse.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.9, 1.15],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          />
+      <View style={styles.footer} accessibilityLabel="Loading">
+        <View style={styles.dots}>
+          {[0, 0.2, 0.4].map((offset) => (
+            <AnimatedView key={offset} style={[styles.dot, { opacity: dotOpacity(offset) }]} />
+          ))}
         </View>
+        <Text style={styles.wait}>Please wait…</Text>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  backgroundLayer: {
-    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#021A17',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  content: {
-    flex: 1,
+  center: {
+    alignItems: 'center',
+  },
+  markWrap: {
+    width: 112,
+    height: 112,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 20,
-    elevation: 20,
-    paddingHorizontal: spacing.l,
-  },
-  blobTopLeft: {
-    position: 'absolute',
-    top: -140,
-    left: -80,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: 'rgba(22,163,74,0.14)',
-  },
-  blobTopRight: {
-    position: 'absolute',
-    top: -110,
-    right: -60,
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    backgroundColor: 'rgba(34,197,94,0.12)',
-  },
-  blobBottom: {
-    position: 'absolute',
-    bottom: -160,
-    right: -60,
-    width: 320,
-    height: 320,
-    borderRadius: 160,
-    backgroundColor: 'rgba(16,185,129,0.14)',
-  },
-  blobCenter: {
-    position: 'absolute',
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: 'rgba(22,163,74,0.08)',
-  },
-  ring: {
-    position: 'absolute',
-    width: 360,
-    height: 360,
-    borderRadius: 180,
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(22,163,74,0.2)',
+    borderColor: 'rgba(255,255,255,0.12)',
   },
-  ringSoft: {
+  mark: {
+    width: 76,
+    height: 76,
+    borderRadius: 20,
+  },
+  wordmark: {
+    marginTop: 22,
+    fontSize: 34,
+    fontFamily: fonts.bold,
+    color: '#FFFFFF',
+    letterSpacing: 0.5,
+  },
+  tagline: {
+    marginTop: 6,
+    fontSize: 14,
+    fontFamily: fonts.regular,
+    color: 'rgba(234,244,242,0.62)',
+    letterSpacing: 0.4,
+  },
+  footer: {
     position: 'absolute',
-    width: 520,
-    height: 520,
-    borderRadius: 260,
-    borderWidth: 1,
-    borderColor: 'rgba(22,163,74,0.08)',
-  },
-  logoWrap: {
+    bottom: 64,
     alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 30,
-    elevation: 30,
-    marginBottom: spacing.m,
   },
-  logo: {
-    width: 220,
-    height: 170,
+  dots: {
+    flexDirection: 'row',
+    gap: 8,
   },
-  loader: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loaderRing: {
-    position: 'absolute',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: 'rgba(22,163,74,0.3)',
-    borderTopColor: '#16A34A',
-  },
-  loaderDot: {
-    width: 8,
-    height: 8,
+  dot: {
+    width: 7,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: '#16A34A',
+    backgroundColor: '#5EDCC4',
+  },
+  wait: {
+    marginTop: 12,
+    fontSize: 13,
+    fontFamily: fonts.regular,
+    color: 'rgba(234,244,242,0.55)',
   },
 });

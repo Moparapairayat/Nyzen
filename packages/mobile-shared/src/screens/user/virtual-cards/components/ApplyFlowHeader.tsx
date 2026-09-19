@@ -1,81 +1,53 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import { AppIcon } from '../../../../components/ui/AppIcon';
 import { fonts, radius, spacing } from '../../../../components/ui';
 import { useTheme } from '../../../../hooks/useTheme';
 
 type ApplyFlowHeaderProps = {
   title: string;
-  subtitle: string;
+  /** Kept for callers; the step label replaces it on screen. */
+  subtitle?: string;
   step: number;
   totalSteps: number;
   onBack?: () => void;
 };
 
-export function ApplyFlowHeader({
-  title,
-  subtitle,
-  step,
-  totalSteps,
-  onBack,
-}: ApplyFlowHeaderProps) {
-  const { colors, isDark } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+/** Header for the card application: back, title, and a segmented step bar. */
+export function ApplyFlowHeader({ title, step, totalSteps, onBack }: ApplyFlowHeaderProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const safeStep = Math.max(1, Math.min(step, totalSteps));
-  const progress = (safeStep / totalSteps) * 100;
-  const segments = Array.from({ length: totalSteps }, (_, index) => index + 1);
 
   return (
     <View style={styles.wrap}>
-      <LinearGradient
-        colors={isDark ? ['#120B29', '#2A1E5C', '#4A32A3'] : ['#24124A', '#3F2B96', '#6B46E3']}
-        end={{ x: 1, y: 1 }}
-        start={{ x: 0, y: 0 }}
-        style={styles.headPanel}
-      >
-        <View style={styles.patternOne} />
-        <View style={styles.patternTwo} />
-
-        <View style={styles.headRow}>
-          {onBack ? (
-            <Pressable
-              onPress={onBack}
-              style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
-            >
-              <Ionicons color="#F3EEFF" name="chevron-back" size={20} />
-            </Pressable>
-          ) : (
-            <View style={styles.iconPlaceholder} />
-          )}
-
-          <View style={styles.titleWrap}>
-            <Text numberOfLines={1} style={styles.title}>
-              {title}
-            </Text>
-            <Text numberOfLines={1} style={styles.subtitle}>
-              {subtitle}
-            </Text>
-          </View>
-
-          <View style={styles.stepBadge}>
-            <Text style={styles.stepBadgeText}>
-              {safeStep}/{totalSteps}
-            </Text>
-          </View>
+      <View style={styles.row}>
+        {onBack ? (
+          <Pressable
+            style={styles.backButton}
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={6}
+          >
+            <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+          </Pressable>
+        ) : (
+          <View style={styles.spacer} />
+        )}
+        <View style={styles.titleWrap}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={styles.step}>
+            Step {safeStep} of {totalSteps}
+          </Text>
         </View>
-      </LinearGradient>
-
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${progress}%` }]} />
+        <View style={styles.spacer} />
       </View>
-
-      <View style={styles.segmentRow}>
-        {segments.map((item) => (
-          <View
-            key={item}
-            style={[styles.segment, item <= safeStep ? styles.segmentActive : styles.segmentIdle]}
-          />
+      <View style={styles.segments}>
+        {Array.from({ length: totalSteps }, (_, index) => (
+          <View key={index} style={[styles.segment, index < safeStep && styles.segmentDone]} />
         ))}
       </View>
     </View>
@@ -84,118 +56,57 @@ export function ApplyFlowHeader({
 
 type ThemeColors = typeof import('../../../../components/ui/theme').lightColors;
 
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     wrap: {
-      marginBottom: spacing.l,
-      marginTop: spacing.l,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.m,
     },
-    headPanel: {
-      borderColor: isDark ? '#4E3D8C' : '#7B64CC',
-      borderRadius: radius.l,
-      borderWidth: 1,
-      overflow: 'hidden',
-      padding: spacing.m,
-      position: 'relative',
-    },
-    patternOne: {
-      backgroundColor: 'rgba(189, 168, 255, 0.2)',
-      borderRadius: radius.max,
-      height: 94,
-      position: 'absolute',
-      right: -20,
-      top: -22,
-      width: 94,
-    },
-    patternTwo: {
-      borderColor: 'rgba(221, 211, 255, 0.35)',
-      borderRadius: radius.max,
-      borderWidth: 2,
-      height: 58,
-      position: 'absolute',
-      right: 8,
-      top: 6,
-      width: 46,
-    },
-    headRow: {
-      alignItems: 'center',
+    row: {
       flexDirection: 'row',
-      gap: spacing.m,
-    },
-    iconBtn: {
       alignItems: 'center',
-      backgroundColor: 'rgba(255, 255, 255, 0.14)',
-      borderColor: 'rgba(221, 211, 255, 0.42)',
+      justifyContent: 'space-between',
+    },
+    backButton: {
+      width: 44,
+      height: 44,
       borderRadius: radius.max,
-      borderWidth: 1,
-      height: 38,
+      alignItems: 'center',
       justifyContent: 'center',
-      width: 38,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    iconBtnPressed: {
-      opacity: 0.8,
-      transform: [{ scale: 0.98 }],
-    },
-    iconPlaceholder: {
-      width: 38,
+    spacer: {
+      width: 44,
     },
     titleWrap: {
       flex: 1,
+      alignItems: 'center',
     },
     title: {
-      color: '#F7F2FF',
+      fontSize: 17,
       fontFamily: fonts.bold,
-      fontSize: 18,
-      letterSpacing: -0.2,
+      color: colors.text,
     },
-    subtitle: {
-      color: 'rgba(235, 228, 255, 0.86)',
-      fontFamily: fonts.regular,
-      fontSize: 12,
+    step: {
       marginTop: 1,
-    },
-    stepBadge: {
-      alignItems: 'center',
-      backgroundColor: 'rgba(255, 255, 255, 0.15)',
-      borderColor: 'rgba(221, 211, 255, 0.4)',
-      borderRadius: radius.max,
-      borderWidth: 1,
-      justifyContent: 'center',
-      minWidth: 54,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 6,
-    },
-    stepBadgeText: {
-      color: '#F2EDFF',
-      fontFamily: fonts.bold,
       fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
-    track: {
-      backgroundColor: isDark ? '#2B2350' : '#E4DCFF',
-      borderRadius: radius.max,
-      height: 6,
+    segments: {
       marginTop: spacing.m,
-      overflow: 'hidden',
-    },
-    fill: {
-      backgroundColor: colors.primary,
-      borderRadius: radius.max,
-      height: 6,
-    },
-    segmentRow: {
       flexDirection: 'row',
-      gap: spacing.s,
-      marginTop: spacing.s,
+      gap: 6,
     },
     segment: {
-      borderRadius: radius.max,
       flex: 1,
       height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
     },
-    segmentActive: {
+    segmentDone: {
       backgroundColor: colors.primary,
-    },
-    segmentIdle: {
-      backgroundColor: isDark ? '#33295E' : '#CFC2F8',
     },
   });

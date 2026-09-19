@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -24,16 +24,6 @@ type SelectedCoupon = {
   status?: string;
 };
 
-type SelectedOffer = {
-  id: string;
-  title: string;
-  badge?: string;
-  reward?: string;
-  minSpend?: string;
-  claim_code?: string;
-  code?: string;
-};
-
 export function PaymentScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -50,17 +40,6 @@ export function PaymentScreen() {
         status: route.params.coupon.status
           ? String(route.params.coupon.status)
           : undefined,
-      }
-    : null;
-  const selectedOffer: SelectedOffer | null = route.params?.offer
-    ? {
-        id: String(route.params.offer.id ?? ''),
-        title: String(route.params.offer.title ?? route.params.offer.heading ?? ''),
-        badge: route.params.offer.badge ? String(route.params.offer.badge) : undefined,
-        reward: route.params.offer.reward ? String(route.params.offer.reward) : undefined,
-        minSpend: route.params.offer.minSpend ? String(route.params.offer.minSpend) : undefined,
-        claim_code: route.params.offer.claim_code ? String(route.params.offer.claim_code) : undefined,
-        code: route.params.offer.code ? String(route.params.offer.code) : undefined,
       }
     : null;
   const [query, setQuery] = useState('');
@@ -136,8 +115,8 @@ export function PaymentScreen() {
           subtitle={merchantSubtitle(merchant)}
           left={avatar(merchant.name)}
           right={
-            <Ionicons
-              name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+            <AppIcon
+              ionicon={selected ? 'checkmark-circle' : 'ellipse-outline'}
               size={18}
               color={selected ? colors.primary : colors.borderLight}
             />
@@ -162,7 +141,7 @@ export function PaymentScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('PaymentHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -189,36 +168,17 @@ export function PaymentScreen() {
             keyboardType="default"
           />
           <Pressable style={styles.scanRow} onPress={() => navigation.navigate('ScanQrCodeScreen')}>
-            <Ionicons name="qr-code-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="qr-code-outline" size={18} color={colors.primary} />
             <Text style={styles.scanText}>Scan merchant QR</Text>
           </Pressable>
         </Card>
-
-        {selectedOffer ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Selected Offer</Text>
-            <View style={styles.couponRow}>
-              <View style={styles.couponBadge}>
-                <Ionicons name="gift-outline" size={14} color={colors.primary} />
-                <Text style={styles.couponCode}>{selectedOffer.badge ?? 'Offer'}</Text>
-              </View>
-              <Text style={styles.couponTitle}>{selectedOffer.title}</Text>
-              {selectedOffer.reward ? (
-                <Text style={styles.couponHint}>{selectedOffer.reward}</Text>
-              ) : null}
-              {selectedOffer.minSpend ? (
-                <Text style={styles.couponHint}>Min spend: {selectedOffer.minSpend}</Text>
-              ) : null}
-            </View>
-          </Card>
-        ) : null}
 
         {selectedCoupon ? (
           <Card>
             <Text style={styles.sectionTitle}>Coupon</Text>
             <View style={styles.couponRow}>
               <View style={styles.couponBadge}>
-                <Ionicons name="pricetag-outline" size={14} color={colors.primary} />
+                <AppIcon ionicon="pricetag-outline" size={14} color={colors.primary} />
                 <Text style={styles.couponCode}>{selectedCoupon.code}</Text>
               </View>
               <Text style={styles.couponTitle}>{selectedCoupon.title}</Text>
@@ -276,7 +236,6 @@ export function PaymentScreen() {
                   username: resolvedUsername || undefined,
                 },
                 merchantIdentifier: resolvedUsername ? `@${resolvedUsername}` : resolvedMobile,
-                offer: selectedOffer,
                 coupon: selectedCoupon,
               });
             } catch (error: any) {

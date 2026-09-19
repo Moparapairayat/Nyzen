@@ -1,39 +1,100 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { AppIcon, AppIconName } from '../../../components/ui/AppIcon';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { HomeScreen } from './HomeScreen';
-import { TransactionHistoryScreen } from '../transactions/TransactionHistoryScreen';
-import { StatementScreen } from '../statements/StatementScreen';
+import { AccountsTabScreen } from '../accounts/AccountsTabScreen';
+import { CardsTabScreen } from '../cards/CardsTabScreen';
 import { ProfileAndSettingsScreen } from '../profile/ProfileAndSettingsScreen';
-import { fonts, radius, spacing } from '../../../components/ui';
+import { radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
+import { TAB_BAR } from './tabBarSpace';
+
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
+
+// The floating tab capsule: deep jade in both themes, lit a little from above; the open tab
+// fills with mint.
+const CAPSULE = '#0B211E';
+const CAPSULE_DARK = '#12302B';
+const CAPSULE_SHADE = ['#12332E', '#0B211E', '#081815'] as const;
+const CAPSULE_SHADE_DARK = ['#1A413A', '#12302B', '#0D2521'] as const;
+const MINT = '#7FF0D8';
+const INK = '#023730';
+const IDLE_ICON = 'rgba(255,255,255,0.62)';
+
+type Tab = { label: string; icon: AppIconName };
+
+/** One round tab. Choosing it grows a mint disc in and swaps the outline icon for a filled one. */
+function TabButton({ tab, active, onPress }: { key?: string; tab: Tab; active: boolean; onPress: () => void }) {
+  const lit = useRef(new Animated.Value(active ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.spring(lit, { toValue: active ? 1 : 0, friction: 7, tension: 120, useNativeDriver: true }).start();
+  }, [active, lit]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityLabel={tab.label}
+      accessibilityState={{ selected: active }}
+      hitSlop={4}
+      style={tabStyles.slot}
+    >
+      <View style={tabStyles.ring} />
+      <AnimatedView
+        style={[
+          tabStyles.disc,
+          { opacity: lit, transform: [{ scale: lit.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }] },
+        ]}
+      />
+      <AnimatedView style={[tabStyles.icon, { opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+        <AppIcon name={tab.icon} size={22} color={IDLE_ICON} weight="regular" />
+      </AnimatedView>
+      <AnimatedView style={[tabStyles.icon, { opacity: lit }]}>
+        <AppIcon name={tab.icon} size={22} color={INK} weight="fill" />
+      </AnimatedView>
+    </Pressable>
+  );
+}
 
 export function DashboardScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const [activeIndex, setActiveIndex] = useState(0);
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const insets = useSafeAreaInsets();
 
-  const tabs = useMemo(
+  const tabs = useMemo<Tab[]>(
     () => [
-      { label: 'Home', icon: 'home-outline' },
-      { label: 'History', icon: 'time-outline' },
-      { label: 'Statement', icon: 'document-text-outline' },
-      { label: 'Profile', icon: 'person-outline' },
+      { label: 'Home', icon: 'home' },
+      { label: 'Accounts', icon: 'wallet' },
+      { label: 'Cards', icon: 'card' },
+      { label: 'Profile', icon: 'profile' },
     ],
     [],
   );
+
+  // Other screens can land on a tab: navigate('DashboardScreen', { tab: 'Cards', at: Date.now() }).
+  const requestedTab = route.params?.tab as string | undefined;
+  const requestedAt = route.params?.at as number | undefined;
+  useEffect(() => {
+    if (!requestedTab) return;
+    const index = tabs.findIndex((tab) => tab.label === requestedTab);
+    if (index >= 0) setActiveIndex(index);
+  }, [requestedAt, requestedTab, tabs]);
 
   const renderScreen = () => {
     switch (activeIndex) {
       case 0:
         return <HomeScreen />;
       case 1:
-        return <TransactionHistoryScreen />;
+        return <AccountsTabScreen />;
       case 2:
-        return <StatementScreen />;
+        return <CardsTabScreen />;
       case 3:
         return <ProfileAndSettingsScreen />;
       default:
@@ -41,57 +102,81 @@ export function DashboardScreen() {
     }
   };
 
-  const renderTab = (tab: { label: string; icon: string }, index: number) => {
-    const active = index === activeIndex;
-    return (
-      <View key={tab.label} style={styles.tabItem}>
-        <Pressable
-          onPress={() => setActiveIndex(index)}
-          style={[styles.tabPressable, active && styles.tabActive, active && isDark && styles.tabActiveDark]}
-        >
-          <Ionicons
-            name={tab.icon as any}
-            size={20}
-            color={active ? colors.primary : colors.body}
-          />
-          <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
-        </Pressable>
-      </View>
-    );
-  };
+  const renderTab = (tab: Tab, index: number) => (
+    <TabButton key={tab.label} tab={tab} active={index === activeIndex} onPress={() => setActiveIndex(index)} />
+  );
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={activeIndex === 0 ? ['left', 'right'] : ['top', 'left', 'right']}>
       <View style={styles.content}>{renderScreen()}</View>
 
-      <View style={styles.tabBarWrap}>
-        <Pressable style={styles.scanFabWrap} onPress={() => navigation.navigate('ScanQrCodeScreen')}>
-          <View style={[styles.scanFabOuter, isDark && styles.scanFabOuterDark]}>
-            <View style={[styles.scanFabInner, isDark && styles.scanFabInnerDark]}>
-              <Ionicons name="qr-code-outline" size={24} color={colors.primary} />
+      {/* Floats over the page: only the capsule and the scan button take touches. */}
+      <View style={[styles.tabBarWrap, { paddingBottom: insets.bottom + TAB_BAR.bottomGap }]} pointerEvents="box-none">
+        <View style={styles.capsule} accessibilityRole="tablist">
+          <LinearGradient
+            pointerEvents="none"
+            colors={isDark ? CAPSULE_SHADE_DARK : CAPSULE_SHADE}
+            locations={[0, 0.55, 1]}
+            style={styles.capsuleShade}
+          />
+          {/* A hairline of light along the top, like the edge of glass. */}
+          <View pointerEvents="none" style={styles.capsuleSheen} />
+          <View style={styles.tabGroup}>{tabs.slice(0, 2).map((tab, index) => renderTab(tab, index))}</View>
+          <View pointerEvents="none" style={styles.centerGap} />
+          <View style={styles.tabGroup}>{tabs.slice(2).map((tab, index) => renderTab(tab, index + 2))}</View>
+        </View>
+
+        {/* Scan stays the jade button it always was, rising out of the capsule. */}
+        <Pressable
+          style={styles.scanFabWrap}
+          onPress={() => navigation.navigate('ScanQrCodeScreen')}
+          accessibilityRole="button"
+          accessibilityLabel="Scan QR code"
+        >
+          <View style={styles.scanFabOuter}>
+            <View style={styles.scanFabInner}>
+              <AppIcon name="scan" size={26} color={colors.white} weight="bold" />
             </View>
           </View>
-          <Text style={[styles.scanFabLabel, isDark && styles.scanFabLabelDark]}>Scan QR</Text>
         </Pressable>
-
-        <View style={[styles.tabBar, isDark && styles.tabBarDark]}>
-          <View style={styles.tabGroup}>
-            {tabs.slice(0, 2).map((tab, index) => renderTab(tab, index))}
-          </View>
-          <View pointerEvents="none" style={styles.centerGap} />
-          <View style={styles.tabGroup}>
-            {tabs.slice(2).map((tab, index) => renderTab(tab, index + 2))}
-          </View>
-        </View>
       </View>
     </SafeAreaView>
   );
 }
 
-const createStyles = (
-  colors: typeof import('../../../components/ui/theme').lightColors,
-  isDark: boolean,
-) =>
+const FAB_RISE = TAB_BAR.scanRise;
+const CAPSULE_HEIGHT = TAB_BAR.capsuleHeight;
+const FAB_SIZE = 68;
+
+const tabStyles = StyleSheet.create({
+  slot: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ring: {
+    position: 'absolute',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  disc: {
+    position: 'absolute',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: MINT,
+  },
+  icon: {
+    position: 'absolute',
+  },
+});
+
+const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
@@ -101,17 +186,41 @@ const createStyles = (
       flex: 1,
     },
     tabBarWrap: {
-      position: 'relative',
-    },
-    tabBar: {
-      flexDirection: 'row',
-      backgroundColor: colors.surface,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-      paddingTop: spacing.s + 2,
-      paddingBottom: spacing.s,
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingTop: FAB_RISE,
       paddingHorizontal: spacing.m,
-      justifyContent: 'space-between',
+    },
+    capsule: {
+      height: CAPSULE_HEIGHT,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: spacing.s + 2,
+      borderRadius: CAPSULE_HEIGHT / 2,
+      backgroundColor: isDark ? CAPSULE_DARK : CAPSULE,
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.08)',
+      // A light lift only, so no dark halo shows around it.
+      shadowColor: '#021A17',
+      shadowOpacity: 0.16,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 6,
+    },
+    capsuleShade: {
+      ...StyleSheet.absoluteFillObject,
+      // Sits inside the 1px border, so its corners are 1 tighter.
+      borderRadius: CAPSULE_HEIGHT / 2 - 1,
+    },
+    capsuleSheen: {
+      position: 'absolute',
+      top: 1,
+      left: 28,
+      right: 28,
+      height: 1,
+      backgroundColor: 'rgba(255,255,255,0.14)',
     },
     tabGroup: {
       flex: 1,
@@ -120,89 +229,36 @@ const createStyles = (
       alignItems: 'center',
     },
     centerGap: {
-      width: 88,
-    },
-    tabBarDark: {
-      backgroundColor: colors.surfaceAlt,
-      borderTopColor: colors.borderLight,
-    },
-    tabItem: {
-      flex: 1,
-    },
-    tabPressable: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: spacing.xs,
-      minWidth: 64,
-    },
-    tabActive: {
-      backgroundColor: 'rgba(22, 163, 74, 0.12)',
-      borderRadius: 16,
-      paddingVertical: spacing.xs,
-    },
-    tabActiveDark: {
-      backgroundColor: 'rgba(34, 197, 94, 0.22)',
-    },
-    tabLabel: {
-      marginTop: 2,
-      fontSize: 11,
-      fontFamily: fonts.regular,
-      color: colors.body,
-      textAlign: 'center',
-    },
-    tabLabelActive: {
-      color: colors.primary,
-      fontFamily: fonts.bold,
+      width: 84,
     },
     scanFabWrap: {
       position: 'absolute',
-      top: -36,
+      top: 0,
       alignSelf: 'center',
-      alignItems: 'center',
-      width: 90,
       zIndex: 20,
+      elevation: 8,
     },
     scanFabOuter: {
-      width: 72,
-      height: 72,
+      width: FAB_SIZE,
+      height: FAB_SIZE,
       borderRadius: radius.max,
-      backgroundColor: '#FFFFFF',
-      borderWidth: 1,
-      borderColor: '#ECEAF8',
       alignItems: 'center',
       justifyContent: 'center',
-      shadowColor: '#000',
-      shadowOpacity: 0.2,
+      backgroundColor: isDark ? CAPSULE_DARK : CAPSULE,
+      shadowColor: '#021A17',
+      shadowOpacity: 0.16,
       shadowRadius: 8,
       shadowOffset: { width: 0, height: 4 },
-      elevation: 6,
-    },
-    scanFabOuterDark: {
-      backgroundColor: colors.surface,
-      borderColor: colors.borderLight,
+      elevation: 8,
     },
     scanFabInner: {
       width: 54,
       height: 54,
       borderRadius: radius.max,
-      backgroundColor: colors.primarySoft,
+      backgroundColor: colors.primary,
+      borderWidth: 1.5,
+      borderColor: 'rgba(127,240,216,0.55)',
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    scanFabInnerDark: {
-      backgroundColor: colors.surfaceAlt,
-      borderColor: colors.border,
-    },
-    scanFabLabel: {
-      marginTop: 6,
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.primary,
-      textAlign: 'center',
-    },
-    scanFabLabelDark: {
-      color: colors.primary,
     },
   });

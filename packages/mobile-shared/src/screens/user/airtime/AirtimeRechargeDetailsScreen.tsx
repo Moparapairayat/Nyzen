@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -245,7 +245,7 @@ export function AirtimeRechargeDetailsScreen() {
               <Text style={styles.brandSubtitle}>Verified transaction snapshot</Text>
             </View>
             <View style={styles.brandBadge}>
-              <Ionicons name="shield-checkmark-outline" size={16} color={colors.white} />
+              <AppIcon ionicon="shield-checkmark-outline" size={16} color={colors.white} />
               <Text style={styles.brandBadgeText}>Verified</Text>
             </View>
           </View>
@@ -254,7 +254,7 @@ export function AirtimeRechargeDetailsScreen() {
         <Card style={styles.heroCard}>
           <View style={styles.heroRow}>
             <View style={styles.iconBubble}>
-              <Ionicons name="cellular-outline" size={20} color={colors.primary} />
+              <AppIcon ionicon="cellular-outline" size={20} color={colors.primary} />
             </View>
             <View style={styles.heroBody}>
               <Text style={styles.heroTitle}>{record.operatorName ?? 'Airtime Recharge'}</Text>
@@ -356,8 +356,8 @@ export function AirtimeRechargeDetailsScreen() {
                     : styles.liveBadgeNeutral,
               ]}
             >
-              <Ionicons
-                name={
+              <AppIcon
+                ionicon={
                   liveStatus.verified === true
                     ? 'shield-checkmark'
                     : liveStatus.verified === false
@@ -399,7 +399,7 @@ export function AirtimeRechargeDetailsScreen() {
           <Text style={styles.quickActionTitle}>Share & Verify</Text>
           <View style={styles.quickActionRow}>
             <Pressable style={styles.quickActionButton} onPress={handleShareReceipt}>
-              <Ionicons name="share-social-outline" size={16} color={colors.primary} />
+              <AppIcon ionicon="share-social-outline" size={16} color={colors.primary} />
               <Text style={styles.quickActionText}>Share Receipt</Text>
             </Pressable>
             <Pressable
@@ -408,7 +408,7 @@ export function AirtimeRechargeDetailsScreen() {
                 void runLiveVerification();
               }}
             >
-              <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
+              <AppIcon ionicon="shield-checkmark-outline" size={16} color={colors.primary} />
               <Text style={styles.quickActionText}>Verify Now</Text>
             </Pressable>
           </View>
@@ -420,7 +420,7 @@ export function AirtimeRechargeDetailsScreen() {
                 Alert.alert('Verification Link Copied', 'The receipt verification link has been copied.');
               }}
             >
-              <Ionicons name="copy-outline" size={16} color={colors.primary} />
+              <AppIcon ionicon="copy-outline" size={16} color={colors.primary} />
               <Text style={styles.quickActionText}>Copy Verify Link</Text>
             </Pressable>
           </View>

@@ -2,7 +2,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import {
   Button,
@@ -164,7 +164,7 @@ export function SavingsScreen() {
               </Text>
             </View>
             <View style={styles.heroBadge}>
-              <Ionicons name="lock-closed-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="lock-closed-outline" size={14} color={colors.white} />
               <Text style={styles.heroBadgeText}>
                 {isLoading ? 'Syncing' : 'Bank Partnered'}
               </Text>
@@ -206,21 +206,21 @@ export function SavingsScreen() {
               style={styles.quickAction}
               onPress={() => navigation.navigate('SavingsCreateScreen')}
             >
-              <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="add-circle-outline" size={18} color={colors.primary} />
               <Text style={styles.quickLabel}>Open DPS</Text>
             </Pressable>
             <Pressable
               style={styles.quickAction}
               onPress={() => navigation.navigate('SavingsHistoryScreen')}
             >
-              <Ionicons name="time-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
               <Text style={styles.quickLabel}>History</Text>
             </Pressable>
             <Pressable
               style={styles.quickAction}
               onPress={() => navigation.navigate('SavingsCalculatorScreen')}
             >
-              <Ionicons name="calculator-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="calculator-outline" size={18} color={colors.primary} />
               <Text style={styles.quickLabel}>Calculator</Text>
             </Pressable>
           </View>
@@ -232,7 +232,7 @@ export function SavingsScreen() {
             partners.map((partner) => (
               <View key={partner.id} style={styles.partnerRow}>
                 <View style={styles.iconBubble}>
-                  <Ionicons name="business-outline" size={18} color={colors.primary} />
+                  <AppIcon ionicon="business-outline" size={18} color={colors.primary} />
                 </View>
                 <View style={styles.partnerBody}>
                   <Text style={styles.partnerTitle}>{partner.name}</Text>

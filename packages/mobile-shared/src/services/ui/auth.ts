@@ -60,6 +60,13 @@ export type RegisterV2Payload = {
   country?: string;
   pin?: string;
   registration_otp_token?: string;
+  date_of_birth?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  accept_terms?: boolean;
+  accept_privacy?: boolean;
 };
 
 export type CheckUsernamePayload = {
@@ -111,6 +118,11 @@ export type CheckEmailData = {
     username?: string | null;
     country?: string | null;
     mobile_number?: string | null;
+    date_of_birth?: string | null;
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    zip?: string | null;
     expires_at?: string | null;
   } | null;
   resume?: {
@@ -166,6 +178,11 @@ export type RegisterOtpVerifyData = {
     username?: string | null;
     country?: string | null;
     mobile_number?: string | null;
+    date_of_birth?: string | null;
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    zip?: string | null;
     expires_at?: string | null;
   } | null;
 };
@@ -177,6 +194,11 @@ export type UpdateRegisterDraftPayload = {
   username?: string;
   country?: string;
   mobile_number?: string;
+  date_of_birth?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
 };
 
 export type UpdateRegisterDraftData = {
@@ -188,6 +210,11 @@ export type UpdateRegisterDraftData = {
     username?: string | null;
     country?: string | null;
     mobile_number?: string | null;
+    date_of_birth?: string | null;
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    zip?: string | null;
     expires_at?: string;
   };
 };
@@ -747,6 +774,13 @@ export const authService = {
             ...(mobileDigits ? { mobile_number: mobileDigits } : {}),
             ...(countryDialCode.startsWith('+') ? { country_dial_code: countryDialCode } : {}),
             ...(countryCode ? { country_code: countryCode } : {}),
+            ...(payload.date_of_birth ? { date_of_birth: payload.date_of_birth } : {}),
+            ...(payload.address ? { address: String(payload.address).trim() } : {}),
+            ...(payload.city ? { city: String(payload.city).trim() } : {}),
+            ...(payload.state ? { state: String(payload.state).trim() } : {}),
+            ...(payload.zip ? { zip: String(payload.zip).trim() } : {}),
+            accept_terms: Boolean(payload.accept_terms),
+            accept_privacy: Boolean(payload.accept_privacy),
             currency: 'USD',
           },
         },

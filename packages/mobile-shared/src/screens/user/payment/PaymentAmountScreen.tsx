@@ -19,16 +19,6 @@ type SelectedCoupon = {
   minSpend?: string;
 };
 
-type SelectedOffer = {
-  id: string;
-  title: string;
-  badge?: string;
-  reward?: string;
-  minSpend?: string;
-  claim_code?: string;
-  code?: string;
-};
-
 const amountOptions = ['10', '25', '50', '100', '150', '250'];
 
 export function PaymentAmountScreen() {
@@ -46,17 +36,6 @@ export function PaymentAmountScreen() {
         minSpend: route.params.coupon.minSpend
           ? String(route.params.coupon.minSpend)
           : undefined,
-      }
-    : null;
-  const selectedOffer: SelectedOffer | null = route.params?.offer
-    ? {
-        id: String(route.params.offer.id ?? ''),
-        title: String(route.params.offer.title ?? route.params.offer.heading ?? ''),
-        badge: route.params.offer.badge ? String(route.params.offer.badge) : undefined,
-        reward: route.params.offer.reward ? String(route.params.offer.reward) : undefined,
-        minSpend: route.params.offer.minSpend ? String(route.params.offer.minSpend) : undefined,
-        claim_code: route.params.offer.claim_code ? String(route.params.offer.claim_code) : undefined,
-        code: route.params.offer.code ? String(route.params.offer.code) : undefined,
       }
     : null;
   const { session } = useAuth();
@@ -117,20 +96,6 @@ export function PaymentAmountScreen() {
           </View>
         </Card>
 
-        {selectedOffer ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Selected Offer</Text>
-            <View style={styles.couponBadge}>
-              <Text style={styles.couponCode}>{selectedOffer.badge ?? 'Offer'}</Text>
-            </View>
-            <Text style={styles.couponTitle}>{selectedOffer.title}</Text>
-            {selectedOffer.reward ? <Text style={styles.couponHint}>{selectedOffer.reward}</Text> : null}
-            {selectedOffer.minSpend ? (
-              <Text style={styles.couponHint}>Min spend: {selectedOffer.minSpend}</Text>
-            ) : null}
-          </Card>
-        ) : null}
-
         {selectedCoupon ? (
           <Card>
             <Text style={styles.sectionTitle}>Selected Coupon</Text>
@@ -153,7 +118,6 @@ export function PaymentAmountScreen() {
               amount,
               reference,
               note,
-              offer: selectedOffer,
               coupon: selectedCoupon,
             })
           }

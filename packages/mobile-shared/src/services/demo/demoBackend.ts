@@ -8,6 +8,7 @@
 import { UI_ROUTES } from '../ui/routes';
 import type { ApiResponse, AuthData, AuthUser } from '../ui/types';
 import { getActiveCurrency } from '../currencyStore';
+import { demoProfilePhoto } from '../../media/demo/demoProfilePhoto';
 
 type RequestConfig = {
   params?: Record<string, any>;
@@ -31,6 +32,8 @@ type Transaction = {
   note?: string;
   counterparty?: Record<string, any>;
   metadata?: Record<string, any>;
+  title?: string;
+  logo_url?: string;
 };
 
 type State = {
@@ -49,6 +52,53 @@ type State = {
 };
 
 const nowIso = () => new Date().toISOString();
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+// Demo-only imagery: placeholder portraits and favicon-sized brand logos, so
+// the UI can be reviewed with realistic content without a backend.
+const demoAvatar = (path: string) => `https://randomuser.me/api/portraits/${path}.jpg`;
+const demoLogo = (domain: string) => `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
+
+const DEMO_CONTACTS = [
+  { username: 'alex', mobile: '01711112222', display_name: 'Alex Carter', avatar_url: demoAvatar('men/32'), country_code: 'US' },
+  { username: 'sophia', mobile: '01722223333', display_name: 'Sophia Khan', avatar_url: demoAvatar('women/44'), country_code: 'GB' },
+  { username: 'noah', mobile: '01733334444', display_name: 'Noah Rahman', avatar_url: demoAvatar('men/75'), country_code: 'BD' },
+  { username: 'mia', mobile: '01744445555', display_name: 'Mia Hossain', avatar_url: demoAvatar('women/68'), country_code: 'AE' },
+  { username: 'lucas', mobile: '01755556666', display_name: 'Lucas Ahmed', avatar_url: demoAvatar('men/46'), country_code: 'CA' },
+];
+
+const DEMO_CARDS: Array<Record<string, any>> = [
+  {
+    id: 'demo-card-1',
+    card_id: 'demo-card-1',
+    name: 'NyZen Virtual',
+    holder_name: 'MOPARA PAIR AYAT',
+    valid_from: '09/26',
+    valid_thru: '09/29',
+    brand: 'visa',
+    last4: '6973',
+    theme: 'nebula',
+    balance: 1657,
+    currency: 'USD',
+    status: 'active',
+    controls: { freeze_card: false, online_enabled: true, atm_enabled: false },
+  },
+  {
+    id: 'demo-card-2',
+    card_id: 'demo-card-2',
+    name: 'NyZen Travel',
+    holder_name: 'MOPARA PAIR AYAT',
+    valid_from: '06/26',
+    valid_thru: '06/30',
+    brand: 'mastercard',
+    last4: '4576',
+    theme: 'midnight',
+    balance: 320.5,
+    currency: 'USD',
+    status: 'active',
+    controls: { freeze_card: true, online_enabled: true, atm_enabled: false },
+  },
+];
 const makeMockReference = (prefix = 'T') => {
   const cleanPrefix = String(prefix || 'T')
     .replace(/[^A-Za-z0-9]/g, '')
@@ -65,10 +115,11 @@ const makeMockReference = (prefix = 'T') => {
 
 const initialUser: AuthUser = {
   id: 1,
-  firstname: 'Demo',
-  lastname: 'User',
-  username: 'nyzen_demo',
-  name: 'Demo User',
+  firstname: 'Mopara',
+  lastname: 'Pair Ayat',
+  username: 'mopara',
+  name: 'Mopara Pair Ayat',
+  image_url: demoProfilePhoto,
   email: 'demo@nyzen.app',
   mobile: '01700000000',
   country_name: 'Bangladesh',
@@ -113,13 +164,41 @@ let state: State = {
     {
       reference: makeMockReference('T'),
       direction: 'credit',
+      amount: 1200,
+      fee: 0,
+      net_amount: 1200,
+      type: 'transfer_receive',
+      status: 'success',
+      created_at: minutesAgo(18),
+      note: 'Received money',
+      counterparty: { type: 'USER', ...DEMO_CONTACTS[1], name: DEMO_CONTACTS[1].display_name },
+    },
+    {
+      reference: makeMockReference('T'),
+      direction: 'debit',
+      amount: 15,
+      fee: 0,
+      net_amount: 15,
+      type: 'gift_card',
+      status: 'success',
+      created_at: minutesAgo(95),
+      title: 'Netflix',
+      note: 'Gift card purchase',
+      logo_url: demoLogo('netflix.com'),
+      counterparty: { type: 'MERCHANT', name: 'Netflix' },
+    },
+    {
+      reference: makeMockReference('T'),
+      direction: 'credit',
       amount: 2500,
       fee: 0,
       net_amount: 2500,
       type: 'add_money',
       status: 'success',
-      created_at: nowIso(),
+      created_at: minutesAgo(180),
+      title: 'bKash',
       note: 'Wallet top up',
+      logo_url: demoLogo('www.bkash.com'),
       counterparty: { type: 'SYSTEM', name: 'NyZen' },
     },
     {
@@ -130,15 +209,37 @@ let state: State = {
       net_amount: 400,
       type: 'transfer',
       status: 'success',
-      created_at: nowIso(),
+      created_at: minutesAgo(60 * 26),
       note: 'Sent money',
-      counterparty: { type: 'USER', name: 'Alex', username: 'alex', mobile: '01711112222' },
+      counterparty: { type: 'USER', ...DEMO_CONTACTS[0], name: DEMO_CONTACTS[0].display_name },
+    },
+    {
+      reference: makeMockReference('T'),
+      direction: 'debit',
+      amount: 9.99,
+      fee: 0,
+      net_amount: 9.99,
+      type: 'bill_pay',
+      status: 'success',
+      created_at: minutesAgo(60 * 30),
+      title: 'Spotify',
+      note: 'Subscription renewal',
+      logo_url: demoLogo('spotify.com'),
+      counterparty: { type: 'MERCHANT', name: 'Spotify' },
     },
   ],
   addMoneyIntents: {},
   nextIntent: 1,
 };
 
+
+const DEMO_CARD_ACTIVITY: Array<Record<string, any>> = [
+  { id: 'ctx-1', card_id: 'demo-card-1', merchant: 'Amazon', note: 'online_purchase', direction: 'debit', amount: 42.9, currency: 'USD', created_at: minutesAgo(40) },
+  { id: 'ctx-2', card_id: 'demo-card-1', merchant: 'Uber', note: 'transport', direction: 'debit', amount: 12.4, currency: 'USD', created_at: minutesAgo(60 * 5) },
+  { id: 'ctx-3', card_id: 'demo-card-1', merchant: 'Card top up', note: 'fund', direction: 'credit', amount: 500, currency: 'USD', created_at: minutesAgo(60 * 28) },
+  { id: 'ctx-4', card_id: 'demo-card-1', merchant: 'Apple', note: 'subscription', direction: 'debit', amount: 2.99, currency: 'USD', created_at: minutesAgo(60 * 50) },
+  { id: 'ctx-5', card_id: 'demo-card-2', merchant: 'Booking.com', note: 'travel', direction: 'debit', amount: 180, currency: 'USD', created_at: minutesAgo(60 * 70) },
+];
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const pathOnly = (url: string) => (String(url || '').split('?')[0] || '/').replace(/\/+$/, '') || '/';
@@ -196,17 +297,139 @@ const simpleReceipt = (reference: string) => ({
   },
 });
 
+// Demo balances: one per currency, like the backend's ledger. USD is the
+// user's main balance (state.user.balance); rates are fixed for the demo.
+const DEMO_RATES: Record<string, number> = { USD: 1, EUR: 0.92, GBP: 0.79, BDT: 121.6 };
+const DEMO_SPREAD_PERCENT = 0.5;
+const demoOtherBalances: Record<string, number> = { EUR: 250, GBP: 0, BDT: 0 };
+const demoQuotes: Record<string, Record<string, any>> = {};
+
+const rateBetween = (from: string, to: string) => (DEMO_RATES[to] ?? 1) / (DEMO_RATES[from] ?? 1);
+const balanceOf = (code: string) => (code === 'USD' ? walletBalance() : toNumber(demoOtherBalances[code], 0));
+const setBalanceOf = (code: string, value: number) => {
+  if (code === 'USD') return setWalletBalance(value);
+  const next = Math.max(0, Number(value.toFixed(2)));
+  demoOtherBalances[code] = next;
+  return next;
+};
+const demoMoney = (amount: number, currency: string) => ({
+  amount: amount.toFixed(2),
+  minor: Math.round(amount * 100),
+  currency,
+});
+
 const buildWalletSummary = () => {
-  const balance = walletBalance();
+  const active = getActiveCurrency();
+  const activeBalance = balanceOf(active);
+  let total = 0;
+  const wallets = Object.keys(DEMO_RATES).map((code) => {
+    const balance = balanceOf(code);
+    const valueInActive = Number((balance * rateBetween(code, active)).toFixed(2));
+    total += valueInActive;
+    return {
+      id: code,
+      currency: code,
+      available_balance: balance,
+      balance,
+      display_balance: valueInActive,
+      rate_to_active: Number(rateBetween(code, active).toFixed(8)),
+      is_active: code === active,
+      is_enabled: true,
+      is_opened: balance > 0 || code === active,
+      source_currency: code,
+    };
+  });
   return {
     wallet: {
-      available_balance: balance,
-      current_balance: balance,
-      ledger_balance: balance,
-      currency: 'USD',
+      available_balance: activeBalance,
+      current_balance: activeBalance,
+      ledger_balance: activeBalance,
+      balance: activeBalance,
+      currency: active,
+      source_currency: active,
+      source_balance: activeBalance,
     },
+    active_currency: active,
+    total_balance: Number(total.toFixed(2)),
+    wallets,
+    supported_currencies: Object.keys(DEMO_RATES).map((currency) => ({ currency })),
   };
 };
+
+const makeDemoQuote = (payload: Record<string, any>) => {
+  const from = String(payload.from_currency ?? '').toUpperCase();
+  const to = String(payload.to_currency ?? '').toUpperCase();
+  const sell = Number(toNumber(payload.amount, 0).toFixed(2));
+  if (!DEMO_RATES[from] || !DEMO_RATES[to]) fail('This currency is not available for conversion.', 422);
+  if (from === to) fail('Choose two different currencies.', 422);
+  if (sell < 1) fail(`The smallest amount you can convert is 1.00 ${from}.`, 422);
+
+  const mid = rateBetween(from, to);
+  const atMid = Math.floor(sell * mid * 100) / 100;
+  const fee = Math.ceil(atMid * DEMO_SPREAD_PERCENT) / 100;
+  const buy = Number((atMid - fee).toFixed(2));
+  const id = `demo-quote-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+  const quote = {
+    id,
+    status: 'open',
+    from_currency: from,
+    to_currency: to,
+    sell: demoMoney(sell, from),
+    buy: demoMoney(buy, to),
+    fee: demoMoney(fee, to),
+    rate: (buy / sell).toFixed(8),
+    mid_rate: mid.toFixed(8),
+    spread_percent: DEMO_SPREAD_PERCENT.toFixed(2),
+    expires_at: new Date(Date.now() + 30_000).toISOString(),
+    expires_in: 30,
+    converted_at: null as string | null,
+  };
+  demoQuotes[id] = { ...quote, expiresMs: Date.now() + 30_000 };
+  return quote;
+};
+
+const convertDemoQuote = (quoteId: string) => {
+  const quote = demoQuotes[quoteId];
+  if (!quote) fail('This quote was not found.', 422);
+  if (quote.status === 'converted') return quote;
+  if (Date.now() > quote.expiresMs) fail('This rate has expired. Get a new rate and try again.', 422);
+
+  const from = quote.from_currency as string;
+  const to = quote.to_currency as string;
+  const sell = Number(quote.sell.amount);
+  const buy = Number(quote.buy.amount);
+  if (sell > balanceOf(from)) fail(`You don't have enough ${from} for this conversion.`, 422);
+
+  setBalanceOf(from, balanceOf(from) - sell);
+  setBalanceOf(to, balanceOf(to) + buy);
+  const meta = { from_currency: from, to_currency: to, rate: quote.rate };
+  for (const leg of [
+    { direction: 'debit' as const, amount: sell, currency: from, note: `Converted to ${to}` },
+    { direction: 'credit' as const, amount: buy, currency: to, note: `Converted from ${from}` },
+  ]) {
+    pushTx({
+      reference: makeMockReference('T'),
+      direction: leg.direction,
+      amount: leg.amount,
+      fee: 0,
+      net_amount: leg.amount,
+      currency: leg.currency,
+      type: 'currency_convert',
+      status: 'success',
+      created_at: nowIso(),
+      title: 'Currency Conversion',
+      note: leg.note,
+      metadata: meta,
+      counterparty: { type: 'SYSTEM', name: 'NyZen' },
+    });
+  }
+  quote.status = 'converted';
+  quote.converted_at = nowIso();
+  return quote;
+};
+
+// Starred recipients, keyed by username (or mobile when there is none).
+const demoFavorites = new Set<string>(['sophia', 'alex']);
 
 const recipientsFromTransactions = () => {
   const seen = new Set<string>();
@@ -221,10 +444,16 @@ const recipientsFromTransactions = () => {
       username: username || undefined,
       mobile: mobile || undefined,
       display_name: tx.counterparty?.name ?? (username ? `@${username}` : mobile),
+      avatar_url: tx.counterparty?.avatar_url,
+      country_code: tx.counterparty?.country_code,
+      is_verified: true,
+      is_favorite: demoFavorites.has(key),
     });
   }
-  if (!rows.length) {
-    rows.push({ username: 'alex', mobile: '01711112222', display_name: 'Alex' });
+  for (const contact of DEMO_CONTACTS) {
+    if (seen.has(contact.username)) continue;
+    seen.add(contact.username);
+    rows.push({ ...contact, is_verified: true, is_favorite: demoFavorites.has(contact.username) });
   }
   return rows;
 };
@@ -255,6 +484,10 @@ const resolveRecipient = (identifierRaw: unknown) => {
     username: username || undefined,
     mobile: mobile || undefined,
     display_name: String(matched.display_name ?? '').trim() || (username ? `@${username}` : mobile || 'Recipient'),
+    avatar_url: matched.avatar_url,
+    country_code: matched.country_code,
+    is_verified: Boolean(matched.is_verified),
+    is_favorite: Boolean(matched.is_favorite),
     type: 'USER',
   };
 };
@@ -263,6 +496,18 @@ const findTransaction = (reference: string) => state.transactions.find((item) =>
 
 const handleGet = (path: string, params: Record<string, any>) => {
   if (path === UI_ROUTES.v2Auth.me) return ok({ user: clone(state.user) });
+  if (path === UI_ROUTES.user.qrCode) {
+    const username = String(state.user.username ?? 'mopara');
+    return ok({
+      qr: { value: `nyzen://pay?to=${encodeURIComponent(username)}` },
+      wallet: { id: `W-${username}`, display_name: state.user.name, phone: state.user.mobile },
+    });
+  }
+  if (path === UI_ROUTES.user.kycDiditSession) {
+    const kv = Number(state.user.kv ?? 0);
+    const status = kv === 1 ? 'Approved' : kv === 2 ? 'In Review' : kv === 3 ? 'Declined' : 'Not Started';
+    return ok({ kyc_status: status.toLowerCase(), didit: { status, can_retry: kv === 3 } });
+  }
   if (path === UI_ROUTES.v2Auth.securityStatus) {
     return ok({
       has_transaction_pin: true,
@@ -289,27 +534,45 @@ const handleGet = (path: string, params: Record<string, any>) => {
   if (path === UI_ROUTES.user.dashboard) {
     return ok({
       user: clone(state.user),
-      banners: [{ id: 'banner-1', title: 'Send money instantly', sub_heading: 'Fast and easy.' }],
-      offers: [{ id: 'offer-1', title: 'Cafe House', discount: 10, merchant: { name: 'Cafe House' } }],
     });
   }
 
   if (path === UI_ROUTES.user.userInfo) return ok({ user: clone(state.user) });
   if (path === UI_ROUTES.user.walletSummary) return ok(buildWalletSummary());
+  if (path === UI_ROUTES.user.fxRates) {
+    const base = String(params.base ?? getActiveCurrency()).toUpperCase();
+    return ok({
+      base,
+      spread_percent: DEMO_SPREAD_PERCENT.toFixed(2),
+      rates: Object.keys(DEMO_RATES)
+        .filter((code) => code !== base)
+        .map((code) => ({
+          currency: code,
+          mid_rate: rateBetween(base, code).toFixed(8),
+          rate: (rateBetween(base, code) * (1 - DEMO_SPREAD_PERCENT / 100)).toFixed(8),
+        })),
+    });
+  }
   if (path === UI_ROUTES.user.walletRecipientRecent) return ok({ recipients: recipientsFromTransactions() });
+  if (path === UI_ROUTES.user.walletRecipientFavorites) {
+    return ok({ recipients: recipientsFromTransactions().filter((item) => item.is_favorite) });
+  }
   if (path === UI_ROUTES.user.walletRecipientResolve) return ok({ recipient: resolveRecipient(params.identifier), fee: 0 });
   if (path === UI_ROUTES.user.walletTransferPreview) {
     const amount = toNumber(params.amount, 0);
     if (amount <= 0) fail('Amount must be greater than zero.', 422);
     const recipient = resolveRecipient(params.recipient);
+    const currency = String(params.currency ?? getActiveCurrency()).toUpperCase();
     const fee = 0;
     const totalDebit = Number((amount + fee).toFixed(2));
-    const availableBalance = walletBalance();
+    const availableBalance = balanceOf(currency);
     if (totalDebit > availableBalance) fail('Insufficient balance.', 422);
     return ok({
       recipient,
       quote: {
-        currency: 'USD',
+        currency,
+        receiver_currency: currency,
+        receiver_gets: Number(amount.toFixed(2)),
         amount: Number(amount.toFixed(2)),
         fee,
         total_debit: totalDebit,
@@ -371,11 +634,46 @@ const handleGet = (path: string, params: Record<string, any>) => {
     const page = Math.max(1, toNumber(params.page, 1));
     const limit = Math.max(1, toNumber(params.limit, 200));
     const type = String(params.type ?? '').trim().toUpperCase();
-    const rows = type
-      ? state.transactions.filter((item) => String(item.type).toUpperCase() === type)
-      : state.transactions;
+    const direction = String(params.direction ?? 'all').toLowerCase();
+    const status = String(params.status ?? 'all').toLowerCase();
+    const currency = String(params.currency ?? '').trim().toUpperCase();
+    const search = String(params.search ?? '').trim().toLowerCase();
+    const displayCurrency = String(params.display_currency ?? getActiveCurrency()).toUpperCase();
+    const toneOf = (value: unknown) => {
+      const text = String(value ?? '').toLowerCase();
+      if (/pending|processing|initiated/.test(text)) return 'pending';
+      if (/fail|reject|cancel/.test(text)) return 'failed';
+      return 'completed';
+    };
+    let rows = state.transactions.filter((item: any) => {
+      if (type && String(item.type).toUpperCase() !== type) return false;
+      if (direction !== 'all' && String(item.direction).toLowerCase() !== direction) return false;
+      if (status !== 'all' && toneOf(item.status) !== status) return false;
+      if (currency && String(item.currency ?? 'USD').toUpperCase() !== currency) return false;
+      if (search) {
+        const haystack = [item.title, item.note, item.reference, item.counterparty?.name, item.counterparty?.username]
+          .map((value) => String(value ?? '').toLowerCase())
+          .join(' ');
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    });
+    if (String(params.order ?? 'latest') === 'oldest') rows = [...rows].reverse();
+    // Totals in the currency the customer is looking at.
+    const inDisplay = (item: any) =>
+      Number(item.amount ?? 0) * rateBetween(String(item.currency ?? 'USD').toUpperCase(), displayCurrency);
+    const totalIn = rows.filter((item: any) => item.direction === 'credit').reduce((sum, item) => sum + inDisplay(item), 0);
+    const totalOut = rows.filter((item: any) => item.direction === 'debit').reduce((sum, item) => sum + inDisplay(item), 0);
     const start = (page - 1) * limit;
     return ok({
+      summary: {
+        display_currency: displayCurrency,
+        total_in: Number(totalIn.toFixed(2)),
+        total_out: Number(totalOut.toFixed(2)),
+        net_flow: Number((totalIn - totalOut).toFixed(2)),
+        total_count: rows.length,
+        pending_count: rows.filter((item: any) => toneOf(item.status) === 'pending').length,
+      },
       transactions: clone(rows.slice(start, start + limit)),
       pagination: {
         current_page: page,
@@ -408,6 +706,8 @@ const handleGet = (path: string, params: Record<string, any>) => {
         status: currentTx.status,
         created_at: currentTx.created_at,
         note: currentTx.note,
+        currency: (currentTx as any).currency ?? 'USD',
+        logo_url: (currentTx as any).logo_url ?? currentTx.metadata?.logo_url,
         metadata: currentTx.metadata ?? {},
       },
       source: {
@@ -468,18 +768,18 @@ const handleGet = (path: string, params: Record<string, any>) => {
           fee_percent: 0,
           fee_fixed: 0,
         },
-        {
+        ...(['USD', 'EUR', 'GBP', 'BDT'] as const).map((currency) => ({
           method_code: 'CARD_GATEWAY',
-          currency: 'USD',
-          method: { name: 'Card Gateway' },
-          provider: 'Demo',
+          currency,
+          method: { name: 'Card Payment' },
+          provider: 'NyZen',
           estimated_settlement: 'Instant',
-          min_amount: 5,
-          max_amount: 2500,
+          min_amount: currency === 'BDT' ? 100 : 5,
+          max_amount: currency === 'BDT' ? 250000 : 2500,
           fee_percent: 0,
           fee_fixed: 0,
-        },
-      ],
+        })),
+      ].filter((method) => !params.currency || method.currency === String(params.currency).toUpperCase()),
       wallet: buildWalletSummary().wallet,
       image_path: '',
     });
@@ -492,7 +792,7 @@ const handleGet = (path: string, params: Record<string, any>) => {
         { id: 'electricity', name: 'Electricity', icon: 'flash-outline', color: '#F97316' },
         { id: 'gas', name: 'Gas', icon: 'flame-outline', color: '#EF4444' },
         { id: 'water', name: 'Water', icon: 'water-outline', color: '#0EA5E9' },
-        { id: 'internet', name: 'Internet', icon: 'wifi-outline', color: '#6366F1' },
+        { id: 'internet', name: 'Internet', icon: 'wifi-outline', color: '#1BBCA6' },
         { id: 'tv', name: 'TV', icon: 'tv-outline', color: '#22C55E' },
       ],
       billers: {
@@ -645,7 +945,6 @@ const handleGet = (path: string, params: Record<string, any>) => {
   if (path === UI_ROUTES.user.notificationSettings) return ok(clone(state.notificationSettings));
   if (path === UI_ROUTES.user.notifications) return ok({ notifications: clone(state.notifications) });
 
-  if (path === UI_ROUTES.benefits.offers) return ok({ offers: [] });
   if (path === UI_ROUTES.benefits.coupons) {
     return ok({
       coupons: [
@@ -665,7 +964,7 @@ const handleGet = (path: string, params: Record<string, any>) => {
           can_use: true,
           saved: false,
           redeem_count: 0,
-          color: '#6A38C2',
+          color: '#007A6C',
           expires: 'Available now',
         },
       ],
@@ -695,7 +994,7 @@ const handleGet = (path: string, params: Record<string, any>) => {
         can_use: true,
         saved: false,
         redeem_count: 0,
-        color: '#6A38C2',
+        color: '#007A6C',
         expires: 'Available now',
       },
     });
@@ -898,11 +1197,25 @@ const handleGet = (path: string, params: Record<string, any>) => {
 
   if (path === UI_ROUTES.tickets.list) return ok({ tickets: [], pagination: { total: 0 } });
   if (path.startsWith('/ticket/view/')) return ok({ ticket: { id: path.split('/').pop(), status: 'OPEN' }, replies: [] });
-  if (path === UI_ROUTES.virtualCard.list) return ok({ cards: [] });
-  if (path === UI_ROUTES.virtualCard.transaction) return ok({ transactions: [], pagination: { total: 0 } });
+  if (path === UI_ROUTES.virtualCard.list) {
+    return ok({ cards: clone(DEMO_CARDS), available_networks: ['visa', 'mastercard'] });
+  }
+  if (path === UI_ROUTES.virtualCard.transaction) {
+    const cardId = String(params.card_id ?? '').trim();
+    const rows = DEMO_CARD_ACTIVITY.filter((row) => !cardId || row.card_id === cardId);
+    return ok({ transactions: clone(rows), pagination: { total: rows.length } });
+  }
   if (path === UI_ROUTES.virtualCard.transactionExport) return ok({ url: 'nyzen-ui://export.csv' });
-  if (path.startsWith('/virtual-card/transaction/')) return ok({ transaction: {} });
-  if (path.startsWith('/virtual-card/view/')) return ok({ card: {} });
+  if (path.startsWith('/virtual-card/transaction/')) {
+    const id = decodeURIComponent(path.split('/').pop() ?? '');
+    const row = DEMO_CARD_ACTIVITY.find((item) => item.id === id);
+    const card = DEMO_CARDS.find((item) => item.card_id === row?.card_id);
+    return ok({ transaction: row ? { ...clone(row), transaction_id: row.id, card_name: card?.name, status: row.status ?? 'completed' } : {} });
+  }
+  if (path.startsWith('/virtual-card/view/')) {
+    const id = decodeURIComponent(path.split('/').pop() ?? '');
+    return ok({ card: clone(DEMO_CARDS.find((card) => card.card_id === id || card.id === id) ?? {}) });
+  }
   if (path === UI_ROUTES.giftCard.create)
     return ok({
       countries: [],
@@ -1558,6 +1871,37 @@ const handleGet = (path: string, params: Record<string, any>) => {
 };
 
 const handlePost = (path: string, payload: Record<string, any>, config?: RequestConfig) => {
+  if (path === UI_ROUTES.user.walletRecipientFavorite) {
+    const recipient = resolveRecipient(payload.recipient);
+    const key = String(recipient.username ?? recipient.mobile ?? '').trim();
+    if (payload.favorite) demoFavorites.add(key);
+    else demoFavorites.delete(key);
+    return ok({ recipient: { ...recipient, is_favorite: demoFavorites.has(key) } });
+  }
+  if (path === UI_ROUTES.user.kycDiditSession) {
+    // No camera in the demo: the check passes straight away.
+    state.user = {
+      ...state.user,
+      kv: 1,
+      profile_completeness: { ...(state.user as any).profile_completeness, next_step: 'ready' },
+    };
+    return ok({ session_id: 'demo-kyc-session', kyc_status: 'approved', didit: { status: 'Approved' } });
+  }
+  if (path === UI_ROUTES.v2Auth.checkMobile) {
+    // Only the demo people already "have" a number; any other one is free.
+    const digits = String(payload.mobile_number ?? '').replace(/\D/g, '');
+    const last10 = (value: string) => value.replace(/\D/g, '').slice(-10);
+    const taken = [state.user.mobile, ...DEMO_CONTACTS.map((contact) => contact.mobile)].some(
+      (mobile) => Boolean(mobile) && last10(String(mobile)) === last10(digits),
+    );
+    return ok({
+      country_code: String(payload.country_code ?? '').trim().toUpperCase(),
+      mobile_number: digits,
+      phone: digits,
+      available: !taken,
+      expected_digits: null,
+    });
+  }
   if (path === UI_ROUTES.v2Auth.checkUsername) {
     const username = String(payload.username ?? '').trim();
     return ok({ username, available: username.toLowerCase() !== 'admin' });
@@ -1588,6 +1932,8 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
       username: payload.username ?? state.user.username,
       email: payload.email ?? state.user.email,
       mobile: payload.mobile_number ?? state.user.mobile,
+      kv: 0,
+      profile_completeness: { ...(state.user as any).profile_completeness, next_step: 'complete_kyc' },
     };
     state.token = `demo-access-${Date.now()}`;
     state.refreshToken = `demo-refresh-${Date.now()}`;
@@ -1710,18 +2056,25 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
     state.notifications = state.notifications.map((item) => ({ ...item, read_at: readAt }));
     return ok({ ok: true });
   }
+  if (path === UI_ROUTES.user.walletConvertQuote) return ok({ quote: makeDemoQuote(payload) });
+  if (path === UI_ROUTES.user.walletConvert) {
+    const conversion = convertDemoQuote(String(payload.quote_id ?? ''));
+    return ok({ conversion, wallet: buildWalletSummary() });
+  }
   if (path === UI_ROUTES.user.walletTransfer) {
     const amount = toNumber(payload.amount, 0);
     if (amount <= 0) fail('Amount must be greater than zero.', 422);
-    if (amount > walletBalance()) fail('Insufficient balance.', 422);
+    const currency = String(payload.currency ?? getActiveCurrency()).toUpperCase();
+    if (amount > balanceOf(currency)) fail('Insufficient balance.', 422);
     const recipient = resolveRecipient(payload.recipient);
-    const nextBalance = setWalletBalance(walletBalance() - amount);
+    const nextBalance = setBalanceOf(currency, balanceOf(currency) - amount);
     const tx = pushTx({
       reference: makeMockReference('T'),
       direction: 'debit',
       amount,
       fee: 0,
       net_amount: amount,
+      currency,
       type: 'transfer',
       status: 'success',
       created_at: nowIso(),
@@ -1731,6 +2084,8 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
         username: recipient.username,
         mobile: recipient.mobile,
         name: recipient.display_name,
+        avatar_url: recipient.avatar_url,
+        country_code: recipient.country_code,
       },
     });
     return ok({ transaction: tx, wallet: { new_balance: nextBalance }, new_balance: nextBalance });
@@ -1764,6 +2119,9 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
       { method_code: 'BKASH_PGW', currency: 'EUR', min_amount: 1, max_amount: 2500 },
       { method_code: 'BKASH_PGW', currency: 'GBP', min_amount: 1, max_amount: 2500 },
       { method_code: 'CARD_GATEWAY', currency: 'USD', min_amount: 5, max_amount: 2500 },
+      { method_code: 'CARD_GATEWAY', currency: 'EUR', min_amount: 5, max_amount: 2500 },
+      { method_code: 'CARD_GATEWAY', currency: 'GBP', min_amount: 5, max_amount: 2500 },
+      { method_code: 'CARD_GATEWAY', currency: 'BDT', min_amount: 100, max_amount: 250000 },
     ];
     const selectedMethod =
       methods.find((item) => item.method_code === methodCode && item.currency === requestedCurrency)
@@ -2054,7 +2412,7 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
         can_use: true,
         saved: true,
         redeem_count: 0,
-        color: '#6A38C2',
+        color: '#007A6C',
         expires: 'Available now',
       },
     });
@@ -2107,11 +2465,79 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
   }
   if (path.startsWith('/ticket/reply/')) return ok({ ok: true });
   if (path.startsWith('/ticket/close/')) return ok({ ok: true });
-  if (path === UI_ROUTES.virtualCard.store) return ok({ card: { id: `card-${Date.now()}`, status: 'ACTIVE' } });
-  if (path.startsWith('/virtual-card/add/fund/')) return ok({ ok: true, status: 'FUNDED' });
-  if (path.startsWith('/virtual-card/controls/')) return ok({ ok: true, controls: payload });
+  if (path === UI_ROUTES.virtualCard.store) {
+    const issueFee = toNumber(payload.issue_fee, 10);
+    const prefund = toNumber(payload.prefund_amount, 5);
+    const total = issueFee + prefund;
+    if (total > balanceOf('USD')) fail('Insufficient USD wallet balance for card issue and initial funding.', 422);
+    setBalanceOf('USD', balanceOf('USD') - total);
+    const now = new Date();
+    const expiry = (years: number) =>
+      `${String(now.getMonth() + 1).padStart(2, '0')}/${String((now.getFullYear() + years) % 100).padStart(2, '0')}`;
+    const id = `demo-card-${Date.now()}`;
+    const card = {
+      id,
+      card_id: id,
+      name: String(payload.card_name ?? 'NyZen Card'),
+      holder_name: String(payload.holder_name ?? state.user.name ?? 'NyZen member').toUpperCase(),
+      valid_from: expiry(0),
+      valid_thru: expiry(3),
+      brand: String(payload.network ?? 'visa').toLowerCase().includes('master') ? 'mastercard' : 'visa',
+      last4: String(Math.floor(1000 + Math.random() * 9000)),
+      balance: prefund,
+      currency: 'USD',
+      status: 'active',
+      theme: String(payload.theme ?? 'nebula'),
+      controls: { freeze_card: false, online_enabled: true, atm_enabled: false },
+    };
+    DEMO_CARDS.unshift(card);
+    return ok({ card: clone(card), charged: { issue_fee: issueFee, prefund_amount: prefund, total } });
+  }
+  if (path.startsWith('/virtual-card/add/fund/') || path.startsWith('/virtual-card/withdraw/')) {
+    // Moves money between the USD balance and the card, as the real API does.
+    const funding = path.startsWith('/virtual-card/add/fund/');
+    const id = decodeURIComponent(path.split('/').pop() ?? '');
+    const card = DEMO_CARDS.find((item) => item.card_id === id || item.id === id);
+    if (!card) fail('Card not found.', 404);
+    const amount = toNumber(payload.amount, 0);
+    if (amount <= 0) fail('Enter a valid amount.', 422);
+    if (funding && amount > balanceOf('USD')) fail('Insufficient USD wallet balance.', 422);
+    if (!funding && amount > Number(card!.balance ?? 0)) fail('Amount is more than the card balance.', 422);
+    setBalanceOf('USD', balanceOf('USD') + (funding ? -amount : amount));
+    card!.balance = Number((Number(card!.balance ?? 0) + (funding ? amount : -amount)).toFixed(2));
+    const transaction = {
+      id: `ctx-${Date.now()}`,
+      card_id: card!.card_id,
+      merchant: funding ? 'Card top up' : 'Withdraw to wallet',
+      note: payload.note ?? (funding ? 'fund' : 'withdraw'),
+      direction: funding ? 'credit' : 'debit',
+      amount,
+      currency: 'USD',
+      created_at: nowIso(),
+    };
+    DEMO_CARD_ACTIVITY.unshift(transaction);
+    return ok({
+      message: funding ? 'Card funded successfully.' : 'Card withdrawal completed successfully.',
+      card: clone(card),
+      transaction: clone(transaction),
+    });
+  }
+  if (path.startsWith('/virtual-card/controls/')) {
+    const id = decodeURIComponent(path.split('/').pop() ?? '');
+    const card = DEMO_CARDS.find((item) => item.card_id === id || item.id === id);
+    if (card && typeof payload?.freeze === 'boolean') {
+      card.controls = { ...card.controls, freeze_card: payload.freeze };
+    }
+    return ok({ ok: true, controls: payload, card: clone(card ?? {}) });
+  }
   if (path.startsWith('/virtual-card/cancel/')) return ok({ ok: true, status: 'CANCELLED' });
-  if (path.startsWith('/virtual-card/confidential/')) return ok({ pan: '411111******1111', cvv: '***', expiry: '12/30' });
+  if (path.startsWith('/virtual-card/confidential/')) {
+    const id = decodeURIComponent(path.split('/').pop() ?? '');
+    const card = DEMO_CARDS.find((item) => item.card_id === id || item.id === id);
+    const last4 = String(card?.last4 ?? '1111');
+    const prefix = String(card?.brand ?? '').includes('master') ? '5412 7534 0021' : '4111 2032 7788';
+    return ok({ card: { card_number: `${prefix} ${last4}`, cvv: '274', valid_thru: String(card?.valid_thru ?? '12/30') } });
+  }
   if (path.startsWith('/gift-card/purchase/'))
     return ok({
       gift_card: {

@@ -11,7 +11,6 @@ use App\Models\UserDeviceToken;
 use App\Models\UserNotification;
 use App\Models\UserNotificationSetting;
 use App\Models\UserPrivacyPreference;
-use App\Services\BenefitOfferService;
 use App\Services\StatementService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
@@ -28,7 +27,6 @@ class UserProfileController extends Controller
         private readonly WalletFlowService $walletFlow,
         private readonly UserNotificationService $notifications,
         private readonly StatementService $statementService,
-        private readonly BenefitOfferService $benefitOffers,
     ) {}
 
     public function userInfo(Request $request): JsonResponse
@@ -216,13 +214,6 @@ class UserProfileController extends Controller
             'message' => 'Password changed successfully.',
             'ok' => true,
         ]);
-    }
-
-    public function offersList(): JsonResponse
-    {
-        return response()->json(
-            $this->benefitOffers->listForUser(request()->user(), ['limit' => 24]),
-        );
     }
 
     public function notificationSettings(Request $request): JsonResponse
@@ -542,9 +533,10 @@ class UserProfileController extends Controller
         }
 
         $fresh = $settings->fresh();
-        $walletSummary = array_key_exists('currency', $validated)
-            ? $this->walletFlow->consolidateBalances($request->user(), $nextCurrency)
-            : $this->walletFlow->summarizeWallets($request->user(), $nextCurrency);
+        // The currency preference only changes how balances are displayed. It
+        // must never move money: converting a user's funds is a separate,
+        // explicit action with a quoted rate.
+        $walletSummary = $this->walletFlow->summarizeWallets($request->user(), $nextCurrency);
         $activeCurrency = (string) ($walletSummary['active_currency'] ?? $nextCurrency);
         $wallet = is_array($walletSummary['wallet'] ?? null) ? $walletSummary['wallet'] : [];
 
@@ -668,7 +660,7 @@ class UserProfileController extends Controller
             'from' => ['required_if:period,custom', 'date_format:Y-m-d'],
             'to' => ['required_if:period,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
             'direction' => ['nullable', 'string', 'in:all,credit,debit'],
-            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth,crypto'],
+            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth'],
             'status' => ['nullable', 'string', 'in:all,pending,completed,failed'],
             'search' => ['nullable', 'string', 'max:120'],
             'order' => ['nullable', 'string', 'in:latest,oldest'],
@@ -711,7 +703,7 @@ class UserProfileController extends Controller
             'from' => ['required_if:period,custom', 'date_format:Y-m-d'],
             'to' => ['required_if:period,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
             'direction' => ['nullable', 'string', 'in:all,credit,debit'],
-            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth,crypto'],
+            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth'],
             'status' => ['nullable', 'string', 'in:all,pending,completed,failed'],
             'search' => ['nullable', 'string', 'max:120'],
             'order' => ['nullable', 'string', 'in:latest,oldest'],

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { useLanguage } from '../../hooks/useLanguage';
 import { useTheme } from '../../hooks/useTheme';
 import { fonts, radius, spacing, ThemeColors } from './theme';
@@ -23,7 +23,7 @@ export function TopBar({ title, subtitle, onBack, right, compact = false }: TopB
       <View style={styles.left}>
         {onBack ? (
           <Pressable onPress={onBack} style={styles.backButton} accessibilityRole="button">
-            <Ionicons name="arrow-back" size={20} color={colors.text} />
+            <AppIcon ionicon="arrow-back" size={20} color={colors.text} />
           </Pressable>
         ) : (
           <View style={styles.backPlaceholder} />

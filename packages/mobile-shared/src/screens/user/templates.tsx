@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../components/ui/AppIcon';
 import {
   Button,
   Card,
@@ -233,7 +233,7 @@ export function createScreen(config: ScreenConfig) {
 
       const left = item.icon ? (
         <View style={styles.iconBubble}>
-          <Ionicons name={item.icon as any} size={16} color={colors.primary} />
+          <AppIcon ionicon={item.icon as any} size={16} color={colors.primary} />
         </View>
       ) : undefined;
 
@@ -436,7 +436,7 @@ export function createScreen(config: ScreenConfig) {
             {config.variant === 'qr' && (
               <Card>
                 <View style={styles.qrBox}>
-                  <Ionicons name="qr-code-outline" size={80} color={colors.primary} />
+                  <AppIcon ionicon="qr-code-outline" size={80} color={colors.primary} />
                 </View>
                 <Text style={styles.contentText}>Scan or share your QR code to receive money instantly.</Text>
                 <View style={styles.actionRow}>

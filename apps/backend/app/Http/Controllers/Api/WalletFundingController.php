@@ -9,8 +9,6 @@ use App\Models\RequestMoney;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BenefitCouponService;
-use App\Services\BenefitOfferService;
-use App\Services\BinanceWalletService;
 use App\Services\BkashPaymentService;
 use App\Services\DodoPaymentsService;
 use App\Services\UserNotificationService;
@@ -29,9 +27,7 @@ class WalletFundingController extends Controller
         private readonly WalletFlowService $walletFlow,
         private readonly DodoPaymentsService $dodoPayments,
         private readonly BkashPaymentService $bkashPayments,
-        private readonly BinanceWalletService $binanceWallet,
         private readonly UserNotificationService $notifications,
-        private readonly BenefitOfferService $benefitOffers,
         private readonly BenefitCouponService $benefitCoupons,
     ) {}
 
@@ -313,32 +309,6 @@ class WalletFundingController extends Controller
                     'method_code' => [$exception->getMessage()],
                 ]);
             }
-        } elseif ($this->shouldUseBinanceDeposit($method)) {
-            try {
-                $depositCheckout = $this->buildBinanceDepositCheckout($request->user(), $intent);
-                $meta = is_array($intent->meta) ? $intent->meta : [];
-                $meta['gateway'] = 'binance_usdt_deposit';
-                $meta['binance'] = $depositCheckout['meta'];
-
-                $intent->update([
-                    'meta' => $meta,
-                    'expires_at' => $depositCheckout['expires_at'],
-                ]);
-
-                $checkout = $depositCheckout['checkout'];
-            } catch (\Throwable $exception) {
-                $meta = is_array($intent->meta) ? $intent->meta : [];
-                $meta['gateway'] = 'binance_usdt_deposit';
-                $meta['checkout_error'] = $exception->getMessage();
-                $intent->update([
-                    'status' => 'FAILED',
-                    'meta' => $meta,
-                ]);
-
-                throw ValidationException::withMessages([
-                    'method_code' => [$exception->getMessage()],
-                ]);
-            }
         }
 
         return response()->json([
@@ -367,18 +337,6 @@ class WalletFundingController extends Controller
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
 
-        $meta = is_array($intent->meta) ? $intent->meta : [];
-        if (($meta['gateway'] ?? '') === 'binance_usdt_deposit') {
-            $synced = $this->syncBinanceAddMoneyIntent($intent);
-
-            return response()->json(
-                $this->formatAddMoneyIntentStatusResponse(
-                    $synced['intent'],
-                    $synced['transaction'] ?? null,
-                ),
-            );
-        }
-
         return response()->json($this->formatAddMoneyIntentStatusResponse($intent));
     }
 
@@ -393,11 +351,6 @@ class WalletFundingController extends Controller
             ->where('intent_id', $intentId)
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
-
-        $meta = is_array($intent->meta) ? $intent->meta : [];
-        if (($meta['gateway'] ?? '') === 'binance_usdt_deposit') {
-            return $this->addMoneyIntentStatus($request, $intentId);
-        }
 
         $currentStatus = $this->normalizeIntentStatus((string) $intent->status);
         if ($currentStatus === 'CONFIRMED') {
@@ -928,7 +881,6 @@ class WalletFundingController extends Controller
             'pin' => ['required', 'string', 'min:4', 'max:12'],
             'reference' => ['nullable', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:200'],
-            'offer_id' => ['nullable'],
             'coupon_id' => ['nullable'],
             'coupon_code' => ['nullable', 'string', 'max:80'],
             'currency' => ['nullable', 'string', 'size:3'],
@@ -941,31 +893,12 @@ class WalletFundingController extends Controller
             isset($validated['currency']) ? (string) $validated['currency'] : null,
         );
 
-        if (! empty($validated['offer_id']) && (! empty($validated['coupon_id']) || ! empty($validated['coupon_code']))) {
-            throw ValidationException::withMessages([
-                'offer_id' => ['Use either a payment offer or a coupon, not both.'],
-            ]);
-        }
-
         $amount = round((float) $validated['amount'], 2);
         $discount = 0.0;
         $couponPayload = null;
         $couponModel = null;
-        $offerPayload = null;
-        $offerModel = null;
 
-        if (! empty($validated['offer_id'])) {
-            $resolved = $this->benefitOffers->resolveOfferForPayment(
-                $user,
-                $validated['offer_id'],
-                (string) $validated['merchant'],
-                $amount,
-                (string) ($wallet->requested_currency ?? $wallet->currency),
-            );
-            $offerModel = $resolved['offer'];
-            $offerPayload = $resolved['payload'];
-            $discount = round((float) ($resolved['discount_amount'] ?? 0), 2);
-        } elseif (! empty($validated['coupon_id']) || ! empty($validated['coupon_code'])) {
+        if (! empty($validated['coupon_id']) || ! empty($validated['coupon_code'])) {
             $resolvedCoupon = $this->benefitCoupons->resolveCouponForPayment(
                 $user,
                 $validated['coupon_id'] ?? null,
@@ -996,10 +929,6 @@ class WalletFundingController extends Controller
                 'coupon_code' => $couponPayload['coupon_code'] ?? null,
                 'coupon_discount' => $couponPayload['coupon_discount'] ?? null,
                 'original_amount' => $amount,
-                'offer_id' => $offerModel?->id,
-                'offer_title' => $offerPayload['title'] ?? null,
-                'offer_code' => $offerPayload['claim_code'] ?? $offerPayload['code'] ?? null,
-                'offer_discount' => $offerPayload !== null ? $discount : null,
                 'counterparty' => [
                     'type' => 'MERCHANT',
                     'name' => $validated['merchant'],
@@ -1011,19 +940,6 @@ class WalletFundingController extends Controller
             $this->benefitCoupons->markRedeemed(
                 $user,
                 $couponModel,
-                (string) $tx->tx_ref,
-                $discount,
-                [
-                    'merchant' => (string) $validated['merchant'],
-                    'currency' => (string) ($wallet->requested_currency ?? $wallet->currency),
-                ],
-            );
-        }
-
-        if ($offerModel instanceof \App\Models\BenefitOffer && is_array($offerPayload)) {
-            $this->benefitOffers->markRedeemed(
-                $user,
-                $offerModel,
                 (string) $tx->tx_ref,
                 $discount,
                 [
@@ -1047,13 +963,6 @@ class WalletFundingController extends Controller
                     'reference' => $validated['reference'] ?? null,
                     'note' => $validated['note'] ?? null,
                     'coupon' => $couponPayload,
-                    'offer' => $offerPayload !== null ? [
-                        'offer_id' => $offerModel?->id,
-                        'offer_title' => $offerPayload['title'] ?? null,
-                        'offer_code' => $offerPayload['claim_code'] ?? $offerPayload['code'] ?? null,
-                        'offer_discount' => $discount,
-                        'original_amount' => $amount,
-                    ] : null,
                 ],
                 'transaction' => $this->serializeTransaction($tx),
                 'new_balance' => (float) $wallet->fresh()->balance,
@@ -2212,23 +2121,6 @@ class WalletFundingController extends Controller
             'GBP' => ['min' => 5, 'max' => 2500],
             'BDT' => ['min' => 100, 'max' => 250000],
         ] as $currency => $limits) {
-            if ($this->binanceWallet->isConfigured()) {
-                $methods[] = [
-                    'method_code' => 'BINANCE_USDT',
-                    'currency' => $currency,
-                    'method' => ['name' => 'Crypto Deposit'],
-                    'provider' => 'NyZen',
-                    'estimated_settlement' => 'Auto detect',
-                    'min_amount' => $limits['min'],
-                    'max_amount' => $limits['max'],
-                    'fee_percent' => 0,
-                    'fee_fixed' => 0,
-                    'gateway' => 'binance_usdt_deposit',
-                    'asset' => $this->binanceWallet->depositAsset(),
-                    'network' => $this->binanceWallet->depositNetwork(),
-                ];
-            }
-
             if ($this->bkashPayments->isConfigured()) {
                 $methods[] = [
                     'method_code' => 'BKASH_PGW',
@@ -2317,282 +2209,6 @@ class WalletFundingController extends Controller
     }
 
     /**
-     * @param  array<string, mixed>  $method
-     */
-    private function shouldUseBinanceDeposit(array $method): bool
-    {
-        return $this->binanceWallet->isConfigured()
-            && strtoupper((string) ($method['method_code'] ?? '')) === 'BINANCE_USDT'
-            && strtolower((string) ($method['gateway'] ?? '')) === 'binance_usdt_deposit';
-    }
-
-    /**
-     * @return array{
-     *   checkout:array<string, mixed>,
-     *   meta:array<string, mixed>,
-     *   expires_at:\Illuminate\Support\Carbon
-     * }
-     */
-    private function buildBinanceDepositCheckout(User $user, AddMoneyIntent $intent): array
-    {
-        $asset = $this->binanceWallet->depositAsset();
-        $network = $this->binanceWallet->depositNetwork();
-        $addressPayload = $this->binanceWallet->getDepositAddress($asset, $network);
-        $walletCreditAmount = round((float) $intent->amount, 2);
-        $walletCreditCurrency = strtoupper((string) $intent->currency);
-        $depositAmount = round($this->walletFlow->convertAmount($walletCreditAmount, $walletCreditCurrency, 'USD'), 2);
-
-        if ($depositAmount <= 0) {
-            throw new \RuntimeException('Unable to prepare the crypto deposit amount.');
-        }
-
-        $expiresAt = now()->addMinutes($this->binanceWallet->depositWindowMinutes());
-        $address = trim((string) ($addressPayload['address'] ?? ''));
-        if ($address === '') {
-            throw new \RuntimeException('A deposit address is unavailable right now.');
-        }
-
-        $addressTag = trim((string) ($addressPayload['address_tag'] ?? ''));
-        $qrValue = $address;
-        if ($addressTag !== '') {
-            $qrValue .= '?memo='.$addressTag;
-        }
-
-        $meta = [
-            'asset' => $asset,
-            'network' => $network,
-            'address' => $address,
-            'address_tag' => $addressTag,
-            'explorer_url' => trim((string) ($addressPayload['url'] ?? '')),
-            'deposit_amount' => number_format($depositAmount, 2, '.', ''),
-            'wallet_credit_amount' => $walletCreditAmount,
-            'wallet_credit_currency' => $walletCreditCurrency,
-            'qr_value' => $qrValue,
-            'expires_at' => $expiresAt->toIso8601String(),
-            'created_ms' => (int) ($intent->created_at?->valueOf() ?? now()->valueOf()),
-            'status_message' => 'Waiting for your USDT deposit.',
-            'review_required' => false,
-            'last_checked_at' => null,
-        ];
-
-        return [
-            'checkout' => [
-                'required' => true,
-                'type' => 'crypto_deposit',
-                'provider' => 'binance',
-                'asset' => $asset,
-                'network' => $network,
-                'address' => $address,
-                'address_tag' => $addressTag,
-                'deposit_amount' => $meta['deposit_amount'],
-                'deposit_currency' => $asset,
-                'wallet_credit_amount' => $walletCreditAmount,
-                'wallet_credit_currency' => $walletCreditCurrency,
-                'qr_value' => $qrValue,
-                'explorer_url' => $meta['explorer_url'],
-                'expires_at' => $meta['expires_at'],
-                'status_message' => $meta['status_message'],
-                'review_required' => false,
-                'instructions' => [
-                    'Send only '.$asset.' on the '.$network.' network.',
-                    'Use the exact amount shown to help NyZen detect the deposit automatically.',
-                    'Wallet credit starts after the deposit is confirmed.',
-                ],
-            ],
-            'meta' => $meta,
-            'expires_at' => $expiresAt,
-        ];
-    }
-
-    /**
-     * @return array{intent:AddMoneyIntent, transaction:?Transaction}
-     */
-    private function syncBinanceAddMoneyIntent(AddMoneyIntent $intent): array
-    {
-        $transaction = $this->resolveAddMoneyIntentTransaction($intent);
-        if ($intent->confirmed_at || strtoupper((string) $intent->status) === 'CONFIRMED') {
-            return [
-                'intent' => $intent->fresh(),
-                'transaction' => $transaction,
-            ];
-        }
-
-        $meta = is_array($intent->meta) ? $intent->meta : [];
-        $binance = is_array($meta['binance'] ?? null) ? $meta['binance'] : [];
-        if ($binance === []) {
-            throw new \RuntimeException('Deposit details are missing for this add money request.');
-        }
-
-        if ($intent->expires_at && $intent->expires_at->isPast()) {
-            $binance['status_message'] = 'Deposit window expired. Start a new crypto top up.';
-            $binance['last_checked_at'] = now()->toIso8601String();
-            $meta['binance'] = $binance;
-            $intent->update([
-                'status' => 'EXPIRED',
-                'meta' => $meta,
-            ]);
-
-            return [
-                'intent' => $intent->fresh(),
-                'transaction' => null,
-            ];
-        }
-
-        $history = $this->binanceWallet->getDepositHistory(
-            (string) ($binance['asset'] ?? $this->binanceWallet->depositAsset()),
-            1,
-            max(((int) ($binance['created_ms'] ?? 0)) - 60000, 0),
-        );
-
-        $matches = array_values(array_filter($history, fn (array $row): bool => $this->binanceDepositMatchesIntent($row, $binance)));
-        $matches = array_values(array_filter($matches, fn (array $row): bool => ! $this->isBinanceDepositAlreadyLinked($intent, (string) ($row['txId'] ?? ''))));
-
-        $binance['last_checked_at'] = now()->toIso8601String();
-
-        if (count($matches) === 1) {
-            $match = $matches[0];
-            $user = $intent->user;
-            if (! $user instanceof User) {
-                throw ValidationException::withMessages([
-                    'intent_id' => ['Intent user is invalid.'],
-                ]);
-            }
-
-            $wallet = $this->walletFlow->walletFor($user, $intent->currency);
-            $walletCreditAmount = round((float) $intent->amount, 2);
-            $providerReference = trim((string) ($match['txId'] ?? $match['id'] ?? ''));
-
-            $tx = $this->walletFlow->record(
-                $user,
-                $wallet,
-                'add_money',
-                'credit',
-                $walletCreditAmount,
-                0,
-                $walletCreditAmount,
-                $intent->note ?? 'Top up via crypto deposit',
-                [
-                    'intent_id' => $intent->intent_id,
-                    'provider_reference' => $providerReference !== '' ? $providerReference : null,
-                    'method_code' => $intent->method_code,
-                    'asset_amount' => (string) ($match['amount'] ?? ($binance['deposit_amount'] ?? '')),
-                    'asset_currency' => (string) ($binance['asset'] ?? 'USDT'),
-                    'network' => (string) ($binance['network'] ?? ''),
-                    'counterparty' => [
-                        'type' => 'SYSTEM',
-                        'name' => 'Crypto Deposit',
-                    ],
-                ],
-            );
-
-            $binance['status_message'] = 'Deposit confirmed and wallet credited.';
-            $binance['review_required'] = false;
-            $binance['matched_at'] = now()->toIso8601String();
-            $binance['matched_tx_id'] = $providerReference;
-            $binance['matched_amount'] = (string) ($match['amount'] ?? ($binance['deposit_amount'] ?? ''));
-            $meta['binance'] = $binance;
-            $meta['transaction_ref'] = $tx->tx_ref;
-            $meta['confirmed_via'] = 'binance_deposit_poll';
-
-            $intent->update([
-                'status' => 'CONFIRMED',
-                'provider_reference' => $providerReference !== '' ? $providerReference : null,
-                'confirmed_at' => now(),
-                'meta' => $meta,
-            ]);
-
-            return [
-                'intent' => $intent->fresh(),
-                'transaction' => $tx,
-            ];
-        }
-
-        if (count($matches) > 1) {
-            $binance['status_message'] = 'Matching deposit found, but it requires review before wallet credit.';
-            $binance['review_required'] = true;
-            $meta['binance'] = $binance;
-            $intent->update([
-                'status' => 'PROCESSING',
-                'meta' => $meta,
-            ]);
-
-            return [
-                'intent' => $intent->fresh(),
-                'transaction' => null,
-            ];
-        }
-
-        $binance['status_message'] = 'Waiting for your USDT deposit.';
-        $binance['review_required'] = false;
-        $meta['binance'] = $binance;
-        $intent->update([
-            'status' => 'PENDING',
-            'meta' => $meta,
-        ]);
-
-        return [
-            'intent' => $intent->fresh(),
-            'transaction' => null,
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $row
-     * @param  array<string, mixed>  $binance
-     */
-    private function binanceDepositMatchesIntent(array $row, array $binance): bool
-    {
-        $asset = strtoupper(trim((string) ($row['coin'] ?? '')));
-        $network = strtoupper(trim((string) ($row['network'] ?? '')));
-        $address = trim((string) ($row['address'] ?? ''));
-        $addressTag = trim((string) ($row['addressTag'] ?? ''));
-        $status = (int) ($row['status'] ?? 0);
-        $insertTime = (int) ($row['insertTime'] ?? 0);
-        $expectedAmount = number_format((float) ($binance['deposit_amount'] ?? 0), 2, '.', '');
-        $expectedAddress = trim((string) ($binance['address'] ?? ''));
-        $expectedTag = trim((string) ($binance['address_tag'] ?? ''));
-        $expectedAsset = strtoupper(trim((string) ($binance['asset'] ?? 'USDT')));
-        $expectedNetwork = strtoupper(trim((string) ($binance['network'] ?? '')));
-        $createdMs = (int) ($binance['created_ms'] ?? 0);
-        $rowAmount = number_format((float) ($row['amount'] ?? 0), 2, '.', '');
-
-        if ($status !== 1) {
-            return false;
-        }
-
-        if ($asset !== $expectedAsset || $network !== $expectedNetwork) {
-            return false;
-        }
-
-        if ($expectedAddress === '' || $address !== $expectedAddress) {
-            return false;
-        }
-
-        if ($expectedTag !== '' && $addressTag !== $expectedTag) {
-            return false;
-        }
-
-        if ($rowAmount !== $expectedAmount) {
-            return false;
-        }
-
-        return $createdMs <= 0 || $insertTime >= ($createdMs - 60000);
-    }
-
-    private function isBinanceDepositAlreadyLinked(AddMoneyIntent $intent, string $txId): bool
-    {
-        $reference = trim($txId);
-        if ($reference === '') {
-            return false;
-        }
-
-        return AddMoneyIntent::query()
-            ->where('provider_reference', $reference)
-            ->where('id', '!=', $intent->id)
-            ->exists();
-    }
-
-    /**
      * @return array<string, mixed>
      */
     private function formatAddMoneyIntentStatusResponse(AddMoneyIntent $intent, ?Transaction $transaction = null): array
@@ -2634,38 +2250,6 @@ class WalletFundingController extends Controller
      */
     private function addMoneyIntentCheckoutFromMeta(AddMoneyIntent $intent): array
     {
-        $meta = is_array($intent->meta) ? $intent->meta : [];
-        $gateway = (string) ($meta['gateway'] ?? '');
-
-        if ($gateway === 'binance_usdt_deposit' && is_array($meta['binance'] ?? null)) {
-            $binance = $meta['binance'];
-
-            return [
-                'required' => true,
-                'type' => 'crypto_deposit',
-                'provider' => 'binance',
-                'asset' => (string) ($binance['asset'] ?? 'USDT'),
-                'network' => (string) ($binance['network'] ?? ''),
-                'address' => (string) ($binance['address'] ?? ''),
-                'address_tag' => (string) ($binance['address_tag'] ?? ''),
-                'deposit_amount' => (string) ($binance['deposit_amount'] ?? '0.00'),
-                'deposit_currency' => (string) ($binance['asset'] ?? 'USDT'),
-                'wallet_credit_amount' => (float) ($binance['wallet_credit_amount'] ?? $intent->amount),
-                'wallet_credit_currency' => (string) ($binance['wallet_credit_currency'] ?? $intent->currency),
-                'qr_value' => (string) ($binance['qr_value'] ?? ''),
-                'explorer_url' => (string) ($binance['explorer_url'] ?? ''),
-                'expires_at' => (string) ($binance['expires_at'] ?? optional($intent->expires_at)?->toIso8601String()),
-                'status_message' => (string) ($binance['status_message'] ?? ''),
-                'review_required' => (bool) ($binance['review_required'] ?? false),
-                'matched_tx_id' => $binance['matched_tx_id'] ?? null,
-                'instructions' => [
-                    'Send only '.(string) ($binance['asset'] ?? 'USDT').' on the '.(string) ($binance['network'] ?? '').' network.',
-                    'Use the exact amount shown to help NyZen detect the deposit automatically.',
-                    'Wallet credit starts after the deposit is confirmed.',
-                ],
-            ];
-        }
-
         return [
             'required' => false,
             'type' => 'mock-confirm',
@@ -3947,13 +3531,6 @@ HTML;
             'coupon' => [
                 'coupon_code' => $meta['coupon_code'] ?? null,
                 'coupon_discount' => $meta['coupon_discount'] ?? null,
-                'original_amount' => $meta['original_amount'] ?? null,
-            ],
-            'offer' => [
-                'offer_id' => $meta['offer_id'] ?? null,
-                'offer_title' => $meta['offer_title'] ?? null,
-                'offer_code' => $meta['offer_code'] ?? null,
-                'offer_discount' => $meta['offer_discount'] ?? null,
                 'original_amount' => $meta['original_amount'] ?? null,
             ],
         ];

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -43,7 +43,7 @@ const normalizeCoupon = (row: any): CouponPayload => ({
   subtitle: String(row?.subtitle ?? row?.description ?? 'Use this coupon on eligible payments.'),
   badge: String(row?.badge ?? 'Coupon'),
   expires: String(row?.expires ?? 'Available now'),
-  color: String(row?.color ?? '#6A38C2'),
+  color: String(row?.color ?? '#007A6C'),
   category: String(row?.category ?? 'General'),
   status: String(row?.status ?? 'Active'),
   minSpend: String(row?.minSpend ?? 'Min spend: 0.00'),
@@ -158,11 +158,11 @@ export function CouponDetailsScreen() {
           <Text style={styles.heroSubtitle}>{coupon?.subtitle}</Text>
           <View style={styles.heroMetaRow}>
             <View style={styles.heroMetaPill}>
-              <Ionicons name="sparkles-outline" size={12} color={colors.white} />
+              <AppIcon ionicon="sparkles-outline" size={12} color={colors.white} />
               <Text style={styles.heroMetaText}>{coupon?.reward}</Text>
             </View>
             <View style={styles.heroMetaPill}>
-              <Ionicons name="card-outline" size={12} color={colors.white} />
+              <AppIcon ionicon="card-outline" size={12} color={colors.white} />
               <Text style={styles.heroMetaText}>{coupon?.minSpend}</Text>
             </View>
           </View>
@@ -204,7 +204,7 @@ export function CouponDetailsScreen() {
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Coupon Code</Text>
             <Pressable style={styles.copyAction} onPress={handleCopy}>
-              <Ionicons name={copied ? 'checkmark-circle' : 'copy-outline'} size={16} color={colors.primary} />
+              <AppIcon ionicon={copied ? 'checkmark-circle' : 'copy-outline'} size={16} color={colors.primary} />
               <Text style={styles.copyActionText}>{copied ? 'Copied' : 'Copy'}</Text>
             </Pressable>
           </View>

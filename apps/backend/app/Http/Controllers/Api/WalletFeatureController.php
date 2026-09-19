@@ -11,6 +11,7 @@ use App\Services\TransactionReportingService;
 use App\Services\TransactionTaxonomyService;
 use App\Services\TransferRiskService;
 use App\Services\WalletFlowService;
+use App\Support\PublicAsset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -32,7 +33,7 @@ class WalletFeatureController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
             'type' => ['nullable', 'string', 'max:80'],
-            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth,crypto'],
+            'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth'],
             'direction' => ['nullable', 'string', 'in:all,credit,debit'],
             'status' => ['nullable', 'string', 'max:80'],
             'currency' => ['nullable', 'string', 'size:3'],
@@ -379,6 +380,7 @@ class WalletFeatureController extends Controller
                     'username' => $row['username'] ?? null,
                     'mobile' => $row['mobile'] ?? null,
                     'display_name' => $row['display_name'] ?? ($row['username'] ?? $row['mobile'] ?? 'Recipient'),
+                    'avatar_url' => null,
                     'country_code' => null,
                     'dial_code' => null,
                     'identifiers' => [
@@ -1063,6 +1065,30 @@ class WalletFeatureController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Brand logo stored with the transaction by the provider flow (gift card
+     * product, airtime operator, biller), if any.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    private function historyLogoForTransaction(array $meta): ?string
+    {
+        $candidates = [
+            $meta['logo_url'] ?? null,
+            $meta['operator_logo_url'] ?? null,
+            is_array($meta['logo_urls'] ?? null) ? ($meta['logo_urls'][0] ?? null) : null,
+        ];
+
+        foreach ($candidates as $candidate) {
+            $url = trim((string) $candidate);
+            if (str_starts_with($url, 'https://') || str_starts_with($url, 'http://')) {
+                return $url;
+            }
+        }
+
+        return null;
+    }
+
     private function serializeRecipient(User $recipient, User $viewer, ?bool $favorite = null): array
     {
         $isVerified = $this->isRecipientVerified($recipient);
@@ -1073,6 +1099,7 @@ class WalletFeatureController extends Controller
             'username' => $recipient->username,
             'mobile' => $recipient->phone,
             'display_name' => $recipient->name,
+            'avatar_url' => PublicAsset::url($recipient->profile_photo_path),
             'country_code' => $recipient->country_code,
             'dial_code' => $recipient->dial_code,
             'identifiers' => [
@@ -1201,6 +1228,7 @@ class WalletFeatureController extends Controller
             'title' => $this->historyTitleForTransaction($tx, $meta),
             'subtitle' => $this->historySubtitleForTransaction($tx, $meta),
             'icon' => $this->historyIconForTransaction($normalizedType, (string) $tx->direction),
+            'logo_url' => $this->historyLogoForTransaction($meta),
             'detail_screen' => $detailDestination['screen'],
             'detail_reference' => $detailDestination['reference'],
             'metadata' => $meta,
@@ -1324,7 +1352,6 @@ class WalletFeatureController extends Controller
             'payments' => 0,
             'banking' => 0,
             'growth' => 0,
-            'crypto' => 0,
         ];
         $statusCounts = [
             'pending' => 0,
@@ -1362,7 +1389,6 @@ class WalletFeatureController extends Controller
             ['value' => 'payments', 'label' => 'Payments', 'count' => $categoryCounts['payments']],
             ['value' => 'banking', 'label' => 'Banking', 'count' => $categoryCounts['banking']],
             ['value' => 'growth', 'label' => 'Growth', 'count' => $categoryCounts['growth']],
-            ['value' => 'crypto', 'label' => 'Crypto', 'count' => $categoryCounts['crypto']],
         ];
 
         return [
@@ -1485,11 +1511,6 @@ class WalletFeatureController extends Controller
             'investment', 'investment_return', 'investment_exit', 'investment_cancel', 'investment_maturity' => [
                 $meta['offer_label'] ?? null,
                 $meta['subtitle'] ?? null,
-            ],
-            'crypto_buy', 'crypto_sell', 'crypto_send', 'crypto_deposit' => [
-                $meta['asset_symbol'] ?? null,
-                $meta['network'] ?? null,
-                $meta['destination_address'] ?? null,
             ],
             default => [
                 $meta['note'] ?? null,

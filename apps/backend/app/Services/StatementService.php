@@ -704,10 +704,6 @@ class StatementService
                 $meta['offer_label'] ?? null,
                 $meta['subtitle'] ?? null,
             ],
-            'crypto_buy', 'crypto_sell', 'crypto_send', 'crypto_deposit' => [
-                $meta['asset_symbol'] ?? null,
-                $meta['network'] ?? null,
-            ],
             default => [
                 $meta['note'] ?? null,
                 $transaction->description,

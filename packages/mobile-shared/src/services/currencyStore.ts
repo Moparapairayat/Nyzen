@@ -1,3 +1,4 @@
+import { currencyDecimals } from '../design/money';
 import * as SecureStore from 'expo-secure-store';
 
 export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'BDT';
@@ -70,7 +71,13 @@ export function formatCurrencyAmount(amount: number | string, code?: CurrencyCod
       ? Number(amount.replace(/[^0-9.-]/g, ''))
       : Number(amount);
   const safe = Number.isFinite(value) ? value : 0;
-  return `${getCurrencySymbol(code)}${safe.toFixed(2)}`;
+  const resolved = resolveCurrency(code ?? getActiveCurrency());
+  const decimals = currencyDecimals(resolved);
+  const [whole, fraction] = Math.abs(safe).toFixed(decimals).split('.');
+  // Group thousands (12000 -> 12,000); toFixed alone printed "$12000.00".
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const sign = safe < 0 ? '-' : '';
+  return `${sign}${getCurrencySymbol(code)}${grouped}${fraction ? `.${fraction}` : ''}`;
 }
 
 export function formatSignedAmount(amount: number | string, code?: CurrencyCode): string {

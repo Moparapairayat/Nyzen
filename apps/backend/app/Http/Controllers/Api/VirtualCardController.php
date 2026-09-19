@@ -23,6 +23,9 @@ use RuntimeException;
 
 class VirtualCardController extends Controller
 {
+    /** Card designs the app offers; the first is the default. */
+    private const CARD_THEMES = ['nebula', 'midnight', 'ocean', 'sunset', 'islamic', 'emerald'];
+
     public function __construct(
         private readonly WalletFlowService $walletFlow,
         private readonly UserNotificationService $notifications,
@@ -51,6 +54,7 @@ class VirtualCardController extends Controller
 
         return response()->json([
             'cards' => $cards->map(fn (VirtualCard $card) => $this->transformCard($card))->values(),
+            'available_networks' => $strowallet->availableCardNetworks(),
         ]);
     }
 
@@ -85,7 +89,17 @@ class VirtualCardController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'issue_fee' => ['nullable', 'numeric', 'min:0'],
             'prefund_amount' => ['nullable', 'numeric', 'min:0'],
+            'theme' => ['nullable', 'string', 'in:'.implode(',', self::CARD_THEMES)],
+            'network' => ['nullable', 'string', 'in:'.implode(',', StrowalletVirtualCardService::CARD_NETWORKS)],
         ]);
+        $theme = (string) ($validated['theme'] ?? self::CARD_THEMES[0]);
+        $networks = $strowallet->availableCardNetworks();
+        $network = (string) ($validated['network'] ?? $networks[0]);
+        if (! in_array($network, $networks, true)) {
+            throw ValidationException::withMessages([
+                'network' => [ucfirst($network).' cards are not available right now.'],
+            ]);
+        }
 
         $user = $request->user();
         $kycStatus = KycSubmission::effectiveStatusForUser((int) $user->id);
@@ -136,7 +150,7 @@ class VirtualCardController extends Controller
         }
 
         try {
-            $providerPayload = $strowallet->createVirtualCard($user, strtoupper($fullName), $prefundAmount);
+            $providerPayload = $strowallet->createVirtualCard($user, strtoupper($fullName), $prefundAmount, $network);
         } catch (RuntimeException $exception) {
             throw ValidationException::withMessages([
                 'card' => [$exception->getMessage()],
@@ -158,6 +172,8 @@ class VirtualCardController extends Controller
         $card = DB::transaction(function () use (
             $user,
             $wallet,
+            $theme,
+            $network,
             $cardName,
             $fullName,
             $virtualProvider,
@@ -194,6 +210,8 @@ class VirtualCardController extends Controller
                     'issue_fee' => $issueFee,
                     'prefund_amount' => $prefundAmount,
                     'total_debit' => $totalDebit,
+                    'theme' => $theme,
+                    'brand' => $network,
                 ],
             ]);
 
@@ -1176,6 +1194,8 @@ class VirtualCardController extends Controller
             $providerPayload,
             ['date_of_birth', 'dateofbirth', 'dob', 'birth_date', 'birthdate'],
         );
+        // Last, the date the person gave at sign-up.
+        $candidateValues[] = $user->date_of_birth?->format('Y-m-d');
 
         foreach ($candidateValues as $candidate) {
             $normalized = $this->normalizeDateForProvider($candidate);
@@ -1283,6 +1303,9 @@ class VirtualCardController extends Controller
             'valid_thru' => (string) ($card->valid_thru ?: '--/--'),
             'status' => (string) $card->status,
             'provider_status' => $providerStatus,
+            'brand' => $this->cardBrand($meta),
+            // Cards issued before designs were saved have none; the app picks one for them.
+            'theme' => in_array($meta['theme'] ?? null, self::CARD_THEMES, true) ? $meta['theme'] : null,
             'controls' => [
                 'freeze_card' => (bool) ($controls['freeze_card'] ?? false),
                 'online_enabled' => (bool) ($controls['online_enabled'] ?? true),
@@ -1298,6 +1321,31 @@ class VirtualCardController extends Controller
                 'canceled_at' => optional($card->canceled_at)->toIso8601String(),
             ],
         ];
+    }
+
+    /**
+     * The card's network: what it was ordered as, else what the provider reports.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    private function cardBrand(array $meta): ?string
+    {
+        $candidates = [
+            $meta['brand'] ?? null,
+            data_get($meta, 'provider_details.card_brand'),
+            data_get($meta, 'provider_details.card_type'),
+        ];
+        foreach ($candidates as $candidate) {
+            $value = strtolower((string) $candidate);
+            if (str_contains($value, 'master')) {
+                return 'mastercard';
+            }
+            if (str_contains($value, 'visa')) {
+                return 'visa';
+            }
+        }
+
+        return null;
     }
 
     /**

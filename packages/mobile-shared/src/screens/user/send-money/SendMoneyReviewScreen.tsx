@@ -1,26 +1,11 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  KeyboardAvoidingView,
-  Modal,
-  PanResponder,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
-import {
-  extractApiErrorReasonCode,
-  extractSendMoneyApiErrorMessage,
-} from '../../../services/ui/helpers';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
+import { authService } from '../../../services/ui/auth';
 import { useAuth } from '../../../auth/AuthProvider';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
@@ -32,63 +17,78 @@ type Recipient = {
   phone: string;
   identifier?: string;
   username?: string;
+  avatar_url?: string;
+  is_favorite?: boolean;
+  is_verified?: boolean;
 };
+
+type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
+
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
+const KNOB = 52;
+const TRACK_PAD = 4;
+const PIN_ROWS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['bio', '0', 'back'],
+] as const;
+type PinKey = (typeof PIN_ROWS)[number][number];
 
 type SlideToConfirmProps = {
   label: string;
   disabled?: boolean;
   onComplete: () => void;
-  colors: any;
-  isDark: boolean;
+  colors: ThemeColors;
 };
 
-const AnimatedView = Animated.View as any;
-
-function SlideToConfirm({ label, disabled, onComplete, colors, isDark }: SlideToConfirmProps) {
+function SlideToConfirm({ label, disabled, onComplete, colors }: SlideToConfirmProps) {
   const [trackWidth, setTrackWidth] = useState(0);
   const knobX = useRef(new Animated.Value(0)).current;
-  const [completed, setCompleted] = useState(false);
-  const maxTranslate = Math.max(trackWidth - 52, 0);
+  const maxTranslate = Math.max(trackWidth - KNOB - TRACK_PAD * 2, 0);
 
-  const animateTo = (value: number) => {
-    Animated.timing(knobX, {
-      toValue: value,
-      duration: 180,
-      useNativeDriver: true,
-    }).start();
-  };
+  // The responder is created once, so it reads live values through refs.
+  const maxRef = useRef(0);
+  const disabledRef = useRef(Boolean(disabled));
+  const completedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  maxRef.current = maxTranslate;
+  disabledRef.current = Boolean(disabled);
+  onCompleteRef.current = onComplete;
+
+  const springTo = (value: number) =>
+    Animated.spring(knobX, { toValue: value, useNativeDriver: true, bounciness: 4, speed: 18 }).start();
 
   const reset = () => {
-    setCompleted(false);
-    animateTo(0);
+    completedRef.current = false;
+    springTo(0);
   };
 
   useEffect(() => {
     if (disabled) reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled]);
 
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => !disabled,
-      onMoveShouldSetPanResponder: () => !disabled,
+      onStartShouldSetPanResponder: () => !disabledRef.current,
+      onMoveShouldSetPanResponder: (_, gesture) => !disabledRef.current && Math.abs(gesture.dx) > 4,
       onPanResponderMove: (_, gesture) => {
-        if (disabled || completed) return;
-        const next = Math.min(Math.max(0, gesture.dx), maxTranslate);
-        knobX.setValue(next);
+        if (disabledRef.current || completedRef.current) return;
+        knobX.setValue(Math.min(Math.max(0, gesture.dx), maxRef.current));
       },
       onPanResponderRelease: (_, gesture) => {
-        if (disabled || completed) {
+        const max = maxRef.current;
+        if (disabledRef.current || completedRef.current || max <= 0) {
           reset();
           return;
         }
-        const passed = gesture.dx >= maxTranslate * 0.72;
-        if (passed) {
-          setCompleted(true);
-          animateTo(maxTranslate);
-          setTimeout(() => {
-            onComplete();
-            reset();
-          }, 160);
+        if (gesture.dx >= max * 0.8) {
+          completedRef.current = true;
+          Animated.timing(knobX, { toValue: max, duration: 120, useNativeDriver: true }).start(() => {
+            onCompleteRef.current();
+            setTimeout(reset, 250);
+          });
           return;
         }
         reset();
@@ -97,17 +97,45 @@ function SlideToConfirm({ label, disabled, onComplete, colors, isDark }: SlideTo
     }),
   ).current;
 
+  const labelOpacity = knobX.interpolate({
+    inputRange: [0, Math.max(maxTranslate * 0.6, 1)],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  // A tinted fill trails the knob across the track.
+  const fillOffset = KNOB + TRACK_PAD * 2 - trackWidth;
+  const fillX = knobX.interpolate({ inputRange: [0, 1], outputRange: [fillOffset, fillOffset + 1] });
+
   return (
-    <View style={[stylesSlide.track, { borderColor: colors.border, backgroundColor: isDark ? colors.surface : colors.white }]} onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}>
-      <Text style={[stylesSlide.label, { color: colors.body }]}>{label}</Text>
+    <View
+      style={[slideStyles.track, { backgroundColor: colors.primarySoft }, disabled && slideStyles.disabled]}
+      onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+    >
+      {trackWidth > 0 ? (
+        <AnimatedView
+          pointerEvents="none"
+          style={[
+            slideStyles.fill,
+            { width: trackWidth, backgroundColor: colors.primary, transform: [{ translateX: fillX }] },
+          ]}
+        />
+      ) : null}
+      <AnimatedView pointerEvents="none" style={[slideStyles.labelWrap, { opacity: labelOpacity }]}>
+        <Text style={[slideStyles.label, { color: colors.primary }]} numberOfLines={1}>
+          {label}
+        </Text>
+        <AppIcon name="chevronRight" size={14} color={colors.primary} weight="bold" style={{ opacity: 0.35 }} />
+        <AppIcon name="chevronRight" size={14} color={colors.primary} weight="bold" style={{ opacity: 0.6, marginLeft: -8 }} />
+      </AnimatedView>
       <AnimatedView
-        style={[
-          stylesSlide.knob,
-          { backgroundColor: disabled ? colors.muted : colors.primary, transform: [{ translateX: knobX }] },
-        ]}
+        style={[slideStyles.knob, { backgroundColor: colors.primary, transform: [{ translateX: knobX }] }]}
         {...panResponder.panHandlers}
+        accessibilityRole="adjustable"
+        accessibilityLabel={label}
+        accessibilityActions={[{ name: 'activate' }]}
+        onAccessibilityAction={() => !disabled && onComplete()}
       >
-        <Ionicons name="arrow-forward" size={18} color={colors.white} />
+        <AppIcon name="arrowRight" size={22} color={colors.white} weight="bold" />
       </AnimatedView>
     </View>
   );
@@ -127,7 +155,7 @@ export function SendMoneyReviewScreen() {
   const note: string = route.params?.note ?? '';
   const quote = route.params?.quote ?? {};
   const safety = route.params?.safety ?? {};
-  const safetyWarnings = Array.isArray(safety?.warnings)
+  const safetyWarnings: string[] = Array.isArray(safety?.warnings)
     ? safety.warnings.filter((item: unknown) => typeof item === 'string')
     : [];
   const requiresSafetyConfirmation = Boolean(safety?.requires_confirmation);
@@ -135,6 +163,9 @@ export function SendMoneyReviewScreen() {
   const activeCurrency = getActiveCurrency();
   const quoteCurrency = String(quote.currency ?? activeCurrency).trim().toUpperCase() || activeCurrency;
   const quoteCurrencyCode = quoteCurrency as any;
+  const receiverCurrency = String(quote.receiver_currency ?? quoteCurrency).trim().toUpperCase() || quoteCurrency;
+  const fxLabel = String(quote.fx_rate_label ?? '').trim();
+  const showFx = receiverCurrency !== quoteCurrency || (fxLabel !== '' && !/^1 (\w+) = 1 \1$/.test(fxLabel));
 
   const fee = useMemo(() => {
     const parsed = Number(quote.fee ?? 0);
@@ -146,44 +177,59 @@ export function SendMoneyReviewScreen() {
     return safe.toFixed(2);
   }, [amount, fee, quote.total_debit]);
 
+  const formattedAmount = formatCurrencyAmount(amount, quoteCurrencyCode);
+  const recipientFirstName = recipient.name.trim().split(/\s+/)[0] || recipient.name;
+
   const [pin, setPin] = useState('');
+  const [pinPolicy, setPinPolicy] = useState({ minLength: 6, maxLength: 6 });
+  const [pinError, setPinError] = useState<string | null>(null);
   const [safetyConfirmed, setSafetyConfirmed] = useState(!requiresSafetyConfirmation);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitErrorCode, setSubmitErrorCode] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [showAuthSheet, setShowAuthSheet] = useState(false);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
-  const [biometricChecking, setBiometricChecking] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
 
   const sendMoneyIdempotencyKeyRef = useRef(`sm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
   useEffect(() => {
     let mounted = true;
-    const check = async () => {
-      setBiometricChecking(true);
-      try {
-        const available = await canUseBiometrics();
+    void canUseBiometrics()
+      .then((available) => {
         if (mounted) setBiometricAvailable(available);
-      } finally {
-        if (mounted) setBiometricChecking(false);
-      }
-    };
-    void check();
+      })
+      .catch(() => undefined);
+    authService
+      .getPinPolicy()
+      .then((response) => {
+        if (!mounted) return;
+        const minLength = Number(response.data?.min_length ?? 6);
+        const maxLength = Number(response.data?.max_length ?? minLength);
+        if (Number.isFinite(minLength) && Number.isFinite(maxLength)) {
+          setPinPolicy({ minLength, maxLength: Math.max(minLength, maxLength) });
+        }
+      })
+      .catch(() => undefined);
     return () => {
       mounted = false;
     };
   }, []);
 
-  const startTransferProcessing = (authMethod: 'pin' | 'biometric') => {
+  const startTransferProcessing = (authMethod: 'pin' | 'biometric', pinValue: string) => {
     setShowAuthSheet(false);
     setIsSubmitting(false);
 
     launchTransactionProcessing(navigation, {
-      title: 'Sending Money',
-      subtitle: 'NyZen is verifying the recipient and securing this transfer.',
+      title: 'Sending money',
+      subtitle: 'Verifying the recipient and securing this transfer.',
       accent: colors.primary,
+      icon: 'send',
+      summary: {
+        amount: formatCurrencyAmount(amount, quoteCurrencyCode),
+        name: recipient.name,
+        avatarUrl: recipient.avatar_url,
+      },
       steps: ['Verifying recipient', 'Authorizing transfer', 'Completing payment'],
       minDurationMs: 1800,
       execute: async () => {
@@ -192,7 +238,7 @@ export function SendMoneyReviewScreen() {
           {
             recipient: recipientIdentifier,
             amount: Number(amount),
-            pin: authMethod === 'pin' ? pin.trim() : '',
+            pin: authMethod === 'pin' ? pinValue.trim() : '',
             note: note || undefined,
             currency: quoteCurrency,
             safety_confirmed: safetyConfirmed,
@@ -223,6 +269,8 @@ export function SendMoneyReviewScreen() {
             note: note || undefined,
             recipient: recipient.name,
             recipientIdentifier,
+            recipientProfile: recipient,
+            currency: quoteCurrency,
             reference: transaction.reference,
             new_balance: newBalance,
             method: 'Wallet Transfer',
@@ -233,28 +281,31 @@ export function SendMoneyReviewScreen() {
     });
   };
 
-  const submitTransfer = async (authMethod: 'pin' | 'biometric') => {
+  const submitTransfer = (authMethod: 'pin' | 'biometric', pinValue = pin) => {
     if (!recipientIdentifier) {
       setSubmitError('Recipient is required.');
+      setShowAuthSheet(false);
       return;
     }
     if (!amount || Number(amount) <= 0) {
       setSubmitError('Enter a valid amount.');
+      setShowAuthSheet(false);
       return;
     }
     if (requiresSafetyConfirmation && !safetyConfirmed) {
-      setSubmitError('Please confirm recipient details first.');
+      setSubmitError('Please confirm the recipient details first.');
+      setShowAuthSheet(false);
       return;
     }
-    if (authMethod === 'pin' && !pin.trim()) {
-      setSubmitError('Enter your transaction PIN.');
+    if (authMethod === 'pin' && pinValue.trim().length < pinPolicy.minLength) {
+      setPinError(`Enter your ${pinPolicy.minLength}-digit PIN.`);
       return;
     }
 
     setSubmitError(null);
-    setSubmitErrorCode(null);
+    setPinError(null);
     setIsSubmitting(true);
-    startTransferProcessing(authMethod);
+    startTransferProcessing(authMethod, pinValue);
   };
 
   const handleBiometricSubmit = async () => {
@@ -262,226 +313,358 @@ export function SendMoneyReviewScreen() {
       setBiometricBusy(true);
       const result = await promptBiometric('Authorize send money');
       if (!result.success) {
-        setSubmitError('Biometric authentication was cancelled or failed.');
+        setPinError('Biometric check was cancelled. Use your PIN instead.');
         return;
       }
-      await submitTransfer('biometric');
+      submitTransfer('biometric');
     } finally {
       setBiometricBusy(false);
     }
   };
 
+  const openAuthSheet = () => {
+    if (requiresSafetyConfirmation && !safetyConfirmed) {
+      setSubmitError('Please confirm the recipient details first.');
+      return;
+    }
+    setSubmitError(null);
+    setPin('');
+    setPinError(null);
+    setShowAuthSheet(true);
+  };
+
+  const pressPinKey = (key: PinKey) => {
+    if (isSubmitting) return;
+    if (key === 'bio') {
+      if (biometricAvailable && !biometricBusy) void handleBiometricSubmit();
+      return;
+    }
+    setPinError(null);
+    if (key === 'back') {
+      setPin((previous) => previous.slice(0, -1));
+      return;
+    }
+    if (pin.length >= pinPolicy.maxLength) return;
+    const next = pin + key;
+    setPin(next);
+    // A fixed-length PIN sends itself once the last digit is in.
+    if (pinPolicy.minLength === pinPolicy.maxLength && next.length === pinPolicy.maxLength) {
+      setTimeout(() => submitTransfer('pin', next), 140);
+    }
+  };
+
+  const pinSlots = pinPolicy.minLength === pinPolicy.maxLength ? pinPolicy.maxLength : Math.max(pinPolicy.minLength, pin.length);
+
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Send Money" subtitle="Step 3 of 3" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card>
-          <Text style={styles.sectionTitle}>Recipient</Text>
-          <View style={styles.recipientRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{recipient.name.split(' ').map((n) => n[0]).join('')}</Text>
-            </View>
-            <View>
-              <Text style={styles.recipientName}>{recipient.name}</Text>
-              <Text style={styles.recipientPhone}>{recipientDisplayIdentifier || 'Identifier unavailable'}</Text>
-            </View>
-          </View>
-        </Card>
+      <View style={styles.header}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={6}
+        >
+          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+        <Text style={styles.headerTitle}>Review</Text>
+        <View style={styles.headerSpacer} />
+      </View>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Transfer Summary</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Amount</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(amount, quoteCurrencyCode)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Fee</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(fee.toFixed(2), quoteCurrencyCode)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(total, quoteCurrencyCode)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Receiver gets</Text>
-            <Text style={styles.summaryValue}>
-              {formatCurrencyAmount(
-                quote.receiver_gets ?? amount,
-                String(quote.receiver_currency ?? quoteCurrency) as any,
-              )}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.parties}>
+          <View style={styles.party}>
+            <UserAvatar user={(session?.user as any) ?? null} size={56} imageSize={56} preferInitials />
+            <Text style={styles.partyName} numberOfLines={1}>
+              You
+            </Text>
+            <Text style={styles.partyMeta} numberOfLines={1}>
+              {quoteCurrency} balance
             </Text>
           </View>
-          <Text style={styles.fxText}>{String(quote.fx_rate_label ?? '').trim() || `1 ${quoteCurrency} = 1 ${quoteCurrency}`}</Text>
-          {note ? (
-            <View style={styles.noteRow}>
-              <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.body} />
-              <Text style={styles.noteText}>{note}</Text>
+          <View style={styles.connector}>
+            <View style={styles.connectorLine} />
+            <View style={styles.connectorBadge}>
+              <AppIcon name="arrowRight" size={16} color={colors.white} weight="bold" />
+            </View>
+            <View style={styles.connectorLine} />
+          </View>
+          <View style={styles.party}>
+            <View>
+              <UserAvatar
+                user={{ avatar: recipient.avatar_url }}
+                name={recipient.name}
+                size={56}
+                imageSize={56}
+                preferInitials
+              />
+              {recipient.is_verified ? (
+                <View style={styles.verifiedBadge}>
+                  <AppIcon name="shieldCheck" size={14} color={colors.success} weight="fill" />
+                </View>
+              ) : null}
+            </View>
+            <Text style={styles.partyName} numberOfLines={1}>
+              {recipient.name}
+            </Text>
+            <Text style={styles.partyMeta} numberOfLines={1}>
+              {recipientDisplayIdentifier || 'NyZen user'}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.sendingLabel}>You're sending</Text>
+        <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>
+          {formattedAmount}
+        </Text>
+        <View style={styles.instantPill}>
+          <AppIcon name="lightning" size={13} color={colors.primary} weight="fill" />
+          <Text style={styles.instantText}>Arrives instantly</Text>
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>{recipientFirstName} gets</Text>
+            <Text style={styles.rowValue}>
+              {formatCurrencyAmount(quote.receiver_gets ?? amount, receiverCurrency as any)}
+            </Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Transfer fee</Text>
+            {fee > 0 ? (
+              <Text style={styles.rowValue}>{formatCurrencyAmount(fee.toFixed(2), quoteCurrencyCode)}</Text>
+            ) : (
+              <View style={styles.freePill}>
+                <Text style={styles.freeText}>Free</Text>
+              </View>
+            )}
+          </View>
+          {showFx ? (
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Exchange rate</Text>
+              <Text style={styles.rowValue}>{fxLabel || `${quoteCurrency} → ${receiverCurrency}`}</Text>
             </View>
           ) : null}
-        </Card>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Pay from</Text>
+            <Text style={styles.rowValue}>{quoteCurrency} balance</Text>
+          </View>
+          <View style={styles.totalDivider} />
+          <View style={styles.row}>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalValue}>{formatCurrencyAmount(total, quoteCurrencyCode)}</Text>
+          </View>
+        </View>
 
-        {(safetyWarnings.length > 0 || requiresSafetyConfirmation) ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Safety Check</Text>
+        {note ? (
+          <View style={styles.noteCard}>
+            <AppIcon name="chat" size={18} color={colors.muted} />
+            <Text style={styles.noteText}>{note}</Text>
+          </View>
+        ) : null}
+
+        {safetyWarnings.length > 0 || requiresSafetyConfirmation ? (
+          <View style={styles.safetyCard}>
+            <View style={styles.safetyHead}>
+              <AppIcon name="warning" size={18} color={colors.warning} weight="fill" />
+              <Text style={styles.safetyTitle}>Check before you send</Text>
+            </View>
             {safetyWarnings.length > 0 ? (
-              safetyWarnings.map((warning: string, idx: number) => (
-                <View key={`warning-${idx}`} style={styles.safetyRow}>
-                  <Text style={styles.safetyBullet}>•</Text>
-                  <Text style={styles.safetyText}>{warning}</Text>
-                </View>
+              safetyWarnings.map((warning, index) => (
+                <Text key={`warning-${index}`} style={styles.safetyText}>
+                  • {warning}
+                </Text>
               ))
             ) : (
-              <Text style={styles.safetyText}>Please verify recipient details before sending.</Text>
+              <Text style={styles.safetyText}>Make sure you know and trust this recipient.</Text>
             )}
             {requiresSafetyConfirmation ? (
               <Pressable
                 style={styles.confirmRow}
-                onPress={() => setSafetyConfirmed((prev) => !prev)}
+                onPress={() => {
+                  setSafetyConfirmed((previous) => !previous);
+                  setSubmitError(null);
+                }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: safetyConfirmed }}
               >
-                <Ionicons
-                  name={safetyConfirmed ? 'checkbox' : 'square-outline'}
-                  size={18}
-                  color={safetyConfirmed ? colors.primary : colors.muted}
-                />
-                <Text style={styles.confirmText}>
-                  I confirmed this recipient and amount are correct.
-                </Text>
+                <View style={[styles.checkbox, safetyConfirmed && styles.checkboxOn]}>
+                  {safetyConfirmed ? <AppIcon name="check" size={14} color={colors.white} weight="bold" /> : null}
+                </View>
+                <Text style={styles.confirmText}>I know this recipient and the amount is correct.</Text>
               </Pressable>
             ) : null}
-          </Card>
+          </View>
         ) : null}
 
         {submitError ? (
-          <Card>
-            <Text style={styles.errorTitle}>Transfer blocked</Text>
-            <Text style={styles.errorText}>{submitError}</Text>
-            <View style={styles.errorActionRow}>
-              <Button
-                label="Retry"
-                size="sm"
-                fullWidth={false}
-                onPress={() => setShowAuthSheet(true)}
-              />
-              <Button
-                label="Edit Amount"
-                variant="secondary"
-                size="sm"
-                fullWidth={false}
-                onPress={() => navigation.goBack()}
-              />
-              <Button
-                label="Change Recipient"
-                variant="ghost"
-                size="sm"
-                fullWidth={false}
-                onPress={() => navigation.navigate('SendMoneyScreen')}
-              />
+          <View style={styles.errorCard}>
+            <View style={styles.safetyHead}>
+              <AppIcon name="alertCircle" size={18} color={colors.danger} weight="fill" />
+              <Text style={[styles.safetyTitle, { color: colors.danger }]}>Transfer not sent</Text>
             </View>
-            {submitErrorCode ? <Text style={styles.errorCode}>Code: {submitErrorCode}</Text> : null}
-          </Card>
+            <Text style={styles.safetyText}>{submitError}</Text>
+            <View style={styles.errorActions}>
+              <Pressable style={styles.errorChip} onPress={() => navigation.goBack()}>
+                <Text style={styles.errorChipText}>Edit amount</Text>
+              </Pressable>
+              <Pressable style={styles.errorChip} onPress={() => navigation.navigate('SendMoneyScreen')}>
+                <Text style={styles.errorChipText}>Change recipient</Text>
+              </Pressable>
+            </View>
+          </View>
         ) : null}
-
-        <SlideToConfirm
-          label={isSubmitting ? 'Processing...' : 'Slide to send money'}
-          disabled={isSubmitting}
-          colors={colors}
-          isDark={isDark}
-          onComplete={() => setShowAuthSheet(true)}
-        />
       </ScrollView>
 
-      <Modal visible={showAuthSheet} transparent animationType="slide" onRequestClose={() => setShowAuthSheet(false)}>
-        <View style={styles.sheetBackdrop}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={styles.sheetWrap}
-          >
-            <View style={styles.sheetCard}>
-              <View style={styles.sheetHandle} />
-              <Text style={styles.sheetTitle}>Authorize Transfer</Text>
-              <Text style={styles.sheetSubtitle}>Use PIN or biometric to continue.</Text>
+      <View style={styles.footer}>
+        <SlideToConfirm
+          label={isSubmitting ? 'Sending…' : `Slide to send ${formattedAmount}`}
+          disabled={isSubmitting || (requiresSafetyConfirmation && !safetyConfirmed)}
+          colors={colors}
+          onComplete={openAuthSheet}
+        />
+        <View style={styles.secureRow}>
+          <AppIcon name="lock" size={13} color={colors.muted} weight="fill" />
+          <Text style={styles.secureText}>Protected by your PIN{biometricAvailable ? ' or fingerprint' : ''}</Text>
+        </View>
+      </View>
 
-              {biometricChecking ? (
-                <View style={styles.biometricLoading}>
-                  <Ionicons name="finger-print-outline" size={18} color={colors.muted} />
-                  <Text style={styles.biometricLoadingText}>Checking biometric availability...</Text>
-                </View>
-              ) : biometricAvailable ? (
-                <Button
-                  label={biometricBusy ? 'Verifying...' : 'Use Biometric'}
-                  variant="secondary"
-                  leftIcon={<Ionicons name="finger-print-outline" size={16} color={colors.primary} />}
-                  disabled={biometricBusy || isSubmitting}
-                  onPress={() => void handleBiometricSubmit()}
-                />
-              ) : null}
-
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>OR</Text>
-                <View style={styles.dividerLine} />
+      <Modal
+        visible={showAuthSheet}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setShowAuthSheet(false)}
+      >
+        <View style={styles.modalRoot}>
+          <Pressable style={styles.backdrop} onPress={() => setShowAuthSheet(false)} accessibilityLabel="Close" />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetTop}>
+              <View style={styles.sheetLock}>
+                <AppIcon name="lock" size={22} color={colors.primary} />
               </View>
-
-              <TextInput
-                style={styles.pinInput}
-                placeholder="Enter PIN"
-                placeholderTextColor={colors.muted}
-                secureTextEntry
-                keyboardType="numeric"
-                value={pin}
-                onChangeText={setPin}
-                editable={!isSubmitting}
-              />
-
-              <View style={styles.sheetActionRow}>
-                <Button
-                  label="Cancel"
-                  variant="ghost"
-                  fullWidth={false}
-                  onPress={() => setShowAuthSheet(false)}
-                />
-                <Button
-                  label={isSubmitting ? 'Sending...' : 'Confirm with PIN'}
-                  fullWidth={false}
-                  onPress={() => void submitTransfer('pin')}
-                  disabled={isSubmitting}
-                />
-              </View>
+              <Pressable
+                style={styles.sheetClose}
+                onPress={() => setShowAuthSheet(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel"
+                hitSlop={8}
+              >
+                <AppIcon name="close" size={18} color={colors.text} weight="bold" />
+              </Pressable>
             </View>
-          </KeyboardAvoidingView>
+            <Text style={styles.sheetTitle}>Enter your PIN</Text>
+            <Text style={styles.sheetSubtitle}>
+              To send {formattedAmount} to {recipientFirstName}
+            </Text>
+
+            <View style={styles.pinDots}>
+              {Array.from({ length: pinSlots }).map((_, index) => (
+                <View
+                  key={index}
+                  style={[
+                    styles.pinDot,
+                    index < pin.length && styles.pinDotFilled,
+                    pinError ? styles.pinDotError : null,
+                  ]}
+                />
+              ))}
+            </View>
+            <Text style={[styles.pinHint, pinError ? { color: colors.danger } : null]}>
+              {pinError ?? (biometricBusy ? 'Waiting for fingerprint…' : ' ')}
+            </Text>
+
+            <View style={styles.keypad}>
+              {PIN_ROWS.map((row) => (
+                <View key={row.join('')} style={styles.keyRow}>
+                  {row.map((key) => {
+                    const hidden = key === 'bio' && !biometricAvailable;
+                    const digit = key !== 'bio' && key !== 'back';
+                    return (
+                      <View key={key} style={styles.keyCell}>
+                        {hidden ? null : (
+                          <Pressable
+                            style={({ pressed }) => [styles.key, digit && styles.keyDigit, pressed && styles.keyPressed]}
+                            onPress={() => pressPinKey(key)}
+                            disabled={isSubmitting}
+                            accessibilityRole="button"
+                            accessibilityLabel={key === 'back' ? 'Delete' : key === 'bio' ? 'Use fingerprint' : key}
+                          >
+                            {key === 'back' ? (
+                              <AppIcon name="backspace" size={26} color={colors.text} weight="regular" />
+                            ) : key === 'bio' ? (
+                              <AppIcon name="fingerprint" size={30} color={colors.primary} weight="regular" />
+                            ) : (
+                              <Text style={styles.keyText}>{key}</Text>
+                            )}
+                          </Pressable>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+
+            {pinPolicy.minLength !== pinPolicy.maxLength ? (
+              <Pressable
+                style={[styles.confirmButton, pin.length < pinPolicy.minLength && styles.confirmButtonDisabled]}
+                disabled={pin.length < pinPolicy.minLength || isSubmitting}
+                onPress={() => submitTransfer('pin')}
+                accessibilityRole="button"
+              >
+                <Text style={styles.confirmButtonText}>Confirm</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       </Modal>
     </SafeAreaView>
   );
 }
 
-const stylesSlide = StyleSheet.create({
+const slideStyles = StyleSheet.create({
   track: {
-    height: 54,
-    borderRadius: 16,
-    borderWidth: 1,
+    height: KNOB + TRACK_PAD * 2,
+    borderRadius: radius.max,
     justifyContent: 'center',
     overflow: 'hidden',
-    marginTop: spacing.s,
-    marginBottom: spacing.m,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  fill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    opacity: 0.16,
+  },
+  labelWrap: {
+    ...StyleSheet.absoluteFillObject,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: KNOB,
+    paddingRight: spacing.m,
+    gap: 6,
   },
   label: {
-    alignSelf: 'center',
+    flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: 15,
   },
   knob: {
     position: 'absolute',
-    left: 2,
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    left: TRACK_PAD,
+    width: KNOB,
+    height: KNOB,
+    borderRadius: KNOB / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
 });
-
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
@@ -489,214 +672,416 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
-    content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    recipientRow: {
+    header: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s,
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
     },
-    avatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.borderLight,
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    avatarText: {
-      fontFamily: fonts.bold,
-      color: colors.text,
-      fontSize: 12,
+    headerSpacer: {
+      width: 44,
     },
-    recipientName: {
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    recipientPhone: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    summaryRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? colors.border : colors.borderLight,
-    },
-    summaryLabel: {
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    summaryValue: {
+    headerTitle: {
+      fontSize: 17,
       fontFamily: fonts.bold,
       color: colors.text,
     },
-    fxText: {
+    content: {
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.l,
+    },
+    parties: {
       marginTop: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+    },
+    party: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    partyName: {
+      marginTop: spacing.s,
+      maxWidth: '100%',
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    partyMeta: {
+      marginTop: 2,
+      maxWidth: '100%',
+      fontSize: 12,
       fontFamily: fonts.regular,
-      fontSize: 11,
       color: colors.muted,
     },
-    noteRow: {
+    connector: {
+      width: 72,
+      height: 56,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s,
+    },
+    connectorLine: {
+      flex: 1,
+      height: 0,
+      borderTopWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: colors.border,
+    },
+    connectorBadge: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    verifiedBadge: {
+      position: 'absolute',
+      right: -4,
+      bottom: -2,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    sendingLabel: {
+      marginTop: spacing.l,
+      textAlign: 'center',
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    amount: {
+      marginTop: 4,
+      textAlign: 'center',
+      fontSize: 42,
+      lineHeight: 50,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    instantPill: {
       marginTop: spacing.s,
+      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: spacing.s + 4,
+      height: 28,
+      borderRadius: radius.max,
+      backgroundColor: colors.primarySoft,
+    },
+    instantText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    card: {
+      marginTop: spacing.l,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.xs,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    row: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.m,
+    },
+    rowLabel: {
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    rowValue: {
+      flexShrink: 1,
+      textAlign: 'right',
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    freePill: {
+      paddingHorizontal: spacing.s + 2,
+      height: 24,
+      borderRadius: radius.max,
+      justifyContent: 'center',
+      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
+    },
+    freeText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.success,
+    },
+    totalDivider: {
+      height: 1,
+      backgroundColor: colors.borderLight,
+    },
+    totalLabel: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    totalValue: {
+      fontSize: 17,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    noteCard: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.s,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
     noteText: {
       flex: 1,
+      fontSize: 14,
+      lineHeight: 20,
       fontFamily: fonts.regular,
-      fontSize: 12,
+      fontStyle: 'italic',
       color: colors.body,
     },
-    safetyRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      marginTop: spacing.xs,
+    safetyCard: {
+      marginTop: spacing.s + 4,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.1)' : '#FEF6E4',
     },
-    safetyBullet: {
-      width: 14,
-      fontFamily: fonts.bold,
-      color: colors.warning,
-      fontSize: 12,
-      lineHeight: 18,
-    },
-    safetyText: {
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-      lineHeight: 18,
-    },
-    confirmRow: {
+    safetyHead: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s,
-      marginTop: spacing.s,
-      paddingTop: spacing.s,
-      borderTopWidth: 1,
-      borderTopColor: isDark ? colors.border : colors.borderLight,
+      marginBottom: spacing.s,
+    },
+    safetyTitle: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    safetyText: {
+      fontSize: 13,
+      lineHeight: 19,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    confirmRow: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 2,
+    },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    checkboxOn: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
     },
     confirmText: {
       flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 12,
+      fontSize: 13,
+      fontFamily: fonts.bold,
       color: colors.text,
     },
-    errorTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.danger,
-      marginBottom: spacing.xs,
+    errorCard: {
+      marginTop: spacing.s + 4,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
     },
-    errorText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-      marginBottom: spacing.s,
-    },
-    errorActionRow: {
+    errorActions: {
+      marginTop: spacing.s + 4,
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: spacing.s,
-      marginBottom: spacing.xs,
     },
-    errorCode: {
+    errorChip: {
+      paddingHorizontal: spacing.s + 6,
+      height: 34,
+      borderRadius: radius.max,
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    errorChipText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.s,
+    },
+    secureRow: {
+      marginTop: spacing.s + 2,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+    },
+    secureText: {
+      fontSize: 12,
       fontFamily: fonts.regular,
-      fontSize: 11,
       color: colors.muted,
     },
-    sheetBackdrop: {
+    modalRoot: {
       flex: 1,
-      backgroundColor: colors.backdrop,
       justifyContent: 'flex-end',
     },
-    sheetWrap: {
-      width: '100%',
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: colors.backdrop,
     },
-    sheetCard: {
-      backgroundColor: colors.background,
-      borderTopLeftRadius: 22,
-      borderTopRightRadius: 22,
-      padding: spacing.l,
-      gap: spacing.s,
-      borderTopWidth: 1,
-      borderTopColor: isDark ? colors.border : colors.borderLight,
+    sheet: {
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.m + 4,
+      paddingTop: spacing.s + 2,
+      paddingBottom: spacing.xl,
     },
     sheetHandle: {
       alignSelf: 'center',
-      width: 46,
-      height: 5,
-      borderRadius: 999,
+      width: 44,
+      height: 4,
+      borderRadius: 2,
       backgroundColor: colors.border,
-      marginBottom: spacing.s,
+    },
+    sheetTop: {
+      marginTop: spacing.s,
+      alignItems: 'center',
+    },
+    sheetLock: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    sheetClose: {
+      position: 'absolute',
+      right: 0,
+      top: 0,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
     },
     sheetTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      color: colors.text,
+      marginTop: spacing.s + 4,
       textAlign: 'center',
+      fontSize: 19,
+      fontFamily: fonts.bold,
+      color: colors.text,
     },
     sheetSubtitle: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
+      marginTop: 4,
       textAlign: 'center',
-      marginBottom: spacing.s,
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
-    biometricLoading: {
+    pinDots: {
+      marginTop: spacing.l,
       flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
       justifyContent: 'center',
-      marginBottom: spacing.s,
+      gap: 14,
     },
-    biometricLoadingText: {
+    pinDot: {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+    },
+    pinDotFilled: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    pinDotError: {
+      borderColor: colors.danger,
+    },
+    pinHint: {
+      marginTop: spacing.s + 4,
+      minHeight: 18,
+      textAlign: 'center',
+      fontSize: 13,
       fontFamily: fonts.regular,
-      fontSize: 12,
       color: colors.muted,
     },
-    dividerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    dividerLine: {
-      flex: 1,
-      height: 1,
-      backgroundColor: colors.border,
-    },
-    dividerText: {
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.muted,
-    },
-    pinInput: {
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.border,
-      borderRadius: 12,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 2,
-      fontFamily: fonts.regular,
-      color: colors.text,
-      backgroundColor: isDark ? colors.surface : colors.white,
-    },
-    sheetActionRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.s,
+    // Fixed rows of three, each key centred in its third.
+    keypad: {
       marginTop: spacing.s,
+      gap: spacing.s + 2,
+    },
+    keyRow: {
+      flexDirection: 'row',
+    },
+    keyCell: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    key: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    keyDigit: {
+      backgroundColor: colors.surfaceAlt,
+    },
+    keyPressed: {
+      backgroundColor: colors.primarySoft,
+    },
+    keyText: {
+      fontSize: 28,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    confirmButton: {
+      marginTop: spacing.m,
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    confirmButtonDisabled: {
+      opacity: 0.45,
+    },
+    confirmButtonText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
     },
   });
-

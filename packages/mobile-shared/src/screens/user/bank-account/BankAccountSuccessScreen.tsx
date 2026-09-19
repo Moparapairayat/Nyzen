@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Alert } from 'react-native';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import * as Clipboard from 'expo-clipboard';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, ListItem, TopBar, fonts, spacing } from '../../../components/ui';
@@ -50,7 +50,7 @@ export function BankAccountSuccessScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Card style={styles.successCard}>
           <View style={styles.successIcon}>
-            <Ionicons name="checkmark-circle" size={48} color={colors.success} />
+            <AppIcon ionicon="checkmark-circle" size={48} color={colors.success} />
           </View>
           <Text style={styles.successTitle}>Your {currency} account is ready</Text>
           <Text style={styles.successSubtitle}>Use these details to receive transfers directly into NyZen.</Text>
@@ -99,11 +99,11 @@ export function BankAccountSuccessScreen() {
         <Card>
           <Text style={styles.sectionTitle}>Next steps</Text>
           <View style={styles.stepRow}>
-            <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+            <AppIcon ionicon="checkmark-circle-outline" size={16} color={colors.success} />
             <Text style={styles.stepText}>Share account details with your payer.</Text>
           </View>
           <View style={styles.stepRow}>
-            <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+            <AppIcon ionicon="checkmark-circle-outline" size={16} color={colors.success} />
             <Text style={styles.stepText}>Track incoming transfers from the bank account screens.</Text>
           </View>
         </Card>

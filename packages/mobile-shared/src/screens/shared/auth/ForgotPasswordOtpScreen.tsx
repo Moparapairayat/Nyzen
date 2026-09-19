@@ -1,12 +1,12 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, OtpCodeInput, Screen, fonts, spacing } from '../../../components/ui';
+import { OtpCodeInput, Screen, spacing } from '../../../components/ui';
 import { AuthHeader } from './AuthHeader';
+import { AuthButton } from './AuthButton';
+import { AuthError, DevCode, ResendCode } from './AuthBits';
 import { authService } from '../../../services/ui/auth';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
-import { userImages } from '../../../media/userImages';
 import { useTheme } from '../../../hooks/useTheme';
 
 type Params = {
@@ -130,160 +130,31 @@ export function ForgotPasswordOtpScreen() {
 
   return (
     <Screen scroll contentStyle={styles.content}>
-      <AuthHeader
-        title="Verify Reset Code"
-        subtitle={`Enter OTP sent to ${email}`}
-        logoSource={userImages.logoIcon}
-        flatLogo
+      <AuthHeader title="Check your email" subtitle={`Enter the 6-digit reset code we sent to ${email || 'your email'}.`} />
+
+      <OtpCodeInput
+        value={otp}
+        onChange={(value) => {
+          handleOtpChange(value);
+          if (error) setError('');
+        }}
+        autoFocus
       />
+      <ResendCode waitSeconds={resendSeconds} busy={isResending} onResend={() => void handleResend()} expiresSeconds={expiresSeconds} />
+      <DevCode code={devOtp} />
+      <AuthError message={error} />
 
-      <Card>
-        <View style={styles.cardHeader}>
-          <View>
-            <Text style={styles.cardTitle}>Email verification</Text>
-            <Text style={styles.cardSubtitle}>
-              Enter the 6-digit code to continue password reset.
-            </Text>
-          </View>
-        <View style={styles.cardBadge}>
-          <Ionicons name="mail-open-outline" size={16} color={colors.primary} />
-        </View>
-        </View>
-
-        <OtpCodeInput label="Reset Code" value={otp} onChange={handleOtpChange} autoFocus />
-
-        <Text style={styles.expiresText}>{expiresLabel}</Text>
-
-        {devOtp ? (
-          <View style={styles.devBox}>
-            <Text style={styles.devTitle}>Dev OTP code</Text>
-            <Text style={styles.devText}>{devOtp}</Text>
-          </View>
-        ) : null}
-
-        <Pressable
-          style={styles.resendRow}
-          disabled={isResending || resendSeconds > 0}
-          onPress={handleResend}
-        >
-          <Text style={styles.resendHint}>Did not receive?</Text>
-          <Text style={[styles.resendLink, (isResending || resendSeconds > 0) && styles.resendLinkDisabled]}>
-            {isResending ? 'Resending...' : resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend code'}
-          </Text>
-        </Pressable>
-      </Card>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <Button
-        label={isVerifying ? 'Verifying...' : 'Continue'}
-        style={styles.primaryAction}
-        onPress={handleVerify}
-        disabled={isVerifying || otp.length !== 6}
-      />
+      <AuthButton label="Continue" onPress={() => void handleVerify()} loading={isVerifying} disabled={otp.length !== 6} style={styles.primary} />
     </Screen>
   );
 }
 
-const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
+const createStyles = (_colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
     content: {
-      paddingTop: spacing.l,
+      paddingBottom: spacing.xl,
     },
-    cardHeader: {
-      position: 'relative',
-      paddingRight: 44,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.m,
-      marginBottom: spacing.s,
-    },
-    cardBadge: {
-      position: 'absolute',
-      right: 0,
-      top: 0,
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    cardTitle: {
-      fontSize: 16,
-      lineHeight: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.m,
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    expiresText: {
-      marginTop: -spacing.xs,
-      marginBottom: spacing.s,
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    resendRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    resendHint: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    resendLink: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    resendLinkDisabled: {
-      color: colors.muted,
-    },
-    devBox: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.s,
-      padding: spacing.s,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.primarySoft,
-    },
-    devTitle: {
-      fontSize: 11,
-      lineHeight: 15,
-      fontFamily: fonts.bold,
-      color: colors.primaryDark,
-      marginBottom: 4,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-    },
-    devText: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.text,
-    },
-    primaryAction: {
-      width: '100%',
-      marginTop: spacing.s,
-    },
-    error: {
-      marginTop: spacing.s,
-      color: colors.danger,
-      fontFamily: fonts.regular,
+    primary: {
+      marginTop: spacing.l,
     },
   });

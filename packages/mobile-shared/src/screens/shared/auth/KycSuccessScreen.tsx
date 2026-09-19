@@ -1,37 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
-import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
-import { useTheme } from '../../../hooks/useTheme';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { Screen, fonts, radius, spacing } from '../../../components/ui';
 import { useAuth } from '../../../auth/AuthProvider';
-import { userImages } from '../../../media/userImages';
+import { AuthTheme, useTheme } from '../../../hooks/useTheme';
 import { userService } from '../../../services/ui/user';
 import { authService } from '../../../services/ui/auth';
+import { AuthButton } from './AuthButton';
+import { AuthSuccessMark } from './AuthBits';
+import {
+  type DiditResolution,
+  type DiditScreenStatus,
+  isTerminalDiditStatus,
+  readKycResult,
+  toDiditScreenStatus,
+} from './kycStatus';
 
-const nextSteps = [
-  'Your KYC request has been submitted for verification.',
-  'Approved KYC updates your account status automatically.',
-  'Once approved, full NyZen features and higher limits unlock.',
-];
-
-type DiditScreenStatus =
-  | 'APPROVED'
-  | 'PENDING_REVIEW'
-  | 'STARTED'
-  | 'CREATED'
-  | 'REJECTED'
-  | 'FAILED'
-  | 'CANCELED'
-  | 'NOT_STARTED';
-
-type DiditResolution = {
-  code?: string | null;
-  en?: string | null;
-  bn?: string | null;
-  tips?: string[];
-};
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 
 type Params = {
   KycSuccessScreen?: {
@@ -47,402 +34,437 @@ type Params = {
 
 type KycSuccessRoute = RouteProp<Params, 'KycSuccessScreen'>;
 
-const statusTitle: Record<string, string> = {
-  APPROVED: 'KYC Approved',
-  PENDING_REVIEW: 'Verification Submitted',
-  STARTED: 'Verification In Progress',
-  CREATED: 'Session Created',
-  REJECTED: 'Verification Rejected',
-  FAILED: 'Verification Failed',
-  CANCELED: 'Verification Canceled',
+type Look = 'approved' | 'checking' | 'problem';
+
+function lookFor(status: DiditScreenStatus): Look {
+  if (status === 'APPROVED') return 'approved';
+  if (status === 'REJECTED' || status === 'FAILED' || status === 'CANCELED') return 'problem';
+  return 'checking';
+}
+
+const PROBLEM_COPY: Record<string, { title: string; body: string }> = {
+  REJECTED: {
+    title: "We couldn't verify you",
+    body: "The details didn't pass our check. This is often a blurry photo or glare on the ID.",
+  },
+  FAILED: {
+    title: 'Something went wrong',
+    body: "The check didn't finish on our side. Please try again.",
+  },
+  CANCELED: {
+    title: 'Verification stopped',
+    body: "You left before the end. Start again whenever you're ready. It only takes a couple of minutes.",
+  },
 };
 
-const statusMeta: Record<string, { icon: keyof typeof Ionicons.glyphMap; colorKey: 'success' | 'warning' | 'danger' | 'primary' }> = {
-  APPROVED: { icon: 'checkmark-circle', colorKey: 'success' },
-  PENDING_REVIEW: { icon: 'time', colorKey: 'warning' },
-  STARTED: { icon: 'play-circle', colorKey: 'primary' },
-  CREATED: { icon: 'ellipsis-horizontal-circle', colorKey: 'primary' },
-  REJECTED: { icon: 'close-circle', colorKey: 'danger' },
-  FAILED: { icon: 'close-circle', colorKey: 'danger' },
-  CANCELED: { icon: 'close-circle', colorKey: 'danger' },
-  NOT_STARTED: { icon: 'radio-button-off', colorKey: 'primary' },
-};
-
-function normalizeDiditStatus(status: unknown): string {
-  return String(status ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/[-_]+/g, ' ')
-    .replace(/\s+/g, ' ');
-}
-
-function toDiditScreenStatus(rawStatus: unknown): DiditScreenStatus {
-  const status = normalizeDiditStatus(rawStatus);
-  if (['approved', 'verified', 'success', 'completed'].includes(status)) return 'APPROVED';
-  if (['declined', 'rejected'].includes(status)) return 'REJECTED';
-  if (['failed'].includes(status)) return 'FAILED';
-  if (['abandoned', 'canceled', 'cancelled', 'expired'].includes(status)) return 'CANCELED';
-  if (['started'].includes(status)) return 'STARTED';
-  if (['created', 'not started', 'session created'].includes(status)) return 'CREATED';
-  if (['pending', 'in review', 'inreview', 'submitted', 'processing', 'escalated'].includes(status)) {
-    return 'PENDING_REVIEW';
-  }
-  return 'NOT_STARTED';
-}
-
-function isTerminalDiditStatus(status: DiditScreenStatus): boolean {
-  return status === 'APPROVED' || status === 'REJECTED' || status === 'FAILED' || status === 'CANCELED';
-}
-
+/** Where the identity check stands: verified, still being checked, or needing another go. */
 export function KycSuccessScreen() {
+  return (
+    <AuthTheme>
+      <KycStatus />
+    </AuthTheme>
+  );
+}
+
+function KycStatus() {
   const navigation = useNavigation<any>();
   const route = useRoute<KycSuccessRoute>();
   const { updateStage, updateSession, session } = useAuth();
-  const { colors, isDark } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const params = route.params?.didit;
 
-  const initialStatus = toDiditScreenStatus(route.params?.didit?.status ?? 'PENDING_REVIEW');
-  const initialResolution = route.params?.didit?.resolution ?? null;
-  const initialReason = route.params?.didit?.reason ?? null;
+  const [status, setStatus] = useState<DiditScreenStatus>(toDiditScreenStatus(params?.status ?? 'PENDING_REVIEW'));
+  const [reason, setReason] = useState<string | null>(params?.reason ?? null);
+  const [resolution, setResolution] = useState<DiditResolution | null>(params?.resolution ?? null);
+  const [canRetry, setCanRetry] = useState(Boolean(params?.canRetry));
+  const [checking, setChecking] = useState(false);
+  const approvalSynced = useRef(false);
+  const pulse = useRef(new Animated.Value(0)).current;
 
-  const [liveStatus, setLiveStatus] = useState<DiditScreenStatus>(initialStatus);
-  const [liveReason, setLiveReason] = useState<string | null>(initialReason);
-  const [liveResolution, setLiveResolution] = useState<DiditResolution | null>(initialResolution);
-  const [liveCanRetry, setLiveCanRetry] = useState<boolean>(Boolean(route.params?.didit?.canRetry));
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncHint, setSyncHint] = useState<string | null>(null);
-  const approvalSyncedRef = useRef(false);
+  // Still on the sign-up screens (a new account, or verification asked for at launch)?
+  const inSignup = Boolean(session?.stage && session.stage !== 'ready');
+  const look = lookFor(status);
 
-  const syncApprovedSession = useCallback(async () => {
-    if (approvalSyncedRef.current) return;
-    approvalSyncedRef.current = true;
+  // Pick up the verified flag, but stay here so they see the good news.
+  const syncApproved = useCallback(async () => {
+    if (approvalSynced.current) return;
+    approvalSynced.current = true;
     try {
       const me = await authService.me();
       const latestUser = me.data?.user;
       if (latestUser) {
-        await updateSession({
-          user: {
-            ...(session?.user ?? {}),
-            ...latestUser,
-          },
-          stage: 'ready',
-        });
-        return;
+        await updateSession({ user: { ...(session?.user ?? {}), ...latestUser }, stage: session?.stage });
       }
     } catch {
-      // Keep the user flow resilient even when profile refresh fails.
+      // The app refreshes the account on its own later.
     }
-    await updateStage('ready');
-  }, [session?.user, updateSession, updateStage]);
+  }, [session?.stage, session?.user, updateSession]);
 
-  const refreshDiditStatus = useCallback(async (): Promise<DiditScreenStatus | null> => {
+  const refresh = useCallback(async (): Promise<DiditScreenStatus | null> => {
     try {
-      const response = await userService.getDiditKycSessionStatus({ refresh: true });
-      const didit = response?.didit ?? {};
-      const decision = response?.decision ?? didit?.decision;
-      const providerStatus = response?.provider_status ?? didit?.provider_status;
-      const lifecycleStatus = didit?.status ?? response?.kyc_status;
-      const next = toDiditScreenStatus(lifecycleStatus || decision || providerStatus);
-      const resolution: DiditResolution | null =
-        didit?.resolution && typeof didit.resolution === 'object' ? didit.resolution : null;
-      const reason =
-        resolution?.en ??
-        resolution?.bn ??
-        response?.didit?.reason ??
-        response?.reason ??
-        null;
-      const canRetry = Boolean(didit?.can_retry);
-
-      setLiveStatus(next);
-      setLiveReason(reason);
-      setLiveResolution(resolution);
-      setLiveCanRetry(canRetry);
-      setSyncHint(null);
-
-      if (next === 'APPROVED') {
-        await syncApprovedSession();
-      }
-
-      return next;
+      const result = readKycResult(await userService.getDiditKycSessionStatus({ refresh: true }));
+      setStatus(result.status);
+      setReason(result.reason);
+      setResolution(result.resolution);
+      setCanRetry(result.canRetry);
+      return result.status;
     } catch {
-      setSyncHint('Waiting for provider confirmation...');
       return null;
     }
-  }, [syncApprovedSession]);
+  }, []);
 
   useEffect(() => {
+    if (status === 'APPROVED') void syncApproved();
+  }, [status, syncApproved]);
+
+  // While it's being checked, ask again every few seconds for a couple of minutes.
+  useEffect(() => {
+    if (isTerminalDiditStatus(status)) return undefined;
     let active = true;
-
-    const loop = async () => {
-      if (isTerminalDiditStatus(liveStatus)) {
-        if (liveStatus === 'APPROVED') {
-          await syncApprovedSession();
-        }
-        return;
-      }
-
-      setIsSyncing(true);
-      for (let i = 0; i < 60; i += 1) {
-        if (!active) return;
-        const next = await refreshDiditStatus();
-        if (!active) return;
-        if (next && isTerminalDiditStatus(next)) break;
+    (async () => {
+      setChecking(true);
+      for (let i = 0; i < 60 && active; i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 2500));
+        if (!active) return;
+        const next = await refresh();
+        if (next && isTerminalDiditStatus(next)) break;
       }
-      if (active) {
-        setIsSyncing(false);
-      }
-    };
-
-    void loop();
-
+      if (active) setChecking(false);
+    })();
     return () => {
       active = false;
     };
-  }, [liveStatus, refreshDiditStatus, syncApprovedSession]);
+  }, [refresh, status]);
 
-  const resolvedTitle = statusTitle[liveStatus] ?? 'Verification Submitted';
-  const meta = statusMeta[liveStatus] ?? statusMeta.NOT_STARTED;
-  const statusColor = colors[meta.colorKey];
-  const isApproved = liveStatus === 'APPROVED';
-  const isRejected = liveStatus === 'REJECTED' || liveStatus === 'FAILED' || liveStatus === 'CANCELED';
-  const tips = Array.isArray(liveResolution?.tips)
-    ? liveResolution.tips.map((item) => String(item ?? '').trim()).filter(Boolean)
-    : [];
-  const canRetry = Boolean(liveCanRetry || isRejected);
+  useEffect(() => {
+    if (look !== 'checking') return undefined;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 1200, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 1200, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [look, pulse]);
 
-  const handleBack = () => {
-    if (navigation.canGoBack()) {
-      navigation.goBack();
+  const leave = () => {
+    if (inSignup) {
+      void updateStage('ready');
       return;
     }
-
-    if (isApproved) {
-      void syncApprovedSession();
-      return;
-    }
-
-    navigation.replace('KycDiditSessionScreen');
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.navigate('DashboardScreen');
   };
 
+  const retry = () => navigation.replace('KycDiditSessionScreen', { forceNew: canRetry || look === 'problem' });
+
+  const firstName = String((session?.user as any)?.firstname ?? '').trim();
+  const tips = Array.isArray(resolution?.tips)
+    ? resolution!.tips!.map((tip) => String(tip ?? '').trim()).filter(Boolean)
+    : [];
+  const problem = PROBLEM_COPY[status] ?? PROBLEM_COPY.FAILED;
+
+  const title =
+    look === 'approved' ? "You're verified" : look === 'checking' ? "We're checking your details" : problem.title;
+  const body =
+    look === 'approved'
+      ? `Thanks${firstName ? `, ${firstName}` : ''}. Your card, transfers and higher limits are now unlocked.`
+      : look === 'checking'
+        ? "This usually takes a few minutes, but can take up to 24 hours. We'll let you know when it's done."
+        : problem.body;
+
+  const unlocked: Array<{ icon: AppIconName; label: string }> = [
+    { icon: 'card', label: 'Virtual Visa and Mastercard cards' },
+    { icon: 'send', label: 'Send money to anyone' },
+    { icon: 'chart', label: 'Higher limits' },
+  ];
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <TopBar title="KYC Verification" subtitle="Nyzen verification status" onBack={handleBack} />
-      <View style={styles.content}>
-        <Card style={styles.heroCard}>
-          <View style={styles.brandBadge}>
-            <Image source={userImages.logoIcon} style={styles.logo} resizeMode="contain" />
+    <Screen scroll={false} contentStyle={styles.body}>
+      <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.hero}>
+          {look === 'approved' ? (
+            <AuthSuccessMark icon="shieldCheck" />
+          ) : look === 'checking' ? (
+            <View style={styles.mark}>
+              <AnimatedView
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.halo,
+                  {
+                    opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
+                    transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.06] }) }],
+                  },
+                ]}
+              />
+              <LinearGradient
+                colors={['#14B8A0', '#007A6C']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.badge}
+              >
+                <AppIcon name="clock" size={36} color="#FFFFFF" />
+              </LinearGradient>
+            </View>
+          ) : (
+            <View style={[styles.mark, styles.problemHalo]}>
+              <LinearGradient
+                colors={['#F87171', '#B91C1C']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.badge}
+              >
+                <AppIcon name="alertCircle" size={36} color="#FFFFFF" />
+              </LinearGradient>
+            </View>
+          )}
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.subtitle}>{body}</Text>
+        </View>
+
+        {look === 'approved' ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Now unlocked</Text>
+            {unlocked.map((item) => (
+              <View key={item.label} style={styles.row}>
+                <View style={styles.rowIcon}>
+                  <AppIcon name={item.icon} size={16} color={colors.primaryLight} />
+                </View>
+                <Text style={styles.rowText}>{item.label}</Text>
+                <AppIcon name="checkCircle" size={18} color={colors.success} weight="fill" />
+              </View>
+            ))}
           </View>
+        ) : null}
 
-          <View style={styles.statusIconWrap}>
-            <Ionicons name={meta.icon} size={56} color={statusColor} />
+        {look === 'checking' ? (
+          <View style={styles.card}>
+            {[
+              { label: 'Documents received', state: 'done' },
+              { label: 'Checking your ID and selfie', state: 'now' },
+              { label: 'Result', state: 'later' },
+            ].map((item) => (
+              <View key={item.label} style={styles.row}>
+                <View
+                  style={[
+                    styles.stepMark,
+                    item.state === 'done' && styles.stepDone,
+                    item.state === 'now' && styles.stepNow,
+                  ]}
+                >
+                  {item.state === 'done' ? (
+                    <AppIcon name="check" size={13} color="#FFFFFF" weight="bold" />
+                  ) : item.state === 'now' ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : null}
+                </View>
+                <Text style={[styles.rowText, item.state === 'later' && styles.rowMuted]}>{item.label}</Text>
+              </View>
+            ))}
+            <Text style={styles.live}>
+              {checking ? 'Looking for an update…' : 'No news yet. Check again any time.'}
+            </Text>
           </View>
+        ) : null}
 
-          <Text style={styles.title}>{resolvedTitle}</Text>
-          <Text style={styles.subtitle}>
-            {isApproved
-              ? 'Your identity is verified. You can now access full Nyzen account features.'
-              : isRejected
-                ? 'Verification did not pass. Please re-start KYC and submit clear documents.'
-                : 'Your KYC has been submitted. We are waiting for final verification confirmation.'}
-          </Text>
-
-          <View style={[styles.statusPill, { backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft }]}>
-            <Ionicons name={meta.icon} size={14} color={statusColor} />
-            <Text style={[styles.statusText, { color: statusColor }]}>Status: {liveStatus}</Text>
-          </View>
-
-          {isSyncing && !isTerminalDiditStatus(liveStatus) ? (
-            <Text style={styles.syncText}>Checking live status...</Text>
-          ) : null}
-          {syncHint ? <Text style={styles.syncHintText}>{syncHint}</Text> : null}
-          {liveReason ? <Text style={styles.reasonText}>Reason: {liveReason}</Text> : null}
-          {tips.length ? (
-            <View style={styles.tipWrap}>
-              {tips.map((tip) => (
-                <Text key={tip} style={styles.tipText}>- {tip}</Text>
+        {look === 'problem' ? (
+          <>
+            {reason ? (
+              <View style={styles.reason}>
+                <AppIcon name="info" size={16} color={colors.warning} />
+                <Text style={styles.reasonText}>{reason}</Text>
+              </View>
+            ) : null}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>For your next try</Text>
+              {(tips.length
+                ? tips
+                : [
+                    'Use the original ID, not a photocopy or a screen',
+                    'Make sure all four corners are in the frame',
+                    'Avoid glare: tilt the ID away from lights',
+                    'Face the camera in good light, with nothing covering your face',
+                  ]
+              ).map((tip) => (
+                <View key={tip} style={styles.tip}>
+                  <AppIcon name="check" size={14} color={colors.primaryLight} weight="bold" />
+                  <Text style={styles.tipText}>{tip}</Text>
+                </View>
               ))}
             </View>
-          ) : null}
-        </Card>
+          </>
+        ) : null}
+      </ScrollView>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Next Steps</Text>
-          {nextSteps.map((step, index) => (
-            <View key={step} style={styles.stepRow}>
-              <View style={styles.stepBadge}>
-                <Text style={styles.stepBadgeText}>{index + 1}</Text>
-              </View>
-              <Text style={styles.stepText}>{step}</Text>
-            </View>
-          ))}
-        </Card>
-
-        <View style={styles.actionRow}>
-          <Button
-            label={isApproved ? 'Continue to Dashboard' : 'Refresh Status'}
-            onPress={() => {
-              if (isApproved) {
-                void syncApprovedSession();
-                return;
-              }
-              void refreshDiditStatus();
-            }}
-          />
-          <Button
-            label={isRejected ? 'Retry KYC' : 'Open KYC Screen'}
-            variant="secondary"
-            onPress={() =>
-              navigation.navigate('KycDiditSessionScreen', {
-                forceNew: canRetry,
-              })
-            }
-          />
-        </View>
+      <View style={styles.footer}>
+        {look === 'approved' ? (
+          inSignup ? (
+            <AuthButton label="Continue to NyZen" onPress={leave} />
+          ) : (
+            <>
+              <AuthButton label="Get your card" icon="card" onPress={() => navigation.navigate('VirtualCardsScreen')} />
+              <AuthButton label="Back to home" variant="glass" onPress={() => navigation.navigate('DashboardScreen')} />
+            </>
+          )
+        ) : look === 'checking' ? (
+          <>
+            <AuthButton label="Done" onPress={leave} />
+            <AuthButton label="Check again" variant="glass" onPress={() => void refresh()} disabled={checking} />
+          </>
+        ) : (
+          <>
+            <AuthButton label="Try again" onPress={retry} />
+            <AuthButton label="Not now" variant="glass" onPress={leave} />
+          </>
+        )}
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
-    safe: {
+    flex: {
       flex: 1,
-      backgroundColor: colors.background,
     },
-    content: {
-      flex: 1,
-      padding: spacing.m,
-      gap: spacing.s,
+    body: {
+      paddingTop: 0,
+      paddingBottom: spacing.m,
     },
-    heroCard: {
+    scroll: {
+      paddingTop: spacing.l,
+      paddingBottom: spacing.l,
+    },
+    hero: {
       alignItems: 'center',
-      backgroundColor: isDark ? colors.surface : colors.card,
     },
-    brandBadge: {
-      width: 48,
-      height: 48,
+    mark: {
+      width: 124,
+      height: 124,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    halo: {
+      borderRadius: 62,
+      backgroundColor: 'rgba(47,211,181,0.16)',
+    },
+    problemHalo: {
+      borderRadius: 62,
+      backgroundColor: 'rgba(248,113,113,0.14)',
+    },
+    badge: {
+      width: 84,
+      height: 84,
+      borderRadius: 42,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: {
+      marginTop: spacing.l,
+      textAlign: 'center',
+      fontSize: 26,
+      lineHeight: 32,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    subtitle: {
+      marginTop: spacing.s,
+      paddingHorizontal: spacing.s,
+      textAlign: 'center',
+      fontSize: 15,
+      lineHeight: 22,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    card: {
+      marginTop: spacing.l,
+      gap: spacing.s + 4,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    cardTitle: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+    },
+    rowIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    rowText: {
+      flex: 1,
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    rowMuted: {
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    stepMark: {
+      width: 28,
+      height: 28,
       borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
-      marginBottom: spacing.s,
+      backgroundColor: 'rgba(255,255,255,0.06)',
     },
-    logo: {
-      width: 28,
-      height: 28,
+    stepDone: {
+      backgroundColor: colors.success,
     },
-    statusIconWrap: {
-      width: 92,
-      height: 92,
-      borderRadius: 46,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surfaceAlt,
-      marginBottom: spacing.s,
+    stepNow: {
+      backgroundColor: colors.primary,
     },
-    title: {
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      lineHeight: 24,
-      color: colors.text,
-      marginBottom: spacing.xs,
-      textAlign: 'center',
-    },
-    subtitle: {
-      fontFamily: fonts.regular,
-      fontSize: 13,
-      lineHeight: 18,
-      color: colors.body,
-      textAlign: 'center',
-      marginBottom: spacing.s,
-    },
-    statusPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.m,
-      paddingVertical: 6,
-      borderRadius: 999,
-      marginBottom: spacing.s,
-    },
-    statusText: {
-      fontFamily: fonts.bold,
+    live: {
+      marginTop: 2,
       fontSize: 12,
-      lineHeight: 16,
-    },
-    syncText: {
       fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.body,
-      textAlign: 'center',
-      marginBottom: spacing.xs,
-    },
-    syncHintText: {
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      lineHeight: 16,
       color: colors.muted,
-      textAlign: 'center',
-      marginBottom: spacing.xs,
     },
-    reasonText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.body,
-      textAlign: 'center',
-      marginBottom: spacing.xs,
-    },
-    tipWrap: {
-      width: '100%',
-      marginTop: spacing.xs,
-      gap: 4,
-    },
-    tipText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.body,
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      lineHeight: 19,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    stepRow: {
+    reason: {
+      marginTop: spacing.l,
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: spacing.s,
-      marginBottom: spacing.s,
+      padding: spacing.s + 6,
+      borderRadius: radius.l,
+      backgroundColor: 'rgba(251,191,36,0.12)',
     },
-    stepBadge: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: isDark ? colors.primarySoft : colors.primarySoft,
-    },
-    stepBadgeText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      lineHeight: 15,
-      color: colors.primary,
-    },
-    stepText: {
+    reasonText: {
       flex: 1,
+      fontSize: 13,
+      lineHeight: 19,
       fontFamily: fonts.regular,
-      fontSize: 12,
       color: colors.body,
-      lineHeight: 18,
     },
-    actionRow: {
+    tip: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
       gap: spacing.s,
+    },
+    tipText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 19,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    footer: {
+      gap: spacing.s + 4,
+      paddingTop: spacing.s,
     },
   });

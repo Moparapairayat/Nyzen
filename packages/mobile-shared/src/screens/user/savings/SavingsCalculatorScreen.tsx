@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Button,
@@ -210,7 +210,7 @@ export function SavingsCalculatorScreen() {
               </Text>
             </View>
             <View style={styles.heroBadge}>
-              <Ionicons name="calculator-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="calculator-outline" size={14} color={colors.white} />
               <Text style={styles.heroBadgeText}>
                 {quote ? `${Number(quote.annual_rate ?? 0).toFixed(2)}%` : '--'}
               </Text>

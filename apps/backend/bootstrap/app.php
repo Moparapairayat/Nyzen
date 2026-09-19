@@ -1,9 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnforceModuleSettings;
-use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\HandleIdempotency;
-use App\Http\Middleware\RedirectIfAdminAuthenticated;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -29,8 +27,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'module.guard' => EnforceModuleSettings::class,
             'idempotency' => HandleIdempotency::class,
-            'admin' => EnsureAdmin::class,
-            'admin.guest' => RedirectIfAdminAuthenticated::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -1,10 +1,10 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Input, OtpCodeInput, Screen, fonts, spacing } from '../../../components/ui';
-import { userImages } from '../../../media/userImages';
+import { FormField, OtpCodeInput, Screen, spacing } from '../../../components/ui';
 import { AuthHeader } from './AuthHeader';
+import { AuthButton } from './AuthButton';
+import { AuthError, DevCode, ResendCode } from './AuthBits';
 import { useTheme } from '../../../hooks/useTheme';
 import { authService } from '../../../services/ui/auth';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
@@ -166,217 +166,70 @@ export function ForgotPinScreen() {
   return (
     <Screen scroll contentStyle={styles.content}>
       <AuthHeader
-        title="Forgot your PIN?"
-        subtitle="Verify your email to reset transaction PIN securely."
-        logoSource={userImages.logoIcon}
-        flatLogo
+        title={resetId ? 'Check your email' : 'Forgot your PIN?'}
+        subtitle={resetId ? `Enter the 6-digit code we sent to ${email}.` : "We'll email you a code so you can set a new PIN."}
       />
 
-      <Card style={styles.card}>
-        <View style={styles.illustration}>
-          <Image source={userImages.forgotPin} style={styles.image} resizeMode="contain" />
-        </View>
+      <FormField
+        label="Email"
+        icon="mail"
+        placeholder="you@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        value={email}
+        onChangeText={(val) => {
+          setEmail(val);
+          if (error) setError('');
+          if (resetId) {
+            setResetId('');
+            setCode('');
+            setDevCode('');
+            setResendSeconds(0);
+            setExpiresSeconds(0);
+          }
+        }}
+      />
 
-        <View style={styles.cardHeader}>
-          <View>
-            <Text style={styles.cardTitle}>Verify your identity</Text>
-            <Text style={styles.cardSubtitle}>
-              {resetId
-                ? 'Enter the 6-digit code sent to your email.'
-                : 'We will send a reset code to your registered email.'}
-            </Text>
-          </View>
-          <View style={styles.cardBadge}>
-            <Ionicons name="key-outline" size={16} color={colors.primary} />
-          </View>
-        </View>
+      {resetId ? (
+        <>
+          <OtpCodeInput
+            value={code}
+            onChange={(value) => {
+              handleCodeChange(value);
+              if (error) setError('');
+            }}
+            autoFocus
+          />
+          <ResendCode
+            waitSeconds={resendSeconds}
+            busy={isResending || isStarting}
+            onResend={() => void requestOtp(true)}
+            expiresSeconds={expiresSeconds}
+          />
+          <DevCode code={devCode} />
+        </>
+      ) : null}
 
-        <Input
-          label="Email"
-          placeholder="you@example.com"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={(val) => {
-            setEmail(val);
-            if (resetId) {
-              setResetId('');
-              setCode('');
-              setDevCode('');
-              setResendSeconds(0);
-              setExpiresSeconds(0);
-            }
-          }}
-        />
+      <AuthError message={error} />
 
-        {resetId ? (
-          <OtpCodeInput label="Verification Code" value={code} onChange={handleCodeChange} autoFocus />
-        ) : null}
-
-        <Text style={styles.expiresText}>{expiresLabel}</Text>
-
-        {devCode ? (
-          <View style={styles.devBox}>
-            <Text style={styles.devTitle}>Dev OTP code</Text>
-            <Text style={styles.devText}>{devCode}</Text>
-          </View>
-        ) : null}
-
-        <Pressable
-          style={styles.resendRow}
-          disabled={!resetId || isResending || resendSeconds > 0 || isStarting}
-          onPress={() => requestOtp(true)}
-        >
-          <Text style={styles.resendHint}>Did not get a code?</Text>
-          <Text
-            style={[
-              styles.resendLink,
-              (!resetId || isResending || resendSeconds > 0 || isStarting) && styles.resendLinkDisabled,
-            ]}
-          >
-            {isResending
-              ? 'Resending...'
-              : resendSeconds > 0
-                ? `Resend in ${resendSeconds}s`
-                : 'Resend'}
-          </Text>
-        </Pressable>
-      </Card>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <Button
+      <AuthButton
         label={primaryLabel}
-        style={styles.primaryAction}
-        onPress={handleContinue}
-        disabled={
-          isStarting ||
-          isVerifying ||
-          (!resetId ? false : code.length !== 6) ||
-          (resetId ? expiresSeconds <= 0 : false)
-        }
+        onPress={() => void handleContinue()}
+        loading={isStarting || isVerifying}
+        disabled={(resetId ? code.length !== 6 : false) || (resetId ? expiresSeconds <= 0 : false)}
+        style={styles.primary}
       />
     </Screen>
   );
 }
 
-const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
+const createStyles = (_colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
     content: {
-      paddingTop: spacing.l,
+      paddingBottom: spacing.xl,
     },
-    card: {
-      alignItems: 'center',
-    },
-    cardHeader: {
-      position: 'relative',
-      paddingRight: 44,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.m,
-      width: '100%',
-      marginTop: spacing.s,
-      marginBottom: spacing.s,
-    },
-    cardBadge: {
-      position: 'absolute',
-      right: 0,
-      top: 0,
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    illustration: {
-      width: '100%',
-      alignItems: 'center',
-      paddingVertical: spacing.s,
-      marginBottom: spacing.s,
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: 18,
-    },
-    image: {
-      width: 220,
-      height: 160,
-    },
-    cardTitle: {
-      fontSize: 16,
-      lineHeight: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-      marginTop: spacing.s,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.m,
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.body,
-      textAlign: 'center',
-    },
-    expiresText: {
-      marginTop: -spacing.xs,
-      marginBottom: spacing.s,
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    resendRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    resendHint: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    resendLink: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    resendLinkDisabled: {
-      color: colors.muted,
-    },
-    devBox: {
-      width: '100%',
-      marginTop: spacing.xs,
-      marginBottom: spacing.s,
-      padding: spacing.s,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.primarySoft,
-    },
-    devTitle: {
-      fontSize: 11,
-      lineHeight: 15,
-      fontFamily: fonts.bold,
-      color: colors.primaryDark,
-      marginBottom: 4,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-    },
-    devText: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.text,
-    },
-    primaryAction: {
-      width: '100%',
-    },
-    error: {
-      marginTop: spacing.s,
-      color: colors.danger,
-      fontFamily: fonts.regular,
+    primary: {
+      marginTop: spacing.l,
     },
   });

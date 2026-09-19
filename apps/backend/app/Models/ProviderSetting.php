@@ -75,14 +75,6 @@ class ProviderSetting extends Model
         'reloadly_giftcards_base_url',
         'reloadly_giftcards_audience',
         'reloadly_giftcards_timeout_seconds',
-        'circle_enabled',
-        'circle_api_key',
-        'circle_base_url',
-        'circle_timeout_seconds',
-        'circle_environment',
-        'circle_entity_secret_hex',
-        'circle_wallet_set_id',
-        'circle_account_type',
     ];
 
     protected function casts(): array
@@ -103,8 +95,6 @@ class ProviderSetting extends Model
             'reloadly_timeout_seconds' => 'integer',
             'reloadly_giftcards_enabled' => 'boolean',
             'reloadly_giftcards_timeout_seconds' => 'integer',
-            'circle_enabled' => 'boolean',
-            'circle_timeout_seconds' => 'integer',
         ];
     }
 
@@ -164,11 +154,6 @@ class ProviderSetting extends Model
             'reloadly_giftcards_base_url' => 'https://giftcards-sandbox.reloadly.com',
             'reloadly_giftcards_audience' => 'https://giftcards-sandbox.reloadly.com',
             'reloadly_giftcards_timeout_seconds' => 20,
-            'circle_enabled' => true,
-            'circle_base_url' => 'https://api.circle.com/v1/w3s',
-            'circle_timeout_seconds' => 25,
-            'circle_environment' => 'sandbox',
-            'circle_account_type' => 'EOA',
         ];
 
         foreach ($optionalDefaults as $column => $value) {

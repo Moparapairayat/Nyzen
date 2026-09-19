@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, Chip, Input, TopBar, fonts, spacing } from '../../../components/ui';
@@ -35,7 +35,7 @@ type AirtimeCountry = {
   currency_code: string | null;
 };
 
-const operatorColors = ['#2563EB', '#F97316', '#EF4444', '#10B981', '#8B5CF6', '#0EA5E9'];
+const operatorColors = ['#2563EB', '#F97316', '#EF4444', '#10B981', '#15C0A9', '#0EA5E9'];
 
 const fallbackQuickAmounts = ['20', '50', '100', '200', '500'];
 const recentNumbers = ['+880 1711 220 334', '+880 1812 330 221', '+880 1910 440 114'];
@@ -641,7 +641,7 @@ export function AirtimeRechargeScreen() {
             style={styles.iconButton}
             onPress={() => navigation.navigate('AirtimeRechargeHistoryScreen')}
           >
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -654,7 +654,7 @@ export function AirtimeRechargeScreen() {
               <Text style={styles.heroCaption}>Instant recharge in seconds</Text>
             </View>
             <View style={styles.heroIcon}>
-              <Ionicons name="phone-portrait-outline" size={20} color={colors.white} />
+              <AppIcon ionicon="phone-portrait-outline" size={20} color={colors.white} />
             </View>
           </View>
         </LinearGradient>
@@ -679,7 +679,7 @@ export function AirtimeRechargeScreen() {
               >
                 <Text style={styles.countryPickerFlag}>{getCountryFlagEmoji(selectedCountryCode)}</Text>
                 <Text style={styles.countryPickerText}>{selectedDialCode}</Text>
-                <Ionicons name="chevron-down" size={16} color={colors.body} />
+                <AppIcon ionicon="chevron-down" size={16} color={colors.body} />
               </Pressable>
             }
             helperText={selectedCountryMeta}
@@ -758,7 +758,7 @@ export function AirtimeRechargeScreen() {
                   ) : null}
                   {isSelected ? (
                     <View style={styles.operatorSelectedBadge}>
-                      <Ionicons name="checkmark" size={12} color={colors.white} />
+                      <AppIcon ionicon="checkmark" size={12} color={colors.white} />
                     </View>
                   ) : null}
                   <View
@@ -774,7 +774,7 @@ export function AirtimeRechargeScreen() {
                         resizeMode="contain"
                       />
                     ) : (
-                      <Ionicons name="cellular" size={18} color={operator.color} />
+                      <AppIcon ionicon="cellular" size={18} color={operator.color} />
                     )}
                   </View>
                   <Text style={styles.operatorName} numberOfLines={2}>
@@ -1024,7 +1024,7 @@ export function AirtimeRechargeScreen() {
             <View style={styles.countryPickerHeader}>
               <Text style={styles.countryPickerTitle}>Select Country</Text>
               <Pressable onPress={() => setIsCountryPickerOpen(false)}>
-                <Ionicons name="close" size={20} color={colors.body} />
+                <AppIcon ionicon="close" size={20} color={colors.body} />
               </Pressable>
             </View>
             <Input
@@ -1061,7 +1061,7 @@ export function AirtimeRechargeScreen() {
                       </View>
                     </View>
                     {isSelected ? (
-                      <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
+                      <AppIcon ionicon="checkmark-circle" size={18} color={colors.primary} />
                     ) : null}
                   </Pressable>
                 );
@@ -1216,13 +1216,13 @@ const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadow
       paddingHorizontal: spacing.s,
       paddingVertical: 4,
       borderRadius: 999,
-      backgroundColor: isDark ? colors.primarySoft : '#EEF2FF',
+      backgroundColor: isDark ? colors.primarySoft : '#F4F9F9',
       borderWidth: 1,
-      borderColor: isDark ? colors.border : '#C7D2FE',
+      borderColor: isDark ? colors.border : '#D9ECE9',
     },
     operatorProductBadgeData: {
       backgroundColor: isDark ? '#183B3A' : '#E8FFF7',
-      borderColor: isDark ? '#2BB673' : '#9BE3C5',
+      borderColor: isDark ? colors.success : '#9BE3C5',
     },
     operatorProductBadgeText: {
       fontFamily: fonts.bold,

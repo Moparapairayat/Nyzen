@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, ReceiptActions, SuccessDetailsCard, TopBar, buildSuccessDetails, fonts, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
@@ -80,7 +80,7 @@ export function InvestmentSuccessScreen() {
       <TopBar title="Investment" subtitle="Activated" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconWrap}>
-          <Ionicons name="checkmark-circle" size={60} color={colors.success} />
+          <AppIcon ionicon="checkmark-circle" size={60} color={colors.success} />
         </View>
         <Text style={styles.title}>Investment Activated</Text>
         <Text style={styles.subtitle}>

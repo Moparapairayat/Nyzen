@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -181,11 +181,11 @@ export function RequestMoneyApproveScreen() {
 
           <View style={styles.heroPillRow}>
             <View style={styles.heroPill}>
-              <Ionicons name="time-outline" size={13} color={colors.white} />
+              <AppIcon ionicon="time-outline" size={13} color={colors.white} />
               <Text style={styles.heroPillText}>{request.expires_at ? formatDateText(request.expires_at) : 'Open request'}</Text>
             </View>
             <View style={styles.heroPill}>
-              <Ionicons name="document-text-outline" size={13} color={colors.white} />
+              <AppIcon ionicon="document-text-outline" size={13} color={colors.white} />
               <Text style={styles.heroPillText}>{request.status}</Text>
             </View>
           </View>
@@ -254,7 +254,7 @@ export function RequestMoneyApproveScreen() {
 
           {walletSummaryQuery.isSuccess && walletCurrency !== requestCurrency ? (
             <View style={styles.infoRow}>
-              <Ionicons name="swap-horizontal-outline" size={16} color={colors.primary} />
+              <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.primary} />
               <Text style={styles.infoText}>
                 Your wallet is in {walletCurrency}. NyZen will convert this request amount at the live rate when you approve it.
               </Text>
@@ -263,7 +263,7 @@ export function RequestMoneyApproveScreen() {
 
           {insufficientBalance ? (
             <View style={styles.warningRow}>
-              <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
+              <AppIcon ionicon="alert-circle-outline" size={16} color={colors.danger} />
               <Text style={styles.warningText}>You need more balance before this request can be approved.</Text>
             </View>
           ) : null}

@@ -1,12 +1,26 @@
+import type { AppIconName } from '../../../components/ui/AppIcon';
+
 type ProcessingOutcome = {
   nextScreen: string;
   nextParams?: Record<string, any>;
+};
+
+/** What is being paid, shown while the task runs. */
+export type ProcessingSummary = {
+  amount: string;
+  /** Who receives it; shown with an avatar. */
+  name?: string;
+  avatarUrl?: string;
+  /** Shown instead of a name, e.g. "Electricity bill". */
+  caption?: string;
 };
 
 type ProcessingTask = {
   title: string;
   subtitle?: string;
   accent?: string;
+  icon?: AppIconName;
+  summary?: ProcessingSummary;
   steps: string[];
   minDurationMs?: number;
   execute: () => Promise<ProcessingOutcome>;

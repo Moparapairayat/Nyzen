@@ -25,6 +25,10 @@ type RouteParams = {
   amount?: number;
   charge?: number;
   payable?: number;
+  inputAmount?: number;
+  inputCurrency?: string;
+  creditCurrency?: string;
+  payableCurrency?: string;
   method?: AddMoneyMethod;
 };
 
@@ -73,12 +77,16 @@ export function MyWebViewScreen() {
       navigation.replace('AddMoneyReviewScreen', {
         method,
         amount,
+        inputAmount: params.inputAmount,
+        inputCurrency: params.inputCurrency,
+        creditCurrency: params.creditCurrency,
+        payableCurrency: params.payableCurrency,
         charge,
         payable,
         errorMessage,
       });
     },
-    [amount, charge, method, navigation, payable],
+    [amount, charge, method, navigation, params.creditCurrency, params.inputAmount, params.inputCurrency, params.payableCurrency, payable],
   );
 
   const routeToSuccess = useCallback(

@@ -1,498 +1,797 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, Chip, Input, TopBar, fonts, spacing } from '../../../components/ui';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { UserAvatar, fonts, radius, spacing } from '../../../components/ui';
+import { useAuth } from '../../../auth/AuthProvider';
+import { useTheme } from '../../../hooks/useTheme';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
-import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
-import { useTheme } from '../../../hooks/useTheme';
+import {
+  CurrencyCode,
+  formatCurrencyAmount,
+  getCurrencySnapshot,
+  getCurrencySymbol,
+  subscribeCurrency,
+} from '../../../services/currencyStore';
 
 type Recipient = {
   name: string;
   phone: string;
   identifier?: string;
   username?: string;
+  avatar_url?: string;
   is_favorite?: boolean;
   is_verified?: boolean;
 };
 
-const amountOptions = ['10', '20', '50', '100', '200', '500'];
+type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
+
+const CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+
+const CURRENCY_NAMES: Record<string, string> = {
+  USD: 'US Dollar',
+  EUR: 'Euro',
+  GBP: 'British Pound',
+  BDT: 'Bangladeshi Taka',
+};
+
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'] as const;
+
+// Ruler geometry: one tick per step, a label every fifth tick.
+const TICK_GAP = 14;
+const RULER_TICKS = 200;
+
+/** Amount a single ruler tick is worth, scaled to the currency's size. */
+function rulerStep(currency: string): number {
+  return currency === 'BDT' ? 100 : 10;
+}
+
+function flagForCurrency(currency: string): string {
+  const code = currency.slice(0, 2).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return '';
+  return String.fromCodePoint(...[...code].map((char) => 127397 + char.charCodeAt(0)));
+}
 
 export function SendMoneyAmountScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const { colors, isDark, shadows } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark, shadows), [colors, isDark, shadows]);
+  const { session } = useAuth();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const { width: screenWidth } = useWindowDimensions();
+  const sessionUserId = String(session?.user?.id ?? 'guest');
+  const activeCurrency = useSyncExternalStore(subscribeCurrency, getCurrencySnapshot, getCurrencySnapshot);
 
   const recipient: Recipient = route.params?.recipient ?? { name: 'Recipient', phone: '' };
   const recipientIdentifier = String(
     route.params?.recipientIdentifier ?? recipient.identifier ?? recipient.phone ?? '',
   ).trim();
   const recipientDisplayIdentifier = String(recipient.identifier ?? recipient.phone ?? '').trim();
-  const initialAmount = String(route.params?.initialAmount ?? '').trim();
-  const initialNote = String(route.params?.initialNote ?? '').trim();
 
-  const { data: walletSummaryData } = useQuery({
-    queryKey: ['wallet-summary'],
-    queryFn: () => userService.getWalletSummary(),
-  });
-
-  const activeCurrency = getActiveCurrency();
-  const [amountInput, setAmountInput] = useState(initialAmount || '0');
-  const [note, setNote] = useState(initialNote);
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    CURRENCIES.includes(route.params?.currency) ? route.params.currency : activeCurrency,
+  );
+  const [amountInput, setAmountInput] = useState(String(route.params?.initialAmount ?? '').trim());
+  const [note, setNote] = useState(String(route.params?.initialNote ?? '').trim());
+  const [noteOpen, setNoteOpen] = useState(Boolean(route.params?.initialNote));
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [preview, setPreview] = useState<Record<string, any> | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
+  const [isContinuing, setIsContinuing] = useState(false);
 
-  const availableBalance = Number(walletSummaryData?.wallet?.available_balance ?? 0);
-  const amountValue = useMemo(() => {
-    const value = Number(amountInput);
-    return Number.isFinite(value) ? value : 0;
-  }, [amountInput]);
+  const rulerRef = useRef<ScrollView>(null);
+  const draggingRuler = useRef(false);
+
+  const summaryQuery = useQuery({
+    queryKey: ['wallet-summary', sessionUserId, activeCurrency],
+    queryFn: () => userService.getWalletSummary(),
+  });
+  const balances = useMemo(() => {
+    const rows: any[] = Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : [];
+    const map: Record<string, number> = {};
+    rows.forEach((row) => {
+      map[String(row?.currency ?? '').toUpperCase()] = Number(row?.available_balance ?? row?.balance ?? 0) || 0;
+    });
+    return map;
+  }, [summaryQuery.data?.wallets]);
+  const availableBalance = balances[currency] ?? 0;
+
+  const amountValue = Number(amountInput) || 0;
+  const overBalance = amountValue > availableBalance;
+  const step = rulerStep(currency);
 
   const quote = preview?.quote ?? {};
-  const safety = preview?.safety ?? {};
-  const quoteCurrency = String(quote.currency ?? activeCurrency).trim().toUpperCase() || activeCurrency;
-  const fee = Number(quote.fee ?? 0);
-  const totalDebit = Number(quote.total_debit ?? amountValue + fee);
-  const receiverGets = Number(quote.receiver_gets ?? amountValue);
-  const receiverCurrency = String(quote.receiver_currency ?? quoteCurrency).trim().toUpperCase() || quoteCurrency;
-  const fxRateLabel =
-    String(quote.fx_rate_label ?? '').trim() || `1 ${quoteCurrency} = 1 ${receiverCurrency}`;
-  const canSend = quote.can_send !== false;
+  const warnings: string[] = Array.isArray(preview?.safety?.warnings) ? preview.safety.warnings : [];
+  const fee = Number(quote.fee ?? 0) || 0;
+  const receiverGets = Number(quote.receiver_gets ?? amountValue) || 0;
+  const receiverCurrency = String(quote.receiver_currency ?? currency).toUpperCase() as CurrencyCode;
 
+  // Fee and safety check shortly after the amount settles.
   useEffect(() => {
-    if (!recipientIdentifier) return;
-    if (!Number.isFinite(amountValue) || amountValue <= 0) {
-      setPreview(null);
-      setPreviewError(null);
+    setPreview(null);
+    setPreviewError(null);
+    if (!recipientIdentifier || amountValue <= 0 || overBalance) {
+      setIsPreviewing(false);
       return;
     }
-
     let cancelled = false;
+    setIsPreviewing(true);
     const timer = setTimeout(async () => {
       try {
-        setIsPreviewing(true);
-        setPreviewError(null);
         const data = await userService.getWalletTransferPreview({
           recipient: recipientIdentifier,
           amount: amountValue,
-          currency: activeCurrency,
+          currency,
         });
-        if (cancelled) return;
-        setPreview(data ?? {});
+        if (!cancelled) setPreview(data ?? {});
       } catch (error) {
-        if (cancelled) return;
-        setPreview(null);
-        setPreviewError(extractApiErrorMessage(error, 'Unable to fetch transfer preview.'));
+        if (!cancelled) setPreviewError(extractApiErrorMessage(error, 'Unable to check this transfer.'));
       } finally {
         if (!cancelled) setIsPreviewing(false);
       }
     }, 420);
-
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [recipientIdentifier, amountValue, activeCurrency]);
+  }, [recipientIdentifier, amountValue, currency, overBalance]);
 
-  const setAmountFromQuickChip = (value: string) => {
-    const clean = String(value).trim();
-    if (!clean) return;
-    setAmountInput(clean);
+  // Keep the ruler under the amount when it is typed on the keypad.
+  useEffect(() => {
+    if (draggingRuler.current) return;
+    const x = Math.min(amountValue / step, RULER_TICKS) * TICK_GAP;
+    rulerRef.current?.scrollTo({ x, animated: true });
+  }, [amountValue, step]);
+
+  const onRulerScroll = (offsetX: number) => {
+    if (!draggingRuler.current) return;
+    const ticks = Math.max(0, Math.min(RULER_TICKS, Math.round(offsetX / TICK_GAP)));
+    const next = ticks * step;
+    setAmountInput(next > 0 ? String(next) : '');
   };
 
-  const appendDigit = (digit: string) => {
-    setAmountInput((prev) => {
-      const current = prev === '0' ? '' : prev;
-      const next = `${current}${digit}`;
-      return next.length > 12 ? current || '0' : next;
+  const pressKey = (key: (typeof KEYS)[number]) => {
+    setAmountInput((value) => {
+      if (key === 'back') return value.slice(0, -1);
+      if (key === '.') return value.includes('.') ? value : `${value || '0'}.`;
+      const [whole, fraction] = value.split('.');
+      if (fraction !== undefined && fraction.length >= 2) return value;
+      if (fraction === undefined && whole.length >= 9) return value;
+      if (value === '0') return key;
+      return value + key;
     });
   };
 
-  const appendDot = () => {
-    setAmountInput((prev) => {
-      if (prev.includes('.')) return prev;
-      return `${prev || '0'}.`;
-    });
+  const canContinue = amountValue > 0 && !overBalance && !isPreviewing && !previewError && quote.can_send !== false;
+
+  const onContinue = async () => {
+    if (!recipientIdentifier) {
+      setPreviewError('Choose who to send to first.');
+      return;
+    }
+    setIsContinuing(true);
+    try {
+      const latest =
+        preview ??
+        (await userService.getWalletTransferPreview({ recipient: recipientIdentifier, amount: amountValue, currency }));
+      const latestQuote = latest?.quote ?? {};
+      if (latestQuote.can_send === false) {
+        setPreviewError(
+          String(latest?.safety?.message ?? '').trim() || 'This transfer is blocked by safety rules. Try a lower amount.',
+        );
+        return;
+      }
+      navigation.navigate('SendMoneyReviewScreen', {
+        recipient,
+        recipientIdentifier,
+        amount: Number(latestQuote.amount ?? amountValue).toFixed(2),
+        note,
+        quote: { currency, ...latestQuote },
+        safety: latest?.safety ?? {},
+      });
+    } catch (error) {
+      setPreviewError(extractApiErrorMessage(error, 'Unable to check this transfer right now.'));
+    } finally {
+      setIsContinuing(false);
+    }
   };
 
-  const backspace = () => {
-    setAmountInput((prev) => {
-      const next = prev.slice(0, -1);
-      return next.length ? next : '0';
-    });
-  };
-
-  const clearAmount = () => setAmountInput('0');
-
-  const keypadRows = [
-    ['1', '2', '3'],
-    ['4', '5', '6'],
-    ['7', '8', '9'],
-  ];
+  const symbol = getCurrencySymbol(currency);
+  const rulerPad = screenWidth / 2 - spacing.m;
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Send Money" subtitle="Step 2 of 3" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card>
-          <Text style={styles.sectionTitle}>Recipient</Text>
-          <View style={styles.recipientRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{recipient.name.split(' ').map((n) => n[0]).join('')}</Text>
+      <View style={styles.header}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={6}
+        >
+          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+        <Text style={styles.headerTitle}>Send Money</Text>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => navigation.navigate('SendMoneyHistoryScreen')}
+          accessibilityRole="button"
+          accessibilityLabel="Send history"
+          hitSlop={6}
+        >
+          <AppIcon name="history" size={20} color={colors.text} weight="regular" />
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={styles.recipientCard}>
+          <UserAvatar
+            user={{ avatar: recipient.avatar_url }}
+            name={recipient.name}
+            size={48}
+            imageSize={48}
+            preferInitials
+          />
+          <View style={styles.recipientText}>
+            <View style={styles.recipientNameRow}>
+              <Text style={styles.recipientName} numberOfLines={1}>
+                {recipient.name}
+              </Text>
+              {recipient.is_verified ? <AppIcon name="shieldCheck" size={16} color={colors.success} weight="fill" /> : null}
             </View>
-            <View style={styles.recipientInfo}>
-              <Text style={styles.recipientName}>{recipient.name}</Text>
-              <Text style={styles.recipientPhone}>{recipientDisplayIdentifier || 'Identifier unavailable'}</Text>
-              <View style={styles.recipientBadges}>
-                {recipient.is_verified ? (
-                  <View style={styles.verifiedBadge}>
-                    <Ionicons name="checkmark-circle" size={12} color={colors.success} />
-                    <Text style={styles.verifiedText}>Verified</Text>
-                  </View>
-                ) : null}
-                {recipient.is_favorite ? <Chip label="Favorite" selected={false} /> : null}
-              </View>
-            </View>
+            <Text style={styles.recipientId} numberOfLines={1}>
+              {recipientDisplayIdentifier || 'No identifier'}
+            </Text>
           </View>
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Enter Amount</Text>
-          <View style={styles.amountDisplayWrap}>
-            <Text style={styles.amountCurrency}>{quoteCurrency}</Text>
-            <Text style={styles.amountDisplay}>{amountInput}</Text>
-          </View>
-          <Text style={styles.balanceText}>
-            Available balance: {formatCurrencyAmount(availableBalance, activeCurrency)}
-          </Text>
-
-          <View style={styles.chipRow}>
-            {amountOptions.map((value) => (
-              <Chip
-                key={value}
-                label={formatCurrencyAmount(value, activeCurrency)}
-                selected={Number(value) === Number(amountInput)}
-                onPress={() => setAmountFromQuickChip(value)}
-              />
-            ))}
-          </View>
-
-          <View style={styles.keypadWrap}>
-            {keypadRows.map((row, idx) => (
-              <View key={`row-${idx}`} style={styles.keypadRow}>
-                {row.map((digit) => (
-                  <Pressable key={digit} style={styles.keypadKey} onPress={() => appendDigit(digit)}>
-                    <Text style={styles.keypadKeyText}>{digit}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ))}
-            <View style={styles.keypadRow}>
-              <Pressable style={styles.keypadKey} onPress={appendDot}>
-                <Text style={styles.keypadKeyText}>.</Text>
-              </Pressable>
-              <Pressable style={styles.keypadKey} onPress={() => appendDigit('0')}>
-                <Text style={styles.keypadKeyText}>0</Text>
-              </Pressable>
-              <Pressable style={styles.keypadKey} onPress={backspace}>
-                <Ionicons name="backspace-outline" size={20} color={colors.text} />
-              </Pressable>
-            </View>
-          </View>
-
-          <Pressable style={styles.clearRow} onPress={clearAmount}>
-            <Ionicons name="close-circle-outline" size={14} color={colors.muted} />
-            <Text style={styles.clearText}>Clear amount</Text>
+          <Pressable
+            style={styles.editButton}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('SendMoneyScreen'))}
+            accessibilityRole="button"
+            accessibilityLabel="Change recipient"
+          >
+            <AppIcon name="edit" size={14} color={colors.text} weight="regular" />
+            <Text style={styles.editText}>Edit</Text>
           </Pressable>
+        </View>
 
-          <Input label="Note (optional)" placeholder="Add a note" value={note} onChangeText={setNote} />
-        </Card>
+        <Text style={styles.enterLabel}>Enter amount</Text>
+        <Text
+          style={[styles.amountText, !amountInput && styles.amountPlaceholder, overBalance && styles.amountError]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          accessibilityLabel={`Amount ${amountInput || '0'} ${currency}`}
+        >
+          {symbol}
+          {amountInput || '0'}
+        </Text>
+        <View style={styles.quoteLine}>
+          {overBalance ? (
+            <Text style={styles.errorText}>More than your {currency} balance</Text>
+          ) : previewError ? (
+            <Text style={styles.errorText}>{previewError}</Text>
+          ) : isPreviewing ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : amountValue > 0 ? (
+            <Text style={styles.quoteText}>
+              Fee {formatCurrencyAmount(fee, currency)} · {recipient.name.split(' ')[0]} gets{' '}
+              {formatCurrencyAmount(receiverGets, receiverCurrency)}
+            </Text>
+          ) : (
+            <Text style={styles.quoteText}>Type an amount or slide the ruler</Text>
+          )}
+        </View>
 
-        {previewError ? <Text style={styles.errorText}>{previewError}</Text> : null}
-        {Array.isArray(safety?.warnings) && safety.warnings.length > 0 ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Safety Hint</Text>
-            {safety.warnings.map((warning: string, idx: number) => (
-              <View key={`warning-${idx}`} style={styles.warningRow}>
-                <Text style={styles.warningBullet}>•</Text>
-                <Text style={styles.warningText}>{warning}</Text>
-              </View>
-            ))}
-          </Card>
+        <View style={styles.rulerWrap}>
+          <ScrollView
+            ref={rulerRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: rulerPad }}
+            scrollEventThrottle={16}
+            onScrollBeginDrag={() => {
+              draggingRuler.current = true;
+            }}
+            onScroll={(event) => onRulerScroll(event.nativeEvent.contentOffset.x)}
+            onMomentumScrollEnd={() => {
+              draggingRuler.current = false;
+            }}
+            onScrollEndDrag={(event) => {
+              onRulerScroll(event.nativeEvent.contentOffset.x);
+              // A drag without a fling ends here; one with a fling ends on momentum.
+              if (!event.nativeEvent.velocity || Math.abs(event.nativeEvent.velocity.x) < 0.05) {
+                draggingRuler.current = false;
+              }
+            }}
+            accessibilityLabel="Amount ruler"
+          >
+            {Array.from({ length: RULER_TICKS + 1 }, (_, index) => {
+              const major = index % 5 === 0;
+              return (
+                <View key={index} style={styles.tickSlot}>
+                  <View style={[styles.tick, major && styles.tickMajor]} />
+                  {major ? (
+                    <Text style={styles.tickLabel} numberOfLines={1}>
+                      {index * step}
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </ScrollView>
+          <View pointerEvents="none" style={styles.rulerMarker} />
+        </View>
+
+        <Pressable
+          style={({ pressed }) => [styles.sourceCard, pressed && styles.pressed]}
+          onPress={() => setPickerOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Send from your ${currency} balance. Change`}
+        >
+          <View style={styles.sourceFlag}>
+            <Text style={styles.sourceFlagText}>{flagForCurrency(currency)}</Text>
+          </View>
+          <View style={styles.sourceText}>
+            <Text style={styles.sourceAmount}>{formatCurrencyAmount(availableBalance, currency)}</Text>
+            <Text style={styles.sourceLabel}>{currency} balance</Text>
+          </View>
+          <View style={styles.sourceChevron}>
+            <AppIcon name="chevronDown" size={16} color={colors.text} weight="bold" />
+          </View>
+        </Pressable>
+
+        {noteOpen ? (
+          <View style={styles.noteBox}>
+            <AppIcon name="edit" size={16} color={colors.muted} weight="regular" />
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              placeholder="What's it for?"
+              placeholderTextColor={colors.muted}
+              style={styles.noteInput}
+              maxLength={120}
+              autoFocus={!note}
+            />
+          </View>
+        ) : (
+          <Pressable style={styles.noteLink} onPress={() => setNoteOpen(true)} accessibilityRole="button" hitSlop={8}>
+            <AppIcon name="addMoney" size={14} color={colors.primary} weight="bold" />
+            <Text style={styles.noteLinkText}>Add a note</Text>
+          </Pressable>
+        )}
+
+        {warnings.length ? (
+          <View style={styles.warningBox}>
+            <AppIcon name="warning" size={16} color={colors.warning} weight="fill" />
+            <Text style={styles.warningText}>{warnings[0]}</Text>
+          </View>
         ) : null}
+
+        <Pressable
+          style={({ pressed }) => [styles.sendButton, !canContinue && styles.sendButtonDisabled, pressed && canContinue && styles.pressed]}
+          onPress={onContinue}
+          disabled={!canContinue || isContinuing}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canContinue }}
+        >
+          {isContinuing ? <ActivityIndicator color={colors.white} /> : <Text style={styles.sendButtonText}>Send Money</Text>}
+        </Pressable>
+
+        <View style={styles.keypad}>
+          {KEYS.map((key) => (
+            <Pressable
+              key={key}
+              style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+              onPress={() => pressKey(key)}
+              accessibilityRole="button"
+              accessibilityLabel={key === 'back' ? 'Delete' : key}
+            >
+              {key === 'back' ? (
+                <AppIcon name="backspace" size={24} color={colors.text} weight="regular" />
+              ) : (
+                <Text style={styles.keyText}>{key === '.' ? '·' : key}</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
       </ScrollView>
 
-      <View style={styles.stickyPreview}>
-        <View style={styles.previewRow}>
-          <Text style={styles.previewLabel}>You send</Text>
-          <Text style={styles.previewValue}>{formatCurrencyAmount(amountValue || 0, quoteCurrency as any)}</Text>
+      <Modal visible={pickerOpen} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setPickerOpen(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable style={styles.backdrop} onPress={() => setPickerOpen(false)} accessibilityLabel="Close" />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Send from</Text>
+            {CURRENCIES.map((code) => {
+              const selected = code === currency;
+              const balance = balances[code] ?? 0;
+              return (
+                <Pressable
+                  key={code}
+                  style={[styles.sheetRow, selected && styles.sheetRowSelected]}
+                  onPress={() => {
+                    setCurrency(code);
+                    setPickerOpen(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={styles.sheetFlag}>{flagForCurrency(code)}</Text>
+                  <View style={styles.sheetText}>
+                    <Text style={styles.sheetName}>{CURRENCY_NAMES[code]}</Text>
+                    <Text style={styles.sheetBalance}>{formatCurrencyAmount(balance, code)}</Text>
+                  </View>
+                  {selected ? <AppIcon name="checkCircle" size={22} color={colors.primary} weight="fill" /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-        <View style={styles.previewRow}>
-          <Text style={styles.previewLabel}>Fee</Text>
-          <Text style={styles.previewValue}>{formatCurrencyAmount(fee || 0, quoteCurrency as any)}</Text>
-        </View>
-        <View style={styles.previewRow}>
-          <Text style={styles.previewLabel}>Receiver gets</Text>
-          <Text style={styles.previewValue}>{formatCurrencyAmount(receiverGets || 0, receiverCurrency as any)}</Text>
-        </View>
-        <Text style={styles.fxText}>{fxRateLabel}</Text>
-
-        <Button
-          label={isPreviewing ? 'Checking...' : 'Continue'}
-          disabled={isPreviewing}
-          onPress={async () => {
-            if (!recipientIdentifier) {
-              setPreviewError('Recipient is required.');
-              return;
-            }
-            if (!Number.isFinite(amountValue) || amountValue <= 0) {
-              setPreviewError('Enter a valid amount.');
-              return;
-            }
-
-            try {
-              setPreviewError(null);
-              let latestPreview = preview;
-              if (!latestPreview) {
-                latestPreview = await userService.getWalletTransferPreview({
-                  recipient: recipientIdentifier,
-                  amount: amountValue,
-                  currency: activeCurrency,
-                });
-              }
-              const latestQuote = latestPreview?.quote ?? {};
-              const latestSafety = latestPreview?.safety ?? {};
-              if (latestQuote.can_send === false) {
-                const blockedMessage =
-                  String(latestSafety?.message ?? '').trim() ||
-                  'Transfer is blocked by safety rules. Try a lower amount or retry later.';
-                setPreviewError(blockedMessage);
-                return;
-              }
-
-              navigation.navigate('SendMoneyReviewScreen', {
-                recipient,
-                recipientIdentifier,
-                amount: String(Number(latestQuote.amount ?? amountValue).toFixed(2)),
-                note,
-                quote: latestQuote,
-                safety: latestSafety,
-              });
-            } catch (error: any) {
-              setPreviewError(extractApiErrorMessage(error, 'Unable to validate transfer right now.'));
-            }
-          }}
-        />
-      </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-type ThemeShadows = typeof import('../../../components/ui/theme').lightShadows;
-
-const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadows) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
-    content: {
-      padding: spacing.m,
-      paddingBottom: 290,
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
     },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    recipientRow: {
+    header: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s,
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
     },
-    avatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.borderLight,
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    avatarText: {
+    headerTitle: {
+      fontSize: 17,
       fontFamily: fonts.bold,
       color: colors.text,
-      fontSize: 12,
     },
-    recipientInfo: {
-      flex: 1,
+    content: {
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.l,
     },
-    recipientName: {
-      fontFamily: fonts.bold,
-      color: colors.text,
-      fontSize: 14,
-    },
-    recipientPhone: {
+    recipientCard: {
       marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    recipientBadges: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.xs,
+      gap: spacing.s + 4,
+      padding: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    verifiedBadge: {
+    recipientText: {
+      flex: 1,
+    },
+    recipientNameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    recipientName: {
+      flexShrink: 1,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    recipientId: {
+      marginTop: 2,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    editButton: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: 'rgba(43,182,115,0.35)',
-      backgroundColor: 'rgba(43,182,115,0.12)',
-      paddingHorizontal: spacing.xs + 2,
-      paddingVertical: 2,
+      paddingHorizontal: spacing.s + 2,
+      height: 32,
+      borderRadius: radius.m,
+      backgroundColor: colors.surfaceAlt,
     },
-    verifiedText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      color: colors.success,
-    },
-    amountDisplayWrap: {
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      borderRadius: 14,
-      padding: spacing.m,
-      marginBottom: spacing.s,
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      gap: spacing.s,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.white,
-    },
-    amountCurrency: {
-      fontFamily: fonts.bold,
+    editText: {
       fontSize: 13,
-      color: colors.body,
-    },
-    amountDisplay: {
-      flex: 1,
       fontFamily: fonts.bold,
-      fontSize: 30,
       color: colors.text,
     },
-    balanceText: {
+    enterLabel: {
+      marginTop: spacing.l,
+      textAlign: 'center',
+      fontSize: 13,
       fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-      marginBottom: spacing.s,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      marginBottom: spacing.s,
-    },
-    keypadWrap: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.xs,
-      gap: spacing.xs,
-    },
-    keypadRow: {
-      flexDirection: 'row',
-      gap: spacing.xs,
-    },
-    keypadKey: {
-      flex: 1,
-      minHeight: 44,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: isDark ? colors.surface : colors.white,
-    },
-    keypadKeyText: {
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      color: colors.text,
-    },
-    clearRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.xs,
-      marginBottom: spacing.s,
-    },
-    clearText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
       color: colors.muted,
     },
-    stickyPreview: {
-      position: 'absolute',
-      left: spacing.m,
-      right: spacing.m,
-      bottom: spacing.m,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      backgroundColor: isDark ? colors.surface : colors.white,
-      padding: spacing.m,
-      ...shadows.lift,
-      gap: spacing.xs,
-    },
-    previewRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
-    previewLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    previewValue: {
+    amountText: {
+      marginTop: 2,
+      textAlign: 'center',
+      fontSize: 48,
       fontFamily: fonts.bold,
-      fontSize: 13,
       color: colors.text,
+      letterSpacing: -0.5,
     },
-    fxText: {
-      fontFamily: fonts.regular,
-      fontSize: 11,
+    amountPlaceholder: {
       color: colors.muted,
-      marginBottom: spacing.s,
     },
-    errorText: {
-      marginBottom: spacing.s,
-      fontFamily: fonts.regular,
-      fontSize: 12,
+    amountError: {
       color: colors.danger,
     },
-    warningRow: {
+    quoteLine: {
+      minHeight: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quoteText: {
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.body,
+      textAlign: 'center',
+    },
+    errorText: {
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.danger,
+      textAlign: 'center',
+    },
+    rulerWrap: {
+      marginTop: spacing.s,
+      marginHorizontal: -spacing.m,
+      height: 64,
+      justifyContent: 'center',
+    },
+    tickSlot: {
+      width: TICK_GAP,
+      height: 64,
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      paddingBottom: 22,
+    },
+    tick: {
+      width: 1.5,
+      height: 16,
+      borderRadius: 1,
+      backgroundColor: colors.border,
+    },
+    tickMajor: {
+      height: 28,
+      backgroundColor: colors.muted,
+    },
+    tickLabel: {
+      position: 'absolute',
+      top: 0,
+      width: 60,
+      textAlign: 'center',
+      fontSize: 11,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    rulerMarker: {
+      position: 'absolute',
+      left: '50%',
+      marginLeft: -1.5,
+      bottom: 16,
+      width: 3,
+      height: 38,
+      borderRadius: 2,
+      backgroundColor: colors.primary,
+    },
+    sourceCard: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    sourceFlag: {
+      width: 48,
+      height: 34,
+      borderRadius: radius.s,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: isDark ? colors.surfaceAlt : '#0E1B1F',
+    },
+    sourceFlagText: {
+      fontSize: 20,
+    },
+    sourceText: {
+      flex: 1,
+    },
+    sourceAmount: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    sourceLabel: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    sourceChevron: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+    },
+    noteLink: {
+      marginTop: spacing.s + 4,
+      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    noteLinkText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    noteBox: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      height: 46,
+      paddingHorizontal: spacing.m - 2,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    noteInput: {
+      flex: 1,
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.text,
+      paddingVertical: 0,
+    },
+    warningBox: {
+      marginTop: spacing.s + 4,
       flexDirection: 'row',
       alignItems: 'flex-start',
-      marginTop: spacing.xs,
-    },
-    warningBullet: {
-      width: 14,
-      fontFamily: fonts.bold,
-      color: colors.warning,
-      fontSize: 12,
-      lineHeight: 18,
+      gap: spacing.s,
+      padding: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FEF3C7',
     },
     warningText: {
       flex: 1,
-      fontFamily: fonts.regular,
       fontSize: 12,
-      color: colors.body,
-      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    sendButton: {
+      marginTop: spacing.m,
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    sendButtonDisabled: {
+      opacity: 0.45,
+    },
+    sendButtonText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    // Three keys a row on any width: fixed thirds with the slack spread between them.
+    keypad: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: spacing.s,
+    },
+    key: {
+      width: '31.5%',
+      height: 54,
+      borderRadius: radius.l,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: isDark ? colors.surface : colors.surfaceAlt,
+    },
+    keyPressed: {
+      backgroundColor: colors.primarySoft,
+    },
+    keyText: {
+      fontSize: 22,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    modalRoot: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: colors.backdrop,
+    },
+    sheet: {
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.m + 4,
+      paddingTop: spacing.s + 2,
+      paddingBottom: spacing.xl,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      width: 44,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      marginBottom: spacing.m,
+    },
+    sheetTitle: {
+      fontSize: 18,
+      fontFamily: fonts.bold,
+      color: colors.text,
+      marginBottom: spacing.s + 4,
+    },
+    sheetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.m - 4,
+      borderRadius: radius.l,
+      marginBottom: spacing.xs,
+    },
+    sheetRowSelected: {
+      backgroundColor: colors.primarySoft,
+    },
+    sheetFlag: {
+      fontSize: 26,
+    },
+    sheetText: {
+      flex: 1,
+    },
+    sheetName: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    sheetBalance: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
   });
-

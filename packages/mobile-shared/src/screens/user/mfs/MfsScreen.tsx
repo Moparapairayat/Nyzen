@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -278,7 +278,7 @@ export function MfsScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('MfsHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -292,7 +292,7 @@ export function MfsScreen() {
               <Text style={styles.heroCaption}>Select an MFS provider, enter the personal wallet number, and submit the transfer for secure processing.</Text>
             </View>
             <View style={styles.heroIcon}>
-              <Ionicons name="phone-portrait-outline" size={20} color={colors.white} />
+              <AppIcon ionicon="phone-portrait-outline" size={20} color={colors.white} />
             </View>
           </View>
         </LinearGradient>
@@ -345,7 +345,7 @@ export function MfsScreen() {
                   onPress={() => setSelectedProviderId(provider.id)}
                 >
                   <View style={[styles.providerIcon, { backgroundColor: `${tint}1A`, borderColor: tint }]}> 
-                    <Ionicons name={(provider.icon || 'phone-portrait-outline') as any} size={18} color={tint} />
+                    <AppIcon ionicon={(provider.icon || 'phone-portrait-outline') as any} size={18} color={tint} />
                   </View>
                   <Text style={styles.providerName}>{provider.name}</Text>
                   <Text style={styles.providerMeta}>{provider.location || 'Bangladesh'}</Text>

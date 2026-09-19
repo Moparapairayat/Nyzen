@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
@@ -22,16 +22,6 @@ type SelectedCoupon = {
   minSpend?: string;
 };
 
-type SelectedOffer = {
-  id: string;
-  title: string;
-  badge?: string;
-  reward?: string;
-  minSpend?: string;
-  claim_code?: string;
-  code?: string;
-};
-
 export function PaymentReviewScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -49,17 +39,6 @@ export function PaymentReviewScreen() {
         code: String(route.params.coupon.code ?? ''),
         title: String(route.params.coupon.title ?? ''),
         minSpend: route.params.coupon.minSpend ? String(route.params.coupon.minSpend) : undefined,
-      }
-    : null;
-  const selectedOffer: SelectedOffer | null = route.params?.offer
-    ? {
-        id: String(route.params.offer.id ?? ''),
-        title: String(route.params.offer.title ?? route.params.offer.heading ?? ''),
-        badge: route.params.offer.badge ? String(route.params.offer.badge) : undefined,
-        reward: route.params.offer.reward ? String(route.params.offer.reward) : undefined,
-        minSpend: route.params.offer.minSpend ? String(route.params.offer.minSpend) : undefined,
-        claim_code: route.params.offer.claim_code ? String(route.params.offer.claim_code) : undefined,
-        code: route.params.offer.code ? String(route.params.offer.code) : undefined,
       }
     : null;
   const [pin, setPin] = useState('');
@@ -98,20 +77,6 @@ export function PaymentReviewScreen() {
 
       try {
         setIsCheckingDiscount(true);
-        if (selectedOffer?.id) {
-          const preview = await userService.previewBenefitOffer(selectedOffer.id, {
-            amount: rawAmount,
-            merchant: merchantDisplay,
-            currency: activeCurrency,
-          });
-          if (!active) return;
-          const discount = Number(preview?.preview?.discount_amount ?? 0);
-          setDiscountAmount(Number.isFinite(discount) && discount > 0 ? discount : 0);
-          setDiscountCode(String(preview?.offer?.claim_code ?? preview?.offer?.code ?? selectedOffer.claim_code ?? selectedOffer.code ?? '').trim());
-          setDiscountLabel(String(preview?.offer?.title ?? selectedOffer.title).trim() || null);
-          return;
-        }
-
         if (selectedCoupon?.id) {
           const preview = await userService.applyBenefitCoupon(selectedCoupon.id, {
             amount: rawAmount,
@@ -140,9 +105,9 @@ export function PaymentReviewScreen() {
     return () => {
       active = false;
     };
-  }, [selectedCoupon, selectedOffer, rawAmount, merchantDisplay, activeCurrency]);
+  }, [selectedCoupon, rawAmount, merchantDisplay, activeCurrency]);
 
-  const hasDiscount = Boolean(selectedOffer || selectedCoupon);
+  const hasDiscount = Boolean(selectedCoupon);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -152,7 +117,7 @@ export function PaymentReviewScreen() {
           <Text style={styles.sectionTitle}>Merchant</Text>
           <View style={styles.merchantRow}>
             <View style={styles.merchantIcon}>
-              <Ionicons name="storefront-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="storefront-outline" size={18} color={colors.primary} />
             </View>
             <View>
               <Text style={styles.merchantName}>{merchant.name}</Text>
@@ -161,27 +126,12 @@ export function PaymentReviewScreen() {
           </View>
         </Card>
 
-        {selectedOffer ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Offer Applied</Text>
-            <View style={styles.benefitCard}>
-              <View style={styles.benefitBadge}>
-                <Ionicons name="gift-outline" size={14} color={colors.primary} />
-                <Text style={styles.benefitBadgeText}>{selectedOffer.badge ?? 'Offer'}</Text>
-              </View>
-              <Text style={styles.benefitTitle}>{selectedOffer.title}</Text>
-              {selectedOffer.reward ? <Text style={styles.benefitHint}>{selectedOffer.reward}</Text> : null}
-              {selectedOffer.minSpend ? <Text style={styles.benefitHint}>Min spend: {selectedOffer.minSpend}</Text> : null}
-            </View>
-          </Card>
-        ) : null}
-
-        {!selectedOffer && selectedCoupon ? (
+        {selectedCoupon ? (
           <Card>
             <Text style={styles.sectionTitle}>Coupon Applied</Text>
             <View style={styles.benefitCard}>
               <View style={styles.benefitBadge}>
-                <Ionicons name="pricetag-outline" size={14} color={colors.primary} />
+                <AppIcon ionicon="pricetag-outline" size={14} color={colors.primary} />
                 <Text style={styles.benefitBadgeText}>{selectedCoupon.code}</Text>
               </View>
               <Text style={styles.benefitTitle}>{selectedCoupon.title}</Text>
@@ -195,7 +145,7 @@ export function PaymentReviewScreen() {
           <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Original Amount</Text><Text style={styles.summaryValue}>{formatCurrencyAmount(rawAmount, activeCurrency)}</Text></View>
           {hasDiscount ? (
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>{selectedOffer ? 'Offer Discount' : `Coupon (${discountCode || selectedCoupon?.code})`}</Text>
+              <Text style={styles.summaryLabel}>{`Coupon (${discountCode || selectedCoupon?.code})`}</Text>
               <Text style={styles.summaryValue}>
                 {isCheckingDiscount ? 'Checking...' : `- ${formatCurrencyAmount(discountAmount, activeCurrency)}`}
               </Text>
@@ -204,10 +154,10 @@ export function PaymentReviewScreen() {
           <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Fee</Text><Text style={styles.summaryValue}>{formatCurrencyAmount(fee, activeCurrency)}</Text></View>
           <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Wallet Debit</Text><Text style={styles.summaryValue}>{formatCurrencyAmount(total, activeCurrency)}</Text></View>
           {reference ? (
-            <View style={styles.noteRow}><Ionicons name="document-text-outline" size={16} color={colors.body} /><Text style={styles.noteText}>{reference}</Text></View>
+            <View style={styles.noteRow}><AppIcon ionicon="document-text-outline" size={16} color={colors.body} /><Text style={styles.noteText}>{reference}</Text></View>
           ) : null}
           {note ? (
-            <View style={styles.noteRow}><Ionicons name="chatbox-ellipses-outline" size={16} color={colors.body} /><Text style={styles.noteText}>{note}</Text></View>
+            <View style={styles.noteRow}><AppIcon ionicon="chatbox-ellipses-outline" size={16} color={colors.body} /><Text style={styles.noteText}>{note}</Text></View>
           ) : null}
           {discountLabel ? <Text style={styles.benefitText}>{discountLabel}</Text> : null}
           {discountError ? <Text style={styles.warningText}>{discountError}</Text> : null}
@@ -243,7 +193,7 @@ export function PaymentReviewScreen() {
               setSubmitError('Checking benefit eligibility. Please wait.');
               return;
             }
-            if ((selectedOffer || selectedCoupon) && discountAmount <= 0) {
+            if (selectedCoupon && discountAmount <= 0) {
               setSubmitError(discountError ?? 'Selected benefit is not valid for this payment.');
               return;
             }
@@ -263,9 +213,8 @@ export function PaymentReviewScreen() {
                   reference: reference || undefined,
                   note: note || undefined,
                   currency: activeCurrency,
-                  offer_id: selectedOffer?.id || undefined,
-                  coupon_id: !selectedOffer && selectedCoupon ? selectedCoupon.id : undefined,
-                  coupon_code: !selectedOffer && selectedCoupon ? selectedCoupon.code : undefined,
+                  coupon_id: selectedCoupon ? selectedCoupon.id : undefined,
+                  coupon_code: selectedCoupon ? selectedCoupon.code : undefined,
                 },
                 paymentIdempotencyKeyRef.current,
               );
@@ -295,9 +244,6 @@ export function PaymentReviewScreen() {
                 transactionType: 'Payment',
                 coupon_code: payment?.coupon?.coupon_code,
                 coupon_discount: payment?.coupon?.coupon_discount,
-                offer_title: payment?.offer?.offer_title,
-                offer_code: payment?.offer?.offer_code,
-                offer_discount: payment?.offer?.offer_discount,
                 original_amount: rawAmount,
               });
             } catch (error: any) {

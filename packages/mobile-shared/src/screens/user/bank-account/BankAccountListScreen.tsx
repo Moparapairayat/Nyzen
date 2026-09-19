@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Chip, ListItem, TopBar, fonts, spacing } from '../../../components/ui';
@@ -168,7 +168,7 @@ export function BankAccountListScreen() {
           >
             <View style={styles.accountHeader}>
               <View style={styles.accountIcon}>
-                <Ionicons name="business-outline" size={20} color={colors.primary} />
+                <AppIcon ionicon="business-outline" size={20} color={colors.primary} />
               </View>
               <View style={styles.accountInfo}>
                 <Text style={styles.accountTitle} numberOfLines={1}>
@@ -181,8 +181,8 @@ export function BankAccountListScreen() {
               <Chip label={account.statusLabel ?? account.status} selected={account.status.toLowerCase() === 'active'} />
             </View>
             <View style={[styles.lifecycleNotice, isSuspended ? styles.lifecycleNoticeSuspended : isPaymentDue ? styles.lifecycleNoticeDue : styles.lifecycleNoticeNeutral]}>
-              <Ionicons
-                name={isSuspended ? 'pause-circle' : isPaymentDue ? 'alert-circle' : 'time-outline'}
+              <AppIcon
+                ionicon={isSuspended ? 'pause-circle' : isPaymentDue ? 'alert-circle' : 'time-outline'}
                 size={16}
                 color={isSuspended ? colors.danger : isPaymentDue ? '#D97706' : colors.primary}
               />
@@ -313,8 +313,8 @@ const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadow
       padding: spacing.s + 2,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(166, 132, 255, 0.3)' : '#D8CBF5',
-      backgroundColor: isDark ? 'rgba(27, 30, 66, 0.9)' : '#F6F1FF',
+      borderColor: isDark ? 'rgba(74, 236, 214, 0.3)' : '#D6EAE8',
+      backgroundColor: isDark ? 'rgba(19, 37, 40, 0.9)' : '#F6FAFA',
     },
     summaryLabel: {
       fontFamily: fonts.regular,
@@ -330,8 +330,8 @@ const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadow
       color: colors.text,
     },
     accountCard: {
-      backgroundColor: isDark ? 'rgba(27, 30, 66, 0.9)' : '#F6F1FF',
-      borderColor: isDark ? 'rgba(166, 132, 255, 0.3)' : '#D8CBF5',
+      backgroundColor: isDark ? 'rgba(19, 37, 40, 0.9)' : '#F6FAFA',
+      borderColor: isDark ? 'rgba(74, 236, 214, 0.3)' : '#D6EAE8',
       ...shadows.soft,
     },
     paymentDueCard: {
@@ -389,7 +389,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadow
       marginBottom: spacing.s,
     },
     lifecycleNoticeNeutral: {
-      backgroundColor: isDark ? 'rgba(80, 93, 255, 0.12)' : '#F4F0FF',
+      backgroundColor: isDark ? 'rgba(20, 190, 167, 0.12)' : '#F5FAF9',
     },
     lifecycleNoticeDue: {
       backgroundColor: isDark ? 'rgba(217, 119, 6, 0.16)' : '#FFF1D6',

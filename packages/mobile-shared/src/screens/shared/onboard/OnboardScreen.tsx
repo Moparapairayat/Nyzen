@@ -1,554 +1,762 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  Image,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import { AppIcon, AppIconName } from '../../../components/ui/AppIcon';
+import { fonts } from '../../../components/ui/theme';
+import { nyzenMarkDataUri } from '../../../media/nyzenMarkBase64';
+import { PortraitCard } from './PortraitCard';
 
-import { AppButton } from './nzen/components/AppButton';
-import { CardPreview } from './nzen/components/CardPreview';
-import { Screen } from './nzen/components/Screen';
-import { colors, radius, spacing, typography } from './nzen/theme';
-import { applyThemeMode } from '../../../services/themeStore';
-import { useTheme } from '../../../hooks/useTheme';
+/**
+ * First-run introduction: four swipeable slides on midnight jade, each with
+ * one idea and one picture, then the way in (create an account or log in).
+ * Always dark, like the splash, so the brand reads the same on every device.
+ */
 
-type OnboardingSlide = {
-  id: string;
+const INK = '#EAF4F2';
+const INK_SOFT = 'rgba(234,244,242,0.66)';
+const ACCENT = '#5EDCC4';
+const GLASS = 'rgba(255,255,255,0.06)';
+const GLASS_BORDER = 'rgba(255,255,255,0.12)';
+
+type Slide = {
+  key: string;
   title: string;
-  theme: 'islamic' | 'emerald' | 'midnight' | 'ocean' | 'sunset';
-  chipStyle: 'gold' | 'platinum';
-  showChip: boolean;
+  accent: string;
+  subtitle: string;
+  hero: 'card' | 'currencies' | 'services' | 'security';
 };
 
-const slide: OnboardingSlide = {
-  id: 'nyzen-everyday-finance',
-  title: 'Payments, savings, and cards built for everyday finance.',
-  theme: 'midnight',
-  chipStyle: 'gold',
-  showChip: false,
-};
+const SLIDES: Slide[] = [
+  {
+    key: 'welcome',
+    title: 'Your money,',
+    accent: 'without borders',
+    subtitle: 'Virtual and physical cards that work everywhere you go.',
+    hero: 'card',
+  },
+  {
+    key: 'currencies',
+    title: 'Hold & convert',
+    accent: 'every currency',
+    subtitle: 'Keep USD, EUR, GBP and more side by side. Convert in seconds at a clear rate.',
+    hero: 'currencies',
+  },
+  {
+    key: 'services',
+    title: 'One app for',
+    accent: 'everything',
+    subtitle: 'Send money, pay bills, top up and save, all from one place.',
+    hero: 'services',
+  },
+  {
+    key: 'security',
+    title: 'Protected',
+    accent: 'by design',
+    subtitle: 'Biometric sign-in, bank-grade encryption and instant card freeze.',
+    hero: 'security',
+  },
+];
+
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
+const AnimatedScrollView = Animated.ScrollView as unknown as React.ComponentType<any>;
+
+/** A soft light source behind a hero. */
+function Glow({ size, opacity = 0.35 }: { size: number; opacity?: number }) {
+  const id = `glow${Math.round(size)}`;
+  return (
+    <Svg pointerEvents="none" width={size} height={size} style={styles.glow}>
+      <Defs>
+        <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%">
+          <Stop offset="0" stopColor="#2FD3B5" stopOpacity={opacity} />
+          <Stop offset="1" stopColor="#2FD3B5" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Ellipse cx="50%" cy="50%" rx="50%" ry="50%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+function CardHero({ width, heroHeight, active }: { width: number; heroHeight: number; active: boolean }) {
+  // As tall as the space allows, as in the original onboarding.
+  const cardWidth = Math.min(width * 0.52, (heroHeight - 12) * 0.63, 230);
+  return (
+    <View style={styles.heroCenter}>
+      <Glow size={cardWidth * 2.2} opacity={0.4} />
+      {/* A Mastercard waits behind the Visa: NyZen issues both. */}
+      <View style={[styles.cardBehind, { transform: [{ translateX: -cardWidth * 0.2 }, { translateY: -cardWidth * 0.06 }, { rotate: '-11deg' }, { scale: 0.94 }] }]}>
+        <PortraitCard width={cardWidth} active={false} network="mastercard" face="midnight" last4="7310" />
+      </View>
+      <View style={{ transform: [{ translateX: cardWidth * 0.08 }, { rotate: '3deg' }] }}>
+        <PortraitCard width={cardWidth} active={active} network="visa" face="jade" />
+      </View>
+    </View>
+  );
+}
+
+function CurrenciesHero({ float, active }: { float: Animated.Value; active: boolean }) {
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!active) return;
+    const loop = Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 9000, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, spin]);
+
+  const pills = [
+    { flag: '🇺🇸', code: 'USD', amount: '$2,450.00', style: { top: 8, left: 6 }, drift: [-7, 7] },
+    { flag: '🇪🇺', code: 'EUR', amount: '€1,120.50', style: { top: 40, right: 4 }, drift: [6, -6] },
+    { flag: '🇬🇧', code: 'GBP', amount: '£860.00', style: { bottom: 48, left: 0 }, drift: [5, -8] },
+    { flag: '🇧🇩', code: 'BDT', amount: '৳98,400', style: { bottom: 8, right: 10 }, drift: [-6, 6] },
+  ];
+  return (
+    <View style={styles.heroCenter}>
+      <Glow size={300} opacity={0.3} />
+      <AnimatedView
+        style={[styles.orbitOuter, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}
+      >
+        <View style={styles.orbitDot} />
+      </AnimatedView>
+      <View style={styles.orbitInner} />
+      <LinearGradient colors={['#14B8A0', '#007A6C']} style={styles.convertCore}>
+        <AnimatedView style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-360deg'] }) }] }}>
+          <AppIcon name="sync" size={40} color="#FFFFFF" weight="bold" />
+        </AnimatedView>
+      </LinearGradient>
+      {pills.map((pill) => (
+        <AnimatedView
+          key={pill.code}
+          style={[
+            styles.currencyPill,
+            pill.style,
+            { transform: [{ translateY: float.interpolate({ inputRange: [0, 1], outputRange: pill.drift }) }] },
+          ]}
+        >
+          <Text style={styles.currencyFlag}>{pill.flag}</Text>
+          <View>
+            <Text style={styles.currencyCode}>{pill.code}</Text>
+            <Text style={styles.currencyAmount}>{pill.amount}</Text>
+          </View>
+        </AnimatedView>
+      ))}
+    </View>
+  );
+}
+
+const SERVICE_TILES: Array<{ icon: AppIconName; label: string } | 'core'> = [
+  { icon: 'send', label: 'Send' },
+  { icon: 'card', label: 'Cards' },
+  { icon: 'billPay', label: 'Bills' },
+  { icon: 'airtime', label: 'Top up' },
+  'core',
+  { icon: 'qr', label: 'Scan' },
+  { icon: 'savings', label: 'Save' },
+  { icon: 'remittance', label: 'Abroad' },
+  { icon: 'giftCard', label: 'Gifts' },
+];
+
+function ServicesHero({ active }: { active: boolean }) {
+  const appear = useRef(SERVICE_TILES.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (!active) {
+      appear.forEach((value) => value.setValue(0));
+      return;
+    }
+    // Tiles land one after another, the centre first.
+    const order = [4, 1, 3, 5, 7, 0, 2, 6, 8];
+    const run = Animated.stagger(
+      70,
+      order.map((index) =>
+        Animated.spring(appear[index], { toValue: 1, friction: 6, tension: 90, useNativeDriver: true }),
+      ),
+    );
+    run.start();
+    return () => run.stop();
+  }, [active, appear]);
+
+  return (
+    <View style={styles.heroCenter}>
+      <Glow size={320} opacity={0.32} />
+      {/* A tilted grid reads as a surface the services sit on. */}
+      <View style={styles.tileGrid}>
+        {SERVICE_TILES.map((tile, index) => {
+          const motion = {
+            opacity: appear[index],
+            transform: [{ scale: appear[index].interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
+          };
+          return tile === 'core' ? (
+            <AnimatedView key="core" style={motion}>
+              <LinearGradient colors={['#14B8A0', '#00705F']} style={[styles.tile, styles.tileCore]}>
+                <Image source={{ uri: nyzenMarkDataUri }} style={styles.tileMark} resizeMode="contain" />
+              </LinearGradient>
+            </AnimatedView>
+          ) : (
+            <AnimatedView key={tile.label} style={[styles.tile, motion]}>
+              <AppIcon name={tile.icon} size={24} color={ACCENT} />
+              <Text style={styles.tileLabel}>{tile.label}</Text>
+            </AnimatedView>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function SecurityHero({ active }: { active: boolean }) {
+  const waves = useRef([new Animated.Value(0), new Animated.Value(0), new Animated.Value(0)]).current;
+  useEffect(() => {
+    if (!active) {
+      waves.forEach((wave) => wave.setValue(0));
+      return;
+    }
+    // Rings ripple outward from the fingerprint like a scan.
+    const loops = waves.map((wave, index) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(index * 700),
+          Animated.timing(wave, { toValue: 1, duration: 2100, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.timing(wave, { toValue: 0, duration: 0, useNativeDriver: true }),
+        ]),
+      ),
+    );
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+  }, [active, waves]);
+
+  return (
+    <View style={styles.heroCenter}>
+      <Glow size={300} opacity={0.4} />
+      {waves.map((wave, index) => (
+        <AnimatedView
+          key={index}
+          style={[
+            styles.wave,
+            {
+              opacity: wave.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.6, 0] }),
+              transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.9] }) }],
+            },
+          ]}
+        />
+      ))}
+      <View style={styles.ringMiddle} />
+      <View style={styles.ringCore}>
+        <AppIcon name="fingerprint" size={58} color={ACCENT} weight="regular" />
+      </View>
+      <View style={styles.securityRows}>
+        {[
+          { icon: 'fingerprint' as AppIconName, label: 'Biometric sign-in' },
+          { icon: 'lock' as AppIconName, label: 'Bank-grade encryption' },
+        ].map((row) => (
+          <View key={row.label} style={styles.securityRow}>
+            <AppIcon name={row.icon} size={16} color={ACCENT} weight="regular" />
+            <Text style={styles.securityText}>{row.label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export function OnboardScreen() {
   const navigation = useNavigation<any>();
   const isFocused = useIsFocused();
-  const { colors: themeColors, isDark } = useTheme();
-  const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
-  const ScreenAny = Screen as unknown as React.ComponentType<any>;
-  const { height } = useWindowDimensions();
-  const [isNavigatingAway, setIsNavigatingAway] = useState(false);
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
 
-  const cardFlip = useRef(new Animated.Value(0)).current;
-  const cardDrift = useRef(new Animated.Value(0)).current;
-  const cardFloat = useRef(new Animated.Value(0)).current;
-  const slideEnter = useRef(new Animated.Value(1)).current;
-  const routingLockedRef = useRef(false);
+  const [index, setIndex] = useState(0);
+  const scroller = useRef<any>(null);
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const float = useRef(new Animated.Value(0)).current;
+  const leaving = useRef(false);
 
-  const isCompact = height <= 760;
-  const isVeryCompact = height <= 700;
-  const horizontalInset = isVeryCompact ? spacing.md : spacing.lg;
-  const verticalInset = isVeryCompact ? spacing.md : isCompact ? spacing.lg : spacing.xxl;
-  const cardWidth = isVeryCompact ? '64%' : isCompact ? '70%' : '76%';
-  const cardMaxWidth = isVeryCompact ? 230 : isCompact ? 260 : 296;
-  const cardFrontTheme: OnboardingSlide['theme'] = isDark ? 'midnight' : 'midnight';
-  const cardBackGradient = isDark
-    ? ['#1A1440', '#3F2B96', '#5A3DCC', '#8E44FF']
-    : ['#2A1F63', '#4B2FA3', '#6A38C2', '#A66BFF'];
-  const primaryActionIconColor = '#F7FCFF';
-  const secondaryActionIconColor = isDark ? '#D9C2FF' : '#5A33A8';
+  // The last slide gives room to its two buttons.
+  const heroHeight = Math.min(Math.round(height * (index === SLIDES.length - 1 ? 0.38 : 0.44)), 380);
+  const isLast = index === SLIDES.length - 1;
 
-  const stopAllAnimations = () => {
-    slideEnter.stopAnimation();
-    cardFlip.stopAnimation();
-    cardDrift.stopAnimation();
-    cardFloat.stopAnimation();
-  };
-
-  const goToAuth = (target: 'LoginScreen' | 'RegisterScreen') => {
-    if (routingLockedRef.current || isNavigatingAway) {
-      return;
-    }
-
-    routingLockedRef.current = true;
-    setIsNavigatingAway(true);
-    stopAllAnimations();
-
-    try {
-      navigation.reset({
-        index: 0,
-        routes: [{ name: target }],
-      });
-    } catch {
-      routingLockedRef.current = false;
-      setIsNavigatingAway(false);
-    }
-  };
-
-  const onNext = () => {
-    goToAuth('RegisterScreen');
-  };
-
-  const onLogin = () => {
-    goToAuth('LoginScreen');
-  };
-
+  // The pictures drift gently while the screen is visible.
   useEffect(() => {
-    if (!isFocused || isNavigatingAway) {
-      return;
-    }
-
-    slideEnter.stopAnimation();
-    slideEnter.setValue(0);
-    const enterAnim = Animated.timing(slideEnter, {
-      toValue: 1,
-      duration: 460,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    });
-    enterAnim.start();
-
-    return () => enterAnim.stop();
-  }, [slideEnter, isFocused, isNavigatingAway]);
-
-  useEffect(() => {
-    if (!isFocused || isNavigatingAway) {
-      cardFlip.stopAnimation();
-      cardDrift.stopAnimation();
-      cardFloat.stopAnimation();
-      cardFlip.setValue(0);
-      cardDrift.setValue(0);
-      cardFloat.setValue(0);
-      return;
-    }
-
-    const driftLoop = Animated.loop(
+    if (!isFocused) return;
+    const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(cardDrift, {
-          toValue: 1,
-          duration: 2200,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(cardDrift, {
-          toValue: 0,
-          duration: 2200,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ])
+        Animated.timing(float, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(float, { toValue: 0, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
     );
+    loop.start();
+    return () => loop.stop();
+  }, [float, isFocused]);
 
-    const floatLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(cardFloat, {
-          toValue: 1,
-          duration: 2600,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(cardFloat, {
-          toValue: 0,
-          duration: 2600,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ])
-    );
+  const goTo = (next: number) => {
+    const target = Math.max(0, Math.min(SLIDES.length - 1, next));
+    scroller.current?.scrollTo({ x: target * width, animated: true });
+  };
 
-    const flipLoop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(1700),
-        Animated.timing(cardFlip, {
-          toValue: 1,
-          duration: 980,
-          easing: Easing.bezier(0.35, 0.05, 0.2, 0.95),
-          useNativeDriver: true,
-        }),
-        Animated.delay(1700),
-        Animated.timing(cardFlip, {
-          toValue: 0,
-          duration: 980,
-          easing: Easing.bezier(0.35, 0.05, 0.2, 0.95),
-          useNativeDriver: true,
-        }),
-      ])
-    );
+  const leaveFor = (screen: 'RegisterScreen' | 'LoginScreen') => {
+    if (leaving.current) return;
+    leaving.current = true;
+    navigation.reset({ index: 0, routes: [{ name: screen }] });
+  };
 
-    driftLoop.start();
-    floatLoop.start();
-    flipLoop.start();
+  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+    useNativeDriver: true,
+    // The page index follows the scroll position itself, so the dots and the
+    // buttons can never disagree with what is on screen.
+    listener: (event: any) => {
+      const next = Math.round(event.nativeEvent.contentOffset.x / width);
+      setIndex((current) => (current === next ? current : Math.max(0, Math.min(SLIDES.length - 1, next))));
+    },
+  });
 
-    return () => {
-      driftLoop.stop();
-      floatLoop.stop();
-      flipLoop.stop();
-    };
-  }, [cardFlip, cardDrift, cardFloat, isFocused, isNavigatingAway]);
-
-  const cardTranslateX = cardDrift.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-8, 8],
-  });
-  const cardRotateZ = cardDrift.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['-1deg', '1deg'],
-  });
-  const cardTranslateY = cardFloat.interpolate({
-    inputRange: [0, 1],
-    outputRange: [2, -8],
-  });
-  const cardScale = cardFloat.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.996, 1.016],
-  });
-  const cardFrontRotateY = cardFlip.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '180deg'],
-  });
-  const cardBackRotateY = cardFlip.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['180deg', '360deg'],
-  });
-  const cardFrontOpacity = cardFlip.interpolate({
-    inputRange: [0, 0.49, 0.5, 1],
-    outputRange: [1, 1, 0, 0],
-  });
-  const cardBackOpacity = cardFlip.interpolate({
-    inputRange: [0, 0.49, 0.5, 1],
-    outputRange: [0, 0, 1, 1],
-  });
-  const slideOpacity = slideEnter.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1],
-  });
-  const slideTitleTranslateX = slideEnter.interpolate({
-    inputRange: [0, 1],
-    outputRange: [12, 0],
-  });
-  const slideVisualTranslateX = slideEnter.interpolate({
-    inputRange: [0, 1],
-    outputRange: [20, 0],
-  });
-  const slideVisualTranslateY = slideEnter.interpolate({
-    inputRange: [0, 1],
-    outputRange: [10, 0],
-  });
+  const floatY = float.interpolate({ inputRange: [0, 1], outputRange: [-6, 6] });
 
   return (
-    <ScreenAny withPadding={false}>
-      <View
-        style={[
-          styles.container,
-          {
-            paddingHorizontal: horizontalInset,
-            paddingTop: verticalInset,
-            paddingBottom: isVeryCompact ? spacing.lg : spacing.xxl,
-          },
-        ]}
-      >
-        <View>
-          <AnimatedView style={{ opacity: slideOpacity, transform: [{ translateX: slideTitleTranslateX }] }}>
-            <View style={styles.topRow}>
-              <Text style={[styles.brand, isDark && styles.brandDark]}>NyZen</Text>
-              <Pressable
-                style={[
-                  styles.themeToggle,
-                  isDark
-                    ? styles.themeToggleDark
-                    : { backgroundColor: themeColors.surface, borderColor: themeColors.border },
-                ]}
-                onPress={() => applyThemeMode(isDark ? 'light' : 'dark')}
-              >
-                <Ionicons
-                  name={isDark ? 'sunny-outline' : 'moon-outline'}
-                  size={20}
-                  color={themeColors.primary}
-                />
-              </Pressable>
-            </View>
-            <Text
-              adjustsFontSizeToFit
-              minimumFontScale={0.84}
-              numberOfLines={isVeryCompact ? 2 : 3}
-              style={[
-                styles.title,
-                isCompact && styles.titleCompact,
-                isVeryCompact && styles.titleVeryCompact,
-                isDark && styles.titleDark,
-              ]}
-            >
-              {slide.title}
-            </Text>
-          </AnimatedView>
+    <View style={styles.screen}>
+      {isFocused ? <StatusBar barStyle="light-content" /> : null}
+      <LinearGradient
+        colors={['#01443D', '#021A17', '#010B0A']}
+        locations={[0, 0.42, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.brand}>
+          <Image source={{ uri: nyzenMarkDataUri }} style={styles.brandMark} resizeMode="contain" />
+          <Text style={styles.brandName}>NyZen</Text>
         </View>
+        <Pressable onPress={() => leaveFor('LoginScreen')} accessibilityRole="button" hitSlop={10}>
+          <Text style={styles.headerLink}>Log in</Text>
+        </Pressable>
+      </View>
 
-        <AnimatedView
-          style={{
-            opacity: slideOpacity,
-            transform: [{ translateX: slideVisualTranslateX }, { translateY: slideVisualTranslateY }],
-          }}
-        >
-          <AnimatedView
-            style={[
-              styles.cardMotionWrap,
-              {
-                transform: [
-                  { translateX: cardTranslateX },
-                  { translateY: cardTranslateY },
-                  { rotateZ: cardRotateZ },
-                  { scale: cardScale },
-                ],
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.card,
-                styles.cardFlipStage,
-                isCompact && styles.cardCompact,
-                { maxWidth: cardMaxWidth, width: cardWidth },
-              ]}
-            >
-              <AnimatedView
-                style={[
-                  styles.cardFaceLayer,
-                  {
-                    opacity: cardFrontOpacity,
-                    transform: [{ perspective: 1200 }, { rotateY: cardFrontRotateY }],
-                  },
-                ]}
-              >
-                <CardPreview
-                  orientation="portrait"
-                  style={styles.cardFaceContent}
-                  theme={cardFrontTheme}
-                  chipStyle={slide.chipStyle}
-                  showChip={slide.showChip}
-                  holderName="NYZEN MEMBER"
-                  issuerLabel="NyZen"
-                />
+      <AnimatedScrollView
+        ref={scroller}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
+        style={styles.pager}
+      >
+        {SLIDES.map((slide, slideIndex) => {
+          const range = [(slideIndex - 1) * width, slideIndex * width, (slideIndex + 1) * width];
+          // Words fade as they leave; the picture trails behind the swipe.
+          const textStyle = {
+            opacity: scrollX.interpolate({ inputRange: range, outputRange: [0, 1, 0], extrapolate: 'clamp' }),
+            transform: [
+              { translateX: scrollX.interpolate({ inputRange: range, outputRange: [width * 0.2, 0, -width * 0.2], extrapolate: 'clamp' }) },
+            ],
+          };
+          const heroStyle = {
+            transform: [
+              { translateX: scrollX.interpolate({ inputRange: range, outputRange: [width * 0.45, 0, -width * 0.45], extrapolate: 'clamp' }) },
+              { translateY: floatY },
+              { scale: scrollX.interpolate({ inputRange: range, outputRange: [0.85, 1, 0.85], extrapolate: 'clamp' }) },
+            ],
+          };
+          const active = isFocused && slideIndex === index;
+          return (
+            <View key={slide.key} style={[styles.slide, { width }]}>
+              <AnimatedView style={[styles.textBlock, textStyle]}>
+                <Text style={styles.title}>{slide.title}</Text>
+                <Text style={[styles.title, styles.titleAccent]}>{slide.accent}</Text>
+                <Text style={styles.subtitle}>{slide.subtitle}</Text>
               </AnimatedView>
 
-              <AnimatedView
-                style={[
-                  styles.cardFaceLayer,
-                  {
-                    opacity: cardBackOpacity,
-                    transform: [{ perspective: 1200 }, { rotateY: cardBackRotateY }],
-                  },
-                ]}
-              >
-                <LinearGradient
-                  colors={cardBackGradient}
-                  end={{ x: 1, y: 1 }}
-                  start={{ x: 0, y: 0 }}
-                  style={[styles.cardBackSurface, isDark && styles.cardBackSurfaceDark]}
-                >
-                  <View style={[styles.cardBackStripe, isDark && styles.cardBackStripeDark]} />
-                  <View style={styles.cardBackAuthRow}>
-                    <View style={styles.cardBackSignature}>
-                      <Text numberOfLines={1} style={styles.cardBackSignatureText}>
-                        NYZEN MEMBER
-                      </Text>
-                    </View>
-                    <View style={styles.cardBackCvvWrap}>
-                      <Text style={styles.cardBackCvvLabel}>CVV</Text>
-                      <View style={styles.cardBackCvvValueWrap}>
-                        <Text style={styles.cardBackCvvValue}>***</Text>
-                      </View>
-                    </View>
-                  </View>
-                  <Text style={[styles.cardBackHint, isDark && styles.cardBackHintDark]}>
-                    NyZen secure digital card
-                  </Text>
-                </LinearGradient>
+              <AnimatedView style={[styles.hero, { height: heroHeight }, heroStyle]}>
+                {slide.hero === 'card' ? <CardHero width={width} heroHeight={heroHeight} active={active} /> : null}
+                {slide.hero === 'currencies' ? <CurrenciesHero float={float} active={active} /> : null}
+                {slide.hero === 'services' ? <ServicesHero active={active} /> : null}
+                {slide.hero === 'security' ? <SecurityHero active={active} /> : null}
               </AnimatedView>
             </View>
-          </AnimatedView>
-        </AnimatedView>
+          );
+        })}
+      </AnimatedScrollView>
 
-        <View style={[styles.buttonWrap, isCompact && styles.buttonWrapCompact]}>
-          <AppButton
-            disabled={isNavigatingAway}
-            title="Get started"
-            leftIcon={<Ionicons name="rocket-outline" size={18} color={primaryActionIconColor} />}
-            onPress={onNext}
-          />
-          <AppButton
-            disabled={isNavigatingAway}
-            title="Sign in"
-            variant="ghost"
-            leftIcon={<Ionicons name="log-in-outline" size={18} color={secondaryActionIconColor} />}
-            onPress={onLogin}
-          />
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
+        {isLast ? (
+          <View style={styles.finalActions}>
+            <Pressable
+              style={({ pressed }) => [pressed && styles.pressed]}
+              onPress={() => leaveFor('RegisterScreen')}
+              accessibilityRole="button"
+            >
+              <LinearGradient colors={['#14B8A0', '#007A6C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryButton}>
+                <Text style={styles.primaryText}>Create account</Text>
+                <AppIcon name="arrowRight" size={18} color="#FFFFFF" weight="bold" />
+              </LinearGradient>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              onPress={() => leaveFor('LoginScreen')}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryText}>I already have an account</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <View style={styles.navRow}>
+          <Pressable
+            style={[styles.navBack, index === 0 && styles.hidden]}
+            onPress={() => goTo(index - 1)}
+            disabled={index === 0}
+            accessibilityRole="button"
+            accessibilityLabel="Previous"
+          >
+            <AppIcon name="chevronLeft" size={20} color={INK} weight="bold" />
+          </Pressable>
+
+          <View style={styles.dots}>
+            {SLIDES.map((slide, dotIndex) => {
+              const range = [(dotIndex - 1) * width, dotIndex * width, (dotIndex + 1) * width];
+              return (
+                <View key={slide.key} style={styles.dotSlot}>
+                  <View style={styles.dot} />
+                  {/* The active marker stretches smoothly as the pages move. */}
+                  <AnimatedView
+                    style={[
+                      styles.dotActive,
+                      {
+                        opacity: scrollX.interpolate({ inputRange: range, outputRange: [0, 1, 0], extrapolate: 'clamp' }),
+                        transform: [{ scaleX: scrollX.interpolate({ inputRange: range, outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }],
+                      },
+                    ]}
+                  />
+                </View>
+              );
+            })}
+          </View>
+
+          <Pressable
+            style={[styles.navNext, isLast && styles.hidden]}
+            onPress={() => goTo(index + 1)}
+            disabled={isLast}
+            accessibilityRole="button"
+            accessibilityLabel="Next"
+          >
+            <AppIcon name="chevronRight" size={22} color="#021A17" weight="bold" />
+          </Pressable>
         </View>
       </View>
-    </ScreenAny>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
+    backgroundColor: '#021A17',
+  },
+  pressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 24,
   },
   brand: {
-    color: colors.primary,
-    fontFamily: typography.heading,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brandMark: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+  },
+  brandName: {
+    fontSize: 18,
+    fontFamily: fonts.bold,
+    color: INK,
+  },
+  headerLink: {
+    fontSize: 15,
+    fontFamily: fonts.bold,
+    color: ACCENT,
+  },
+  pager: {
+    flex: 1,
+  },
+  slide: {
+    paddingHorizontal: 24,
+    paddingTop: 24,
+  },
+  textBlock: {
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontFamily: fonts.bold,
+    color: INK,
+    textAlign: 'center',
+  },
+  titleAccent: {
+    color: ACCENT,
+  },
+  subtitle: {
+    marginTop: 12,
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: fonts.regular,
+    color: INK_SOFT,
+    textAlign: 'center',
+    maxWidth: 320,
+  },
+  hero: {
+    marginTop: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCenter: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  glow: {
+    position: 'absolute',
+  },
+  cardBehind: {
+    position: 'absolute',
+  },
+  orbitOuter: {
+    position: 'absolute',
+    width: 250,
+    height: 250,
+    borderRadius: 125,
+    borderWidth: 1,
+    borderColor: 'rgba(94,220,196,0.14)',
+  },
+  orbitDot: {
+    position: 'absolute',
+    top: -4,
+    left: 121,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: ACCENT,
+  },
+  orbitInner: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    borderWidth: 1,
+    borderColor: 'rgba(94,220,196,0.24)',
+  },
+  convertCore: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  currencyPill: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 16,
+    backgroundColor: 'rgba(14,28,31,0.82)',
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+  },
+  currencyFlag: {
+    fontSize: 20,
+  },
+  currencyCode: {
+    fontSize: 11,
+    fontFamily: fonts.regular,
+    color: INK_SOFT,
+  },
+  currencyAmount: {
     fontSize: 14,
-    letterSpacing: 1.2,
+    fontFamily: fonts.bold,
+    color: INK,
   },
-  brandDark: {
-    color: '#C8AEFF',
+  tileGrid: {
+    width: 234,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    transform: [{ perspective: 900 }, { rotateX: '38deg' }, { rotateZ: '-28deg' }],
   },
-  topRow: {
+  tile: {
+    width: 70,
+    height: 70,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: GLASS,
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+  },
+  tileCore: {
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  tileMark: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+  },
+  tileLabel: {
+    fontSize: 10,
+    fontFamily: fonts.regular,
+    color: INK_SOFT,
+  },
+  wave: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 2,
+    borderColor: ACCENT,
+  },
+  ringMiddle: {
+    position: 'absolute',
+    width: 176,
+    height: 176,
+    borderRadius: 88,
+    borderWidth: 3,
+    borderColor: 'rgba(94,220,196,0.55)',
+  },
+  ringCore: {
+    width: 128,
+    height: 128,
+    borderRadius: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(14,28,31,0.9)',
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+  },
+  securityRows: {
+    position: 'absolute',
+    bottom: 18,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  securityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: GLASS,
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+  },
+  securityText: {
+    fontSize: 12,
+    fontFamily: fonts.regular,
+    color: INK,
+  },
+  footer: {
+    paddingHorizontal: 24,
+  },
+  finalActions: {
+    gap: 12,
+    marginBottom: 20,
+  },
+  primaryButton: {
+    height: 56,
+    borderRadius: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryText: {
+    fontSize: 16,
+    fontFamily: fonts.bold,
+    color: '#FFFFFF',
+  },
+  secondaryButton: {
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: GLASS,
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+  },
+  secondaryText: {
+    fontSize: 15,
+    fontFamily: fonts.bold,
+    color: INK,
+  },
+  navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  themeToggle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
+  navBack: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  themeToggleDark: {
-    backgroundColor: 'rgba(31, 24, 59, 0.94)',
-    borderColor: 'rgba(161, 124, 255, 0.34)',
-  },
-  title: {
-    color: colors.textPrimary,
-    fontFamily: typography.display,
-    fontSize: 31,
-    letterSpacing: -0.8,
-    lineHeight: 35,
-    marginTop: spacing.md,
-    maxWidth: '92%',
-    flexShrink: 1,
-  },
-  titleDark: {
-    color: '#F2ECFF',
-  },
-  titleCompact: {
-    fontSize: 25,
-    lineHeight: 29,
-    marginTop: spacing.sm,
-  },
-  titleVeryCompact: {
-    fontSize: 21,
-    lineHeight: 25,
-  },
-  card: {
-    alignSelf: 'center',
-    maxWidth: 296,
-    width: '76%',
-  },
-  cardCompact: {
-    maxWidth: 260,
-    width: '70%',
-  },
-  cardMotionWrap: {
-    alignSelf: 'center',
-  },
-  cardFlipStage: {
-    aspectRatio: 0.64,
-    overflow: 'visible',
-    position: 'relative',
-  },
-  cardFaceLayer: {
-    ...StyleSheet.absoluteFillObject,
-    backfaceVisibility: 'hidden',
-  },
-  cardFaceContent: {
-    height: '100%',
-    width: '100%',
-  },
-  cardBackSurface: {
-    borderColor: 'rgba(106, 56, 194, 0.42)',
-    borderRadius: radius.xl,
+    backgroundColor: GLASS,
     borderWidth: 1,
-    flex: 1,
-    overflow: 'hidden',
+    borderColor: GLASS_BORDER,
   },
-  cardBackSurfaceDark: {
-    borderColor: 'rgba(166, 107, 255, 0.36)',
-  },
-  cardBackStripe: {
-    backgroundColor: 'rgba(18, 16, 43, 0.86)',
-    height: '10%',
-    left: 0,
-    position: 'absolute',
-    right: 0,
-    top: '11%',
-  },
-  cardBackStripeDark: {
-    backgroundColor: 'rgba(13, 9, 31, 0.94)',
-  },
-  cardBackAuthRow: {
+  navNext: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  hidden: {
+    opacity: 0,
+  },
+  dots: {
     flexDirection: 'row',
-    left: '7%',
-    position: 'absolute',
-    right: '7%',
-    top: '28%',
+    gap: 6,
   },
-  cardBackSignature: {
-    backgroundColor: 'rgba(245, 250, 255, 0.95)',
-    borderRadius: 7,
-    flex: 1,
-    height: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  cardBackSignatureText: {
-    color: '#5A4B8C',
-    fontFamily: typography.bodyMedium,
-    fontSize: 11,
-    letterSpacing: 0.9,
-  },
-  cardBackCvvWrap: {
-    marginLeft: 10,
-  },
-  cardBackCvvLabel: {
-    color: 'rgba(238, 247, 255, 0.9)',
-    fontFamily: typography.bodyMedium,
-    fontSize: 9,
-    letterSpacing: 0.8,
-    marginBottom: 3,
-  },
-  cardBackCvvValueWrap: {
+  dotSlot: {
+    width: 22,
+    height: 7,
     alignItems: 'center',
-    backgroundColor: '#F7FBFF',
-    borderColor: 'rgba(88, 76, 154, 0.22)',
-    borderRadius: 7,
-    borderWidth: 1,
-    height: 32,
     justifyContent: 'center',
-    minWidth: 58,
-    paddingHorizontal: 8,
   },
-  cardBackCvvValue: {
-    color: '#3C3569',
-    fontFamily: typography.bodyBold,
-    fontSize: 12,
-    letterSpacing: 1.4,
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: 'rgba(234,244,242,0.28)',
   },
-  cardBackHint: {
-    bottom: '11%',
-    color: 'rgba(223, 214, 255, 0.9)',
-    fontFamily: typography.bodyMedium,
-    fontSize: 10,
-    left: '7%',
-    letterSpacing: 0.7,
+  dotActive: {
     position: 'absolute',
-  },
-  cardBackHintDark: {
-    color: 'rgba(209, 191, 255, 0.92)',
-  },
-  buttonWrap: {
-    gap: spacing.sm,
-  },
-  buttonWrapCompact: {
-    marginTop: spacing.sm,
+    width: 22,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: ACCENT,
   },
 });

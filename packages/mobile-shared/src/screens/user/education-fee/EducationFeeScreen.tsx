@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -236,7 +236,7 @@ export function EducationFeeScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('EducationFeeHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -249,7 +249,7 @@ export function EducationFeeScreen() {
               <Text style={styles.heroCaption}>Education fee requests are submitted for institution finance processing.</Text>
             </View>
             <View style={styles.heroIcon}>
-              <Ionicons name="school-outline" size={20} color={colors.white} />
+              <AppIcon ionicon="school-outline" size={20} color={colors.white} />
             </View>
           </View>
         </LinearGradient>
@@ -282,13 +282,13 @@ export function EducationFeeScreen() {
           </View>
           <Pressable style={styles.selectRow} onPress={() => setInstitutionModalVisible(true)}>
             <View style={[styles.institutionIcon, { backgroundColor: `${selectedInstitution?.color ?? colors.primary}1A`, borderColor: selectedInstitution?.color ?? colors.primary }]}>
-              <Ionicons name="school-outline" size={18} color={selectedInstitution?.color ?? colors.primary} />
+              <AppIcon ionicon="school-outline" size={18} color={selectedInstitution?.color ?? colors.primary} />
             </View>
             <View style={styles.selectInfo}>
               <Text style={styles.selectValue}>{selectedInstitution?.name ?? 'Select institution'}</Text>
               <Text style={styles.selectHint}>{selectedInstitution?.location ?? 'Bangladesh'}</Text>
             </View>
-            <Ionicons name="chevron-down" size={18} color={colors.body} />
+            <AppIcon ionicon="chevron-down" size={18} color={colors.body} />
           </Pressable>
           {selectedInstitution?.field_hint ? <Text style={styles.helperText}>{selectedInstitution.field_hint}</Text> : null}
         </Card>
@@ -426,10 +426,10 @@ export function EducationFeeScreen() {
                     subtitle={institution.location || 'Bangladesh'}
                     left={
                       <View style={[styles.institutionIcon, { backgroundColor: `${institution.color ?? colors.primary}1A`, borderColor: institution.color ?? colors.primary }]}>
-                        <Ionicons name="school-outline" size={16} color={institution.color ?? colors.primary} />
+                        <AppIcon ionicon="school-outline" size={16} color={institution.color ?? colors.primary} />
                       </View>
                     }
-                    right={selected ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : undefined}
+                    right={selected ? <AppIcon ionicon="checkmark-circle" size={18} color={colors.primary} /> : undefined}
                     onPress={() => {
                       setSelectedInstitutionId(institution.id);
                       setInstitutionModalVisible(false);

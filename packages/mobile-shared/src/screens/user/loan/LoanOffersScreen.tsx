@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import {
   Button,
@@ -172,7 +172,7 @@ export function LoanOffersScreen() {
               </Text>
             </View>
             <View style={styles.heroTag}>
-              <Ionicons name="flash-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="flash-outline" size={14} color={colors.white} />
               <Text style={styles.heroTagText}>{isLoading ? 'Syncing' : 'Live offers'}</Text>
             </View>
           </View>
@@ -195,7 +195,7 @@ export function LoanOffersScreen() {
 
         {errorText ? (
           <Card style={styles.errorCard}>
-            <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+            <AppIcon ionicon="alert-circle-outline" size={18} color={colors.warning} />
             <Text style={styles.errorText}>{errorText}</Text>
           </Card>
         ) : null}
@@ -228,8 +228,8 @@ export function LoanOffersScreen() {
             >
               <View style={styles.offerHeader}>
                 <View style={styles.offerIcon}>
-                  <Ionicons
-                    name={offer.recommended ? 'sparkles-outline' : 'wallet-outline'}
+                  <AppIcon
+                    ionicon={offer.recommended ? 'sparkles-outline' : 'wallet-outline'}
                     size={18}
                     color={colors.primary}
                   />

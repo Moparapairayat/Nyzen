@@ -1,36 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, Chip, TopBar, fonts, spacing } from '../../../components/ui';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { fonts, radius, spacing } from '../../../components/ui';
 import { formatCurrencyAmount, getCurrencySymbol } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
 import { useTheme } from '../../../hooks/useTheme';
+import { AddMoneyMethod, MethodMark, speedLabel } from './addMoneyMethods';
 
-type Method = {
-  id?: string;
-  name: string;
-  subtitle: string;
-  icon: string;
-  speed: string;
-  provider: string;
-  methodCode: string;
-  currency: string;
-  entryCurrency?: string;
-  walletCreditCurrency?: string;
-  payableCurrency?: string;
-  minAmount: number;
-  maxAmount: number;
-  feePercent: number;
-  feeFixed: number;
-};
-
-const fallbackMethod: Method = {
-  name: 'Card Payment',
-  subtitle: 'USD - Instant',
-  icon: 'card-outline',
+const fallbackMethod: AddMoneyMethod = {
+  name: 'Debit or credit card',
+  subtitle: 'Pay in USD with your card',
+  icon: 'card',
   speed: 'Instant',
   provider: 'NyZen',
   methodCode: 'CARD_GATEWAY',
@@ -44,86 +27,84 @@ const fallbackMethod: Method = {
   feeFixed: 0,
 };
 
-const presets = [20, 50, 100, 200, 500, 1000];
-
-const toNumber = (value: unknown): number => {
-  const parsed = Number(String(value ?? '').replace(/[^0-9.]/g, ''));
-  return Number.isFinite(parsed) ? parsed : 0;
-};
+const PRESETS = [20, 50, 100, 200, 500, 1000, 5000];
+const KEY_ROWS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['.', '0', 'back'],
+] as const;
+type KeyName = (typeof KEY_ROWS)[number][number];
 
 export function AddMoneyAmountScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  const method: Method = route.params?.method ?? fallbackMethod;
+  const method: AddMoneyMethod = route.params?.method ?? fallbackMethod;
   const [amount, setAmount] = useState('');
-  const [error, setError] = useState('');
+
   const currency = String(method.currency || 'USD').toUpperCase();
   const inputCurrency = String(method.entryCurrency || method.payableCurrency || currency).toUpperCase();
   const creditCurrency = String(method.walletCreditCurrency || currency).toUpperCase();
   const payableCurrency = String(method.payableCurrency || inputCurrency).toUpperCase();
-  const currencySymbol = getCurrencySymbol(inputCurrency as any);
+  const symbol = getCurrencySymbol(inputCurrency as any);
   const isBkash = method.methodCode === 'BKASH_PGW';
 
   const { data: walletSummaryData } = useQuery({
-    queryKey: ['wallet-summary'],
+    queryKey: ['wallet-summary', 'add-money'],
     queryFn: () => userService.getWalletSummary(),
   });
 
-  const walletBalance = Number(walletSummaryData?.wallet?.available_balance ?? 0);
-  const numericAmount = toNumber(amount);
+  const numericAmount = Number(amount) || 0;
+  // Paying in one currency to fill another uses the wallet's display rate.
   const inputToCreditRate = useMemo(() => {
-    if (inputCurrency === creditCurrency) {
-      return 1;
-    }
-
-    const supportedCurrencies = Array.isArray(walletSummaryData?.supported_currencies)
-      ? walletSummaryData.supported_currencies
-      : [];
-    const match = supportedCurrencies.find(
-      (item: any) => String(item?.code ?? '').trim().toUpperCase() === inputCurrency,
-    );
+    if (inputCurrency === creditCurrency) return 1;
+    const supported = Array.isArray(walletSummaryData?.supported_currencies) ? walletSummaryData.supported_currencies : [];
+    const match = supported.find((item: any) => String(item?.code ?? '').trim().toUpperCase() === inputCurrency);
     const rate = Number(match?.rate_to_display ?? 0);
     return Number.isFinite(rate) && rate > 0 ? rate : 1;
   }, [creditCurrency, inputCurrency, walletSummaryData?.supported_currencies]);
-  const creditAmount = useMemo(() => {
-    if (numericAmount <= 0) return 0;
-    if (!isBkash) return numericAmount;
-    return Number((numericAmount * inputToCreditRate).toFixed(2));
-  }, [inputToCreditRate, isBkash, numericAmount]);
-  const charge = useMemo(() => {
-    if (numericAmount <= 0) return 0;
-    const fee = numericAmount * (Number(method.feePercent ?? 0) / 100) + Number(method.feeFixed ?? 0);
-    return Number(fee.toFixed(2));
-  }, [method.feeFixed, method.feePercent, numericAmount]);
-  const payable = useMemo(
-    () => Number(((isBkash ? numericAmount : numericAmount) + charge).toFixed(2)),
-    [charge, isBkash, numericAmount],
-  );
-  const suggestionAmounts = useMemo(
-    () => presets.filter((value) => value >= method.minAmount && value <= method.maxAmount),
-    [method.maxAmount, method.minAmount],
-  );
+  const creditAmount = numericAmount <= 0 ? 0 : isBkash ? Number((numericAmount * inputToCreditRate).toFixed(2)) : numericAmount;
+  const charge =
+    numericAmount <= 0
+      ? 0
+      : Number((numericAmount * (Number(method.feePercent ?? 0) / 100) + Number(method.feeFixed ?? 0)).toFixed(2));
+  const payable = Number((numericAmount + charge).toFixed(2));
+  const converts = inputCurrency !== creditCurrency;
 
-  const amountError = useMemo(() => {
-    if (!amount.trim()) return 'Enter an amount to continue.';
-    if (numericAmount <= 0) return 'Enter a valid amount.';
-    if (numericAmount < method.minAmount) {
-      return `Minimum amount is ${formatCurrencyAmount(method.minAmount, inputCurrency as any)}.`;
-    }
-    if (numericAmount > method.maxAmount) {
-      return `Maximum amount is ${formatCurrencyAmount(method.maxAmount, inputCurrency as any)}.`;
-    }
+  const wallets: any[] = Array.isArray(walletSummaryData?.wallets) ? walletSummaryData.wallets : [];
+  const creditRow = wallets.find((row) => String(row?.currency ?? '').toUpperCase() === creditCurrency);
+  const creditBalance = Number(creditRow?.available_balance ?? creditRow?.balance ?? NaN);
+
+  const suggestions = PRESETS.filter((value) => value >= method.minAmount && value <= method.maxAmount).slice(0, 4);
+
+  const amountError = (() => {
+    if (!amount) return '';
+    if (numericAmount <= 0) return 'Enter an amount.';
+    if (numericAmount < method.minAmount) return `The minimum is ${formatCurrencyAmount(method.minAmount, inputCurrency as any)}.`;
+    if (numericAmount > method.maxAmount) return `The maximum is ${formatCurrencyAmount(method.maxAmount, inputCurrency as any)}.`;
     return '';
-  }, [amount, inputCurrency, method.maxAmount, method.minAmount, numericAmount]);
-  const displayError = error || (amount.trim() ? amountError : '');
+  })();
+  const canContinue = numericAmount > 0 && !amountError;
+
+  const pressKey = (key: KeyName) => {
+    setAmount((previous) => {
+      if (key === 'back') return previous.slice(0, -1);
+      if (key === '.') {
+        if (previous.includes('.')) return previous;
+        return previous ? `${previous}.` : '0.';
+      }
+      const [whole, fraction] = previous.split('.');
+      if (fraction !== undefined && fraction.length >= 2) return previous;
+      if (fraction === undefined && whole.length >= 7) return previous;
+      if (previous === '0') return key;
+      return previous + key;
+    });
+  };
 
   const handleContinue = () => {
-    const nextError = amountError;
-    setError(nextError);
-    if (nextError) return;
-
+    if (!canContinue) return;
     navigation.navigate('AddMoneyReviewScreen', {
       method,
       amount: creditAmount,
@@ -138,98 +119,129 @@ export function AddMoneyAmountScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="Add Money"
-        subtitle="Step 2 of 3"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-        right={
-          <Pressable style={styles.iconButton} onPress={() => navigation.navigate('AddMoneyHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
-          </Pressable>
-        }
-      />
+      <View style={styles.header}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={6}
+        >
+          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+        <Text style={styles.headerTitle}>Add money</Text>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => navigation.navigate('AddMoneyHistoryScreen')}
+          accessibilityRole="button"
+          accessibilityLabel="Top-up history"
+          hitSlop={6}
+        >
+          <AppIcon name="history" size={20} color={colors.text} weight="regular" />
+        </Pressable>
+      </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card>
-          <View style={styles.methodSummary}>
-            <View style={styles.methodLeft}>
-              <View style={styles.methodIconActive}>
-                <Ionicons name={method.icon as any} size={18} color={colors.primary} />
-              </View>
-              <View style={styles.methodTextWrap}>
-                <Text style={styles.methodTitle}>{method.name}</Text>
-                <Text style={styles.methodSubtitle}>{method.subtitle}</Text>
-              </View>
-            </View>
-            <Pressable onPress={() => navigation.navigate('AddMoneyScreen')}>
-              <Text style={styles.link}>Change</Text>
-            </Pressable>
+        <View style={styles.methodCard}>
+          <MethodMark method={method} size={40} colors={colors} />
+          <View style={styles.rowText}>
+            <Text style={styles.methodTitle}>{method.name}</Text>
+            <Text style={styles.methodBody} numberOfLines={1}>
+              {speedLabel(method)} · to your {creditCurrency} balance
+            </Text>
           </View>
-        </Card>
+          <Pressable
+            style={styles.changeButton}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('AddMoneyScreen'))}
+            accessibilityRole="button"
+            accessibilityLabel="Change payment method"
+          >
+            <Text style={styles.changeText}>Change</Text>
+          </Pressable>
+        </View>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Enter Amount</Text>
-          <View style={styles.amountInputWrap}>
-            <Text style={styles.currencySymbol}>{currencySymbol}</Text>
-            <TextInput
-              style={styles.amountInput}
-              placeholder="0.00"
-              placeholderTextColor={colors.muted}
-              keyboardType="decimal-pad"
-              value={amount}
-              onChangeText={(value) => {
-                setAmount(value);
-                if (error) setError('');
-              }}
-            />
+        <Text style={styles.enterLabel}>You pay</Text>
+        <Text
+          style={[styles.amountText, !amount && styles.amountPlaceholder, amountError ? styles.amountError : null]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {symbol}
+          {amount || '0'}
+        </Text>
+        <Text style={[styles.subLine, amountError ? { color: colors.danger } : null]}>
+          {amountError ||
+            (converts
+              ? `You get ≈ ${formatCurrencyAmount(creditAmount, creditCurrency as any)} in your ${creditCurrency} balance`
+              : Number.isFinite(creditBalance)
+                ? `${creditCurrency} balance: ${formatCurrencyAmount(creditBalance, creditCurrency as any)}`
+                : `Added to your ${creditCurrency} balance`)}
+        </Text>
+
+        <View style={styles.metaRow}>
+          <View style={[styles.metaPill, charge === 0 && styles.metaPillFree]}>
+            <Text style={[styles.metaText, charge === 0 && styles.metaTextFree]}>
+              {charge === 0 ? 'No fee' : `Fee ${formatCurrencyAmount(charge, payableCurrency as any)}`}
+            </Text>
           </View>
-          <Text style={styles.limitText}>
-            Limit: {formatCurrencyAmount(method.minAmount, inputCurrency as any)} -{' '}
-            {formatCurrencyAmount(method.maxAmount, inputCurrency as any)}
-          </Text>
-          <Text style={styles.balanceText}>
-            Wallet Balance: {formatCurrencyAmount(walletBalance, creditCurrency as any)}
-          </Text>
-          <Text style={styles.balanceText}>
-            {isBkash
-              ? `Payable in ${payableCurrency}. Wallet credit will be converted to ${creditCurrency}.`
-              : `Settlement: ${method.speed}`}
-          </Text>
-          {!!suggestionAmounts.length ? (
-            <View style={styles.chipRow}>
-              {suggestionAmounts.map((value) => (
-                <Chip
-                  key={`${method.methodCode}:${value}`}
-                  label={formatCurrencyAmount(value, inputCurrency as any)}
-                  selected={numericAmount === value}
-                  onPress={() => {
-                    setAmount(String(value));
-                    if (error) setError('');
-                  }}
-                />
+          <View style={styles.metaPill}>
+            <Text style={styles.metaText}>
+              {formatCurrencyAmount(method.minAmount, inputCurrency as any)} – {formatCurrencyAmount(method.maxAmount, inputCurrency as any)}
+            </Text>
+          </View>
+        </View>
+
+        {suggestions.length ? (
+          <View style={styles.presets}>
+            {suggestions.map((value) => {
+              const selected = numericAmount === value;
+              return (
+                <Pressable
+                  key={value}
+                  style={[styles.preset, selected && styles.presetSelected]}
+                  onPress={() => setAmount(String(value))}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.presetText, selected && styles.presetTextSelected]}>
+                    {formatCurrencyAmount(value, inputCurrency as any)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+
+        <Pressable
+          style={({ pressed }) => [styles.continueButton, !canContinue && styles.continueDisabled, pressed && canContinue && styles.pressed]}
+          onPress={handleContinue}
+          disabled={!canContinue}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canContinue }}
+        >
+          <Text style={styles.continueText}>Continue</Text>
+        </Pressable>
+
+        <View style={styles.keypad}>
+          {KEY_ROWS.map((row) => (
+            <View key={row.join('')} style={styles.keyRow}>
+              {row.map((key) => (
+                <Pressable
+                  key={key}
+                  style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+                  onPress={() => pressKey(key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={key === 'back' ? 'Delete' : key}
+                >
+                  {key === 'back' ? (
+                    <AppIcon name="backspace" size={24} color={colors.text} weight="regular" />
+                  ) : (
+                    <Text style={styles.keyText}>{key === '.' ? '·' : key}</Text>
+                  )}
+                </Pressable>
               ))}
             </View>
-          ) : null}
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Payment Summary</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Wallet Credit</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(creditAmount, creditCurrency as any)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Processing Fee</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(charge, payableCurrency as any)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total Payable</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(payable, payableCurrency as any)}</Text>
-          </View>
-        </Card>
-
-        {displayError ? <Text style={styles.error}>{displayError}</Text> : null}
-        <Button label="Continue" onPress={handleContinue} />
+          ))}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -243,119 +255,194 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
-    content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
     },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    methodSummary: {
+    header: {
       flexDirection: 'row',
+      alignItems: 'center',
       justifyContent: 'space-between',
-      alignItems: 'center',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
     },
-    methodLeft: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      flex: 1,
-    },
-    methodTextWrap: {
-      flexShrink: 1,
-    },
-    methodIconActive: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: colors.surfaceAlt,
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.primary,
+      borderColor: colors.borderLight,
+    },
+    headerTitle: {
+      fontSize: 17,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    content: {
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.l,
+    },
+    methodCard: {
+      marginTop: spacing.xs,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    rowText: {
+      flex: 1,
+      minWidth: 0,
     },
     methodTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-    },
-    methodSubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    amountInputWrap: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-      paddingVertical: spacing.s,
-      marginBottom: spacing.s,
-    },
-    currencySymbol: {
-      fontFamily: fonts.bold,
-      fontSize: 26,
-      color: colors.text,
-      marginRight: spacing.s,
-    },
-    amountInput: {
-      flex: 1,
-      fontFamily: fonts.bold,
-      fontSize: 28,
-      color: colors.text,
-    },
-    limitText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-      marginBottom: spacing.s,
-    },
-    balanceText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-      marginBottom: spacing.s,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-    },
-    summaryRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? colors.border : colors.borderLight,
-    },
-    summaryLabel: {
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    summaryValue: {
+      fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.text,
     },
-    iconButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: isDark ? colors.surface : colors.white,
-      borderWidth: 1,
-      borderColor: colors.border,
-      alignItems: 'center',
+    methodBody: {
+      marginTop: 2,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    changeButton: {
+      paddingHorizontal: spacing.s + 4,
+      height: 32,
+      borderRadius: radius.m,
       justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
     },
-    link: {
+    changeText: {
+      fontSize: 13,
       fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    enterLabel: {
+      marginTop: spacing.l,
+      textAlign: 'center',
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    amountText: {
+      marginTop: 4,
+      textAlign: 'center',
+      fontSize: 48,
+      lineHeight: 58,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    amountPlaceholder: {
+      color: colors.border,
+    },
+    amountError: {
+      color: colors.danger,
+    },
+    subLine: {
+      marginTop: 2,
+      minHeight: 20,
+      textAlign: 'center',
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    metaRow: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: spacing.s,
+    },
+    metaPill: {
+      paddingHorizontal: spacing.s + 2,
+      height: 26,
+      borderRadius: 13,
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+    },
+    metaPillFree: {
+      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
+    },
+    metaText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    metaTextFree: {
+      color: colors.success,
+    },
+    presets: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      flexWrap: 'wrap',
+      gap: spacing.s,
+    },
+    preset: {
+      paddingHorizontal: spacing.m,
+      height: 36,
+      borderRadius: radius.max,
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    presetSelected: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    presetText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    presetTextSelected: {
       color: colors.primary,
     },
-    error: {
-      marginTop: spacing.s,
-      color: colors.danger,
-      fontFamily: fonts.regular,
+    continueButton: {
+      marginTop: spacing.l,
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    continueDisabled: {
+      opacity: 0.45,
+    },
+    continueText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    // Fixed rows of three so the keypad never wraps.
+    keypad: {
+      marginTop: spacing.m,
+      gap: spacing.s,
+    },
+    keyRow: {
+      flexDirection: 'row',
+      gap: spacing.s,
+    },
+    key: {
+      flex: 1,
+      height: 54,
+      borderRadius: radius.l,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: isDark ? colors.surface : colors.surfaceAlt,
+    },
+    keyPressed: {
+      backgroundColor: colors.primarySoft,
+    },
+    keyText: {
+      fontSize: 22,
+      fontFamily: fonts.bold,
+      color: colors.text,
     },
   });

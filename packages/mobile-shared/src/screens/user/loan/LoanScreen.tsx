@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import {
   Card,
@@ -152,11 +152,11 @@ export function LoanScreen() {
   const statusTint = statusIsOverdue ? colors.danger : colors.success;
   const statusSoft = statusIsOverdue
     ? isDark
-      ? 'rgba(240,123,123,0.18)'
-      : 'rgba(228,88,88,0.12)'
+      ? 'rgba(248, 113, 113, 0.18)'
+      : 'rgba(220, 38, 38, 0.12)'
     : isDark
-      ? 'rgba(53,200,138,0.18)'
-      : 'rgba(43,182,115,0.12)';
+      ? 'rgba(52, 211, 153, 0.18)'
+      : 'rgba(21, 128, 61, 0.12)';
 
   const rate = useMemo(() => {
     const recommended = offers.find((item) => item.recommended) ?? offers[0];
@@ -215,7 +215,7 @@ export function LoanScreen() {
               </Text>
             </View>
             <View style={styles.heroBadge}>
-              <Ionicons name="shield-checkmark-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="shield-checkmark-outline" size={14} color={colors.white} />
               <Text style={styles.heroBadgeText}>{isLoading ? 'Checking...' : 'Pre-approved'}</Text>
             </View>
           </View>
@@ -249,21 +249,21 @@ export function LoanScreen() {
             onPress={() => navigation.navigate('LoanEligibilityScreen')}
           >
             <View style={styles.actionIcon}>
-              <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="checkmark-circle-outline" size={18} color={colors.primary} />
             </View>
             <Text style={styles.actionTitle}>Eligibility</Text>
             <Text style={styles.actionSubtitle}>Check your limit</Text>
           </Pressable>
           <Pressable style={styles.actionCard} onPress={() => navigation.navigate('LoanOffersScreen')}>
             <View style={styles.actionIcon}>
-              <Ionicons name="cash-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="cash-outline" size={18} color={colors.primary} />
             </View>
             <Text style={styles.actionTitle}>Offers</Text>
             <Text style={styles.actionSubtitle}>Choose a plan</Text>
           </Pressable>
           <Pressable style={styles.actionCard} onPress={() => navigation.navigate('LoanHistoryScreen')}>
             <View style={styles.actionIcon}>
-              <Ionicons name="time-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
             </View>
             <Text style={styles.actionTitle}>History</Text>
             <Text style={styles.actionSubtitle}>Track previous loans</Text>
@@ -293,7 +293,7 @@ export function LoanScreen() {
 
             <View style={styles.activeCreditStrip}>
               <View style={styles.activeCreditIcon}>
-                <Ionicons name="wallet-outline" size={18} color={colors.primary} />
+                <AppIcon ionicon="wallet-outline" size={18} color={colors.primary} />
               </View>
               <View style={styles.activeCreditContent}>
                 <Text style={styles.activeCreditLabel}>Wallet credited</Text>
@@ -341,7 +341,7 @@ export function LoanScreen() {
               }
             >
               <LinearGradient
-                colors={statusIsOverdue ? ['#8F2D2D', '#E45858'] : gradients.brand}
+                colors={statusIsOverdue ? ['#8F2D2D', colors.danger] : gradients.brand}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.activeManageRow}
@@ -351,7 +351,7 @@ export function LoanScreen() {
                   <Text style={styles.activeManageHint}>View repayment schedule and payment state</Text>
                 </View>
                 <View style={styles.activeManageArrowWrap}>
-                  <Ionicons name="chevron-forward" size={18} color={colors.white} />
+                  <AppIcon ionicon="chevron-forward" size={18} color={colors.white} />
                 </View>
               </LinearGradient>
             </Pressable>
@@ -370,7 +370,7 @@ export function LoanScreen() {
             >
               <View style={styles.productHeader}>
                 <View style={styles.productIcon}>
-                  <Ionicons name={product.icon as any} size={18} color={colors.primary} />
+                  <AppIcon ionicon={product.icon as any} size={18} color={colors.primary} />
                 </View>
                 <View style={styles.productBody}>
                   <View style={styles.productTitleRow}>

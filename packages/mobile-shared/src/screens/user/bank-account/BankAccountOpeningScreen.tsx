@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -187,8 +187,8 @@ export function BankAccountOpeningScreen() {
               {eligibilityChecklist.map((item) => (
                 <View key={item.key} style={styles.checklistRow}>
                   <Text style={styles.checklistLabel}>{item.label}</Text>
-                  <Ionicons
-                    name={item.complete ? 'checkmark-circle' : 'close-circle'}
+                  <AppIcon
+                    ionicon={item.complete ? 'checkmark-circle' : 'close-circle'}
                     size={18}
                     color={item.complete ? colors.success : colors.danger}
                   />
@@ -251,7 +251,7 @@ export function BankAccountOpeningScreen() {
             >
               <View style={styles.accountHeader}>
                 <View style={styles.accountIcon}>
-                  <Ionicons name="business-outline" size={20} color={colors.primary} />
+                  <AppIcon ionicon="business-outline" size={20} color={colors.primary} />
                 </View>
                 <View style={styles.accountText}>
                   <Text style={styles.accountTitle} numberOfLines={1}>
@@ -270,7 +270,7 @@ export function BankAccountOpeningScreen() {
               <View style={styles.featureList}>
                 {features.map((feature) => (
                   <View key={feature} style={styles.featureRow}>
-                    <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+                    <AppIcon ionicon="checkmark-circle-outline" size={16} color={colors.success} />
                     <Text style={styles.featureText}>{feature}</Text>
                   </View>
                 ))}
@@ -287,8 +287,8 @@ export function BankAccountOpeningScreen() {
                   </View>
                   {isPaymentDue || isSuspended ? (
                     <View style={[styles.inlineAlertRow, isSuspended ? styles.inlineAlertSuspended : styles.inlineAlertDue]}>
-                      <Ionicons
-                        name={isSuspended ? 'pause-circle' : 'alert-circle'}
+                      <AppIcon
+                        ionicon={isSuspended ? 'pause-circle' : 'alert-circle'}
                         size={16}
                         color={isSuspended ? colors.danger : '#D97706'}
                       />
@@ -447,13 +447,13 @@ const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadow
     },
     accountCard: {
       marginBottom: spacing.m,
-      backgroundColor: isDark ? 'rgba(27, 30, 66, 0.9)' : '#F6F1FF',
-      borderColor: isDark ? 'rgba(166, 132, 255, 0.3)' : '#D8CBF5',
+      backgroundColor: isDark ? 'rgba(19, 37, 40, 0.9)' : '#F6FAFA',
+      borderColor: isDark ? 'rgba(74, 236, 214, 0.3)' : '#D6EAE8',
       ...shadows.soft,
     },
     usdAccountCard: {
-      backgroundColor: isDark ? 'rgba(34, 27, 76, 0.95)' : '#F1E9FF',
-      borderColor: isDark ? 'rgba(182, 148, 255, 0.42)' : '#CDB9F7',
+      backgroundColor: isDark ? 'rgba(26, 66, 60, 0.95)' : '#F0F8F7',
+      borderColor: isDark ? 'rgba(112, 240, 223, 0.42)' : '#BAF4EC',
     },
     accountHeader: {
       flexDirection: 'row',

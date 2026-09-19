@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
@@ -334,8 +334,8 @@ export function StatementScreen() {
         <Card>
           <Text style={styles.sectionTitle}>Custom Range</Text>
           <Text style={styles.subtle}>Generate a statement for any date range.</Text>
-          <Pressable style={styles.dateField} onPress={() => openDatePicker('start')}><Text style={[styles.dateText, !startDate && styles.muted]}>{formatDateLabel(startDate)}</Text><Ionicons name="calendar-outline" size={18} color={colors.primary} /></Pressable>
-          <Pressable style={styles.dateField} onPress={() => openDatePicker('end')}><Text style={[styles.dateText, !endDate && styles.muted]}>{formatDateLabel(endDate)}</Text><Ionicons name="calendar-outline" size={18} color={colors.primary} /></Pressable>
+          <Pressable style={styles.dateField} onPress={() => openDatePicker('start')}><Text style={[styles.dateText, !startDate && styles.muted]}>{formatDateLabel(startDate)}</Text><AppIcon ionicon="calendar-outline" size={18} color={colors.primary} /></Pressable>
+          <Pressable style={styles.dateField} onPress={() => openDatePicker('end')}><Text style={[styles.dateText, !endDate && styles.muted]}>{formatDateLabel(endDate)}</Text><AppIcon ionicon="calendar-outline" size={18} color={colors.primary} /></Pressable>
           {activePicker ? <View style={styles.pickerWrap}><DateTimePicker value={activePicker === 'start' ? pickerStartValue : pickerEndValue} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} maximumDate={new Date()} minimumDate={activePicker === 'end' && startDate ? pickerStartValue : undefined} onChange={handleDateChange} />{Platform.OS === 'ios' ? <Button label="Done" size="sm" fullWidth={false} onPress={() => setActivePicker(null)} /> : null}</View> : null}
           <Button label="Load Custom Statement" variant="secondary" onPress={loadCustomRange} />
         </Card>
@@ -382,7 +382,7 @@ export function StatementScreen() {
 
         <Card>
           <View style={styles.headerRow}><Text style={styles.sectionTitle}>Recent Activity</Text><Text style={styles.subtleSmall}>{rows.length} loaded</Text></View>
-          {regularRows.length === 0 && attentionRows.length === 0 && !statementQuery.isLoading ? <View style={styles.emptyWrap}><Ionicons name="swap-horizontal-outline" size={28} color={colors.primary} /><Text style={styles.emptyTitle}>No statement entries found</Text><Text style={styles.subtleCenter}>Transactions in the selected period will appear here.</Text></View> : null}
+          {regularRows.length === 0 && attentionRows.length === 0 && !statementQuery.isLoading ? <View style={styles.emptyWrap}><AppIcon ionicon="swap-horizontal-outline" size={28} color={colors.primary} /><Text style={styles.emptyTitle}>No statement entries found</Text><Text style={styles.subtleCenter}>Transactions in the selected period will appear here.</Text></View> : null}
           {regularRows.map((entry) => (
             <View key={`${entry.id ?? ''}:${entry.reference ?? ''}:${entry.created_at ?? ''}:regular`}>
               <StatementRow entry={entry} styles={styles} colors={colors} onPress={() => openEntry(entry)} />
@@ -401,7 +401,7 @@ function StatementRow({ entry, styles, colors, onPress }: { entry: StatementEntr
   const tone = statusTone(entry.status_text ?? entry.status);
   return (
     <Pressable style={styles.entryRow} onPress={onPress}>
-      <View style={styles.entryIcon}><Ionicons name={(entry.icon as any) || 'wallet-outline'} size={18} color={colors.primary} /></View>
+      <View style={styles.entryIcon}><AppIcon ionicon={(entry.icon as any) || 'wallet-outline'} size={18} color={colors.primary} /></View>
       <View style={styles.entryBody}>
         <View style={styles.entryTop}><Text style={styles.entryTitle} numberOfLines={1}>{entry.title ?? 'Transaction'}</Text>{normalizeStatus(entry.status_text ?? entry.status) ? <View style={[styles.statusPill, tone === 'danger' ? styles.statusDanger : tone === 'warning' ? styles.statusWarning : styles.statusSuccess]}><Text style={[styles.statusText, tone === 'danger' ? styles.statusDangerText : tone === 'warning' ? styles.statusWarningText : styles.statusSuccessText]}>{normalizeStatus(entry.status_text ?? entry.status)}</Text></View> : null}</View>
         <Text style={styles.entrySubtitle} numberOfLines={2}>{entry.subtitle ?? entry.reference ?? 'Wallet activity'}</Text>

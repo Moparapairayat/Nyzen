@@ -11,7 +11,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon, IoniconName } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Chip, Input, StatCard, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -71,7 +71,7 @@ const normalizeCoupon = (row: any): CouponCard => ({
   subtitle: String(row?.subtitle ?? row?.description ?? 'Use this coupon on eligible payments.'),
   badge: String(row?.badge ?? 'Coupon'),
   expires: String(row?.expires ?? 'Available now'),
-  color: String(row?.color ?? '#6A38C2'),
+  color: String(row?.color ?? '#007A6C'),
   category: String(row?.category ?? 'General'),
   status: String(row?.status ?? 'Active'),
   minSpend: String(row?.minSpend ?? 'Min spend: 0.00'),
@@ -94,7 +94,7 @@ const normalizeActivity = (row: any): ActivityItem => ({
   message: String(row?.message ?? ''),
   relativeTime: typeof row?.relative_time === 'string' ? row.relative_time : undefined,
   couponId: row?.coupon_id !== undefined && row?.coupon_id !== null ? String(row.coupon_id) : undefined,
-  color: String(row?.color ?? '#6A38C2'),
+  color: String(row?.color ?? '#007A6C'),
 });
 
 function getStatusTone(status: string, colors: ReturnType<typeof useTheme>['colors']) {
@@ -112,7 +112,7 @@ function getStatusTone(status: string, colors: ReturnType<typeof useTheme>['colo
   return { background: colors.primarySoft, border: `${colors.primary}35`, text: colors.primary };
 }
 
-function getActivityIcon(type: string): keyof typeof Ionicons.glyphMap {
+function getActivityIcon(type: string): IoniconName {
   if (type === 'redeemed') return 'checkmark-done-outline';
   return 'bookmark-outline';
 }
@@ -230,11 +230,11 @@ export function CouponsScreen() {
           <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
             <View style={styles.heroTopRow}>
               <View style={styles.heroPill}>
-                <Ionicons name="pricetags-outline" size={14} color={colors.white} />
+                <AppIcon ionicon="pricetags-outline" size={14} color={colors.white} />
                 <Text style={styles.heroPillText}>Coupon Wallet</Text>
               </View>
               <View style={styles.heroPill}>
-                <Ionicons name="flash-outline" size={14} color={colors.white} />
+                <AppIcon ionicon="flash-outline" size={14} color={colors.white} />
                 <Text style={styles.heroPillText}>{summary.readyToUse} ready</Text>
               </View>
             </View>
@@ -268,11 +268,11 @@ export function CouponsScreen() {
               placeholder="Search code, category, or reward"
               value={search}
               onChangeText={setSearch}
-              leftAdornment={<Ionicons name="search-outline" size={18} color={colors.muted} />}
+              leftAdornment={<AppIcon ionicon="search-outline" size={18} color={colors.muted} />}
               rightAdornment={
                 search.trim() ? (
                   <Pressable onPress={() => setSearch('')}>
-                    <Ionicons name="close-circle" size={18} color={colors.muted} />
+                    <AppIcon ionicon="close-circle" size={18} color={colors.muted} />
                   </Pressable>
                 ) : null
               }
@@ -307,7 +307,7 @@ export function CouponsScreen() {
               <View style={styles.sectionHeaderRow}>
                 <Text style={styles.sectionTitle}>Recent Coupon Activity</Text>
                 <Pressable onPress={() => couponsQuery.refetch()} style={styles.refreshAction}>
-                  <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+                  <AppIcon ionicon="refresh-outline" size={14} color={colors.primary} />
                   <Text style={styles.refreshText}>Refresh</Text>
                 </Pressable>
               </View>
@@ -320,7 +320,7 @@ export function CouponsScreen() {
                   }
                 >
                   <View style={[styles.activityIcon, { backgroundColor: `${activity.color}18` }]}>
-                    <Ionicons name={getActivityIcon(activity.type)} size={16} color={activity.color} />
+                    <AppIcon ionicon={getActivityIcon(activity.type)} size={16} color={activity.color} />
                   </View>
                   <View style={styles.activityTextWrap}>
                     <Text style={styles.activityTitle}>{activity.title}</Text>
@@ -355,7 +355,7 @@ export function CouponsScreen() {
                         </View>
                         {coupon.isFeatured ? (
                           <View style={styles.featuredPill}>
-                            <Ionicons name="sparkles" size={11} color={colors.warning} />
+                            <AppIcon ionicon="sparkles" size={11} color={colors.warning} />
                           <Text style={styles.featuredText} numberOfLines={1}>
                             Featured
                           </Text>
@@ -378,13 +378,13 @@ export function CouponsScreen() {
 
                     <View style={styles.codeRow}>
                       <View style={styles.codeBadge}>
-                        <Ionicons name="pricetag-outline" size={14} color={colors.primary} />
+                        <AppIcon ionicon="pricetag-outline" size={14} color={colors.primary} />
                         <Text style={styles.codeText} numberOfLines={1}>
                           {coupon.code}
                         </Text>
                       </View>
                       <Pressable style={styles.copyAction} onPress={() => handleCopy(coupon)}>
-                        <Ionicons name={copiedCode === coupon.code ? 'checkmark-circle' : 'copy-outline'} size={15} color={colors.primary} />
+                        <AppIcon ionicon={copiedCode === coupon.code ? 'checkmark-circle' : 'copy-outline'} size={15} color={colors.primary} />
                         <Text style={styles.copyText} numberOfLines={1}>
                           {copiedCode === coupon.code ? 'Copied' : 'Copy'}
                         </Text>
@@ -419,7 +419,7 @@ export function CouponsScreen() {
                           }}
                           disabled={isSaving}
                         >
-                          <Ionicons name={coupon.saved ? 'bookmark' : 'bookmark-outline'} size={16} color={colors.primary} />
+                          <AppIcon ionicon={coupon.saved ? 'bookmark' : 'bookmark-outline'} size={16} color={colors.primary} />
                           <Text style={styles.footerActionText}>{isSaving ? 'Saving...' : coupon.saved ? 'Saved' : 'Save'}</Text>
                         </Pressable>
                         <Button

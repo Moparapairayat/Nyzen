@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon, IoniconName } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -14,7 +14,7 @@ type ModuleRow = {
   key: string;
   label: string;
   enabled: boolean;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IoniconName;
 };
 
 const normalizeBool = (value: unknown) => value === true || value === 1 || value === '1';
@@ -95,7 +95,7 @@ export function MaintenanceContentScreen() {
               </Text>
             </View>
             <View style={styles.heroIconWrap}>
-              <Ionicons name={maintenanceMode ? 'build-outline' : 'shield-checkmark-outline'} size={18} color={colors.white} />
+              <AppIcon ionicon={maintenanceMode ? 'build-outline' : 'shield-checkmark-outline'} size={18} color={colors.white} />
             </View>
           </View>
 
@@ -132,15 +132,15 @@ export function MaintenanceContentScreen() {
             <View key={item.key} style={styles.moduleRow}>
               <View style={styles.moduleLeft}>
                 <View style={[styles.moduleIcon, item.enabled ? styles.moduleIconActive : styles.moduleIconInactive]}>
-                  <Ionicons name={item.icon} size={16} color={item.enabled ? colors.success : colors.body} />
+                  <AppIcon ionicon={item.icon} size={16} color={item.enabled ? colors.success : colors.body} />
                 </View>
                 <View style={styles.moduleTextWrap}>
                   <Text style={styles.moduleLabel}>{item.label}</Text>
                   <Text style={styles.moduleValue}>{item.enabled ? 'Available' : 'Paused'}</Text>
                 </View>
               </View>
-              <Ionicons
-                name={item.enabled ? 'checkmark-circle' : 'close-circle'}
+              <AppIcon
+                ionicon={item.enabled ? 'checkmark-circle' : 'close-circle'}
                 size={18}
                 color={item.enabled ? colors.success : colors.danger}
               />
@@ -284,8 +284,8 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderWidth: 1,
     },
     moduleIconActive: {
-      backgroundColor: isDark ? 'rgba(43,182,115,0.16)' : '#EAF8F1',
-      borderColor: isDark ? 'rgba(43,182,115,0.28)' : '#CDEEDC',
+      backgroundColor: isDark ? 'rgba(21, 128, 61, 0.16)' : '#EAF8F1',
+      borderColor: isDark ? 'rgba(21, 128, 61, 0.28)' : '#CDEEDC',
     },
     moduleIconInactive: {
       backgroundColor: colors.surfaceAlt,

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { Button, Card, TopBar, fonts, gradients, radius, spacing } from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
@@ -116,7 +116,7 @@ export function SavingsHistoryScreen() {
               </Text>
             </View>
             <View style={styles.heroBadge}>
-              <Ionicons name="time-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="time-outline" size={14} color={colors.white} />
               <Text style={styles.heroBadgeText}>{isLoading ? 'Syncing' : 'Plan ledger'}</Text>
             </View>
           </View>
@@ -230,7 +230,7 @@ export function SavingsHistoryScreen() {
             activities.slice(0, 8).map((event) => (
               <View key={String(event?.id ?? Math.random())} style={styles.activityRow}>
                 <View style={styles.activityIconWrap}>
-                  <Ionicons name="receipt-outline" size={16} color={colors.primary} />
+                  <AppIcon ionicon="receipt-outline" size={16} color={colors.primary} />
                 </View>
                 <View style={styles.activityBody}>
                   <Text style={styles.activityTitle}>{String(event?.title ?? 'Savings update')}</Text>

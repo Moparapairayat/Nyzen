@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -450,8 +450,8 @@ export function RequestMoneyScreen() {
           subtitle={subtitle}
           left={avatar(contact.name)}
           right={
-            <Ionicons
-              name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+            <AppIcon
+              ionicon={selected ? 'checkmark-circle' : 'ellipse-outline'}
               size={18}
               color={selected ? colors.primary : colors.borderLight}
             />
@@ -469,7 +469,7 @@ export function RequestMoneyScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('RequestMoneyHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
             {pendingCount > 0 ? (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{pendingCount}</Text>
@@ -511,7 +511,7 @@ export function RequestMoneyScreen() {
               }}
               style={[styles.modeItem, mode === 'mobile' && styles.modeItemActive]}
             >
-              <Ionicons name="call-outline" size={14} color={mode === 'mobile' ? colors.primary : colors.muted} />
+              <AppIcon ionicon="call-outline" size={14} color={mode === 'mobile' ? colors.primary : colors.muted} />
               <Text style={[styles.modeText, mode === 'mobile' && styles.modeTextActive]}>Mobile</Text>
             </Pressable>
             <Pressable
@@ -523,7 +523,7 @@ export function RequestMoneyScreen() {
               }}
               style={[styles.modeItem, mode === 'username' && styles.modeItemActive]}
             >
-              <Ionicons name="at-outline" size={14} color={mode === 'username' ? colors.primary : colors.muted} />
+              <AppIcon ionicon="at-outline" size={14} color={mode === 'username' ? colors.primary : colors.muted} />
               <Text style={[styles.modeText, mode === 'username' && styles.modeTextActive]}>Username</Text>
             </Pressable>
           </View>
@@ -559,7 +559,7 @@ export function RequestMoneyScreen() {
                 >
                   <Text style={styles.countryEmoji}>{getCountryFlag(country?.code)}</Text>
                   <Text style={styles.countryText}>{isLoadingCountries ? '...' : country?.dial_code ?? '--'}</Text>
-                  <Ionicons name="chevron-down" size={12} color={colors.muted} />
+                  <AppIcon ionicon="chevron-down" size={12} color={colors.muted} />
                 </Pressable>
               ) : undefined
             }
@@ -567,7 +567,7 @@ export function RequestMoneyScreen() {
 
           <View style={styles.quickActionRow}>
             <Pressable style={styles.quickActionCard} onPress={() => navigation.navigate('RequestMoneyHistoryScreen')}>
-              <Ionicons name="mail-unread-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="mail-unread-outline" size={18} color={colors.primary} />
               <Text style={styles.quickActionTitle}>Pending Inbox</Text>
               <Text style={styles.quickActionValue}>{pendingCount} to review</Text>
             </Pressable>
@@ -575,7 +575,7 @@ export function RequestMoneyScreen() {
               style={styles.quickActionCard}
               onPress={() => navigation.navigate('MyQrCodeScreen', { flow: 'request_money' })}
             >
-              <Ionicons name="qr-code-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="qr-code-outline" size={18} color={colors.primary} />
               <Text style={styles.quickActionTitle}>My QR</Text>
               <Text style={styles.quickActionValue}>Share to collect</Text>
             </Pressable>
@@ -587,7 +587,7 @@ export function RequestMoneyScreen() {
               onPress={() => void loadLocalContacts(true)}
               disabled={isLoadingLocalContacts || contactsPermission === 'granted'}
             >
-              <Ionicons name="people-outline" size={14} color={colors.primary} />
+              <AppIcon ionicon="people-outline" size={14} color={colors.primary} />
               <Text style={styles.contactsAccessText}>
                 {contactsPermission === 'granted'
                   ? `Local contacts synced (${localContacts.length})`
@@ -609,7 +609,7 @@ export function RequestMoneyScreen() {
                 <Text style={styles.selectedUserIdentifier}>{selectedIdentifier}</Text>
               </View>
               <View style={styles.selectedBadge}>
-                <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+                <AppIcon ionicon="checkmark-circle" size={16} color={colors.success} />
                 <Text style={styles.selectedBadgeText}>Ready</Text>
               </View>
             </View>

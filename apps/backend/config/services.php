@@ -31,16 +31,6 @@ return [
         'timeout_seconds' => (int) env('ONESIGNAL_TIMEOUT_SECONDS', 15),
     ],
 
-    'circle' => [
-        'api_key' => env('CIRCLE_API_KEY'),
-        'base_url' => env('CIRCLE_BASE_URL', 'https://api.circle.com/v1/w3s'),
-        'timeout_seconds' => (int) env('CIRCLE_TIMEOUT_SECONDS', 25),
-        'environment' => env('CIRCLE_ENVIRONMENT', 'sandbox'),
-        'entity_secret_hex' => env('CIRCLE_ENTITY_SECRET_HEX'),
-        'wallet_set_id' => env('CIRCLE_WALLET_SET_ID'),
-        'account_type' => env('CIRCLE_ACCOUNT_TYPE', 'EOA'),
-    ],
-
     'dodo_payments' => [
         'api_key' => env('DODO_PAYMENTS_API_KEY'),
         'publishable_key' => env('DODO_PAYMENTS_PUBLISHABLE_KEY'),
@@ -59,17 +49,6 @@ return [
         'timeout_seconds' => (int) env('CURRENCYAPI_TIMEOUT_SECONDS', 15),
         'cache_minutes' => (int) env('CURRENCYAPI_CACHE_MINUTES', 1440),
         'base_currency' => env('CURRENCYAPI_BASE_CURRENCY', 'USD'),
-    ],
-
-    'binance' => [
-        'api_key' => env('BINANCE_API_KEY'),
-        'api_secret' => env('BINANCE_API_SECRET'),
-        'base_url' => env('BINANCE_BASE_URL', 'https://api.binance.com'),
-        'timeout_seconds' => (int) env('BINANCE_TIMEOUT_SECONDS', 20),
-        'recv_window' => (int) env('BINANCE_RECV_WINDOW', 5000),
-        'deposit_asset' => env('BINANCE_DEPOSIT_ASSET', 'USDT'),
-        'deposit_network' => env('BINANCE_DEPOSIT_NETWORK', 'TRX'),
-        'deposit_window_minutes' => (int) env('BINANCE_DEPOSIT_WINDOW_MINUTES', 30),
     ],
 
     'bkash' => [
@@ -150,6 +129,8 @@ return [
         'secret_key' => env('STROWALLET_SECRET_KEY'),
         'mode' => env('STROWALLET_MODE'),
         'card_type' => env('STROWALLET_CARD_TYPE', 'visa'),
+        // Networks customers may choose between when they order a card.
+        'card_networks' => env('STROWALLET_CARD_NETWORKS', 'visa,mastercard'),
         'base_url' => env('STROWALLET_BASE_URL', 'https://strowallet.com/api/bitvcard'),
         'timeout_seconds' => (int) env('STROWALLET_TIMEOUT_SECONDS', 25),
         'create_card_endpoint' => env(

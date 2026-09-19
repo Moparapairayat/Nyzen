@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -10,7 +11,11 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)->in('Feature');
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Feature/Money');
+// Money tests run against a fresh database and never reach the network: an
+// exchange-rate lookup falls back to the bundled rates instead.
+pest()->use(RefreshDatabase::class)
+    ->beforeEach(fn () => Http::preventStrayRequests())
+    ->in('Feature/Money');
 
 /*
 |--------------------------------------------------------------------------

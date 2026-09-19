@@ -101,8 +101,6 @@ export type AuthResponse = ApiResponse<AuthData>;
 export type DashboardData = {
   user: AuthUser;
   kyc_data?: any;
-  banners?: Banner[];
-  offers?: Offer[];
   home?: {
     wallet_card_title?: string;
     wallet_card_gradient_light?: string[];
@@ -118,8 +116,6 @@ export type DashboardData = {
       color?: string;
       screen?: string;
     }>;
-    banners?: Banner[];
-    offers?: Offer[];
     feature_tiles?: Array<{
       label?: string;
       icon?: string;
@@ -127,36 +123,6 @@ export type DashboardData = {
       screen?: string;
     }>;
   };
-};
-
-export type Banner = {
-  id: number | string;
-  title?: string;
-  heading?: string;
-  sub_heading?: string;
-  badge?: string;
-  action?: string;
-  color_start?: string;
-  color_end?: string;
-  colors?: string[];
-  image?: string;
-  image_url?: string;
-  action_url?: string;
-};
-
-export type Offer = {
-  id: number | string;
-  title?: string;
-  heading?: string;
-  sub_heading?: string;
-  description?: string;
-  image?: string;
-  image_url?: string;
-  amount?: number | string;
-  discount?: number | string;
-  discount_text?: string;
-  color?: string;
-  merchant?: { name?: string };
 };
 
 export type NotificationItem = {

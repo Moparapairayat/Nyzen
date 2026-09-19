@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, ReceiptActions, SuccessDetailsCard, TopBar, buildSuccessDetails, fonts, spacing } from '../../../components/ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
@@ -85,7 +85,7 @@ export function BillPaySuccessScreen() {
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconWrap}>
-          <Ionicons name="time-outline" size={60} color={colors.warning} />
+          <AppIcon ionicon="time-outline" size={60} color={colors.warning} />
         </View>
         <Text style={styles.title}>Bill Payment Submitted</Text>
         <Text style={styles.subtitle}>

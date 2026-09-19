@@ -2,7 +2,7 @@
 import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Chip, Input, TopBar, fonts, radius, spacing } from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
@@ -147,7 +147,7 @@ export function RewardsRedeemScreen() {
                 <Text style={styles.heroSubtitle}>{rateLabel}</Text>
               </View>
               <View style={styles.heroPill}>
-                <Ionicons name="wallet-outline" size={14} color={colors.white} />
+                <AppIcon ionicon="wallet-outline" size={14} color={colors.white} />
                 <Text style={styles.heroPillText}>{currency} wallet credit</Text>
               </View>
             </View>
@@ -185,7 +185,7 @@ export function RewardsRedeemScreen() {
                   >
                     <View style={styles.optionHeader}>
                       <Text style={styles.optionTitle}>{option.title}</Text>
-                      {active ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
+                      {active ? <AppIcon ionicon="checkmark-circle" size={18} color={colors.primary} /> : null}
                     </View>
                     <Text style={styles.optionSubtitle} numberOfLines={2}>{option.subtitle || 'Wallet cashback reward'}</Text>
                     <View style={styles.optionMetaRow}>

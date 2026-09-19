@@ -22,7 +22,3 @@ parameters:
     checkOctaneCompatibility: false
     reportUnmatchedIgnoredErrors: true
 
-    ignoreErrors:
-        # Eloquent dynamic properties on models without generated docblocks.
-        - identifier: property.notFound
-          path: app/Http/Controllers/Admin/*

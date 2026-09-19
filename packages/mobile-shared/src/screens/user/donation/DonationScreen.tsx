@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -160,7 +160,7 @@ export function DonationScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('DonationHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -176,7 +176,7 @@ export function DonationScreen() {
               <Text style={styles.heroSubtitle}>Every donation is committed instantly and tracked with a receipt-ready record.</Text>
             </View>
             <View style={styles.heroBadge}>
-              <Ionicons name="heart-outline" size={18} color={colors.white} />
+              <AppIcon ionicon="heart-outline" size={18} color={colors.white} />
             </View>
           </View>
           <View style={styles.heroStats}>
@@ -224,7 +224,7 @@ export function DonationScreen() {
                     onPress={() => setSelectedCampaignId(campaign.id)}
                   >
                     <View style={[styles.campaignIcon, { backgroundColor: `${tint}1A`, borderColor: tint }]}>
-                      <Ionicons name={(campaign.icon || 'heart-outline') as any} size={18} color={tint} />
+                      <AppIcon ionicon={(campaign.icon || 'heart-outline') as any} size={18} color={tint} />
                     </View>
                     <Text style={styles.campaignName}>{campaign.name}</Text>
                     <Text style={styles.campaignMeta}>{campaign.focus || 'General Support'}</Text>

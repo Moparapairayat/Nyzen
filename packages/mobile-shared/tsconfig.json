@@ -6,7 +6,10 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "target": "esnext",
-    "lib": ["esnext", "dom"],
+    "lib": [
+      "esnext",
+      "dom"
+    ],
     "noEmit": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
@@ -14,10 +17,22 @@
     "esModuleInterop": true,
     "baseUrl": ".",
     "paths": {
-      "*": ["../../node_modules/*", "src/*"]
+      "*": [
+        "../../node_modules/*",
+        "src/*"
+      ],
+      "phosphor-react-native/src/icons/*": [
+        "../../node_modules/phosphor-react-native/lib/typescript/icons/*"
+      ]
     },
-    "typeRoots": ["../../node_modules/@types"],
-    "types": ["react"]
+    "typeRoots": [
+      "../../node_modules/@types"
+    ],
+    "types": [
+      "react"
+    ]
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }

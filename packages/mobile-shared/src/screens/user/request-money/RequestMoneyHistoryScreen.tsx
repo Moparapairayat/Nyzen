@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
@@ -259,7 +259,7 @@ export function RequestMoneyHistoryScreen() {
 
                 <View style={styles.statusRow}>
                   <View style={[styles.statusBadge, { backgroundColor: tone.bg }]}>
-                    <Ionicons name={tone.icon} size={12} color={tone.fg} />
+                    <AppIcon ionicon={tone.icon} size={12} color={tone.fg} />
                     <Text style={[styles.statusText, { color: tone.fg }]}>{item.statusText}</Text>
                   </View>
                   <Text style={styles.timeText}>{item.createdAt}</Text>
@@ -267,12 +267,12 @@ export function RequestMoneyHistoryScreen() {
 
                 <View style={styles.metaGrid}>
                   <View style={styles.metaPill}>
-                    <Ionicons name="receipt-outline" size={12} color={colors.primary} />
+                    <AppIcon ionicon="receipt-outline" size={12} color={colors.primary} />
                     <Text style={styles.metaPillText}>{item.reference}</Text>
                   </View>
                   {item.expiresAt && item.pending ? (
                     <View style={styles.metaPill}>
-                      <Ionicons name="alarm-outline" size={12} color={colors.primary} />
+                      <AppIcon ionicon="alarm-outline" size={12} color={colors.primary} />
                       <Text style={styles.metaPillText}>{formatDateText(item.expiresAt)}</Text>
                     </View>
                   ) : null}
@@ -282,8 +282,8 @@ export function RequestMoneyHistoryScreen() {
 
                 <View style={styles.footerRow}>
                   <Pressable style={styles.copyBtn} onPress={() => handleCopy(item.reference)}>
-                    <Ionicons
-                      name={copiedId === item.reference ? 'checkmark' : 'copy-outline'}
+                    <AppIcon
+                      ionicon={copiedId === item.reference ? 'checkmark' : 'copy-outline'}
                       size={14}
                       color={copiedId === item.reference ? colors.success : colors.primary}
                     />
@@ -293,7 +293,7 @@ export function RequestMoneyHistoryScreen() {
                   {tab === 'received' && item.pending ? (
                     <View style={styles.reviewCta}>
                       <Text style={styles.reviewCtaText}>Review now</Text>
-                      <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+                      <AppIcon ionicon="chevron-forward" size={14} color={colors.primary} />
                     </View>
                   ) : (
                     <Text style={styles.footerHint}>{item.pending ? 'Waiting for action' : 'Completed activity'}</Text>

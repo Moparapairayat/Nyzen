@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { userService } from '../../../services/ui/user';
@@ -346,8 +346,8 @@ export function NotificationScreen() {
       >
         {isUnread ? <View style={styles.notificationAccent} /> : null}
         <View style={[styles.notificationIcon, styles[`notificationIcon${capitalize(category)}` as keyof typeof styles]]}>
-          <Ionicons
-            name={getCategoryIcon(category) as any}
+          <AppIcon
+            ionicon={getCategoryIcon(category) as any}
             size={18}
             color={
               category === 'transactions'
@@ -398,7 +398,7 @@ export function NotificationScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.settingsButton} onPress={() => navigation.navigate('NotificationSettingsScreen')}>
-            <Ionicons name="settings-outline" size={18} color={colors.text} />
+            <AppIcon ionicon="settings-outline" size={18} color={colors.text} />
           </Pressable>
         }
       />
@@ -412,7 +412,7 @@ export function NotificationScreen() {
         <Card style={styles.summaryCard}>
           <View style={styles.summaryHeader}>
             <View style={styles.summaryIcon}>
-              <Ionicons name="notifications" size={20} color={colors.primary} />
+              <AppIcon ionicon="notifications" size={20} color={colors.primary} />
             </View>
             <View style={styles.summaryText}>
               <Text style={styles.summaryTitle}>Inbox</Text>
@@ -448,14 +448,14 @@ export function NotificationScreen() {
 
           <View style={styles.summaryActions}>
             <Pressable style={styles.actionPill} onPress={() => refetch()}>
-              <Ionicons name="refresh" size={14} color={colors.primary} />
+              <AppIcon ionicon="refresh" size={14} color={colors.primary} />
               <Text style={styles.actionText}>Refresh</Text>
             </Pressable>
             <Pressable
               style={styles.actionPill}
               onPress={() => navigation.navigate('NotificationSettingsScreen')}
             >
-              <Ionicons name="settings-outline" size={14} color={colors.primary} />
+              <AppIcon ionicon="settings-outline" size={14} color={colors.primary} />
               <Text style={styles.actionText}>Preferences</Text>
             </Pressable>
           </View>

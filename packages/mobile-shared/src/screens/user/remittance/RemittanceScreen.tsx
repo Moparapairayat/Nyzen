@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -227,10 +227,10 @@ export function RemittanceScreen() {
         right={
           <View style={styles.iconButtonRow}>
             <Pressable style={styles.iconButton} onPress={() => navigation.navigate('RemittanceBeneficiariesScreen')}>
-              <Ionicons name="people-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="people-outline" size={18} color={colors.primary} />
             </Pressable>
             <Pressable style={styles.iconButton} onPress={() => navigation.navigate('RemittanceHistoryScreen')}>
-              <Ionicons name="time-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
             </Pressable>
           </View>
         }
@@ -284,7 +284,7 @@ export function RemittanceScreen() {
                     }
                   >
                     <View style={styles.savedAvatar}>
-                      <Ionicons name={beneficiary.is_favorite ? 'star' : 'people-outline'} size={14} color={colors.primary} />
+                      <AppIcon ionicon={beneficiary.is_favorite ? 'star' : 'people-outline'} size={14} color={colors.primary} />
                     </View>
                     <Text style={styles.savedTitle} numberOfLines={1}>
                       {beneficiary.display_name || beneficiary.recipient_name}
@@ -307,7 +307,7 @@ export function RemittanceScreen() {
           <Pressable style={styles.selectInput} onPress={() => setCorridorModalVisible(true)}>
             <View style={styles.selectRow}>
               <View style={[styles.selectBadge, { backgroundColor: `${selectedCorridor?.color ?? colors.primary}1A` }]}>
-                <Ionicons name="globe-outline" size={14} color={selectedCorridor?.color ?? colors.primary} />
+                <AppIcon ionicon="globe-outline" size={14} color={selectedCorridor?.color ?? colors.primary} />
               </View>
               <View style={styles.selectBody}>
                 <Text style={styles.selectLabel}>Destination</Text>
@@ -389,7 +389,7 @@ export function RemittanceScreen() {
                     subtitle={`${corridor.rate} | Base fee ${formatCurrencyAmount(corridor.base_fee_source_amount ?? 0, activeCurrency)} | ETA ${corridor.eta}`}
                     left={
                       <View style={[styles.corridorIcon, { backgroundColor: `${corridor.color}1A`, borderColor: corridor.color }]}>
-                        <Ionicons name="globe-outline" size={16} color={corridor.color} />
+                        <AppIcon ionicon="globe-outline" size={16} color={corridor.color} />
                       </View>
                     }
                     right={<Text style={[styles.modalCurrency, selected && styles.modalCurrencyActive]}>{corridor.currency}</Text>}
@@ -465,7 +465,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? 'rgba(122,63,220,0.18)' : colors.white,
+      backgroundColor: isDark ? 'rgba(31, 132, 118, 0.18)' : colors.white,
       marginBottom: spacing.s,
     },
     savedTitle: {

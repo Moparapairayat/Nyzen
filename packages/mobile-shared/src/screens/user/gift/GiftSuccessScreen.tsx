@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, ReceiptActions, SuccessDetailsCard, TopBar, buildSuccessDetails, fonts, spacing } from '../../../components/ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
@@ -64,7 +64,7 @@ export function GiftSuccessScreen() {
       <TopBar title="Gift Card" subtitle={isPending ? 'Submitted' : 'Issued'} onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconWrap}>
-          <Ionicons name={isPending ? 'time-outline' : 'gift-outline'} size={54} color={isPending ? colors.warning : colors.success} />
+          <AppIcon ionicon={isPending ? 'time-outline' : 'gift-outline'} size={54} color={isPending ? colors.warning : colors.success} />
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>

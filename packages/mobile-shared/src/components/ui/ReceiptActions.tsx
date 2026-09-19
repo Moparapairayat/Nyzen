@@ -3,7 +3,7 @@ import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import ViewShot, { captureScreen } from 'react-native-view-shot';
 import { useTheme } from '../../hooks/useTheme';
 import { userService } from '../../services/ui/user';
@@ -17,6 +17,8 @@ type ReceiptActionsProps = {
   filePrefix?: string;
   transactionReference?: string;
   hideShareButton?: boolean;
+  /** Draws a custom share control in place of the default button. */
+  renderTrigger?: (trigger: { share: () => void; busy: boolean }) => React.ReactNode;
 };
 
 type ReceiptMeta = {
@@ -37,6 +39,7 @@ export function ReceiptActions({
   filePrefix = 'nyzen-transaction',
   transactionReference,
   hideShareButton = false,
+  renderTrigger,
 }: ReceiptActionsProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -84,7 +87,7 @@ export function ReceiptActions({
         pillBg: 'rgba(255,107,125,0.18)',
         pillBorder: 'rgba(255,107,125,0.34)',
         heroStart: '#462136',
-        heroEnd: '#2F1730',
+        heroEnd: '#162A27',
       };
     }
     if (normalized.includes('pending') || normalized.includes('process')) {
@@ -100,8 +103,8 @@ export function ReceiptActions({
       accent: '#62E8A5',
       pillBg: 'rgba(98,232,165,0.2)',
       pillBorder: 'rgba(98,232,165,0.35)',
-      heroStart: '#1E3B41',
-      heroEnd: '#1A2D3A',
+      heroStart: '#0B5A4E',
+      heroEnd: '#06332C',
     };
   }, [statusValue]);
 
@@ -232,6 +235,9 @@ export function ReceiptActions({
 
   return (
     <>
+      {renderTrigger ? (
+        renderTrigger({ share: () => void handleShareReceipt(), busy: isSharing })
+      ) : (
       <View style={styles.actions}>
         {!hideShareButton ? (
           <Button
@@ -242,12 +248,13 @@ export function ReceiptActions({
           />
         ) : null}
       </View>
+      )}
 
       <View pointerEvents="none" style={styles.captureHost}>
         <ViewShot ref={viewShotRef} collapsable={false} options={{ format: 'png', quality: 1, result: 'tmpfile' }}>
           <View collapsable={false} style={styles.captureCard}>
             <LinearGradient
-              colors={['#0E1A2F', '#091524', '#08131F']}
+              colors={['#01443D', '#021A17', '#010B0A']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.captureBackdrop}
@@ -259,7 +266,7 @@ export function ReceiptActions({
             <View style={styles.captureHeader}>
               <View style={styles.captureBrandWrap}>
                 <View style={styles.captureLogoBadge}>
-                  <Ionicons name="shield-checkmark-outline" size={13} color="#F8FAFF" />
+                  <AppIcon ionicon="shield-checkmark-outline" size={13} color="#F7FBFA" />
                 </View>
                 <Text style={styles.captureBrand}>NyZen</Text>
               </View>
@@ -352,7 +359,7 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
     captureCard: {
       position: 'relative',
       width: 380,
-      backgroundColor: '#07101D',
+      backgroundColor: '#021A17',
       borderRadius: 28,
       padding: 24,
       borderWidth: 1,
@@ -369,7 +376,7 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
       width: 180,
       height: 180,
       borderRadius: 999,
-      backgroundColor: 'rgba(142,68,255,0.24)',
+      backgroundColor: 'rgba(18, 160, 138, 0.24)',
     },
     captureGlowBottom: {
       position: 'absolute',
@@ -378,7 +385,7 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
       width: 190,
       height: 190,
       borderRadius: 999,
-      backgroundColor: 'rgba(90,61,204,0.18)',
+      backgroundColor: 'rgba(35, 112, 101, 0.18)',
     },
     captureWatermark: {
       position: 'absolute',
@@ -413,15 +420,15 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
     captureBrand: {
       fontFamily: fonts.bold,
       fontSize: 24,
-      color: '#F8FAFF',
+      color: '#F7FBFA',
     },
     capturePill: {
       fontFamily: fonts.bold,
       fontSize: 11,
-      color: '#C9B8FF',
-      backgroundColor: 'rgba(166,107,255,0.16)',
+      color: '#D0E7E4',
+      backgroundColor: 'rgba(20, 184, 160, 0.16)',
       borderWidth: 1,
-      borderColor: 'rgba(166,107,255,0.28)',
+      borderColor: 'rgba(20, 184, 160, 0.28)',
       borderRadius: 999,
       paddingHorizontal: 12,
       paddingVertical: 6,
@@ -430,19 +437,19 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
     captureTitle: {
       fontFamily: fonts.bold,
       fontSize: 22,
-      color: '#F8FAFF',
+      color: '#F7FBFA',
       marginBottom: 4,
     },
     captureSubtitle: {
       fontFamily: fonts.regular,
       fontSize: 13,
-      color: '#B8C2D9',
+      color: '#B5C9C5',
       marginBottom: 6,
     },
     captureEdition: {
       fontFamily: fonts.bold,
       fontSize: 11,
-      color: '#B8A7FF',
+      color: '#9EF5E9',
       textTransform: 'uppercase',
       letterSpacing: 1.2,
       marginBottom: spacing.m,
@@ -457,7 +464,7 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
     captureHeroLabel: {
       fontFamily: fonts.regular,
       fontSize: 11,
-      color: '#97A8C6',
+      color: '#93AAA5',
       textTransform: 'uppercase',
       letterSpacing: 0.6,
       marginBottom: 8,
@@ -484,7 +491,7 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
     captureHeroMetaText: {
       fontFamily: fonts.bold,
       fontSize: 11,
-      color: '#E7EAF2',
+      color: '#E6EFED',
     },
     captureMetaRow: {
       flexDirection: 'row',
@@ -502,14 +509,14 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
     captureMetaLabel: {
       fontFamily: fonts.regular,
       fontSize: 11,
-      color: '#8EA0BC',
+      color: '#8AA29D',
       marginBottom: 6,
       textTransform: 'uppercase',
     },
     captureMetaValue: {
       fontFamily: fonts.bold,
       fontSize: 12,
-      color: '#F8FAFF',
+      color: '#F7FBFA',
     },
     captureDetailsCard: {
       backgroundColor: '#FFFFFF',
@@ -524,7 +531,7 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
       gap: spacing.s,
       paddingVertical: 12,
       borderBottomWidth: 1,
-      borderBottomColor: '#E8EDF5',
+      borderBottomColor: '#E4EDEB',
     },
     captureDetailRowLast: {
       borderBottomWidth: 0,
@@ -533,19 +540,19 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
       flex: 1,
       fontFamily: fonts.regular,
       fontSize: 12,
-      color: '#4E5D73',
+      color: '#4D5E5B',
     },
     captureDetailValue: {
       flex: 1,
       fontFamily: fonts.bold,
       fontSize: 12,
-      color: '#101827',
+      color: '#0E1B1F',
       textAlign: 'right',
     },
     captureFoot: {
       fontFamily: fonts.regular,
       fontSize: 11,
-      color: '#9CB0CE',
+      color: '#9AB3AE',
       textAlign: 'center',
       marginTop: spacing.m,
       letterSpacing: 0.3,

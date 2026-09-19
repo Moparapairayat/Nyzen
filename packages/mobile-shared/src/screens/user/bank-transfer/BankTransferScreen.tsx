@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -153,7 +153,7 @@ export function BankTransferScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('BankTransferHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -164,7 +164,7 @@ export function BankTransferScreen() {
           <Text style={styles.heroSubtitle}>Select a saved beneficiary or choose a bank to continue.</Text>
           <View style={styles.heroMetaRow}>
             <View style={styles.heroPill}>
-              <Ionicons name="wallet-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="wallet-outline" size={14} color={colors.white} />
               <Text style={styles.heroPillText}>
                 {sourceWallet?.available_balance !== undefined
                   ? formatCurrencyAmount(sourceWallet.available_balance, activeCurrency)
@@ -172,7 +172,7 @@ export function BankTransferScreen() {
               </Text>
             </View>
             <View style={styles.heroPill}>
-              <Ionicons name="swap-horizontal-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="swap-horizontal-outline" size={14} color={colors.white} />
               <Text style={styles.heroPillText}>{transferTypes.length || 3} transfer rails</Text>
             </View>
           </View>
@@ -251,8 +251,8 @@ export function BankTransferScreen() {
                       {[bank.code, bank.country, bank.currency].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
-                  <Ionicons
-                    name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                  <AppIcon
+                    ionicon={selected ? 'checkmark-circle' : 'ellipse-outline'}
                     size={18}
                     color={selected ? colors.primary : isDark ? colors.border : colors.borderLight}
                   />

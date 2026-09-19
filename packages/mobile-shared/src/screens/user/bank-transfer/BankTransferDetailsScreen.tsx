@@ -1,7 +1,7 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, Chip, Input, TopBar, fonts, spacing } from '../../../components/ui';
@@ -201,8 +201,8 @@ export function BankTransferDetailsScreen() {
             >
               <View style={styles.toggleCardLeft}>
                 <View style={[styles.toggleIconWrap, saveBeneficiary && styles.toggleIconWrapActive]}>
-                  <Ionicons
-                    name="bookmark-outline"
+                  <AppIcon
+                    ionicon="bookmark-outline"
                     size={18}
                     color={saveBeneficiary ? colors.primary : colors.body}
                   />
@@ -213,8 +213,8 @@ export function BankTransferDetailsScreen() {
                 </View>
               </View>
               <View style={[styles.toggleIndicator, saveBeneficiary && styles.toggleIndicatorActive]}>
-                <Ionicons
-                  name={saveBeneficiary ? 'checkmark-circle' : 'ellipse-outline'}
+                <AppIcon
+                  ionicon={saveBeneficiary ? 'checkmark-circle' : 'ellipse-outline'}
                   size={18}
                   color={saveBeneficiary ? colors.primary : colors.body}
                 />
@@ -318,7 +318,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       marginTop: 2,
     },
     toggleIconWrapActive: {
-      backgroundColor: isDark ? 'rgba(105,67,219,0.2)' : 'rgba(105,67,219,0.12)',
+      backgroundColor: isDark ? 'rgba(32, 133, 120, 0.2)' : 'rgba(32, 133, 120, 0.12)',
     },
     toggleIndicator: {
       alignItems: 'center',

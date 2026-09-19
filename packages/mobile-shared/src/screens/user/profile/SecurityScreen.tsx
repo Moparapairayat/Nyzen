@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Button, Card, ListItem, TopBar, fonts, radius, spacing } from '../../../components/ui';
+import Svg, { Circle } from 'react-native-svg';
+import { PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../components/ui';
 import { canUseBiometrics, promptBiometric } from '../../../services/biometrics';
 import { biometricStore } from '../../../services/biometricStore';
 import { useAuth } from '../../../auth/AuthProvider';
@@ -11,6 +11,11 @@ import { useTheme } from '../../../hooks/useTheme';
 import { authService } from '../../../services/ui/auth';
 import { userService } from '../../../services/ui/user';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
+
+const RING = 76;
+const RING_STROKE = 7;
+const RING_RADIUS = (RING - RING_STROKE) / 2;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 export function SecurityScreen() {
   const navigation = useNavigation<any>();
@@ -21,14 +26,13 @@ export function SecurityScreen() {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [loginAlerts, setLoginAlerts] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     const loadSecurity = async () => {
       const local = await biometricStore.get();
-      if (mounted) {
-        setBiometricEnabled(Boolean(local.enabled));
-      }
+      if (mounted) setBiometricEnabled(Boolean(local.enabled));
       try {
         const response = await authService.getSecurityStatus();
         if (!mounted) return;
@@ -77,10 +81,10 @@ export function SecurityScreen() {
     }
     const available = await canUseBiometrics();
     if (!available) {
-      Alert.alert('Biometric unavailable', 'Enable fingerprint/face on your device first.');
+      Alert.alert('Fingerprint unavailable', 'Set up fingerprint or face unlock on your phone first.');
       return;
     }
-    const result = await promptBiometric('Enable biometric login');
+    const result = await promptBiometric('Turn on fingerprint login');
     if (!result.success) return;
     setIsUpdating(true);
     try {
@@ -113,9 +117,7 @@ export function SecurityScreen() {
     const next = !loginAlerts;
     try {
       setIsUpdating(true);
-      await userService.updateNotificationSettings({
-        login_alerts: next,
-      });
+      await userService.updateNotificationSettings({ login_alerts: next });
       setLoginAlerts(next);
     } catch (error) {
       Alert.alert('Failed', extractApiErrorMessage(error, 'Could not update login alerts.'));
@@ -124,230 +126,165 @@ export function SecurityScreen() {
     }
   };
 
-  const handleSignOutAllDevices = async () => {
-    if (isUpdating) return;
-    try {
-      setIsUpdating(true);
-      const response = await userService.revokeAllActiveDevices();
-      const revokedCount = Number((response as any)?.revoked_count ?? 0);
-      Alert.alert('Done', revokedCount > 0 ? `${revokedCount} devices signed out.` : 'No other active devices found.');
-    } catch (error) {
-      Alert.alert('Failed', extractApiErrorMessage(error, 'Could not sign out devices.'));
-    } finally {
-      setIsUpdating(false);
-    }
+  const handleSignOutAllDevices = () => {
+    if (signingOut) return;
+    Alert.alert('Sign out other devices?', 'Every other phone or browser signed in to your account will need to log in again.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setSigningOut(true);
+            const response = await userService.revokeAllActiveDevices();
+            const revokedCount = Number((response as any)?.revoked_count ?? 0);
+            Alert.alert('Done', revokedCount > 0 ? `${revokedCount} devices signed out.` : 'No other active devices found.');
+          } catch (error) {
+            Alert.alert('Failed', extractApiErrorMessage(error, 'Could not sign out devices.'));
+          } finally {
+            setSigningOut(false);
+          }
+        },
+      },
+    ]);
   };
 
-  const score = useMemo(() => {
-    const points = (biometricEnabled ? 30 : 0) + (twoFactorEnabled ? 40 : 0) + (loginAlerts ? 30 : 0);
-    return Math.min(100, points);
-  }, [biometricEnabled, twoFactorEnabled, loginAlerts]);
+  const score = Math.min(100, (biometricEnabled ? 30 : 0) + (twoFactorEnabled ? 40 : 0) + (loginAlerts ? 30 : 0));
+  const level = score >= 100 ? 'Strong' : score >= 60 ? 'Good' : 'Needs work';
+  const levelColor = score >= 100 ? colors.success : score >= 60 ? colors.primary : colors.warning;
+  const missing = [
+    !twoFactorEnabled ? 'Turn on two-step login' : null,
+    !biometricEnabled ? 'Use your fingerprint to log in' : null,
+    !loginAlerts ? 'Get alerts for new logins' : null,
+  ].filter(Boolean) as string[];
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Security" subtitle="Protect your account" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <PageHeader title="Security" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card style={styles.scoreCard}>
-          <View style={styles.scoreHeader}>
-            <View>
-              <Text style={styles.scoreTitle}>Security Score</Text>
-              <Text style={styles.scoreSubtitle}>Your account protection level</Text>
-            </View>
-            <View style={styles.scoreBadge}>
-              <Text style={styles.scoreValue}>{score}%</Text>
-            </View>
+        <View style={styles.scoreCard}>
+          <View style={styles.ring}>
+            <Svg width={RING} height={RING} style={{ transform: [{ rotate: '-90deg' }] }}>
+              <Circle cx={RING / 2} cy={RING / 2} r={RING_RADIUS} stroke={colors.surfaceAlt} strokeWidth={RING_STROKE} fill="none" />
+              <Circle
+                cx={RING / 2}
+                cy={RING / 2}
+                r={RING_RADIUS}
+                stroke={levelColor}
+                strokeWidth={RING_STROKE}
+                strokeLinecap="round"
+                strokeDasharray={`${(RING_LENGTH * score) / 100} ${RING_LENGTH}`}
+                fill="none"
+              />
+            </Svg>
+            <Text style={styles.ringValue}>{score}</Text>
           </View>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${score}%` }]} />
+          <View style={styles.scoreText}>
+            <Text style={styles.scoreLabel}>Security level</Text>
+            <Text style={[styles.scoreLevel, { color: levelColor }]}>{level}</Text>
+            <Text style={styles.scoreHint}>
+              {missing.length ? `${missing[0]} to raise it.` : 'Every protection is on. Nice work.'}
+            </Text>
           </View>
-          <View style={styles.scoreRow}>
-            <Text style={styles.scoreHint}>Enable all options to reach 100%.</Text>
-            <Pressable style={styles.scoreAction} onPress={() => navigation.navigate('TwoFactorSetupScreen')}>
-              <Text style={styles.scoreActionText}>Improve</Text>
-              <Ionicons name="arrow-forward" size={14} color={colors.primary} />
-            </Pressable>
-          </View>
-        </Card>
+        </View>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Access</Text>
-          <ListItem
+        <SettingsGroup title="Sign-in">
+          <SettingsRow
+            icon="key"
             title="Change PIN"
-            subtitle="Update your transaction PIN"
-            left={<Ionicons name="key-outline" size={18} color={colors.primary} />}
-            right={<Ionicons name="chevron-forward" size={16} color={colors.body} />}
+            subtitle="The PIN you use to approve payments"
             onPress={() => navigation.navigate('ChangePinScreen')}
           />
-          <ListItem
-            title="Biometric Login"
-            subtitle="Fingerprint or face unlock"
-            left={<Ionicons name="finger-print-outline" size={18} color={colors.primary} />}
-            right={<Toggle enabled={biometricEnabled} onToggle={handleBiometricToggle} styles={styles} disabled={isUpdating} />}
+          <SettingsRow
+            icon="fingerprint"
+            title="Fingerprint login"
+            subtitle="Unlock NyZen with fingerprint or face"
+            toggle={{ value: biometricEnabled, onChange: () => void handleBiometricToggle(), disabled: isUpdating }}
           />
-          <ListItem
-            title="Two-Factor Auth"
-            subtitle="Extra protection for sign-in"
-            left={<Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />}
-            right={<Toggle enabled={twoFactorEnabled} onToggle={handleTwoFactorToggle} styles={styles} disabled={isUpdating} />}
-            onPress={() => navigation.navigate('TwoFactorSetupScreen')}
+          <SettingsRow
+            icon="shieldCheck"
+            title="Two-step login"
+            subtitle="Ask for a code when you sign in"
+            toggle={{ value: twoFactorEnabled, onChange: () => void handleTwoFactorToggle(), disabled: isUpdating }}
           />
-        </Card>
+        </SettingsGroup>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Alerts</Text>
-          <ListItem
-            title="Login Alerts"
-            subtitle="Get notified on new device login"
-            left={<Ionicons name="notifications-outline" size={18} color={colors.primary} />}
-            right={<Toggle enabled={loginAlerts} onToggle={handleLoginAlertsToggle} styles={styles} disabled={isUpdating} />}
+        <SettingsGroup title="Alerts">
+          <SettingsRow
+            icon="bell"
+            title="New login alerts"
+            subtitle="Tell me when a new device signs in"
+            toggle={{ value: loginAlerts, onChange: () => void handleLoginAlertsToggle(), disabled: isUpdating }}
           />
-        </Card>
+        </SettingsGroup>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Session Management</Text>
-          <ListItem
-            title="Active Devices"
-            subtitle="Manage devices signed in"
-            left={<Ionicons name="phone-portrait-outline" size={18} color={colors.primary} />}
-            right={<Ionicons name="chevron-forward" size={16} color={colors.body} />}
+        <SettingsGroup title="Devices" footer="If you don't recognise a device, sign it out and change your PIN.">
+          <SettingsRow
+            icon="laptop"
+            title="Active devices"
+            subtitle="Phones and browsers signed in to your account"
             onPress={() => navigation.navigate('ActiveDevicesScreen')}
           />
-          <ListItem
-            title="Sign out all devices"
-            subtitle="Require login on all devices"
-            left={<Ionicons name="log-out-outline" size={18} color={colors.danger} />}
-            onPress={handleSignOutAllDevices}
-          />
-        </Card>
-
-        <Button label="Review Security Tips" variant="secondary" />
+          <SettingsRow icon="logOut" title="Sign out other devices" danger busy={signingOut} onPress={handleSignOutAllDevices} />
+        </SettingsGroup>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function Toggle({
-  enabled,
-  onToggle,
-  styles,
-  disabled = false,
-}: {
-  enabled: boolean;
-  onToggle: () => void;
-  styles: ReturnType<typeof createStyles>;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable onPress={onToggle} style={[styles.toggle, enabled && styles.toggleOn, disabled && styles.toggleDisabled]} disabled={disabled}>
-      <View style={[styles.toggleKnob, enabled && styles.toggleKnobOn]} />
-    </Pressable>
-  );
-}
-
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: ThemeColors, _isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.xl,
     },
     scoreCard: {
-      marginBottom: spacing.m,
-    },
-    scoreHeader: {
+      marginTop: spacing.xs,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      gap: spacing.m,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    scoreTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 15,
-      color: colors.text,
-    },
-    scoreSubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    scoreBadge: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: isDark ? 'rgba(34,197,94,0.2)' : colors.primarySoft,
+    ring: {
+      width: RING,
+      height: RING,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    scoreValue: {
+    ringValue: {
+      position: 'absolute',
+      fontSize: 22,
       fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.primary,
+      color: colors.text,
     },
-    progressTrack: {
-      marginTop: spacing.s,
-      height: 8,
-      borderRadius: 999,
-      backgroundColor: isDark ? '#1A231D' : colors.surfaceAlt,
-      overflow: 'hidden',
+    scoreText: {
+      flex: 1,
     },
-    progressFill: {
-      height: '100%',
-      borderRadius: 999,
-      backgroundColor: colors.primary,
-    },
-    scoreRow: {
-      marginTop: spacing.s,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    scoreHint: {
+    scoreLabel: {
+      fontSize: 13,
       fontFamily: fonts.regular,
-      fontSize: 12,
       color: colors.muted,
     },
-    scoreAction: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    scoreActionText: {
+    scoreLevel: {
+      marginTop: 2,
+      fontSize: 20,
       fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.primary,
     },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    toggle: {
-      width: 46,
-      height: 26,
-      borderRadius: 13,
-      backgroundColor: isDark ? colors.border : colors.borderLight,
-      padding: 3,
-    },
-    toggleOn: {
-      backgroundColor: isDark ? 'rgba(34,197,94,0.24)' : colors.primarySoft,
-    },
-    toggleKnob: {
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      backgroundColor: colors.white,
-    },
-    toggleKnobOn: {
-      marginLeft: 20,
-      backgroundColor: colors.primary,
-    },
-    toggleDisabled: {
-      opacity: 0.6,
+    scoreHint: {
+      marginTop: 4,
+      fontSize: 13,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.body,
     },
   });

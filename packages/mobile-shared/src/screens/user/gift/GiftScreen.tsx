@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -210,7 +210,7 @@ export function GiftScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('GiftHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -218,7 +218,7 @@ export function GiftScreen() {
         <LinearGradient colors={productGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
           <View style={styles.heroTop}>
             <View style={styles.heroBadge}>
-              <Ionicons name="gift-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="gift-outline" size={14} color={colors.white} />
               <Text style={styles.heroBadgeText}>Digital Delivery</Text>
             </View>
             <Text style={styles.heroMeta}>{selectedCountry?.code || 'Gift'} - {selectedProduct?.recipient_currency_code || 'USD'}</Text>
@@ -381,7 +381,7 @@ export function GiftScreen() {
           </View>
           {selectedProduct?.redeem_instruction?.concise ? (
             <View style={styles.noticeCard}>
-              <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
+              <AppIcon ionicon="information-circle-outline" size={16} color={colors.primary} />
               <Text style={styles.noticeText}>{selectedProduct.redeem_instruction.concise}</Text>
             </View>
           ) : null}

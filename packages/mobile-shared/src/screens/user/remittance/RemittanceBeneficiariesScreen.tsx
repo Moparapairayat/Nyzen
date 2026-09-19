@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Input, TopBar, fonts, spacing } from '../../../components/ui';
@@ -299,8 +299,8 @@ export function RemittanceBeneficiariesScreen() {
                   }
                   disabled={isUpdatingFavorite || isDeleting}
                 >
-                  <Ionicons
-                    name={beneficiary.is_favorite ? 'star' : 'star-outline'}
+                  <AppIcon
+                    ionicon={beneficiary.is_favorite ? 'star' : 'star-outline'}
                     size={16}
                     color={beneficiary.is_favorite ? colors.warning : colors.body}
                   />
@@ -308,7 +308,7 @@ export function RemittanceBeneficiariesScreen() {
               </View>
 
               <View style={styles.infoRow}>
-                <Ionicons name="card-outline" size={14} color={colors.body} />
+                <AppIcon ionicon="card-outline" size={14} color={colors.body} />
                 <Text style={styles.infoText}>
                   {beneficiary.masked_payout_account ?? beneficiary.payout_account}
                   {beneficiary.payout_provider ? ` | ${beneficiary.payout_provider}` : ''}
@@ -317,14 +317,14 @@ export function RemittanceBeneficiariesScreen() {
 
               {beneficiary.recipient_phone ? (
                 <View style={styles.infoRow}>
-                  <Ionicons name="call-outline" size={14} color={colors.body} />
+                  <AppIcon ionicon="call-outline" size={14} color={colors.body} />
                   <Text style={styles.infoText}>{beneficiary.recipient_phone}</Text>
                 </View>
               ) : null}
 
               {beneficiary.purpose ? (
                 <View style={styles.infoRow}>
-                  <Ionicons name="document-text-outline" size={14} color={colors.body} />
+                  <AppIcon ionicon="document-text-outline" size={14} color={colors.body} />
                   <Text style={styles.infoText}>{beneficiary.purpose}</Text>
                 </View>
               ) : null}
@@ -419,7 +419,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     favoriteButtonActive: {
       borderColor: colors.warning,
-      backgroundColor: isDark ? 'rgba(225,179,90,0.16)' : 'rgba(225,179,90,0.12)',
+      backgroundColor: isDark ? 'rgba(251, 191, 36, 0.16)' : 'rgba(251, 191, 36, 0.12)',
     },
     infoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, marginTop: spacing.s },
     infoText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.body, lineHeight: 18 },

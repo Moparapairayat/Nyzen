@@ -1,157 +1,146 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Button, Card, Chip, Input, TopBar, fonts, radius, spacing } from '../../../components/ui';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { FormField, PageHeader, PinSheet, SettingsGroup, fonts, radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 import { userService } from '../../../services/ui/user';
 import { useAuth } from '../../../auth/AuthProvider';
+import { extractApiErrorMessage } from '../../../services/ui/helpers';
 
-const steps = ['Reason', 'Confirm'];
-const reasons = ['Fees too high', 'Missing features', 'Using another app', 'Security concerns', 'Other'];
+const REASONS = ['Fees too high', 'Missing features', 'Using another app', 'Security concerns', 'Other'];
+
+const CONSEQUENCES: Array<{ icon: AppIconName; text: string }> = [
+  { icon: 'wallet', text: 'Withdraw every balance first. Accounts with money in them cannot be closed.' },
+  { icon: 'lock', text: 'Closing is permanent and cannot be undone.' },
+  { icon: 'history', text: 'You lose access to the app and your transaction history.' },
+];
 
 export function DeleteAccountScreen() {
   const navigation = useNavigation<any>();
   const { signOut } = useAuth();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  const [stepIndex, setStepIndex] = useState(0);
-  const [reason, setReason] = useState(reasons[0]);
+  const [reason, setReason] = useState(REASONS[0]);
   const [feedback, setFeedback] = useState('');
-  const [pin, setPin] = useState('');
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const progressPercent = useMemo(() => Math.round(((stepIndex + 1) / steps.length) * 100), [stepIndex]);
-  const isLastStep = stepIndex === steps.length - 1;
 
-  const handleDelete = () => {
-    const pinValue = pin.trim();
-    if (!pinValue) {
-      Alert.alert('PIN required', 'Enter your transaction PIN to continue.');
-      return;
-    }
-
-    Alert.alert(
-      'Delete account permanently?',
-      'This action cannot be undone. Make sure your wallet balance is zero.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              await userService.deleteAccount({
-                pin: pinValue,
-                reason,
-                feedback: feedback.trim() || undefined,
-              });
-              await signOut(false);
-              Alert.alert('Account deleted', 'Your account has been deleted successfully.');
-            } catch (error) {
-              Alert.alert(
-                'Delete failed',
-                error instanceof Error ? error.message : 'Unable to delete account right now.',
-              );
-            } finally {
-              setIsDeleting(false);
-            }
-          },
+  const askToConfirm = () => {
+    Alert.alert('Close your account for good?', "This can't be undone. You'll need your PIN on the next step.", [
+      { text: 'Keep my account', style: 'cancel' },
+      {
+        text: 'Continue',
+        style: 'destructive',
+        onPress: () => {
+          setPinError(null);
+          setPinOpen(true);
         },
-      ],
-    );
+      },
+    ]);
+  };
+
+  const deleteWithPin = async (pin: string) => {
+    setIsDeleting(true);
+    setPinError(null);
+    try {
+      await userService.deleteAccount({
+        pin,
+        reason,
+        feedback: feedback.trim() || undefined,
+      });
+      setPinOpen(false);
+      await signOut(false);
+      Alert.alert('Account closed', 'Your account has been closed. We are sorry to see you go.');
+    } catch (error) {
+      setPinError(extractApiErrorMessage(error, 'Unable to close your account right now.'));
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Delete Account" subtitle={`Step ${stepIndex + 1} of ${steps.length}`} onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={[colors.danger, '#F59E0B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.progressCard}>
-          <View style={styles.progressHeader}>
-            <View>
-              <Text style={styles.progressTitle}>Confirm account removal</Text>
-              <Text style={styles.progressSubtitle}>{steps[stepIndex]}</Text>
+      <PageHeader title="Close account" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={styles.warning}>
+            <View style={styles.warningIcon}>
+              <AppIcon name="warning" size={22} color={colors.danger} weight="fill" />
             </View>
-            <View style={styles.progressIcon}>
-              <Ionicons name="alert" size={18} color={colors.white} />
-            </View>
+            <Text style={styles.warningTitle}>Before you go</Text>
+            {CONSEQUENCES.map((item) => (
+              <View key={item.text} style={styles.consequence}>
+                <AppIcon name={item.icon} size={18} color={colors.danger} />
+                <Text style={styles.consequenceText}>{item.text}</Text>
+              </View>
+            ))}
           </View>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
-          </View>
-        </LinearGradient>
 
-        {stepIndex === 0 && (
-          <Card>
-            <Text style={styles.sectionTitle}>Tell us why</Text>
-            <View style={styles.chipRow}>
-              {reasons.map((item) => (
-                <Chip key={item} label={item} selected={reason === item} onPress={() => setReason(item)} />
-              ))}
-            </View>
-            <Input
-              label="Feedback (optional)"
-              placeholder="Share more details"
+          <SettingsGroup title="Why are you leaving?">
+            {REASONS.map((item) => {
+              const selected = reason === item;
+              return (
+                <Pressable
+                  key={item}
+                  style={({ pressed }) => [styles.reason, pressed && styles.pressed]}
+                  onPress={() => setReason(item)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[styles.reasonText, selected && styles.reasonTextSelected]}>{item}</Text>
+                  <View style={[styles.radio, selected && styles.radioOn]}>{selected ? <View style={styles.radioDot} /> : null}</View>
+                </Pressable>
+              );
+            })}
+          </SettingsGroup>
+
+          <View style={styles.feedback}>
+            <FormField
+              label="Anything we could do better? (optional)"
               value={feedback}
               onChangeText={setFeedback}
+              placeholder="Your feedback helps us improve"
+              multiline
+              style={styles.feedbackInput}
             />
-          </Card>
-        )}
+          </View>
+        </ScrollView>
 
-        {stepIndex === 1 && (
-          <>
-            <Card>
-              <Text style={styles.sectionTitle}>Important</Text>
-              <View style={styles.warningRow}>
-                <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-                <Text style={styles.warningText}>Deleting your account is permanent and cannot be undone.</Text>
-              </View>
-              <View style={styles.warningRow}>
-                <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-                <Text style={styles.warningText}>Your balance must be withdrawn before deletion.</Text>
-              </View>
-            </Card>
-            <Card>
-              <Text style={styles.sectionTitle}>Confirm PIN</Text>
-              <Input
-                label="PIN"
-                placeholder="Enter PIN to confirm"
-                secureTextEntry
-                keyboardType="numeric"
-                value={pin}
-                onChangeText={setPin}
-              />
-            </Card>
-          </>
-        )}
-
-        <View style={styles.actionRow}>
-          <Button
-            label={stepIndex === 0 ? 'Cancel' : 'Back'}
-            variant="secondary"
-            onPress={() => {
-              if (stepIndex === 0) {
-                if (navigation.canGoBack()) navigation.goBack();
-              } else {
-                setStepIndex((prev) => prev - 1);
-              }
-            }}
-          />
-          <Button
-            label={isLastStep ? (isDeleting ? 'Deleting...' : 'Delete Account') : 'Continue'}
+        <View style={styles.footer}>
+          <Pressable
+            style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
+            onPress={askToConfirm}
             disabled={isDeleting}
-            onPress={() => {
-              if (isLastStep) {
-                handleDelete();
-              } else {
-                setStepIndex((prev) => prev + 1);
-              }
-            }}
-          />
+            accessibilityRole="button"
+          >
+            <Text style={styles.deleteText}>Close my account</Text>
+          </Pressable>
+          <Pressable
+            style={styles.keepButton}
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+            accessibilityRole="button"
+            hitSlop={6}
+          >
+            <Text style={styles.keepText}>Keep my account</Text>
+          </Pressable>
         </View>
-      </ScrollView>
+      </KeyboardAvoidingView>
+
+      <PinSheet
+        visible={pinOpen}
+        title="Confirm with your PIN"
+        subtitle="Closing your account is permanent."
+        icon="trash"
+        busy={isDeleting}
+        error={pinError}
+        onClose={() => {
+          if (!isDeleting) setPinOpen(false);
+        }}
+        onSubmit={(pin) => void deleteWithPin(pin)}
+      />
     </SafeAreaView>
   );
 }
@@ -164,77 +153,114 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
+    flex: {
+      flex: 1,
+    },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.l,
     },
-    progressCard: {
+    pressed: {
+      opacity: 0.8,
+    },
+    warning: {
+      marginTop: spacing.xs,
+      padding: spacing.m,
       borderRadius: radius.xl,
-      padding: spacing.m,
-      marginBottom: spacing.m,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.1)' : '#FDECEC',
     },
-    progressHeader: {
+    warningIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    warningTitle: {
+      marginTop: spacing.s + 4,
+      marginBottom: spacing.xs,
+      fontSize: 17,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    consequence: {
+      marginTop: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.s,
+    },
+    consequenceText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 19,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    reason: {
+      minHeight: 54,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
     },
-    progressTitle: {
-      fontFamily: fonts.bold,
+    reasonText: {
       fontSize: 15,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    reasonTextSelected: {
+      fontFamily: fonts.bold,
+    },
+    radio: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    radioOn: {
+      borderColor: colors.primary,
+    },
+    radioDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.primary,
+    },
+    feedback: {
+      marginTop: spacing.l,
+    },
+    feedbackInput: {
+      minHeight: 96,
+      textAlignVertical: 'top',
+    },
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.xs,
+    },
+    deleteButton: {
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.danger,
+    },
+    deleteText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
       color: colors.white,
     },
-    progressSubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: 'rgba(255,255,255,0.9)',
-    },
-    progressIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: 'rgba(255,255,255,0.2)',
+    keepButton: {
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    progressTrack: {
-      marginTop: spacing.s,
-      height: 6,
-      borderRadius: 999,
-      backgroundColor: 'rgba(255,255,255,0.35)',
-      overflow: 'hidden',
-    },
-    progressFill: {
-      height: '100%',
-      borderRadius: 999,
-      backgroundColor: colors.white,
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
+    keepText: {
       fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      marginBottom: spacing.s,
-    },
-    warningRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      marginBottom: spacing.s,
-    },
-    warningText: {
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    actionRow: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      gap: spacing.s,
+      fontFamily: fonts.bold,
+      color: colors.primary,
     },
   });

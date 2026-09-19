@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -95,7 +95,7 @@ export function RequestMoneyReviewScreen() {
           <Text style={styles.sectionTitle}>What happens next</Text>
           {trustPoints.map((point) => (
             <View key={point} style={styles.pointRow}>
-              <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
+              <AppIcon ionicon="shield-checkmark-outline" size={16} color={colors.primary} />
               <Text style={styles.pointText}>{point}</Text>
             </View>
           ))}
@@ -271,7 +271,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadow
       paddingHorizontal: spacing.s,
       paddingVertical: 6,
       borderRadius: 999,
-      backgroundColor: isDark ? 'rgba(124,58,237,0.18)' : 'rgba(124,58,237,0.12)',
+      backgroundColor: isDark ? 'rgba(22, 152, 134, 0.18)' : 'rgba(22, 152, 134, 0.12)',
       color: colors.primary,
       fontFamily: fonts.bold,
       fontSize: 10,

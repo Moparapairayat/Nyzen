@@ -1,26 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, BackHandler, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import {
-  Button,
-  Card,
-  ReceiptActions,
-  SuccessDetailsCard,
-  TopBar,
-  buildSuccessDetails,
-  fonts,
-  spacing,
-} from '../../../components/ui';
+import * as Clipboard from 'expo-clipboard';
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { ReceiptActions, UserAvatar, buildSuccessDetails, fonts, radius, spacing } from '../../../components/ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
 import { userService } from '../../../services/ui/user';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { useAuth } from '../../../auth/AuthProvider';
 
-const AnimatedView = Animated.View as any;
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 const TERMINAL_LIFECYCLE_STATES = new Set(['completed', 'failed', 'settled']);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Rows the summary card already shows, so "More details" skips them.
+const SUMMARY_LABELS = new Set(['Amount', 'Discount', 'Charge', 'Total', 'Transaction ID', 'Account', 'Note', 'Time']);
 
 type LifecycleStep = {
   key: string;
@@ -34,6 +30,8 @@ type LifecyclePayload = {
   status?: string;
   steps?: LifecycleStep[];
 };
+
+type StatusKind = 'success' | 'pending' | 'failed';
 
 function normalizeLifecycleSteps(raw: unknown): LifecycleStep[] {
   if (!Array.isArray(raw)) return [];
@@ -59,11 +57,13 @@ function normalizeLifecycleSteps(raw: unknown): LifecycleStep[] {
     });
 }
 
-function formatLifecycleTimestamp(value?: string | null): string {
-  if (!value) return 'Waiting for update';
+function formatDateTime(value?: string | null): string {
+  if (!value) return '';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return String(value);
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}, ${hours}:${minutes}`;
 }
 
 function humanizeLifecycleStatus(current: string, fallback: string): string {
@@ -74,17 +74,6 @@ function humanizeLifecycleStatus(current: string, fallback: string): string {
   if (normalized === 'settled') return 'Settled';
   if (normalized === 'initiated') return 'Initiated';
   return fallback.trim() || 'Completed';
-}
-
-function toInitials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2);
-
-  if (parts.length === 0) return 'U';
-  return parts.map((part) => part[0]?.toUpperCase() ?? '').join('');
 }
 
 export function SendMoneySuccessScreen() {
@@ -98,28 +87,48 @@ export function SendMoneySuccessScreen() {
     (params as any).reference ?? (params as any).trx ?? (params as any).transaction_id ?? '',
   ).trim();
   const recipientIdentifier = String((params as any).recipientIdentifier ?? '').trim();
+  const recipientProfile = (params as any).recipientProfile ?? null;
   const amount: string = params.amount ?? '0';
-  const activeCurrency = getActiveCurrency();
-  const formattedAmount = formatCurrencyAmount(amount, activeCurrency);
+  const currency = String((params as any).currency ?? getActiveCurrency()).trim().toUpperCase();
+  const currencyCode = currency as any;
+  const formattedAmount = formatCurrencyAmount(amount, currencyCode);
+  const fee = Number((params as any).charge ?? 0);
+  const safeFee = Number.isFinite(fee) ? fee : 0;
+  const total = (Number(amount) || 0) + safeFee;
+  const note = String((params as any).note ?? '').trim();
+
   const [savingFavorite, setSavingFavorite] = useState(false);
+  const [favoriteSaved, setFavoriteSaved] = useState(Boolean(recipientProfile?.is_favorite));
   const [statusPayload, setStatusPayload] = useState<Record<string, any> | null>(null);
   const [statusRefreshing, setStatusRefreshing] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [retryingStatus, setRetryingStatus] = useState(false);
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [showMore, setShowMore] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const appear = useRef(new Animated.Value(0)).current;
+  const ripple = useRef(new Animated.Value(0)).current;
   const lifecycleCurrentRef = useRef<string>('');
 
   useEffect(() => {
+    Animated.spring(appear, { toValue: 1, useNativeDriver: true, friction: 5, tension: 70 }).start();
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.06, duration: 650, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(ripple, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(ripple, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.delay(500),
       ]),
+      { iterations: 3 },
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [appear, ripple]);
+
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const lifecyclePayload = useMemo((): LifecyclePayload | null => {
     const payloadLifecycle =
@@ -153,71 +162,46 @@ export function SendMoneySuccessScreen() {
   const isInstantCompleted =
     liveCurrent === 'completed' ||
     liveCurrent === 'settled' ||
-    (liveCurrent === '' && (liveStatus === 'SUCCESS' || liveStatus === 'COMPLETED'));
+    (liveCurrent === '' && (liveStatus === 'SUCCESS' || liveStatus === 'COMPLETED' || liveStatus === 'POSTED'));
 
-  const statusTone = useMemo(() => {
+  const statusKind = useMemo((): StatusKind => {
     const normalized = `${liveCurrent} ${liveStatus}`.toLowerCase();
-    if (normalized.includes('fail') || normalized.includes('reject') || normalized.includes('error')) {
-      return {
-        icon: 'close-circle-outline' as const,
-        color: colors.danger,
-        bg: isDark ? 'rgba(240,123,123,0.16)' : 'rgba(228,88,88,0.12)',
-        border: isDark ? 'rgba(240,123,123,0.34)' : 'rgba(228,88,88,0.28)',
-      };
+    if (normalized.includes('fail') || normalized.includes('reject') || normalized.includes('error')) return 'failed';
+    if (normalized.includes('pending') || normalized.includes('process') || normalized.includes('initiated')) return 'pending';
+    return 'success';
+  }, [liveCurrent, liveStatus]);
+
+  const tone = useMemo(() => {
+    if (statusKind === 'failed') {
+      return { color: colors.danger, soft: isDark ? 'rgba(248,113,113,0.16)' : '#FDECEC', icon: 'close' as AppIconName };
     }
-    if (normalized.includes('pending') || normalized.includes('process') || normalized.includes('initiated')) {
-      return {
-        icon: 'time-outline' as const,
-        color: colors.warning,
-        bg: isDark ? 'rgba(225,179,90,0.16)' : 'rgba(200,142,47,0.12)',
-        border: isDark ? 'rgba(225,179,90,0.34)' : 'rgba(200,142,47,0.28)',
-      };
+    if (statusKind === 'pending') {
+      return { color: colors.warning, soft: isDark ? 'rgba(251,191,36,0.16)' : '#FEF3C7', icon: 'clock' as AppIconName };
     }
-    return {
-      icon: 'checkmark-circle-outline' as const,
-      color: colors.success,
-      bg: isDark ? 'rgba(53,200,138,0.16)' : 'rgba(43,182,115,0.12)',
-      border: isDark ? 'rgba(53,200,138,0.34)' : 'rgba(43,182,115,0.28)',
-    };
-  }, [colors.danger, colors.success, colors.warning, isDark, liveCurrent, liveStatus]);
+    return { color: colors.success, soft: isDark ? 'rgba(52,211,153,0.16)' : '#E3F4E8', icon: 'check' as AppIconName };
+  }, [colors.danger, colors.success, colors.warning, isDark, statusKind]);
 
   const details = useMemo(() => {
     const transaction = statusPayload?.transaction ?? {};
-    const balanceCurrency = String(
-      transaction.balance_currency ?? (params as any).balance_currency ?? activeCurrency,
-    )
+    const balanceCurrency = String(transaction.balance_currency ?? (params as any).balance_currency ?? currency)
       .trim()
       .toUpperCase();
     const preBalance = Number(transaction.pre_balance ?? (params as any).pre_balance);
     const postBalance = Number(transaction.post_balance ?? (params as any).post_balance);
-    const providerReference = String(
-      transaction.provider_reference ?? (params as any).provider_reference ?? '',
-    ).trim();
+    const providerReference = String(transaction.provider_reference ?? (params as any).provider_reference ?? '').trim();
     const extraRows: Array<{ label: string; value: string }> = [];
 
     if (Number.isFinite(preBalance)) {
-      extraRows.push({
-        label: 'Balance Before',
-        value: formatCurrencyAmount(preBalance, balanceCurrency as any),
-      });
+      extraRows.push({ label: 'Balance Before', value: formatCurrencyAmount(preBalance, balanceCurrency as any) });
     }
     if (Number.isFinite(postBalance)) {
-      extraRows.push({
-        label: 'Balance After',
-        value: formatCurrencyAmount(postBalance, balanceCurrency as any),
-      });
+      extraRows.push({ label: 'Balance After', value: formatCurrencyAmount(postBalance, balanceCurrency as any) });
     }
     if (providerReference) {
-      extraRows.push({
-        label: 'Provider Ref',
-        value: providerReference,
-      });
+      extraRows.push({ label: 'Provider Ref', value: providerReference });
     }
     if (resolvedStatusText) {
-      extraRows.push({
-        label: 'Send Status',
-        value: resolvedStatusText,
-      });
+      extraRows.push({ label: 'Send Status', value: resolvedStatusText });
     }
 
     return buildSuccessDetails(
@@ -228,10 +212,16 @@ export function SendMoneySuccessScreen() {
         reference: transaction.reference ?? params.reference ?? transactionReference,
         trx: transaction.reference ?? params.trx ?? transactionReference,
       },
-      activeCurrency,
+      currency,
       extraRows,
     );
-  }, [activeCurrency, params, resolvedStatusText, statusPayload?.transaction, transactionReference]);
+  }, [currency, params, resolvedStatusText, statusPayload?.transaction, transactionReference]);
+
+  const transactionId = details.find((row) => row.label === 'Transaction ID')?.value ?? transactionReference;
+  const moreRows = details.filter((row) => !SUMMARY_LABELS.has(row.label));
+  const createdAt = formatDateTime(
+    statusPayload?.transaction?.created_at ?? (params as any).created_at ?? new Date().toISOString(),
+  );
 
   const recipientName = useMemo(() => {
     const routeName = String((params as any).recipient ?? '').trim();
@@ -239,9 +229,7 @@ export function SendMoneySuccessScreen() {
     const counterparty = statusPayload?.transaction?.counterparty;
     if (!counterparty || typeof counterparty !== 'object') return 'Recipient';
 
-    const fallback = String(
-      counterparty.name ?? counterparty.username ?? counterparty.mobile ?? 'Recipient',
-    ).trim();
+    const fallback = String(counterparty.name ?? counterparty.username ?? counterparty.mobile ?? 'Recipient').trim();
     return fallback || 'Recipient';
   }, [params, statusPayload?.transaction?.counterparty]);
 
@@ -253,6 +241,8 @@ export function SendMoneySuccessScreen() {
     const fallback = String(counterparty.mobile ?? counterparty.username ?? 'NyZen user').trim();
     return fallback || 'NyZen user';
   }, [recipientIdentifier, statusPayload?.transaction?.counterparty]);
+
+  const recipientFirstName = recipientName.trim().split(/\s+/)[0] || recipientName;
 
   const syncTransactionStatus = useCallback(
     async (showBusyIndicator = false): Promise<boolean> => {
@@ -326,6 +316,7 @@ export function SendMoneySuccessScreen() {
   };
 
   const handleSaveFavorite = async () => {
+    if (favoriteSaved || savingFavorite) return;
     if (!recipientIdentifier) {
       Alert.alert('Unavailable', 'Recipient identifier is not available for this transaction.');
       return;
@@ -336,11 +327,32 @@ export function SendMoneySuccessScreen() {
         recipient: recipientIdentifier,
         favorite: true,
       });
-      Alert.alert('Saved', 'Recipient saved to favorites.');
+      setFavoriteSaved(true);
     } catch (error) {
       Alert.alert('Failed', extractApiErrorMessage(error, 'Could not save favorite right now.'));
     } finally {
       setSavingFavorite(false);
+    }
+  };
+
+  const handleSendAgain = () => {
+    if (!recipientIdentifier) {
+      navigation.navigate('SendMoneyScreen');
+      return;
+    }
+    navigation.navigate('SendMoneyAmountScreen', {
+      recipient: recipientProfile ?? { name: recipientName, phone: recipientIdentifier, identifier: recipientIdentifier },
+      recipientIdentifier,
+    });
+  };
+
+  const handleCopyId = async () => {
+    if (!transactionId) return;
+    try {
+      await Clipboard.setStringAsync(transactionId);
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
   };
 
@@ -351,9 +363,7 @@ export function SendMoneySuccessScreen() {
       setDashboardLoading(true);
       const summary = await userService.getWalletSummary();
       const wallet = summary?.wallet && typeof summary.wallet === 'object' ? summary.wallet : {};
-      const nextBalance = Number(
-        wallet.available_balance ?? wallet.current_balance ?? wallet.balance ?? NaN,
-      );
+      const nextBalance = Number(wallet.available_balance ?? wallet.current_balance ?? wallet.balance ?? NaN);
 
       if (session?.user && Number.isFinite(nextBalance)) {
         await updateSession({
@@ -374,149 +384,288 @@ export function SendMoneySuccessScreen() {
     }
   };
 
+  // Going back would land on the confirmed review, so back means done.
+  const goDashboardRef = useRef(handleGoDashboard);
+  goDashboardRef.current = handleGoDashboard;
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      void goDashboardRef.current();
+      return true;
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const title = statusKind === 'failed' ? 'Transfer failed' : statusKind === 'pending' ? 'Transfer on its way' : 'Money sent';
+  const statusLine = statusRefreshing
+    ? 'Checking status…'
+    : statusKind === 'failed'
+      ? 'This transfer could not be completed'
+      : isInstantCompleted
+        ? 'Delivered instantly'
+        : `Status: ${resolvedStatusText}`;
+
+  const rippleScale = ripple.interpolate({ inputRange: [0, 1], outputRange: [1, 1.7] });
+  const rippleOpacity = ripple.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0] });
+  const badgeScale = appear.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
+
+  const renderAction = (icon: AppIconName, label: string, onPress: () => void, options?: { busy?: boolean; active?: boolean }) => (
+    <Pressable
+      style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+      onPress={onPress}
+      disabled={options?.busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <View style={[styles.actionCircle, options?.active && styles.actionCircleActive]}>
+        {options?.busy ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : (
+          <AppIcon
+            name={icon}
+            size={22}
+            color={options?.active ? colors.accent : colors.primary}
+            weight={options?.active ? 'fill' : undefined}
+          />
+        )}
+      </View>
+      <Text style={styles.actionLabel}>{label}</Text>
+    </Pressable>
+  );
+
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="Send Money"
-        subtitle="Success"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-      />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <AnimatedView style={[styles.iconWrap, { transform: [{ scale: pulse }] }]}>
-          <Ionicons name="checkmark-circle" size={64} color={colors.success} />
-        </AnimatedView>
-        <Text style={styles.title}>Send Money Successful</Text>
-        <Text style={styles.subtitle}>{formattedAmount} has been sent successfully.</Text>
+      <Svg pointerEvents="none" style={styles.glow}>
+        <Defs>
+          <RadialGradient id="successGlow" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor={tone.color} stopOpacity={isDark ? 0.22 : 0.16} />
+            <Stop offset="1" stopColor={tone.color} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx="50%" cy="30%" rx="75%" ry="32%" fill="url(#successGlow)" />
+      </Svg>
 
-        <Card style={styles.recipientCard}>
-          <View style={styles.recipientRow}>
-            <View style={styles.recipientAvatar}>
-              <Text style={styles.recipientAvatarText}>{toInitials(recipientName)}</Text>
-            </View>
-            <View style={styles.recipientMeta}>
-              <Text style={styles.recipientName} numberOfLines={1}>
-                {recipientName}
-              </Text>
-              <Text style={styles.recipientSubtext} numberOfLines={1}>
-                {recipientSubtitle}
-              </Text>
-            </View>
-          </View>
-        </Card>
-
-        <View
-          style={[
-            styles.statusRow,
-            {
-              backgroundColor: statusTone.bg,
-              borderColor: statusTone.border,
-            },
-          ]}
+      <View style={styles.header}>
+        <View style={styles.headerSpacer} />
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => void handleGoDashboard()}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={6}
         >
-          <Ionicons name={statusTone.icon} size={14} color={statusTone.color} />
-          <Text style={[styles.statusText, { color: statusTone.color }]}>
-            {statusRefreshing
-              ? 'Syncing send money status...'
-              : isInstantCompleted
-                ? 'Instant delivery completed'
-                : `Status: ${resolvedStatusText}`}
+          <AppIcon name="close" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.hero}>
+          <View style={styles.badgeWrap}>
+            <AnimatedView
+              pointerEvents="none"
+              style={[styles.ripple, { borderColor: tone.color, opacity: rippleOpacity, transform: [{ scale: rippleScale }] }]}
+            />
+            <AnimatedView style={[styles.badgeHalo, { backgroundColor: tone.soft, opacity: appear, transform: [{ scale: badgeScale }] }]}>
+              <View style={[styles.badge, { backgroundColor: tone.color }]}>
+                <AppIcon name={tone.icon} size={40} color={colors.white} weight="bold" />
+              </View>
+            </AnimatedView>
+          </View>
+
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>
+            {formattedAmount}
           </Text>
+
+          <View style={styles.toChip}>
+            <UserAvatar
+              user={{ avatar: recipientProfile?.avatar_url }}
+              name={recipientName}
+              size={26}
+              imageSize={26}
+              preferInitials
+            />
+            <Text style={styles.toText} numberOfLines={1}>
+              to <Text style={styles.toName}>{recipientName}</Text>
+            </Text>
+          </View>
+
+          <View style={[styles.statusPill, { backgroundColor: tone.soft }]}>
+            {statusRefreshing ? (
+              <ActivityIndicator size="small" color={tone.color} />
+            ) : (
+              <AppIcon
+                name={statusKind === 'success' ? 'lightning' : statusKind === 'pending' ? 'clock' : 'alertCircle'}
+                size={13}
+                color={tone.color}
+                weight="fill"
+              />
+            )}
+            <Text style={[styles.statusText, { color: tone.color }]}>{statusLine}</Text>
+          </View>
         </View>
 
         {statusError ? (
-          <View style={styles.statusErrorWrap}>
-            <Text style={styles.statusErrorText}>{statusError}</Text>
-            <Button
-              label={retryingStatus ? 'Retrying...' : 'Retry Sync'}
-              variant="secondary"
-              size="sm"
-              fullWidth={false}
-              disabled={retryingStatus || statusRefreshing}
-              onPress={() => void handleRetryStatusSync()}
-            />
+          <View style={styles.syncBanner}>
+            <Text style={styles.syncText}>{statusError}</Text>
+            <Pressable onPress={() => void handleRetryStatusSync()} disabled={retryingStatus || statusRefreshing} hitSlop={8}>
+              <Text style={styles.syncAction}>{retryingStatus ? 'Retrying…' : 'Retry'}</Text>
+            </Pressable>
           </View>
         ) : null}
 
+        <View style={styles.actions}>
+          <ReceiptActions
+            details={details}
+            transactionReference={transactionReference}
+            renderTrigger={({ share, busy }) => renderAction('share', 'Share', share, { busy })}
+          />
+          {renderAction('send', 'Send again', handleSendAgain)}
+          {renderAction('star', favoriteSaved ? 'Saved' : 'Favorite', () => void handleSaveFavorite(), {
+            busy: savingFavorite,
+            active: favoriteSaved,
+          })}
+        </View>
+
         {lifecycleSteps.length > 0 && !isInstantCompleted ? (
-          <Card style={styles.timelineCard}>
-            <Text style={styles.timelineTitle}>Send Money Timeline</Text>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Progress</Text>
             {lifecycleSteps.map((step, index) => {
               const isDone = step.state === 'done';
               const isActive = step.state === 'active';
               const isFailed = step.state === 'failed';
+              const dotColor = isFailed ? colors.danger : isDone ? colors.success : isActive ? colors.primary : colors.border;
 
               return (
                 <View key={`${step.key}-${index}`} style={styles.timelineRow}>
                   <View style={styles.timelineRail}>
-                    <View
-                      style={[
-                        styles.timelineDot,
-                        isDone && { backgroundColor: colors.success, borderColor: colors.success },
-                        isActive && { backgroundColor: colors.info, borderColor: colors.info },
-                        isFailed && { backgroundColor: colors.danger, borderColor: colors.danger },
-                      ]}
-                    />
+                    <View style={[styles.timelineDot, { borderColor: dotColor }, (isDone || isActive || isFailed) && { backgroundColor: dotColor }]}>
+                      {isDone ? <AppIcon name="check" size={9} color={colors.white} weight="bold" /> : null}
+                    </View>
                     {index < lifecycleSteps.length - 1 ? (
-                      <View
-                        style={[
-                          styles.timelineLine,
-                          (isDone || isActive) && { backgroundColor: colors.primary },
-                        ]}
-                      />
+                      <View style={[styles.timelineLine, isDone && { backgroundColor: colors.success }]} />
                     ) : null}
                   </View>
                   <View style={styles.timelineBody}>
-                    <Text style={styles.timelineLabel}>{step.label}</Text>
-                    <Text style={styles.timelineTime}>{formatLifecycleTimestamp(step.timestamp)}</Text>
+                    <Text style={[styles.timelineLabel, !isDone && !isActive && { color: colors.muted }]}>{step.label}</Text>
+                    <Text style={styles.timelineTime}>{step.timestamp ? formatDateTime(step.timestamp) : 'Waiting for update'}</Text>
                   </View>
                 </View>
               );
             })}
-          </Card>
+          </View>
         ) : null}
 
-        <View style={styles.noticeRow}>
-          <Ionicons name="notifications-outline" size={14} color={colors.info} />
-          <Text style={styles.noticeText}>
-            Recipient will receive this money instantly.
-          </Text>
-        </View>
-        <View style={styles.quickActionRow}>
-          <Button
-            label="Send Again"
-            variant="secondary"
-            size="sm"
-            fullWidth={false}
-            style={styles.quickActionButton}
-            labelStyle={styles.quickActionLabel}
-            onPress={() => navigation.navigate('SendMoneyScreen')}
-          />
-          <Button
-            label={savingFavorite ? 'Saving...' : 'Save Favorite'}
-            variant="secondary"
-            size="sm"
-            fullWidth={false}
-            disabled={savingFavorite}
-            style={styles.quickActionButton}
-            labelStyle={styles.quickActionLabel}
-            onPress={() => void handleSaveFavorite()}
-          />
-        </View>
-        <SuccessDetailsCard details={details} />
-        <ReceiptActions details={details} transactionReference={transactionReference} />
-        <View style={styles.actionRow}>
-          <Button
-            label={dashboardLoading ? 'Refreshing...' : 'Go to Dashboard'}
-            onPress={() => void handleGoDashboard()}
-            disabled={dashboardLoading}
-          />
-          <Button
-            label="Transaction History"
-            variant="secondary"
-            onPress={() => navigation.navigate('SendMoneyHistoryScreen')}
-          />
+        <View style={styles.card}>
+          <View style={[styles.row, styles.rowFirst]}>
+            <Text style={styles.rowLabel}>To</Text>
+            <View style={styles.rowRight}>
+              <Text style={styles.rowValue} numberOfLines={1}>
+                {recipientName}
+              </Text>
+              <Text style={styles.rowSub} numberOfLines={1}>
+                {recipientSubtitle}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Amount</Text>
+            <Text style={styles.rowValue}>{formattedAmount}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Fee</Text>
+            {safeFee > 0 ? (
+              <Text style={styles.rowValue}>{formatCurrencyAmount(safeFee, currencyCode)}</Text>
+            ) : (
+              <Text style={[styles.rowValue, { color: colors.success }]}>Free</Text>
+            )}
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Total paid</Text>
+            <Text style={styles.rowValueStrong}>{formatCurrencyAmount(total, currencyCode)}</Text>
+          </View>
+          {note ? (
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Note</Text>
+              <Text style={[styles.rowValue, styles.noteValue]} numberOfLines={2}>
+                {note}
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Date</Text>
+            <Text style={styles.rowValue}>{createdAt}</Text>
+          </View>
+          {transactionId ? (
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Transaction ID</Text>
+              <Pressable
+                style={styles.copyRow}
+                onPress={() => void handleCopyId()}
+                accessibilityRole="button"
+                accessibilityLabel="Copy transaction ID"
+                hitSlop={6}
+              >
+                <Text style={styles.rowValue} numberOfLines={1}>
+                  {transactionId}
+                </Text>
+                <AppIcon
+                  name={copied ? 'check' : 'copy'}
+                  size={15}
+                  color={copied ? colors.success : colors.primary}
+                  weight={copied ? 'bold' : 'regular'}
+                />
+              </Pressable>
+            </View>
+          ) : null}
+
+          {showMore
+            ? moreRows.map((row) => (
+                <View key={`${row.label}-${row.value}`} style={styles.row}>
+                  <Text style={styles.rowLabel}>{row.label}</Text>
+                  <Text style={styles.rowValue} numberOfLines={2}>
+                    {row.value}
+                  </Text>
+                </View>
+              ))
+            : null}
+
+          {moreRows.length > 0 ? (
+            <Pressable
+              style={styles.moreButton}
+              onPress={() => setShowMore((previous) => !previous)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.moreText}>{showMore ? 'Fewer details' : 'More details'}</Text>
+              <AppIcon
+                name="chevronDown"
+                size={14}
+                color={colors.primary}
+                weight="bold"
+                style={showMore ? { transform: [{ rotate: '180deg' }] } : undefined}
+              />
+            </Pressable>
+          ) : null}
         </View>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <Pressable
+          style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+          onPress={() => void handleGoDashboard()}
+          disabled={dashboardLoading}
+          accessibilityRole="button"
+        >
+          {dashboardLoading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.doneText}>Done</Text>}
+        </Pressable>
+        <Pressable
+          style={styles.historyButton}
+          onPress={() => navigation.navigate('SendMoneyHistoryScreen')}
+          accessibilityRole="button"
+          hitSlop={6}
+        >
+          <Text style={styles.historyText}>View in history</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -529,187 +678,318 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
-    content: {
-      flexGrow: 1,
-      padding: spacing.l,
-      alignItems: 'center',
-      justifyContent: 'flex-start',
+    glow: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 520,
     },
-    iconWrap: {
-      width: 96,
-      height: 96,
-      borderRadius: 48,
-      backgroundColor: isDark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.12)',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.m,
+    pressed: {
+      opacity: 0.8,
+      transform: [{ scale: 0.98 }],
     },
-    title: {
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    subtitle: {
-      fontFamily: fonts.regular,
-      fontSize: 13,
-      color: colors.body,
-      textAlign: 'center',
-      marginBottom: spacing.s,
-    },
-    recipientCard: {
-      width: '100%',
-      marginBottom: spacing.s,
-      paddingVertical: spacing.s,
-    },
-    recipientRow: {
+    header: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s,
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
     },
-    recipientAvatar: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+    headerSpacer: {
+      width: 44,
+    },
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
+      backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
-    recipientAvatarText: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.primary,
+    content: {
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.l,
     },
-    recipientMeta: {
-      flex: 1,
+    hero: {
+      alignItems: 'center',
     },
-    recipientName: {
+    badgeWrap: {
+      width: 132,
+      height: 132,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    ripple: {
+      position: 'absolute',
+      width: 88,
+      height: 88,
+      borderRadius: 44,
+      borderWidth: 2,
+    },
+    badgeHalo: {
+      width: 116,
+      height: 116,
+      borderRadius: 58,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badge: {
+      width: 84,
+      height: 84,
+      borderRadius: 42,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: {
+      marginTop: spacing.s,
+      fontSize: 18,
       fontFamily: fonts.bold,
-      fontSize: 13,
+      color: colors.body,
+    },
+    amount: {
+      marginTop: 4,
+      fontSize: 44,
+      lineHeight: 52,
+      fontFamily: fonts.bold,
       color: colors.text,
     },
-    recipientSubtext: {
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.body,
-      marginTop: 1,
-    },
-    statusRow: {
-      width: '100%',
+    toChip: {
+      marginTop: spacing.s + 4,
+      maxWidth: '90%',
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s,
+      paddingLeft: 4,
+      paddingRight: spacing.s + 6,
+      height: 36,
+      borderRadius: radius.max,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderRadius: 12,
-      paddingHorizontal: spacing.s,
-      paddingVertical: spacing.s,
-      marginBottom: spacing.s,
+      borderColor: colors.borderLight,
+    },
+    toText: {
+      flexShrink: 1,
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    toName: {
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    statusPill: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: spacing.s + 4,
+      height: 30,
+      borderRadius: radius.max,
     },
     statusText: {
-      flex: 1,
+      fontSize: 13,
       fontFamily: fonts.bold,
-      fontSize: 12,
     },
-    statusErrorText: {
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.danger,
-    },
-    statusErrorWrap: {
-      width: '100%',
+    syncBanner: {
+      marginTop: spacing.m,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s,
-      marginBottom: spacing.s,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s + 2,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
     },
-    timelineCard: {
-      width: '100%',
-      marginBottom: spacing.s,
+    syncText: {
+      flex: 1,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.danger,
     },
-    timelineTitle: {
+    syncAction: {
+      fontSize: 13,
       fontFamily: fonts.bold,
-      fontSize: 14,
+      color: colors.primary,
+    },
+    actions: {
+      marginTop: spacing.l,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: spacing.l,
+    },
+    action: {
+      width: 76,
+      alignItems: 'center',
+    },
+    actionCircle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    actionCircleActive: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accentSoft,
+    },
+    actionLabel: {
+      marginTop: 6,
+      fontSize: 12,
+      fontFamily: fonts.bold,
       color: colors.text,
+    },
+    card: {
+      marginTop: spacing.l,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.xs,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    cardTitle: {
+      marginTop: spacing.s + 4,
       marginBottom: spacing.s,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    row: {
+      minHeight: 46,
+      paddingVertical: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.m,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    rowFirst: {
+      borderTopWidth: 0,
+    },
+    rowLabel: {
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    rowRight: {
+      flexShrink: 1,
+      alignItems: 'flex-end',
+    },
+    rowValue: {
+      flexShrink: 1,
+      textAlign: 'right',
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    rowValueStrong: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    rowSub: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    noteValue: {
+      fontFamily: fonts.regular,
+      fontStyle: 'italic',
+    },
+    copyRow: {
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    moreButton: {
+      height: 46,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+    },
+    moreText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
     },
     timelineRow: {
       flexDirection: 'row',
       alignItems: 'stretch',
-      minHeight: 46,
+      minHeight: 48,
     },
     timelineRail: {
-      width: 24,
+      width: 26,
       alignItems: 'center',
     },
     timelineDot: {
-      width: 12,
-      height: 12,
-      borderRadius: 6,
+      width: 16,
+      height: 16,
+      borderRadius: 8,
       borderWidth: 2,
-      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
       backgroundColor: colors.surface,
-      marginTop: 4,
+      marginTop: 2,
     },
     timelineLine: {
       width: 2,
       flex: 1,
+      marginVertical: 3,
       backgroundColor: colors.borderLight,
-      marginTop: 4,
-      marginBottom: 4,
     },
     timelineBody: {
       flex: 1,
-      paddingBottom: spacing.s,
+      paddingLeft: spacing.s,
+      paddingBottom: spacing.s + 2,
     },
     timelineLabel: {
+      fontSize: 14,
       fontFamily: fonts.bold,
-      fontSize: 12,
       color: colors.text,
-      marginBottom: 2,
     },
     timelineTime: {
+      marginTop: 2,
+      fontSize: 12,
       fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.body,
+      color: colors.muted,
     },
-    noticeRow: {
-      width: '100%',
-      flexDirection: 'row',
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.xs,
+    },
+    doneButton: {
+      height: 54,
+      borderRadius: radius.max,
       alignItems: 'center',
-      gap: spacing.s,
-      paddingHorizontal: spacing.s,
-      paddingVertical: spacing.s,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
-      borderRadius: 12,
-      marginBottom: spacing.l,
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
     },
-    noticeText: {
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
+    doneText: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
     },
-    quickActionRow: {
-      width: '100%',
-      flexDirection: 'row',
-      gap: spacing.s,
-      marginBottom: spacing.m,
-      alignItems: 'stretch',
+    historyButton: {
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    quickActionButton: {
-      flex: 1,
-      paddingHorizontal: spacing.s,
-    },
-    quickActionLabel: {
-      fontSize: 12,
-      lineHeight: 16,
-    },
-    actionRow: {
-      width: '100%',
-      gap: spacing.s,
-      marginTop: spacing.m,
+    historyText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
     },
   });

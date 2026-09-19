@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon, IoniconName } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, ListItem, TopBar, UserAvatar, fonts, radius, spacing } from '../../../components/ui';
@@ -13,7 +13,7 @@ import { userService } from '../../../services/ui/user';
 type QuickLink = {
   title: string;
   subtitle: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IoniconName;
   onPress: () => void;
 };
 
@@ -127,17 +127,17 @@ export function DrawerScreen() {
               <Text style={styles.heroCaption}>{email}</Text>
             </View>
             <Pressable style={styles.heroBadge} onPress={() => navigation.navigate('ProfileAndSettingsScreen')}>
-              <Ionicons name="create-outline" size={16} color={colors.white} />
+              <AppIcon ionicon="create-outline" size={16} color={colors.white} />
             </Pressable>
           </View>
 
           <View style={styles.heroMetaRow}>
             <View style={styles.heroMetaPill}>
-              <Ionicons name={maintenanceMode ? 'build-outline' : 'shield-checkmark-outline'} size={12} color={colors.white} />
+              <AppIcon ionicon={maintenanceMode ? 'build-outline' : 'shield-checkmark-outline'} size={12} color={colors.white} />
               <Text style={styles.heroMetaText}>{maintenanceMode ? 'Maintenance' : 'Operational'}</Text>
             </View>
             <View style={styles.heroMetaPill}>
-              <Ionicons name="mail-outline" size={12} color={colors.white} />
+              <AppIcon ionicon="mail-outline" size={12} color={colors.white} />
               <Text numberOfLines={1} style={styles.heroMetaText}>{email}</Text>
             </View>
           </View>
@@ -150,8 +150,8 @@ export function DrawerScreen() {
               key={item.title}
               title={item.title}
               subtitle={item.subtitle}
-              left={<Ionicons name={item.icon} size={18} color={colors.primary} />}
-              right={<Ionicons name="chevron-forward" size={16} color={colors.body} />}
+              left={<AppIcon ionicon={item.icon} size={18} color={colors.primary} />}
+              right={<AppIcon ionicon="chevron-forward" size={16} color={colors.body} />}
               onPress={item.onPress}
               noDivider={index === quickLinks.length - 1}
             />
@@ -165,8 +165,8 @@ export function DrawerScreen() {
               key={item.title}
               title={item.title}
               subtitle={item.subtitle}
-              left={<Ionicons name={item.icon} size={18} color={colors.primary} />}
-              right={<Ionicons name="chevron-forward" size={16} color={colors.body} />}
+              left={<AppIcon ionicon={item.icon} size={18} color={colors.primary} />}
+              right={<AppIcon ionicon="chevron-forward" size={16} color={colors.body} />}
               onPress={item.onPress}
               noDivider={index === supportLinks.length - 1}
             />
@@ -176,7 +176,7 @@ export function DrawerScreen() {
         <Button
           label="Logout"
           variant="danger"
-          leftIcon={<Ionicons name="log-out-outline" size={16} color={colors.white} />}
+          leftIcon={<AppIcon ionicon="log-out-outline" size={16} color={colors.white} />}
           onPress={() => void signOut()}
         />
       </ScrollView>

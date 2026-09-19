@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, ListItem, TopBar, fonts, spacing } from '../../../components/ui';
@@ -144,7 +144,7 @@ export function InvestmentCancelReviewScreen() {
         {!previewQuery.isLoading && !cancellation.can_cancel ? (
           <Card style={styles.warningCard}>
             <View style={styles.warningHeader}>
-              <Ionicons name="time-outline" size={18} color={colors.warning} />
+              <AppIcon ionicon="time-outline" size={18} color={colors.warning} />
               <Text style={styles.warningTitle}>Cooling-off refund is unavailable</Text>
             </View>
             <Text style={styles.warningText}>{String(cancellation.reason ?? investment.cancelReason ?? 'This position can no longer be cancelled.')}</Text>

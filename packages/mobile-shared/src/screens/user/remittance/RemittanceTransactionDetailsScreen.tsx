@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -79,12 +79,12 @@ export function RemittanceTransactionDetailsScreen() {
   const tone = useMemo(() => {
     const normalized = String(remittance.status ?? remittance.status_text ?? '').toLowerCase();
     if (normalized.includes('fail') || normalized.includes('reject')) {
-      return { icon: 'close-circle-outline' as const, color: colors.danger, bg: 'rgba(228,88,88,0.12)' };
+      return { icon: 'close-circle-outline' as const, color: colors.danger, bg: 'rgba(220, 38, 38, 0.12)' };
     }
     if (normalized.includes('pending') || normalized.includes('review') || normalized.includes('process')) {
-      return { icon: 'time-outline' as const, color: colors.warning, bg: 'rgba(200,142,47,0.12)' };
+      return { icon: 'time-outline' as const, color: colors.warning, bg: 'rgba(180, 83, 9, 0.12)' };
     }
-    return { icon: 'checkmark-circle-outline' as const, color: colors.success, bg: 'rgba(43,182,115,0.12)' };
+    return { icon: 'checkmark-circle-outline' as const, color: colors.success, bg: 'rgba(21, 128, 61, 0.12)' };
   }, [colors.danger, colors.success, colors.warning, remittance.status, remittance.status_text]);
 
   const timeline = useMemo(() => {
@@ -145,7 +145,7 @@ export function RemittanceTransactionDetailsScreen() {
 
         {!detailsQuery.isLoading && detailsQuery.isError && !remittance.reference ? (
           <View style={styles.centerState}>
-            <Ionicons name="alert-circle-outline" size={24} color={colors.danger} />
+            <AppIcon ionicon="alert-circle-outline" size={24} color={colors.danger} />
             <Text style={styles.errorText}>{extractApiErrorMessage(detailsQuery.error, 'Unable to load remittance details.')}</Text>
           </View>
         ) : null}
@@ -153,7 +153,7 @@ export function RemittanceTransactionDetailsScreen() {
         {remittance.reference ? (
           <>
             <View style={[styles.statusHero, { backgroundColor: tone.bg }]}>
-              <Ionicons name={tone.icon} size={22} color={tone.color} />
+              <AppIcon ionicon={tone.icon} size={22} color={tone.color} />
               <View style={styles.statusHeroBody}>
                 <Text style={styles.statusHeroTitle}>{remittance.status_text ?? 'Pending Review'}</Text>
                 <Text style={styles.statusHeroText}>Ref {remittance.reference} | {remittance.created_at_diff ?? 'Recent update'}</Text>

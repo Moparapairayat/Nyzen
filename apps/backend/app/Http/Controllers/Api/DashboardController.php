@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\HomeScreenSetting;
 use App\Models\KycSubmission;
-use App\Services\BenefitOfferService;
 use App\Services\WalletFlowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +14,6 @@ class DashboardController extends Controller
 {
     public function __construct(
         private readonly WalletFlowService $walletFlow,
-        private readonly BenefitOfferService $benefitOffers,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -31,27 +29,6 @@ class DashboardController extends Controller
         [$firstName, $lastName] = $this->splitName((string) $user->name);
         $kv = $this->resolveKycFlag($latestKyc?->status);
         $avatarUrl = $this->publicAssetUrl($user->profile_photo_path);
-
-        $banners = collect($setting->bannerItems())
-            ->values()
-            ->map(fn (array $banner, int $index): array => [
-                'id' => (string) ($index + 1),
-                'title' => $banner['title'] ?: 'New update',
-                'heading' => $banner['title'] ?: 'New update',
-                'sub_heading' => $banner['subtitle'] ?: 'Tap to learn more.',
-                'badge' => $banner['badge'] ?: 'New',
-                'action' => $banner['action'] ?: 'PromotionalOffersScreen',
-                'color_start' => $banner['color_start'] ?: '#5A3DCC',
-                'color_end' => $banner['color_end'] ?: '#8E44FF',
-                'colors' => [
-                    $banner['color_start'] ?: '#5A3DCC',
-                    $banner['color_end'] ?: '#8E44FF',
-                ],
-            ])
-            ->all();
-
-        $offers = $this->benefitOffers
-            ->listForUser($user, ['featured' => true, 'limit' => 6])['offers'];
 
         return response()->json([
             'user' => [
@@ -99,8 +76,6 @@ class DashboardController extends Controller
                 ],
                 'quick_actions' => $setting->quickActions(),
                 'services' => $setting->serviceItems(),
-                'banners' => $banners,
-                'offers' => $offers,
                 'feature_tiles' => $setting->featureTiles(),
             ],
             'wallet' => [
@@ -115,8 +90,6 @@ class DashboardController extends Controller
             'active_currency' => $activeCurrency,
             'total_balance' => (float) ($walletSummary['total_balance'] ?? 0),
             'fx' => $walletSummary['fx'] ?? null,
-            'banners' => $banners,
-            'offers' => $offers,
         ]);
     }
 

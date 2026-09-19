@@ -1,3 +1,4 @@
+import type { CardFaceName } from '../../../../components/ui/CardFace';
 import type { VirtualCardPalette } from './VirtualCardView';
 
 export type CardPreviewTheme =
@@ -8,38 +9,71 @@ export type CardPreviewTheme =
   | 'islamic'
   | 'emerald';
 
-export const cardThemeOptions: {
-  id: CardPreviewTheme;
-  label: string;
-  colors: [string, string];
-}[] = [
-  { id: 'nebula', label: 'Astra', colors: ['#1A1E2D', '#6B56E9'] },
-  { id: 'midnight', label: 'Orbit', colors: ['#181B24', '#5E677C'] },
-  { id: 'ocean', label: 'Aqua', colors: ['#0F2A3B', '#4AC6A8'] },
-  { id: 'sunset', label: 'Solar', colors: ['#3B1630', '#F3A963'] },
-  { id: 'islamic', label: 'Royal', colors: ['#0A3D31', '#D4B46A'] },
-  { id: 'emerald', label: 'Mint', colors: ['#123826', '#8EE3B4'] },
+/** The designs a customer can pick, in picker order; the first is the default. */
+export const cardDesigns: { id: CardPreviewTheme; label: string; face: CardFaceName }[] = [
+  { id: 'nebula', label: 'Jade', face: 'jade' },
+  { id: 'midnight', label: 'Midnight', face: 'midnight' },
+  { id: 'ocean', label: 'Ocean', face: 'navy' },
+  { id: 'sunset', label: 'Bordeaux', face: 'burgundy' },
+  { id: 'islamic', label: 'Royal', face: 'emerald' },
+  { id: 'emerald', label: 'Teal', face: 'teal' },
 ];
 
+const KNOWN_THEMES = new Set<string>(cardDesigns.map((design) => design.id));
+
+export function isCardTheme(theme: unknown): theme is CardPreviewTheme {
+  return KNOWN_THEMES.has(String(theme ?? '').trim().toLowerCase());
+}
+
 export function mapThemeFromApi(theme: string | undefined | null): CardPreviewTheme {
-  const normalized = String(theme ?? '')
-    .trim()
-    .toLowerCase();
-
-  if (
-    normalized === 'nebula'
-    || normalized === 'midnight'
-    || normalized === 'ocean'
-    || normalized === 'sunset'
-    || normalized === 'islamic'
-    || normalized === 'emerald'
-  ) {
-    return normalized;
-  }
-
-  return 'nebula';
+  const normalized = String(theme ?? '').trim().toLowerCase();
+  return isCardTheme(normalized) ? normalized : 'nebula';
 }
 
 export function mapThemeToPalette(theme: CardPreviewTheme): VirtualCardPalette {
   return theme;
+}
+
+export function cardDesignLabel(theme: CardPreviewTheme): string {
+  return cardDesigns.find((design) => design.id === theme)?.label ?? 'Jade';
+}
+
+export function faceForTheme(theme: CardPreviewTheme): CardFaceName {
+  return cardDesigns.find((design) => design.id === theme)?.face ?? 'jade';
+}
+
+/**
+ * The design a card is shown in everywhere. Cards issued before designs were
+ * saved get one picked from their id, so a card looks the same on every screen.
+ */
+export function themeForCard(raw: { theme?: unknown; id?: unknown; card_id?: unknown } | null | undefined): CardPreviewTheme {
+  if (isCardTheme(raw?.theme)) return String(raw?.theme).trim().toLowerCase() as CardPreviewTheme;
+  const key = String(raw?.card_id ?? raw?.id ?? '');
+  let hash = 0;
+  for (let index = 0; index < key.length; index += 1) {
+    hash = (hash * 31 + key.charCodeAt(index)) >>> 0;
+  }
+  return cardDesigns[hash % cardDesigns.length].id;
+}
+
+/** What a new virtual card costs today: a one-off fee plus a first top-up that stays on the card. */
+export const CARD_ISSUE_FEE = 10;
+export const CARD_FIRST_TOP_UP = 5;
+
+export type CardNetwork = 'visa' | 'mastercard';
+
+export const cardNetworks: { id: CardNetwork; label: string }[] = [
+  { id: 'visa', label: 'Visa' },
+  { id: 'mastercard', label: 'Mastercard' },
+];
+
+export function networkFromApi(value: unknown): CardNetwork {
+  return String(value ?? '').toLowerCase().includes('master') ? 'mastercard' : 'visa';
+}
+
+/** The networks the server offers; an older server that says nothing offers Visa. */
+export function availableNetworksFromApi(value: unknown): CardNetwork[] {
+  if (!Array.isArray(value)) return ['visa'];
+  const networks = cardNetworks.map((network) => network.id).filter((id) => value.map(String).includes(id));
+  return networks.length ? networks : ['visa'];
 }

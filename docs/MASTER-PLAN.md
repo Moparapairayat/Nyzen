@@ -219,7 +219,7 @@ deletes. Patching code you are about to remove is wasted work.
 | # | Task |
 |---|---|
 | 4.1 | `CardProviderInterface` — extract Strowallet behind it; split the 1,885-line `VirtualCardController` |
-| 4.2 | `CryptoProviderInterface` — Circle + Binance behind one contract. Note `CRYPTO_MODE=live` and `CIRCLE_ENVIRONMENT=live` today; confirm that is intended pre-launch. |
+| 4.2 | `CryptoProviderInterface` — rebuilt from scratch behind one contract (Circle, Binance or another provider). The old crypto module (Circle wallets, Binance USDT top-up) was removed on 2026-09-18; see `database/migrations/2026_09_18_000000_drop_crypto_tables.php`. |
 | 4.3 | `KycProviderInterface` — Didit behind it |
 | 4.4 | `PayoutProviderInterface` — bank / MFS rails |
 | 4.5 | Uniform provider plumbing: retries with backoff, circuit breaker, timeouts, **webhook signature verification on every provider**, a provider-event log, and sandbox/live switching per provider |
@@ -343,7 +343,7 @@ would push back on.
 | **D1** | **Fake bank accounts (F2)** — remove the feature, or integrate a real BaaS partner? | **Remove for v1.** Add it back only with a real provider. |
 | **D2** | **Which currencies at launch?** Today 4 are hardcoded. "Global" needs a data-driven catalog and a real list. | Launch with 3–4 done properly; make adding one a config change, not a deploy |
 | **D3** | **Merchant in v1, or v2?** It is a 4-week greenfield build. | **v2** — unless the client's business case depends on it |
-| **D4** | **Crypto at launch?** `CRYPTO_MODE=live`, `CIRCLE_ENVIRONMENT=live` today. Crypto adds travel-rule and licensing exposure. | **Off at launch**, on in v2 with compliance in place |
+| **D4** | **Crypto at launch?** Decided: the old module was removed on 2026-09-18. Crypto adds travel-rule and licensing exposure. | **Off at launch**; rebuilt in v2 with compliance in place |
 | **D5** | **Target jurisdictions?** Drives KYC tiers, limits, sanctions screening, and licensing. "Global" is not an answer a compliance module can be built against. | Name the first 2–3 markets |
 | **D6** | **Team size?** Drives 20 weeks vs 12–14. | — |
 | **D7** | **Is the GitHub repo public?** (Phase 0.6) | — |

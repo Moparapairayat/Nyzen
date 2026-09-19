@@ -1,19 +1,17 @@
-﻿import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Input, Screen, fonts, spacing } from '../../../components/ui';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { FormField, Screen, fonts, radius, spacing } from '../../../components/ui';
 import { useAuth } from '../../../auth/AuthProvider';
-import { AuthHero } from './AuthHero';
-import { userImages } from '../../../media/userImages';
+import { AuthHeader } from './AuthHeader';
+import { AuthButton } from './AuthButton';
 import { authService } from '../../../services/ui/auth';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { canUseBiometrics, promptBiometric } from '../../../services/biometrics';
 import { biometricStore } from '../../../services/biometricStore';
 import { useTheme } from '../../../hooks/useTheme';
 import { isDemoMode } from '../../../services/demo/demoFetch';
-
-const loginHeroLogo = require('../../../../assets/images/branding/nyzen-mark.png');
 
 function getErrorMessage(error: unknown, fallback = 'Login failed. Please try again.') {
   const maybe = error as any;
@@ -28,27 +26,37 @@ function getErrorMessage(error: unknown, fallback = 'Login failed. Please try ag
 
 export function LoginScreen() {
   const { signIn } = useAuth();
-  const { height, width } = useWindowDimensions();
-  // Keep the design consistent on larger phones, but switch to a compact layout on
-  // narrower/shorter devices (e.g., 360dp wide Android phones) so the CTA stays visible.
-  const isCompact = height < 760 || (width <= 360 && height < 820);
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [email, setEmail] = useState(isDemoMode ? 'demo@nyzen.app' : '');
   const [password, setPassword] = useState(isDemoMode ? 'demo1234' : '');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [biometricReady, setBiometricReady] = useState(false);
+
+  // Offer fingerprint only when this phone has a saved session for it.
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      const [available, state] = await Promise.all([canUseBiometrics(), biometricStore.get()]);
+      if (mounted) setBiometricReady(Boolean(available && state.enabled && state.session));
+    })().catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleLogin = async () => {
     setError('');
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError('Email is required.');
+      setError('Enter your email address.');
       return;
     }
     if (!password.trim()) {
-      setError('Password is required.');
+      setError('Enter your password.');
       return;
     }
     setIsSending(true);
@@ -92,17 +100,17 @@ export function LoginScreen() {
     setError('');
     const available = await canUseBiometrics();
     if (!available) {
-      setError('Biometric is not available on this device.');
+      setError('Fingerprint is not available on this phone.');
       return;
     }
     const biometricState = await biometricStore.get();
     if (!biometricState.enabled || !biometricState.session) {
-      setError('Biometric login is not enabled yet.');
+      setError('Fingerprint login is not turned on yet.');
       return;
     }
-    const result = await promptBiometric('Sign in with fingerprint');
+    const result = await promptBiometric('Log in to NyZen');
     if (!result.success) {
-      setError('Biometric authentication failed.');
+      setError('Fingerprint check failed. Try again or use your password.');
       return;
     }
 
@@ -122,11 +130,7 @@ export function LoginScreen() {
             user: {
               ...storedSession.user,
               ...checkedUser,
-              balance:
-                checkedUser.balance ??
-                checkedUser.wallet?.balance ??
-                (storedSession.user as any)?.balance ??
-                0,
+              balance: checkedUser.balance ?? checkedUser.wallet?.balance ?? (storedSession.user as any)?.balance ?? 0,
               role: userRole,
             },
           };
@@ -134,7 +138,7 @@ export function LoginScreen() {
       } catch {
         const refreshToken = String(storedSession.refreshToken ?? '').trim();
         if (!refreshToken) {
-          throw new Error('Biometric session expired. Please sign in with email and password once.');
+          throw new Error('Your fingerprint session has expired. Log in with your password once.');
         }
         const refreshed = await authService.refreshSession({ refresh_token: refreshToken });
         const token = refreshed.data?.access_token;
@@ -160,86 +164,93 @@ export function LoginScreen() {
 
       await signIn(resolvedSession, 'ready');
     } catch (err) {
-      setError(getErrorMessage(err, 'Biometric login failed. Please login with password.'));
+      setError(getErrorMessage(err, 'Fingerprint login failed. Please log in with your password.'));
     } finally {
       setIsSending(false);
     }
   };
 
   return (
-    <Screen scroll={false} contentStyle={styles.screen}>
-      <AuthHero
-        title="Welcome to NyZen"
-        subtitle="Sign in to continue your secure wallet experience."
-        compact={isCompact}
-        logoSource={loginHeroLogo}
+    <Screen scroll contentStyle={styles.content}>
+      <AuthHeader title="Welcome back" subtitle="Log in to your NyZen account." />
+
+      {isDemoMode ? (
+        <View style={styles.demoNote}>
+          <AppIcon name="info" size={16} color={colors.primaryLight} />
+          <Text style={styles.demoText}>Demo mode: any email and password will sign you in.</Text>
+        </View>
+      ) : null}
+
+      <FormField
+        label="Email"
+        icon="mail"
+        placeholder="you@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        textContentType="emailAddress"
+        value={email}
+        onChangeText={setEmail}
+        returnKeyType="next"
+      />
+      <FormField
+        label="Password"
+        icon="lock"
+        placeholder="Your password"
+        secureTextEntry={!showPassword}
+        autoCapitalize="none"
+        autoComplete="password"
+        textContentType="password"
+        value={password}
+        onChangeText={setPassword}
+        returnKeyType="go"
+        onSubmitEditing={() => void handleLogin()}
+        right={
+          <Pressable
+            onPress={() => setShowPassword((previous) => !previous)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+          >
+            <AppIcon name={showPassword ? 'eyeOff' : 'eye'} size={20} color={colors.muted} />
+          </Pressable>
+        }
       />
 
-      <View style={styles.body}>
-        <Text style={styles.sectionTitle}>Sign in</Text>
-        <Card style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={styles.cardHeaderText}>
-              <Text style={styles.cardTitle}>NyZen secure sign in</Text>
-              <Text style={styles.cardSubtitle}>Use your registered email and password.</Text>
-            </View>
-            <View style={styles.cardBadge}>
-              <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
-            </View>
-          </View>
+      <Pressable
+        style={styles.forgot}
+        onPress={() => navigation.navigate('ForgotPasswordScreen', { email })}
+        hitSlop={8}
+        accessibilityRole="button"
+      >
+        <Text style={styles.forgotText}>Forgot password?</Text>
+      </Pressable>
 
-          {isDemoMode ? (
-            <Text style={styles.demoNote}>
-              Demo mode: no backend needed. Any email and password will sign in.
-            </Text>
-          ) : null}
-
-          <Input
-            label="Email"
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            dense={isCompact}
-            value={email}
-            onChangeText={setEmail}
-          />
-          <Input
-            label="Password"
-            placeholder="Enter your password"
-            secureTextEntry
-            dense={isCompact}
-            value={password}
-            onChangeText={setPassword}
-          />
-
-          <View style={styles.inlineRow}>
-            <Pressable onPress={() => navigation.navigate('ForgotPasswordScreen', { email })}>
-              <Text style={styles.linkText}>Forgot password?</Text>
-            </Pressable>
-            <Pressable
-              style={styles.biometricIconButton}
-              onPress={handleBiometricLogin}
-              accessibilityLabel="Biometric sign in"
-            >
-              <Ionicons name="finger-print" size={20} color={colors.primary} />
-            </Pressable>
-          </View>
-        </Card>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <Button
-          label={isSending ? 'Signing in...' : 'Login'}
-          onPress={handleLogin}
-          disabled={isSending}
-          style={styles.primaryAction}
-        />
-
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>New here?</Text>
-          <Pressable onPress={() => navigation.navigate('RegisterScreen')}>
-            <Text style={styles.footerLink}>Create account</Text>
-          </Pressable>
+      {error ? (
+        <View style={styles.errorBanner}>
+          <AppIcon name="alertCircle" size={18} color={colors.danger} weight="fill" />
+          <Text style={styles.errorText}>{error}</Text>
         </View>
+      ) : null}
+
+      <View style={styles.actions}>
+        <AuthButton label="Log in" onPress={() => void handleLogin()} loading={isSending} />
+        {biometricReady ? (
+          <AuthButton
+            label="Log in with fingerprint"
+            variant="glass"
+            icon="fingerprint"
+            onPress={() => void handleBiometricLogin()}
+            disabled={isSending}
+          />
+        ) : null}
+      </View>
+
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>New to NyZen?</Text>
+        <Pressable onPress={() => navigation.navigate('RegisterScreen')} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.footerLink}>Create an account</Text>
+        </Pressable>
       </View>
     </Screen>
   );
@@ -247,118 +258,70 @@ export function LoginScreen() {
 
 const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
-    screen: {
-      paddingHorizontal: 0,
-      paddingTop: 0,
-      paddingBottom: spacing.m,
-      flex: 1,
+    content: {
+      flexGrow: 1,
+      paddingBottom: spacing.l,
     },
-    body: {
-      padding: spacing.m,
-      flex: 1,
-      justifyContent: 'space-between',
-      rowGap: spacing.s,
-    },
-    sectionTitle: {
-      fontSize: 18,
-      lineHeight: 24,
-      fontFamily: fonts.bold,
-      color: colors.text,
-      marginBottom: spacing.s,
-      textAlign: 'left',
-    },
-    card: {
+    demoNote: {
       marginBottom: spacing.m,
-      padding: spacing.m,
-    },
-    cardHeader: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      gap: spacing.m,
-      marginBottom: spacing.s,
-      position: 'relative',
-      paddingRight: 44,
-    },
-    cardHeaderText: {
-      flex: 1,
-      minWidth: 0,
-    },
-    cardBadge: {
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      position: 'absolute',
-      right: 0,
-      top: 0,
       alignItems: 'center',
-      justifyContent: 'center',
+      gap: spacing.s,
+      padding: spacing.s + 4,
+      borderRadius: radius.l,
       backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
     },
-    cardTitle: {
-      fontSize: 16,
-      lineHeight: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
+    demoText: {
+      flex: 1,
       fontSize: 13,
       lineHeight: 18,
       fontFamily: fonts.regular,
       color: colors.body,
-      marginBottom: spacing.s,
     },
-    inlineRow: {
-      marginTop: spacing.xs,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
+    forgot: {
+      alignSelf: 'flex-end',
+      marginTop: -spacing.xs,
     },
-    linkText: {
-      fontSize: 12,
-      lineHeight: 16,
+    forgotText: {
+      fontSize: 14,
       fontFamily: fonts.bold,
-      color: colors.primary,
+      color: colors.primaryLight,
     },
-    biometricIconButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
+    errorBanner: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
+      gap: spacing.s,
+      padding: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: 'rgba(248,113,113,0.12)',
     },
-    demoNote: {
-      color: colors.primary,
+    errorText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
       fontFamily: fonts.regular,
-      marginBottom: spacing.s,
-    },
-    error: {
       color: colors.danger,
-      fontFamily: fonts.regular,
-      marginBottom: spacing.s,
     },
-    primaryAction: {
-      width: '100%',
-      marginTop: spacing.xs,
+    actions: {
+      marginTop: spacing.l,
+      gap: spacing.s + 4,
     },
-    footerRow: {
-      marginTop: spacing.s,
+    footer: {
+      marginTop: 'auto',
+      paddingTop: spacing.xl,
       flexDirection: 'row',
       justifyContent: 'center',
-      gap: spacing.xs,
+      gap: 6,
     },
     footerText: {
+      fontSize: 14,
       fontFamily: fonts.regular,
       color: colors.body,
     },
     footerLink: {
+      fontSize: 14,
       fontFamily: fonts.bold,
-      color: colors.primary,
+      color: colors.primaryLight,
     },
   });

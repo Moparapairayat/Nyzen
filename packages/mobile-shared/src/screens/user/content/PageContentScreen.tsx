@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Card, Chip, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -104,12 +104,12 @@ export function PageContentScreen() {
               </Text>
             </View>
             <View style={styles.heroIconWrap}>
-              <Ionicons name="document-text-outline" size={18} color={colors.white} />
+              <AppIcon ionicon="document-text-outline" size={18} color={colors.white} />
             </View>
           </View>
           <View style={styles.heroMetaRow}>
             <View style={styles.heroMetaPill}>
-              <Ionicons name="layers-outline" size={12} color={colors.white} />
+              <AppIcon ionicon="layers-outline" size={12} color={colors.white} />
               <Text style={styles.heroMetaText}>{policies.length} active pages</Text>
             </View>
           </View>

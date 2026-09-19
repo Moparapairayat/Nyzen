@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -237,7 +237,7 @@ export function MicroFinanceScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('MicroFinanceHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -250,7 +250,7 @@ export function MicroFinanceScreen() {
               <Text style={styles.heroCaption}>Loan installment, savings, and member collections are submitted to the selected microfinance branch operations team.</Text>
             </View>
             <View style={styles.heroIcon}>
-              <Ionicons name="wallet-outline" size={20} color={colors.white} />
+              <AppIcon ionicon="wallet-outline" size={20} color={colors.white} />
             </View>
           </View>
         </LinearGradient>
@@ -301,13 +301,13 @@ export function MicroFinanceScreen() {
           </View>
           <Pressable style={styles.selectRow} onPress={() => setProviderModalVisible(true)}>
             <View style={[styles.providerIcon, { backgroundColor: `${selectedProvider?.color ?? colors.primary}1A`, borderColor: selectedProvider?.color ?? colors.primary }]}>
-              <Ionicons name="business-outline" size={18} color={selectedProvider?.color ?? colors.primary} />
+              <AppIcon ionicon="business-outline" size={18} color={selectedProvider?.color ?? colors.primary} />
             </View>
             <View style={styles.selectInfo}>
               <Text style={styles.selectValue}>{selectedProvider?.name ?? 'Select institution'}</Text>
               <Text style={styles.selectHint}>{selectedProvider?.location ?? 'Bangladesh'}</Text>
             </View>
-            <Ionicons name="chevron-down" size={18} color={colors.body} />
+            <AppIcon ionicon="chevron-down" size={18} color={colors.body} />
           </Pressable>
           {selectedProvider?.field_hint ? <Text style={styles.helperText}>{selectedProvider.field_hint}</Text> : null}
         </Card>
@@ -420,7 +420,7 @@ export function MicroFinanceScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Institution</Text>
               <Pressable onPress={() => setProviderModalVisible(false)}>
-                <Ionicons name="close" size={20} color={colors.text} />
+                <AppIcon ionicon="close" size={20} color={colors.text} />
               </Pressable>
             </View>
             <Input label="Search" placeholder="Search institution" value={providerQuery} onChangeText={setProviderQuery} />
@@ -435,13 +435,13 @@ export function MicroFinanceScreen() {
                   }}
                 >
                   <View style={[styles.providerIcon, { backgroundColor: `${item.color ?? colors.primary}1A`, borderColor: item.color ?? colors.primary }]}>
-                    <Ionicons name="business-outline" size={18} color={item.color ?? colors.primary} />
+                    <AppIcon ionicon="business-outline" size={18} color={item.color ?? colors.primary} />
                   </View>
                   <View style={styles.modalInfo}>
                     <Text style={styles.modalValue}>{item.name}</Text>
                     <Text style={styles.modalHint}>{item.location || 'Bangladesh'}</Text>
                   </View>
-                  {selectedProviderId === item.id ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
+                  {selectedProviderId === item.id ? <AppIcon ionicon="checkmark-circle" size={18} color={colors.primary} /> : null}
                 </Pressable>
               ))}
             </ScrollView>

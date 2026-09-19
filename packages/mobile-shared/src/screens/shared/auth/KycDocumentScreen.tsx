@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
 import { KycStepHeader } from './KycStepHeader';
@@ -45,9 +45,7 @@ export function KycDocumentScreen() {
             </View>
             <View style={styles.brandTextWrap}>
               <Text style={styles.brandTitle}>Nyzen KYC Gateway</Text>
-              <Text style={styles.brandSubtitle}>
-                Continue to secure identity verification for your account.
-              </Text>
+              <Text style={styles.brandSubtitle}>Continue to secure identity verification for your account.</Text>
             </View>
           </View>
         </Card>
@@ -64,13 +62,13 @@ export function KycDocumentScreen() {
                   onPress={() => setDocType(item.key)}
                 >
                   <View style={[styles.docIconWrap, selected ? styles.docIconWrapSelected : null]}>
-                    <Ionicons name={item.icon} size={18} color={selected ? colors.primary : colors.body} />
+                    <AppIcon ionicon={item.icon} size={18} color={selected ? colors.primary : colors.body} />
                   </View>
                   <View style={styles.docTextWrap}>
                     <Text style={styles.docTitle}>{item.key}</Text>
                     <Text style={styles.docNote}>{item.note}</Text>
                   </View>
-                  {selected ? <Ionicons name="checkmark-circle" size={20} color={colors.success} /> : null}
+                  {selected ? <AppIcon ionicon="checkmark-circle" size={20} color={colors.success} /> : null}
                 </Pressable>
               );
             })}
@@ -80,15 +78,15 @@ export function KycDocumentScreen() {
         <Card style={styles.instructionsCard}>
           <Text style={styles.sectionTitle}>Before You Start</Text>
           <View style={styles.instructionRow}>
-            <Ionicons name="sunny-outline" size={16} color={colors.primary} />
+            <AppIcon ionicon="sunny-outline" size={16} color={colors.primary} />
             <Text style={styles.instructionText}>Use good lighting and avoid reflections on your document.</Text>
           </View>
           <View style={styles.instructionRow}>
-            <Ionicons name="scan-outline" size={16} color={colors.primary} />
+            <AppIcon ionicon="scan-outline" size={16} color={colors.primary} />
             <Text style={styles.instructionText}>Keep all corners of the document visible inside the frame.</Text>
           </View>
           <View style={styles.instructionRow}>
-            <Ionicons name="person-circle-outline" size={16} color={colors.primary} />
+            <AppIcon ionicon="person-circle-outline" size={16} color={colors.primary} />
             <Text style={styles.instructionText}>For selfie/liveness, keep your face centered and uncovered.</Text>
           </View>
         </Card>

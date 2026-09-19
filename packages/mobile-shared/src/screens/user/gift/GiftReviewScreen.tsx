@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -71,7 +71,7 @@ export function GiftReviewScreen() {
           <View style={styles.heroTop}>
             <Text style={styles.heroBrand}>{payload.product?.brand_name ?? 'Gift Card'}</Text>
             <View style={styles.heroIcon}>
-              <Ionicons name="gift-outline" size={18} color={colors.white} />
+              <AppIcon ionicon="gift-outline" size={18} color={colors.white} />
             </View>
           </View>
           <Text style={styles.heroAmount}>
@@ -143,13 +143,13 @@ export function GiftReviewScreen() {
               </View>
               {preview.fx_label ? (
                 <View style={styles.infoRow}>
-                  <Ionicons name="swap-horizontal-outline" size={16} color={colors.body} />
+                  <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.body} />
                   <Text style={styles.infoText}>{preview.fx_label}</Text>
                 </View>
               ) : null}
               {preview.redeem_instruction ? (
                 <View style={styles.infoRow}>
-                  <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
+                  <AppIcon ionicon="information-circle-outline" size={16} color={colors.primary} />
                   <Text style={styles.infoText}>{preview.redeem_instruction}</Text>
                 </View>
               ) : null}

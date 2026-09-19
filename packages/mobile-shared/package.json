@@ -21,6 +21,7 @@
     "expo-media-library": "*",
     "expo-secure-store": "*",
     "expo-sharing": "*",
+    "phosphor-react-native": "*",
     "react": "*",
     "react-native": "*",
     "react-native-gesture-handler": "*",

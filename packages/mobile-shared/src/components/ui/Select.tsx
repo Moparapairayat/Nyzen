@@ -1,6 +1,6 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { useTheme } from '../../hooks/useTheme';
 import { fonts, radius, spacing, ThemeColors, ThemeShadows } from './theme';
 
@@ -42,7 +42,7 @@ export function Select({ label, placeholder, value, options, onSelect }: SelectP
             {selectedLabel || placeholder || 'Select'}
           </Text>
         </View>
-        <Ionicons name="chevron-down" size={18} color={colors.body} />
+        <AppIcon ionicon="chevron-down" size={18} color={colors.body} />
       </Pressable>
 
       <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -52,7 +52,7 @@ export function Select({ label, placeholder, value, options, onSelect }: SelectP
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{label}</Text>
               <Pressable onPress={() => setOpen(false)}>
-                <Ionicons name="close" size={20} color={colors.body} />
+                <AppIcon ionicon="close" size={20} color={colors.body} />
               </Pressable>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
@@ -77,7 +77,7 @@ export function Select({ label, placeholder, value, options, onSelect }: SelectP
                       </Text>
                     </View>
                     {selected ? (
-                      <Ionicons name="checkmark" size={18} color={colors.primary} />
+                      <AppIcon ionicon="checkmark" size={18} color={colors.primary} />
                     ) : null}
                   </Pressable>
                 );

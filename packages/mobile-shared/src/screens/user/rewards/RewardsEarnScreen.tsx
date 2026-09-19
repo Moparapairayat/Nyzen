@@ -2,7 +2,7 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -103,7 +103,7 @@ export function RewardsEarnScreen() {
             {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
             {!missions.length && !errorText ? (
               <View style={styles.emptyWrap}>
-                <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
+                <AppIcon ionicon="sparkles-outline" size={22} color={colors.primary} />
                 <Text style={styles.emptyTitle}>No active missions</Text>
                 <Text style={styles.emptySubtitle}>New reward missions will appear here once they are available.</Text>
               </View>
@@ -114,7 +114,7 @@ export function RewardsEarnScreen() {
                 <View key={mission.id} style={styles.missionCard}>
                   <View style={styles.missionHeader}>
                     <View style={styles.iconBubble}>
-                      <Ionicons name={mission.icon as any} size={18} color={colors.primary} />
+                      <AppIcon ionicon={mission.icon as any} size={18} color={colors.primary} />
                     </View>
                     <View style={styles.missionBody}>
                       <Text style={styles.missionTitle}>{mission.title}</Text>
@@ -136,31 +136,30 @@ export function RewardsEarnScreen() {
           <Card>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Partner Boosts</Text>
-              <Pressable onPress={() => navigation.navigate('MyOffersScreen')}>
-                <Text style={styles.link}>Open offers</Text>
+              <Pressable onPress={() => navigation.navigate('CouponsScreen')}>
+                <Text style={styles.link}>Open coupons</Text>
               </Pressable>
             </View>
             {!boosts.length ? (
               <View style={styles.emptyWrap}>
-                <Ionicons name="gift-outline" size={22} color={colors.primary} />
+                <AppIcon ionicon="gift-outline" size={22} color={colors.primary} />
                 <Text style={styles.emptyTitle}>No partner boosts yet</Text>
                 <Text style={styles.emptySubtitle}>Partner campaigns and boosted rewards will show up here.</Text>
               </View>
             ) : null}
             {boosts.map((boost) => (
-              <Pressable key={boost.id} style={styles.boostRow} onPress={() => navigation.navigate('MyOffersScreen')}>
+              <Pressable key={boost.id} style={styles.boostRow} onPress={() => navigation.navigate('CouponsScreen')}>
                 <View style={styles.iconBubble}>
-                  <Ionicons name={boost.icon as any} size={18} color={colors.primary} />
+                  <AppIcon ionicon={boost.icon as any} size={18} color={colors.primary} />
                 </View>
                 <View style={styles.missionBody}>
                   <Text style={styles.missionTitle}>{boost.title}</Text>
                   <Text style={styles.missionSubtitle} numberOfLines={2}>{boost.subtitle || 'Partner rewards available now.'}</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.body} />
+                <AppIcon ionicon="chevron-forward" size={16} color={colors.body} />
               </Pressable>
             ))}
             <View style={styles.actionStack}>
-              <Button label="Explore Partner Offers" variant="secondary" onPress={() => navigation.navigate('MyOffersScreen')} />
               <Button label="Browse Coupons" onPress={() => navigation.navigate('CouponsScreen')} />
             </View>
           </Card>

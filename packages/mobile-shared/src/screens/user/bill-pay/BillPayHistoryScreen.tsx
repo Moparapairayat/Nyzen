@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Card, Chip, Input, TopBar, fonts, spacing } from '../../../components/ui';
@@ -28,12 +28,12 @@ function humanizeCategory(value: unknown): string {
 function statusTone(status: string, colors: any) {
   const normalized = normalizeStatus(status);
   if (normalized.includes('FAIL') || normalized.includes('REJECT')) {
-    return { text: colors.danger, bg: 'rgba(228,88,88,0.12)' };
+    return { text: colors.danger, bg: 'rgba(220, 38, 38, 0.12)' };
   }
   if (normalized.includes('PROCESS') || normalized.includes('PENDING')) {
-    return { text: colors.warning, bg: 'rgba(200,142,47,0.12)' };
+    return { text: colors.warning, bg: 'rgba(180, 83, 9, 0.12)' };
   }
-  return { text: colors.success, bg: 'rgba(43,182,115,0.12)' };
+  return { text: colors.success, bg: 'rgba(21, 128, 61, 0.12)' };
 }
 
 export function BillPayHistoryScreen() {
@@ -221,19 +221,19 @@ export function BillPayHistoryScreen() {
 
                 {activeStep?.description ? (
                   <View style={styles.infoRow}>
-                    <Ionicons name="time-outline" size={14} color={colors.body} />
+                    <AppIcon ionicon="time-outline" size={14} color={colors.body} />
                     <Text style={styles.infoText}>{String(activeStep.description)}</Text>
                   </View>
                 ) : null}
                 {item.settlement_eta ? (
                   <View style={styles.infoRow}>
-                    <Ionicons name="git-branch-outline" size={14} color={colors.body} />
+                    <AppIcon ionicon="git-branch-outline" size={14} color={colors.body} />
                     <Text style={styles.infoText}>{String(item.settlement_eta)}</Text>
                   </View>
                 ) : null}
                 {item.fx_label ? (
                   <View style={styles.infoRow}>
-                    <Ionicons name="swap-horizontal-outline" size={14} color={colors.body} />
+                    <AppIcon ionicon="swap-horizontal-outline" size={14} color={colors.body} />
                     <Text style={styles.infoText}>{String(item.fx_label)}</Text>
                   </View>
                 ) : null}

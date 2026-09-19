@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getActiveSession } from '../../services/ui/sessionHolder';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { formatCurrencyAmount } from '../../services/currencyStore';
 import { Card } from './Card';
 import { useTheme } from '../../hooks/useTheme';
@@ -180,8 +180,8 @@ export function SuccessDetailsCard({
             <Text style={styles.value}>{row.value}</Text>
             {row.label === 'Transaction ID' && row.value ? (
               <Pressable style={styles.copyButton} onPress={() => handleCopy(row.value)}>
-                <Ionicons
-                  name={copiedValue === row.value ? 'checkmark' : 'copy-outline'}
+                <AppIcon
+                  ionicon={copiedValue === row.value ? 'checkmark' : 'copy-outline'}
                   size={14}
                   color={copiedValue === row.value ? colors.success : colors.primary}
                 />

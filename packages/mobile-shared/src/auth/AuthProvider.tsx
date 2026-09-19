@@ -64,7 +64,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         let nextSession: Session | null = {
           ...stored,
-          stage: resolveStage(stored, stored.stage),
+          // "profile" only holds a new account on the welcome screens; after a restart, go by the account.
+          stage: stored.stage === 'profile' ? inferAuthStage(stored.user as Record<string, any>) : resolveStage(stored, stored.stage),
           user: normalizedUser,
         };
         syncSessionHolder(nextSession);

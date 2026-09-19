@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -104,7 +104,7 @@ export function LanguageScreen() {
         >
           <View style={styles.heroHeader}>
             <View style={styles.heroIconWrap}>
-              <Ionicons name="language-outline" size={20} color={colors.white} />
+              <AppIcon ionicon="language-outline" size={20} color={colors.white} />
             </View>
             <View style={styles.heroMeta}>
               <Text style={styles.heroTitle}>{t('Language Experience')}</Text>
@@ -134,8 +134,8 @@ export function LanguageScreen() {
                 onPress={() => setSelectedLanguage(item.code)}
               >
                 <View style={[styles.languageIcon, active && styles.languageIconActive]}>
-                  <Ionicons
-                    name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                  <AppIcon
+                    ionicon={active ? 'checkmark-circle' : 'ellipse-outline'}
                     size={18}
                     color={active ? colors.primary : colors.muted}
                   />
@@ -256,7 +256,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       paddingBottom: 0,
     },
     languageRowActive: {
-      backgroundColor: isDark ? 'rgba(142,68,255,0.1)' : 'rgba(106,56,194,0.06)',
+      backgroundColor: isDark ? 'rgba(18, 160, 138, 0.1)' : 'rgba(0, 122, 108, 0.06)',
       borderRadius: radius.l,
       paddingHorizontal: spacing.s,
     },
@@ -272,7 +272,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     languageIconActive: {
       borderColor: colors.primary,
-      backgroundColor: isDark ? 'rgba(142,68,255,0.22)' : colors.primarySoft,
+      backgroundColor: isDark ? 'rgba(18, 160, 138, 0.22)' : colors.primarySoft,
     },
     languageInfo: {
       flex: 1,
@@ -305,7 +305,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     languageBadgeActive: {
       borderColor: colors.primary,
-      backgroundColor: isDark ? 'rgba(142,68,255,0.24)' : colors.primarySoft,
+      backgroundColor: isDark ? 'rgba(18, 160, 138, 0.24)' : colors.primarySoft,
     },
     languageBadgeText: {
       fontFamily: fonts.bold,

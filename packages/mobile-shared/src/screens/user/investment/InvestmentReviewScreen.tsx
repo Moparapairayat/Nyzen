@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, ListItem, TopBar, fonts, spacing } from '../../../components/ui';
@@ -145,7 +145,7 @@ export function InvestmentReviewScreen() {
         {eligibility && !eligibility.eligible ? (
           <Card style={styles.warningCard}>
             <View style={styles.warningHeader}>
-              <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+              <AppIcon ionicon="alert-circle-outline" size={18} color={colors.warning} />
               <Text style={styles.warningTitle}>Investment is currently locked</Text>
             </View>
             <Text style={styles.warningText}>{String(eligibility.reason ?? 'Complete the required checks to invest.')}</Text>

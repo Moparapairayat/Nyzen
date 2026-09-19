@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
@@ -377,7 +377,7 @@ export function TicketDetailsScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.refreshButton} onPress={() => query.refetch()}>
-            <Ionicons name="refresh-outline" size={18} color={colors.text} />
+            <AppIcon ionicon="refresh-outline" size={18} color={colors.text} />
           </Pressable>
         }
       />
@@ -467,12 +467,12 @@ export function TicketDetailsScreen() {
                                 {imageLike && url ? (
                                   <Image source={{ uri: url }} style={styles.replyAttachmentPreview} />
                                 ) : (
-                                  <Ionicons name="document-outline" size={14} color={colors.primary} />
+                                  <AppIcon ionicon="document-outline" size={14} color={colors.primary} />
                                 )}
                                 <Text style={styles.replyAttachmentName} numberOfLines={1}>
                                   {name}
                                 </Text>
-                                {url ? <Ionicons name="open-outline" size={13} color={colors.primary} /> : null}
+                                {url ? <AppIcon ionicon="open-outline" size={13} color={colors.primary} /> : null}
                               </Pressable>
                             );
                           })}
@@ -510,7 +510,7 @@ export function TicketDetailsScreen() {
                       onPress={handleAddAttachment}
                       disabled={usedAttachmentSlots >= MAX_ATTACHMENT_COUNT}
                     >
-                      <Ionicons name="attach-outline" size={16} color={colors.primary} />
+                      <AppIcon ionicon="attach-outline" size={16} color={colors.primary} />
                       <Text style={styles.attachButtonText}>Add File</Text>
                     </Pressable>
                   </View>
@@ -524,7 +524,7 @@ export function TicketDetailsScreen() {
                               <Image source={{ uri: attachment.url }} style={styles.attachmentPreview} />
                             </Pressable>
                           ) : (
-                            <Ionicons name="document-text-outline" size={16} color={colors.primary} />
+                            <AppIcon ionicon="document-text-outline" size={16} color={colors.primary} />
                           )}
                           <Text style={styles.attachmentName} numberOfLines={1}>
                             {attachment.name ?? attachment.key.split('/').pop() ?? 'Attachment'}
@@ -533,7 +533,7 @@ export function TicketDetailsScreen() {
                             onPress={() => handleRemoveAttachment(attachment.key)}
                             style={styles.removeAttachmentButton}
                           >
-                            <Ionicons name="close" size={16} color={colors.danger} />
+                            <AppIcon ionicon="close" size={16} color={colors.danger} />
                           </Pressable>
                         </View>
                       ))}
@@ -551,7 +551,7 @@ export function TicketDetailsScreen() {
                             </Pressable>
                           ) : (
                             <View style={styles.queuePreviewFallback}>
-                              <Ionicons name="document-outline" size={14} color={colors.primary} />
+                              <AppIcon ionicon="document-outline" size={14} color={colors.primary} />
                             </View>
                           )}
                           <View style={styles.queueItemMeta}>
@@ -579,7 +579,7 @@ export function TicketDetailsScreen() {
                                 onPress={() => handleRetryQueuedAttachment(item.id)}
                                 style={styles.queueActionButton}
                               >
-                                <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+                                <AppIcon ionicon="refresh-outline" size={14} color={colors.primary} />
                               </Pressable>
                             ) : null}
                             <Pressable
@@ -590,8 +590,8 @@ export function TicketDetailsScreen() {
                               }
                               style={styles.queueActionButton}
                             >
-                              <Ionicons
-                                name={item.status === 'uploading' ? 'stop-circle-outline' : 'close'}
+                              <AppIcon
+                                ionicon={item.status === 'uploading' ? 'stop-circle-outline' : 'close'}
                                 size={14}
                                 color={colors.danger}
                               />
@@ -640,11 +640,11 @@ export function TicketDetailsScreen() {
       >
         <View style={styles.previewBackdrop}>
           <Pressable style={styles.previewCloseButton} onPress={() => setPreviewUri(null)}>
-            <Ionicons name="close" size={22} color={colors.text} />
+            <AppIcon ionicon="close" size={22} color={colors.text} />
           </Pressable>
           {previewUri ? <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="contain" /> : null}
           <Pressable style={styles.previewOpenButton} onPress={() => openAttachment(previewUri)}>
-            <Ionicons name="open-outline" size={15} color={colors.primary} />
+            <AppIcon ionicon="open-outline" size={15} color={colors.primary} />
             <Text style={styles.previewOpenButtonText}>Open Original</Text>
           </Pressable>
         </View>

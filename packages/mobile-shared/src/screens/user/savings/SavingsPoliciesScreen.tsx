@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { Card, TopBar, fonts, gradients, radius, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
@@ -70,7 +70,7 @@ export function SavingsPoliciesScreen() {
               <Text style={styles.heroTitle}>Review partner rules before opening a DPS plan</Text>
             </View>
             <View style={styles.heroIcon}>
-              <Ionicons name="document-text-outline" size={18} color={colors.white} />
+              <AppIcon ionicon="document-text-outline" size={18} color={colors.white} />
             </View>
           </View>
           <Text style={styles.heroBody}>

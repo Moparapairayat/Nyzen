@@ -11,6 +11,9 @@ use RuntimeException;
 
 class StrowalletVirtualCardService
 {
+    /** Card networks Strowallet can issue. */
+    public const CARD_NETWORKS = ['visa', 'mastercard'];
+
     private bool $enabled;
 
     private string $publicKey;
@@ -72,13 +75,13 @@ class StrowalletVirtualCardService
     /**
      * @return array<string, mixed>
      */
-    public function createVirtualCard(User $user, string $holderName, float $prefundAmount = 0): array
+    public function createVirtualCard(User $user, string $holderName, float $prefundAmount = 0, ?string $cardType = null): array
     {
         $this->assertConfigured();
 
         $payload = [
             'public_key' => $this->publicKey,
-            'card_type' => $this->cardType,
+            'card_type' => $cardType ?: $this->cardType,
             'name_on_card' => trim($holderName) !== '' ? trim($holderName) : 'NYZEN USER',
             'customerEmail' => strtolower(trim((string) $user->email)),
             'amount' => $this->formatAmount(max($prefundAmount, 0)),
@@ -93,6 +96,28 @@ class StrowalletVirtualCardService
             payload: $payload,
             operation: 'create virtual card',
         );
+    }
+
+    /**
+     * Networks a customer can pick for a new card, the default one first.
+     *
+     * @return list<string>
+     */
+    public function availableCardNetworks(): array
+    {
+        $configured = array_map(
+            fn (string $network) => strtolower(trim($network)),
+            explode(',', (string) config('services.strowallet.card_networks', '')),
+        );
+        $networks = array_values(array_intersect(self::CARD_NETWORKS, $configured));
+        if ($networks === []) {
+            return [$this->cardType];
+        }
+        if (in_array($this->cardType, $networks, true)) {
+            $networks = array_values(array_unique([$this->cardType, ...$networks]));
+        }
+
+        return $networks;
     }
 
     /**

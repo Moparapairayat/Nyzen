@@ -247,8 +247,6 @@ export const userService = {
         return {
           user,
           kyc_data: safe?.kyc_data,
-          banners: Array.isArray(safe?.banners) ? safe.banners : [],
-          offers: Array.isArray(safe?.offers) ? safe.offers : [],
           home: safe?.home && typeof safe.home === 'object' ? safe.home : undefined,
           wallet:
             safe?.wallet && typeof safe.wallet === 'object'
@@ -471,62 +469,6 @@ export const userService = {
   },
   setTwoFactorSecurity(payload: { enabled: boolean }) {
     return post<{ two_factor_enabled: boolean }>(UI_ROUTES.v2Auth.securityTwoFactor, payload, apiV2);
-  },
-  getOffers(params?: Record<string, any>): Promise<{ offers: any[]; meta?: Record<string, any> }> {
-    return backendGet<{ offers: any[]; meta?: Record<string, any> }>(
-      UI_ROUTES.benefits.offers,
-      { requiresAuth: true, params },
-    );
-  },
-  getBenefitsOffers(
-    params?: Record<string, any>,
-  ): Promise<{ offers: any[]; meta?: Record<string, any>; recent_activity?: any[] }> {
-    return backendGet<{ offers: any[]; meta?: Record<string, any>; recent_activity?: any[] }>(
-      UI_ROUTES.benefits.offers,
-      { requiresAuth: true, params },
-    );
-  },
-  getBenefitOfferDetails(id: string | number) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.benefits.offerDetails(id),
-      { requiresAuth: true },
-    );
-  },
-  previewBenefitOffer(
-    id: string | number,
-    payload: { merchant: string; amount: number; currency?: string },
-  ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.benefits.offerPreview(id),
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
-  },
-  saveBenefitOffer(id: string | number) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.benefits.offerSave(id),
-      {
-        requiresAuth: true,
-        body: {},
-      },
-    );
-  },
-  unsaveBenefitOffer(id: string | number) {
-    return backendDelete<Record<string, any>>(
-      UI_ROUTES.benefits.offerSave(id),
-      { requiresAuth: true },
-    );
-  },
-  claimBenefitOffer(id: string | number) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.benefits.offerClaim(id),
-      {
-        requiresAuth: true,
-        body: {},
-      },
-    );
   },
   getBenefitsCoupons(
     params?: Record<string, any>,
@@ -879,6 +821,25 @@ export const userService = {
       },
     );
   },
+  /** Indicative rates from one currency to the others, spread included. */
+  getFxRates(params?: { base?: string }) {
+    return backendGet<Record<string, any>>(UI_ROUTES.user.fxRates, { requiresAuth: true, params });
+  },
+  /** A short-lived quote: the exact amounts a conversion would move. */
+  createConvertQuote(payload: { from_currency: string; to_currency: string; amount: string }) {
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletConvertQuote, {
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+  /** Convert at a quote. Retrying with the same quote never converts twice. */
+  convertCurrency(payload: { quote_id: string }, idempotencyKey?: string) {
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletConvert, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  },
   walletDevFund(payload: { amount: number; note?: string }, idempotencyKey?: string) {
     return backendPost<Record<string, any>>(
       UI_ROUTES.user.walletDevFund,
@@ -1209,7 +1170,6 @@ export const userService = {
     return userService.getWalletAddMoneyMethods(params).then((data) => ({
       methods: Array.isArray(data?.methods)
         ? data.methods
-          .filter((method: any) => String(method?.method_code ?? '').trim().toUpperCase() !== 'BINANCE_USDT')
           .map((method: any) => ({
             method_code: method?.method_code,
             currency: method?.currency,
@@ -1774,7 +1734,7 @@ export const userService = {
     return post<Record<string, any>>(UI_ROUTES.tickets.close(id), undefined, apiV2);
   },
   getVirtualCards(params?: { sync?: boolean; sync_transactions?: boolean }) {
-    return backendGet<{ cards: any[] }>(
+    return backendGet<{ cards: any[]; available_networks?: string[] }>(
       UI_ROUTES.virtualCard.list,
       {
         requiresAuth: true,
@@ -1782,6 +1742,7 @@ export const userService = {
       },
       (payload) => ({
         cards: Array.isArray(payload?.cards) ? payload.cards : [],
+        available_networks: Array.isArray(payload?.available_networks) ? payload.available_networks : undefined,
       }),
     );
   },

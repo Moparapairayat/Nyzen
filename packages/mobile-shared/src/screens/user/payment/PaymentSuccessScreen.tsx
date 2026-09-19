@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Button,
@@ -35,12 +35,6 @@ export function PaymentSuccessScreen() {
   const couponDiscount =
     Number.isFinite(parsedCouponDiscount) && parsedCouponDiscount > 0 ? parsedCouponDiscount : 0;
 
-  const offerTitle = String(params.offer_title ?? params?.offer?.offer_title ?? '').trim();
-  const offerCode = String(params.offer_code ?? params?.offer?.offer_code ?? '').trim();
-  const parsedOfferDiscount = Number(params.offer_discount ?? params?.offer?.offer_discount ?? 0);
-  const offerDiscount =
-    Number.isFinite(parsedOfferDiscount) && parsedOfferDiscount > 0 ? parsedOfferDiscount : 0;
-
   const parsedOriginalAmount = Number(params.original_amount ?? params.total_amount ?? params.amount ?? 0);
   const originalAmount =
     Number.isFinite(parsedOriginalAmount) && parsedOriginalAmount > 0 ? parsedOriginalAmount : 0;
@@ -48,13 +42,7 @@ export function PaymentSuccessScreen() {
   const finalAmount = Number.isFinite(parsedFinalAmount) && parsedFinalAmount > 0 ? parsedFinalAmount : 0;
 
   const hasCouponSummary = Boolean(couponCode) || couponDiscount > 0;
-  const hasOfferSummary = Boolean(offerTitle || offerCode) || offerDiscount > 0;
   const details = buildSuccessDetails(params, activeCurrency, [
-    ...(offerTitle ? [{ label: 'Offer', value: offerTitle }] : []),
-    ...(offerCode ? [{ label: 'Offer Code', value: offerCode }] : []),
-    ...(offerDiscount > 0
-      ? [{ label: 'Offer Discount', value: formatCurrencyAmount(offerDiscount, activeCurrency) }]
-      : []),
     ...(couponCode ? [{ label: 'Coupon', value: couponCode }] : []),
     ...(couponDiscount > 0
       ? [{ label: 'Coupon Discount', value: formatCurrencyAmount(couponDiscount, activeCurrency) }]
@@ -70,36 +58,15 @@ export function PaymentSuccessScreen() {
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconWrap}>
-          <Ionicons name="checkmark-circle" size={64} color={colors.success} />
+          <AppIcon ionicon="checkmark-circle" size={64} color={colors.success} />
         </View>
         <Text style={styles.title}>Payment Successful</Text>
         <Text style={styles.subtitle}>{formattedAmount} has been paid successfully.</Text>
 
-        {hasOfferSummary ? (
+        {hasCouponSummary ? (
           <View style={styles.couponSummary}>
             <View style={styles.couponBadge}>
-              <Ionicons name="gift-outline" size={14} color={colors.success} />
-              <Text style={styles.couponBadgeText}>
-                {offerCode ? `Offer ${offerCode}` : 'Offer applied'}
-              </Text>
-            </View>
-            {offerTitle ? <Text style={styles.couponSaving}>{offerTitle}</Text> : null}
-            {offerDiscount > 0 ? (
-              <Text style={styles.couponMeta}>
-                You saved {formatCurrencyAmount(offerDiscount, activeCurrency)}
-              </Text>
-            ) : null}
-            {originalAmount > 0 && finalAmount > 0 && originalAmount > finalAmount ? (
-              <Text style={styles.couponMeta}>
-                {formatCurrencyAmount(originalAmount, activeCurrency)} to{' '}
-                {formatCurrencyAmount(finalAmount, activeCurrency)}
-              </Text>
-            ) : null}
-          </View>
-        ) : hasCouponSummary ? (
-          <View style={styles.couponSummary}>
-            <View style={styles.couponBadge}>
-              <Ionicons name="pricetag-outline" size={14} color={colors.success} />
+              <AppIcon ionicon="pricetag-outline" size={14} color={colors.success} />
               <Text style={styles.couponBadgeText}>
                 {couponCode ? `Coupon ${couponCode}` : 'Coupon applied'}
               </Text>

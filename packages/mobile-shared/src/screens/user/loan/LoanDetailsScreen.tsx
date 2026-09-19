@@ -2,7 +2,7 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, gradients, radius, spacing } from '../../../components/ui';
@@ -16,7 +16,7 @@ function loanTone(status: string, colors: any, isDark: boolean) {
   if (normalized.includes('overdue')) {
     return {
       color: colors.warning,
-      bg: isDark ? 'rgba(225,179,90,0.18)' : 'rgba(200,142,47,0.12)',
+      bg: isDark ? 'rgba(251, 191, 36, 0.18)' : 'rgba(180, 83, 9, 0.12)',
       border: colors.warning,
       icon: 'alert-circle-outline' as const,
     };
@@ -24,7 +24,7 @@ function loanTone(status: string, colors: any, isDark: boolean) {
   if (normalized.includes('paid')) {
     return {
       color: colors.success,
-      bg: isDark ? 'rgba(53,200,138,0.18)' : 'rgba(43,182,115,0.12)',
+      bg: isDark ? 'rgba(52, 211, 153, 0.18)' : 'rgba(21, 128, 61, 0.12)',
       border: colors.success,
       icon: 'checkmark-circle-outline' as const,
     };
@@ -39,7 +39,7 @@ function loanTone(status: string, colors: any, isDark: boolean) {
   }
   return {
     color: colors.primary,
-    bg: isDark ? 'rgba(142,68,255,0.18)' : 'rgba(90,108,255,0.12)',
+    bg: isDark ? 'rgba(18, 160, 138, 0.18)' : 'rgba(37, 99, 235, 0.12)',
     border: colors.primary,
     icon: 'cash-outline' as const,
   };
@@ -113,7 +113,7 @@ export function LoanDetailsScreen() {
 
         {!detailsQuery.isLoading && detailsQuery.isError && !loan.reference ? (
           <View style={styles.centerState}>
-            <Ionicons name="alert-circle-outline" size={24} color={colors.danger} />
+            <AppIcon ionicon="alert-circle-outline" size={24} color={colors.danger} />
             <Text style={styles.errorText}>
               {extractApiErrorMessage(detailsQuery.error, 'Unable to load loan details.')}
             </Text>
@@ -131,7 +131,7 @@ export function LoanDetailsScreen() {
               <View style={styles.heroHeader}>
                 <View style={styles.heroHeaderLeft}>
                   <View style={styles.heroIconWrap}>
-                    <Ionicons name={tone.icon} size={20} color={colors.white} />
+                    <AppIcon ionicon={tone.icon} size={20} color={colors.white} />
                   </View>
                   <View style={styles.heroTextWrap}>
                     <Text style={styles.heroTitle}>{loan.label ?? 'NyZen Loan'}</Text>
@@ -179,7 +179,7 @@ export function LoanDetailsScreen() {
             {Number(loan.overdue_amount_bdt ?? 0) > 0 ? (
               <Card style={styles.warningCard}>
                 <View style={styles.warningHeader}>
-                  <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+                  <AppIcon ionicon="alert-circle-outline" size={18} color={colors.warning} />
                   <Text style={styles.warningTitle}>Repayment attention required</Text>
                 </View>
                 <Text style={styles.warningText}>
@@ -284,7 +284,7 @@ export function LoanDetailsScreen() {
                   onPress={() => navigation.navigate('LoanHistoryScreen')}
                 >
                   <Text style={styles.historyLinkText}>Full History</Text>
-                  <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+                  <AppIcon ionicon="chevron-forward" size={14} color={colors.primary} />
                 </Pressable>
               </View>
               {repayments.length ? (
@@ -381,7 +381,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: radius.max,
       paddingHorizontal: spacing.s,
       paddingVertical: 6,
-      backgroundColor: 'rgba(8,12,24,0.14)',
+      backgroundColor: 'rgba(8, 21, 19, 0.14)',
       borderWidth: 1,
       borderColor: 'rgba(255,255,255,0.12)',
     },
@@ -446,7 +446,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       marginTop: spacing.s,
       padding: spacing.s,
       borderRadius: radius.l,
-      backgroundColor: 'rgba(8,12,24,0.14)',
+      backgroundColor: 'rgba(8, 21, 19, 0.14)',
       borderWidth: 1,
       borderColor: 'rgba(255,255,255,0.08)',
     },
@@ -478,7 +478,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: radius.max,
       backgroundColor: 'rgba(255,255,255,0.94)',
     },
-    warningCard: { marginBottom: spacing.m, backgroundColor: isDark ? 'rgba(225,179,90,0.14)' : 'rgba(200,142,47,0.08)' },
+    warningCard: { marginBottom: spacing.m, backgroundColor: isDark ? 'rgba(251, 191, 36, 0.14)' : 'rgba(180, 83, 9, 0.08)' },
     warningHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, marginBottom: spacing.xs },
     warningTitle: { fontFamily: fonts.bold, fontSize: 13, color: colors.warning },
     warningText: { fontFamily: fonts.regular, fontSize: 12, color: colors.body },

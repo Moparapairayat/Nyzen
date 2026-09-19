@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Button,
@@ -204,7 +204,7 @@ export function SavingsCreateScreen() {
         <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
           <View style={styles.heroTopRow}>
             <View style={styles.heroPill}>
-              <Ionicons name="shield-checkmark-outline" size={13} color={colors.white} />
+              <AppIcon ionicon="shield-checkmark-outline" size={13} color={colors.white} />
               <Text style={styles.heroPillText}>Open DPS</Text>
             </View>
             <View style={styles.heroBadge}>
@@ -245,7 +245,7 @@ export function SavingsCreateScreen() {
         {!eligibility.eligible && eligibility.reason ? (
           <Card>
             <View style={styles.noticeRow}>
-              <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+              <AppIcon ionicon="alert-circle-outline" size={18} color={colors.warning} />
               <Text style={styles.errorText}>{eligibility.reason}</Text>
             </View>
           </Card>

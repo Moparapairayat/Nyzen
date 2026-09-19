@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import * as Clipboard from 'expo-clipboard';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -238,7 +238,7 @@ export function AirtimeRechargeHistoryScreen() {
           {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
           {!isLoading && !filtered.length ? (
             <View style={styles.emptyWrap}>
-              <Ionicons name="cellular-outline" size={24} color={colors.primary} />
+              <AppIcon ionicon="cellular-outline" size={24} color={colors.primary} />
               <Text style={styles.emptyTitle}>No airtime transactions yet</Text>
               <Text style={styles.emptySubtitle}>Completed top ups will appear here.</Text>
             </View>
@@ -255,7 +255,7 @@ export function AirtimeRechargeHistoryScreen() {
                 <View style={styles.rowTop}>
                   <View style={styles.identityWrap}>
                     <View style={styles.operatorIconWrap}>
-                      <Ionicons name="phone-portrait-outline" size={18} color={colors.primary} />
+                      <AppIcon ionicon="phone-portrait-outline" size={18} color={colors.primary} />
                     </View>
                     <View style={styles.identityBody}>
                       <View style={styles.operatorHeaderRow}>
@@ -311,8 +311,8 @@ export function AirtimeRechargeHistoryScreen() {
                           : styles.providerBadgeDanger,
                     ]}
                   >
-                    <Ionicons
-                      name={
+                    <AppIcon
+                      ionicon={
                         providerTone === 'success'
                           ? 'checkmark-circle-outline'
                           : providerTone === 'warning'
@@ -362,8 +362,8 @@ export function AirtimeRechargeHistoryScreen() {
                   </View>
                   <View style={styles.actionButtons}>
                     <Pressable style={styles.inlineButton} onPress={() => handleCopy(item.trx)}>
-                      <Ionicons
-                        name={copiedTrx === item.trx ? 'checkmark' : 'copy-outline'}
+                      <AppIcon
+                        ionicon={copiedTrx === item.trx ? 'checkmark' : 'copy-outline'}
                         size={14}
                         color={copiedTrx === item.trx ? colors.success : colors.primary}
                       />
@@ -388,7 +388,7 @@ export function AirtimeRechargeHistoryScreen() {
                           })
                         }
                       >
-                        <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+                        <AppIcon ionicon="refresh-outline" size={14} color={colors.primary} />
                         <Text style={styles.inlineButtonText}>Retry</Text>
                       </Pressable>
                     ) : null}

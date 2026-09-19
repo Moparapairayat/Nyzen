@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Card, Chip, Input, TopBar, fonts, radius, spacing } from '../../../components/ui';
@@ -117,7 +117,7 @@ export function GiftHistoryScreen() {
 
           {!historyQuery.isLoading && !filtered.length ? (
             <View style={styles.emptyWrap}>
-              <Ionicons name="gift-outline" size={24} color={colors.primary} />
+              <AppIcon ionicon="gift-outline" size={24} color={colors.primary} />
               <Text style={styles.emptyTitle}>No gift card activity</Text>
               <Text style={styles.emptySubtitle}>Issued gift cards will appear here.</Text>
             </View>
@@ -133,7 +133,7 @@ export function GiftHistoryScreen() {
               >
                 <View style={styles.rowTop}>
                   <View style={styles.iconCircle}>
-                    <Ionicons name="gift-outline" size={16} color={colors.primary} />
+                    <AppIcon ionicon="gift-outline" size={16} color={colors.primary} />
                   </View>
                   <View style={styles.rowBody}>
                     <View style={styles.rowHeader}>

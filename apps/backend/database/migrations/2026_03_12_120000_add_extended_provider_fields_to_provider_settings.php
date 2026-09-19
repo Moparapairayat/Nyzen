@@ -66,16 +66,6 @@ return new class extends Migration
         $addColumn('reloadly_giftcards_base_url', fn (Blueprint $table) => $table->string('reloadly_giftcards_base_url', 255)->default('https://giftcards-sandbox.reloadly.com')->after('reloadly_giftcards_auth_url'));
         $addColumn('reloadly_giftcards_audience', fn (Blueprint $table) => $table->string('reloadly_giftcards_audience', 255)->default('https://giftcards-sandbox.reloadly.com')->after('reloadly_giftcards_base_url'));
         $addColumn('reloadly_giftcards_timeout_seconds', fn (Blueprint $table) => $table->unsignedSmallInteger('reloadly_giftcards_timeout_seconds')->default(20)->after('reloadly_giftcards_audience'));
-
-        // Circle
-        $addColumn('circle_enabled', fn (Blueprint $table) => $table->boolean('circle_enabled')->default(true)->after('reloadly_giftcards_timeout_seconds'));
-        $addColumn('circle_api_key', fn (Blueprint $table) => $table->text('circle_api_key')->nullable()->after('circle_enabled'));
-        $addColumn('circle_base_url', fn (Blueprint $table) => $table->string('circle_base_url', 255)->default('https://api.circle.com/v1/w3s')->after('circle_api_key'));
-        $addColumn('circle_timeout_seconds', fn (Blueprint $table) => $table->unsignedSmallInteger('circle_timeout_seconds')->default(25)->after('circle_base_url'));
-        $addColumn('circle_environment', fn (Blueprint $table) => $table->string('circle_environment', 20)->default('sandbox')->after('circle_timeout_seconds'));
-        $addColumn('circle_entity_secret_hex', fn (Blueprint $table) => $table->string('circle_entity_secret_hex', 255)->nullable()->after('circle_environment'));
-        $addColumn('circle_wallet_set_id', fn (Blueprint $table) => $table->string('circle_wallet_set_id', 120)->nullable()->after('circle_entity_secret_hex'));
-        $addColumn('circle_account_type', fn (Blueprint $table) => $table->string('circle_account_type', 20)->default('EOA')->after('circle_wallet_set_id'));
     }
 
     public function down(): void
@@ -125,14 +115,6 @@ return new class extends Migration
             'reloadly_giftcards_base_url',
             'reloadly_giftcards_audience',
             'reloadly_giftcards_timeout_seconds',
-            'circle_enabled',
-            'circle_api_key',
-            'circle_base_url',
-            'circle_timeout_seconds',
-            'circle_environment',
-            'circle_entity_secret_hex',
-            'circle_wallet_set_id',
-            'circle_account_type',
         ];
 
         foreach ($dropColumns as $column) {

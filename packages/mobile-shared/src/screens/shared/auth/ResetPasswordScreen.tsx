@@ -1,12 +1,13 @@
-﻿import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Input, Screen, fonts, spacing } from '../../../components/ui';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { FormField, Screen, fonts, spacing } from '../../../components/ui';
 import { AuthHeader } from './AuthHeader';
+import { AuthButton } from './AuthButton';
+import { AuthError } from './AuthBits';
 import { authService } from '../../../services/ui/auth';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
-import { userImages } from '../../../media/userImages';
 import { useTheme } from '../../../hooks/useTheme';
 
 type Params = {
@@ -44,6 +45,7 @@ export function ResetPasswordScreen() {
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -86,79 +88,70 @@ export function ResetPasswordScreen() {
     }
   };
 
+  const checks: Array<[boolean, string]> = [
+    [passwordChecks.hasMinLength, '8+ characters'],
+    [passwordChecks.hasUppercase, 'A–Z'],
+    [passwordChecks.hasLowercase, 'a–z'],
+    [passwordChecks.hasNumber, '0–9'],
+  ];
+  const strengthColor = passwordScore >= 4 ? colors.success : passwordScore >= 2 ? colors.warning : colors.danger;
+  const matches = confirmPassword.length > 0 && confirmPassword === password;
+
   return (
     <Screen scroll contentStyle={styles.content}>
-      <AuthHeader
-        title="Set New Password"
-        subtitle={`Create a new password for ${email}`}
-        logoSource={userImages.logoIcon}
-        flatLogo
+      <AuthHeader title="Choose a new password" subtitle={email ? `For ${email}` : 'Make it one you have not used before.'} />
+
+      <FormField
+        label="New password"
+        icon="lock"
+        placeholder="New password"
+        secureTextEntry={!showPassword}
+        autoCapitalize="none"
+        autoComplete="new-password"
+        textContentType="newPassword"
+        value={password}
+        onChangeText={setPassword}
+        right={
+          <Pressable
+            onPress={() => setShowPassword((previous) => !previous)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+          >
+            <AppIcon name={showPassword ? 'eyeOff' : 'eye'} size={20} color={colors.muted} />
+          </Pressable>
+        }
       />
-
-      <Card>
-        <View style={styles.cardHeader}>
-          <View>
-            <Text style={styles.cardTitle}>Create new password</Text>
-            <Text style={styles.cardSubtitle}>
-              Your new password will be used for email sign in.
-            </Text>
+      <View style={styles.meter}>
+        {[1, 2, 3, 4].map((index) => (
+          <View key={index} style={[styles.meterBar, password && index <= passwordScore ? { backgroundColor: strengthColor } : null]} />
+        ))}
+      </View>
+      <View style={styles.checks}>
+        {checks.map(([ok, label]) => (
+          <View key={label} style={[styles.check, ok && styles.checkOk]}>
+            <AppIcon name={ok ? 'check' : 'circle'} size={11} color={ok ? colors.success : colors.muted} weight="bold" />
+            <Text style={[styles.checkText, ok && { color: colors.success }]}>{label}</Text>
           </View>
-          <View style={styles.cardBadge}>
-            <Ionicons name="lock-closed-outline" size={16} color={colors.primary} />
-          </View>
-        </View>
+        ))}
+      </View>
 
-        <Input
-          label="New Password"
-          placeholder="Create a strong password"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
-        <Input
-          label="Confirm Password"
-          placeholder="Re-enter password"
-          secureTextEntry
+      <View style={styles.confirm}>
+        <FormField
+          label="Confirm new password"
+          icon="lock"
+          placeholder="Enter it again"
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
+          error={confirmPassword.length >= password.length && confirmPassword.length > 0 && !matches ? "Passwords don't match." : null}
+          right={matches ? <AppIcon name="checkCircle" size={20} color={colors.success} weight="fill" /> : undefined}
         />
+      </View>
 
-        <View style={styles.passwordMeterRow}>
-          {[1, 2, 3, 4].map((index) => (
-            <View
-              key={index}
-              style={[
-                styles.passwordMeterBar,
-                index <= passwordScore && styles.passwordMeterBarActive,
-              ]}
-            />
-          ))}
-        </View>
-
-        <View style={styles.passwordRules}>
-          <Text style={[styles.passwordRule, passwordChecks.hasMinLength && styles.passwordRuleValid]}>
-            - 8+ characters
-          </Text>
-          <Text style={[styles.passwordRule, passwordChecks.hasUppercase && styles.passwordRuleValid]}>
-            - Uppercase letter
-          </Text>
-          <Text style={[styles.passwordRule, passwordChecks.hasLowercase && styles.passwordRuleValid]}>
-            - Lowercase letter
-          </Text>
-          <Text style={[styles.passwordRule, passwordChecks.hasNumber && styles.passwordRuleValid]}>
-            - Number
-          </Text>
-        </View>
-      </Card>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <Button
-        label={isSubmitting ? 'Updating...' : 'Update password'}
-        style={styles.primaryAction}
-        onPress={handleSubmit}
-        disabled={isSubmitting}
-      />
+      <AuthError message={error} />
+      <AuthButton label="Update password" onPress={() => void handleSubmit()} loading={isSubmitting} style={styles.primary} />
     </Screen>
   );
 }
@@ -166,80 +159,46 @@ export function ResetPasswordScreen() {
 const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
     content: {
-      paddingTop: spacing.l,
+      paddingBottom: spacing.xl,
     },
-    cardHeader: {
-      position: 'relative',
-      paddingRight: 44,
+    meter: {
+      marginTop: -spacing.s,
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.m,
-      marginBottom: spacing.s,
+      gap: 6,
     },
-    cardBadge: {
-      position: 'absolute',
-      right: 0,
-      top: 0,
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    cardTitle: {
-      fontSize: 16,
-      lineHeight: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.m,
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    passwordMeterRow: {
-      marginTop: -spacing.xs,
-      marginBottom: spacing.s,
-      flexDirection: 'row',
-      gap: spacing.xs,
-    },
-    passwordMeterBar: {
+    meterBar: {
       flex: 1,
-      height: 6,
-      borderRadius: 999,
-      backgroundColor: colors.borderLight,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
     },
-    passwordMeterBarActive: {
-      backgroundColor: colors.primary,
+    checks: {
+      marginTop: spacing.s + 2,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
     },
-    passwordRules: {
-      marginBottom: spacing.xs,
+    check: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
     },
-    passwordRule: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.muted,
-      marginBottom: 2,
+    checkOk: {
+      backgroundColor: 'rgba(52,211,153,0.12)',
     },
-    passwordRuleValid: {
-      color: colors.primary,
+    checkText: {
+      fontSize: 11,
       fontFamily: fonts.bold,
+      color: colors.muted,
     },
-    error: {
-      marginTop: spacing.s,
-      color: colors.danger,
-      fontFamily: fonts.regular,
+    confirm: {
+      marginTop: spacing.m,
     },
-    primaryAction: {
-      width: '100%',
-      marginTop: spacing.s,
+    primary: {
+      marginTop: spacing.l,
     },
   });
-

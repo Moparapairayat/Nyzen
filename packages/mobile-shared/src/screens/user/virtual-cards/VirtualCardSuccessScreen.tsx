@@ -1,14 +1,14 @@
-import React, { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Animated, BackHandler, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Button, Card, fonts, gradients, radius, spacing } from '../../../components/ui';
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { fonts, radius, spacing } from '../../../components/ui';
+import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
-import { ApplyFlowHeader } from './components/ApplyFlowHeader';
 import { VirtualCardView } from './components/VirtualCardView';
-import { mapThemeFromApi, mapThemeToPalette } from './components/cardTheme';
+import { CARD_FIRST_TOP_UP, mapThemeFromApi } from './components/cardTheme';
 
 type RouteParams = {
   cardId?: string;
@@ -17,154 +17,159 @@ type RouteParams = {
   theme?: string;
   chipStyle?: 'gold' | 'platinum';
   last4?: string;
+  validThru?: string;
+  brand?: string;
+  prefundAmount?: number;
 };
+
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
+
+const NEXT_STEPS: Array<{ icon: AppIconName; title: string; body: string }> = [
+  { icon: 'eye', title: 'See your card details', body: 'Number, expiry and CVV, shown only when you ask.' },
+  { icon: 'snow', title: 'Freeze it anytime', body: 'One tap locks the card if something looks wrong.' },
+  { icon: 'addMoney', title: 'Top up when you need', body: 'Move money from your USD balance onto the card.' },
+];
 
 export function VirtualCardSuccessScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const { width } = useWindowDimensions();
   const params = (route.params ?? {}) as RouteParams;
 
   const cardId = String(params.cardId ?? '').trim();
   const cardName = String(params.cardName ?? 'NyZen Card').trim() || 'NyZen Card';
   const holderName = String(params.holderName ?? 'NYZEN USER').trim() || 'NYZEN USER';
   const last4 = String(params.last4 ?? '----');
+  const validThru = String(params.validThru ?? '').trim() || 'MM/YY';
+  const brand = String(params.brand ?? 'visa').toLowerCase().includes('master') ? 'MASTERCARD' : 'VISA';
+  const prefund = Number(params.prefundAmount ?? CARD_FIRST_TOP_UP);
   const theme = mapThemeFromApi(params.theme);
+  const cardWidth = Math.min(width - spacing.l * 2, 360);
+
+  const reveal = useRef(new Animated.Value(0)).current;
+  const badge = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.sequence([
+      Animated.spring(reveal, { toValue: 1, useNativeDriver: true, friction: 7, tension: 50 }),
+      Animated.timing(badge, { toValue: 1, duration: 260, easing: Easing.out(Easing.back(2)), useNativeDriver: true }),
+    ]).start();
+  }, [badge, reveal]);
+
+  const goToCards = () => navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() });
+  const openCard = () => {
+    if (cardId) {
+      navigation.replace('SingleCardsScreen', { cardId });
+    } else {
+      goToCards();
+    }
+  };
+
+  // The application is finished, so back leaves it rather than stepping into it.
+  const goToCardsRef = useRef(goToCards);
+  goToCardsRef.current = goToCards;
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      goToCardsRef.current();
+      return true;
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const cardStyle = {
+    opacity: reveal,
+    transform: [
+      { translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [60, 0] }) },
+      { rotate: reveal.interpolate({ inputRange: [0, 1], outputRange: ['-8deg', '0deg'] }) },
+      { scale: reveal.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) },
+    ],
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <ApplyFlowHeader
-          onBack={() => navigation.navigate('VirtualCardsScreen')}
-          step={4}
-          subtitle="Your virtual card has been issued and linked to your wallet."
-          title="Card Ready"
-          totalSteps={4}
-        />
+      <Svg pointerEvents="none" style={styles.glow}>
+        <Defs>
+          <RadialGradient id="cardReadyGlow" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor={colors.primaryLight} stopOpacity={isDark ? 0.24 : 0.2} />
+            <Stop offset="1" stopColor={colors.primaryLight} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx="50%" cy="36%" rx="85%" ry="36%" fill="url(#cardReadyGlow)" />
+      </Svg>
 
-        <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-          <View style={styles.heroTopRow}>
-            <View style={styles.successIconWrap}>
-              <Ionicons color={colors.white} name="checkmark" size={26} />
-            </View>
-            <View style={styles.heroPill}>
-              <View style={styles.heroPillDot} />
-              <Text style={styles.heroPillText}>Virtual card active</Text>
-            </View>
-          </View>
-          <Text style={styles.title}>Your NyZen card is ready to use</Text>
-          <Text style={styles.subtitle}>
-            Use it for online checkout, recurring subscriptions, and protected wallet spending.
-          </Text>
+      <View style={styles.header}>
+        <View style={styles.headerSpacer} />
+        <Pressable
+          style={styles.headerButton}
+          onPress={goToCards}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={6}
+        >
+          <AppIcon name="close" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+      </View>
 
-          <View style={styles.heroStatRow}>
-            <View style={styles.heroStatCard}>
-              <Text style={styles.heroStatLabel}>Card ending</Text>
-              <Text style={styles.heroStatValue}>**** {last4}</Text>
-            </View>
-            <View style={styles.heroStatCard}>
-              <Text style={styles.heroStatLabel}>Network</Text>
-              <Text style={styles.heroStatValue}>Visa</Text>
-            </View>
-          </View>
-        </LinearGradient>
-
-        <View style={styles.cardPreviewWrap}>
-          <VirtualCardView
-            holderName={holderName}
-            last4={last4}
-            balance="USD 0.00"
-            validFrom="01/26"
-            validThru="01/31"
-            cardName={cardName}
-            width={340}
-            palette={mapThemeToPalette(theme)}
-          />
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.stage}>
+          <AnimatedView style={cardStyle}>
+            <VirtualCardView
+              holderName={holderName}
+              last4={last4}
+              balance={formatCurrencyAmount(prefund, 'USD')}
+              validFrom="--/--"
+              validThru={validThru}
+              cardName={cardName}
+              brand={brand}
+              width={cardWidth}
+              height={Math.round(cardWidth * 0.63)}
+              palette={theme}
+            />
+          </AnimatedView>
+          <AnimatedView
+            style={[
+              styles.badge,
+              { opacity: badge, transform: [{ scale: badge.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }] },
+            ]}
+          >
+            <AppIcon name="check" size={24} color={colors.white} weight="bold" />
+          </AnimatedView>
         </View>
 
-        <Card style={styles.summary}>
-          <Text style={styles.sectionTitle}>Card profile</Text>
-          <View style={styles.line}>
-            <Text style={styles.key}>Card name</Text>
-            <Text style={styles.val}>{cardName}</Text>
-          </View>
-          <View style={styles.line}>
-            <Text style={styles.key}>Card ending</Text>
-            <Text style={styles.val}>**** {last4}</Text>
-          </View>
-          <View style={styles.line}>
-            <Text style={styles.key}>Network</Text>
-            <Text style={styles.val}>VISA</Text>
-          </View>
-          <View style={styles.lineLast}>
-            <Text style={styles.key}>Status</Text>
-            <View style={styles.statusPill}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>Active</Text>
-            </View>
-          </View>
-        </Card>
+        <Text style={styles.title}>Your card is ready</Text>
+        <Text style={styles.subtitle}>
+          {cardName} •••• {last4} is active with {formatCurrencyAmount(prefund, 'USD')} on it, ready for online payments.
+        </Text>
 
-        <Card style={styles.nextStepsCard}>
-          <Text style={styles.sectionTitle}>What to do next</Text>
-
-          <View style={styles.stepRow}>
-            <View style={styles.stepIconWrap}>
-              <Ionicons color={colors.primary} name="eye-outline" size={16} />
+        <View style={styles.list}>
+          {NEXT_STEPS.map((step, index) => (
+            <View key={step.title} style={[styles.row, index === 0 && styles.rowFirst]}>
+              <View style={styles.rowIcon}>
+                <AppIcon name={step.icon} size={18} color={colors.primary} />
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle}>{step.title}</Text>
+                <Text style={styles.rowBody}>{step.body}</Text>
+              </View>
             </View>
-            <View style={styles.stepMeta}>
-              <Text style={styles.stepTitle}>Open card details</Text>
-              <Text style={styles.stepText}>Reveal the full card number, expiry, and CVV only when needed.</Text>
-            </View>
-          </View>
-
-          <View style={styles.stepRow}>
-            <View style={styles.stepIconWrap}>
-              <Ionicons color={colors.primary} name="shield-checkmark-outline" size={16} />
-            </View>
-            <View style={styles.stepMeta}>
-              <Text style={styles.stepTitle}>Manage controls instantly</Text>
-              <Text style={styles.stepText}>Freeze the card or review activity anytime from the card dashboard.</Text>
-            </View>
-          </View>
-
-          <View style={styles.stepRowLast}>
-            <View style={styles.stepIconWrap}>
-              <Ionicons color={colors.primary} name="wallet-outline" size={16} />
-            </View>
-            <View style={styles.stepMeta}>
-              <Text style={styles.stepTitle}>Top up when needed</Text>
-              <Text style={styles.stepText}>Add more wallet funds later to keep the card ready for the next payment.</Text>
-            </View>
-          </View>
-        </Card>
-
-        <Card style={styles.tipCard}>
-          <Ionicons color={colors.primary} name="shield-checkmark-outline" size={16} />
-          <Text style={styles.tipText}>Sensitive card details stay masked by default for better account security.</Text>
-        </Card>
-
-        <View style={styles.actions}>
-          <Button
-            label="View card details"
-            onPress={() => {
-              if (cardId) {
-                navigation.replace('SingleCardsScreen', { cardId });
-              } else {
-                navigation.replace('VirtualCardsScreen');
-              }
-            }}
-          />
-
-          <Pressable
-            onPress={() => navigation.navigate('VirtualCardsScreen')}
-            style={({ pressed }) => [styles.ghostBtn, pressed && styles.ghostBtnPressed]}
-          >
-            <Text style={styles.ghostBtnText}>Back to cards</Text>
-          </Pressable>
+          ))}
         </View>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <Pressable
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+          onPress={openCard}
+          accessibilityRole="button"
+        >
+          <Text style={styles.primaryText}>View my card</Text>
+        </Pressable>
+        <Pressable style={styles.secondaryButton} onPress={goToCards} accessibilityRole="button" hitSlop={6}>
+          <Text style={styles.secondaryText}>Go to Cards</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -177,224 +182,139 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
+    glow: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 560,
+    },
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
+    },
+    headerSpacer: {
+      width: 44,
+    },
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
     content: {
       paddingHorizontal: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingBottom: spacing.l,
     },
-    heroCard: {
-      borderRadius: radius.xl,
-      marginBottom: spacing.l,
-      overflow: 'hidden',
-      padding: spacing.l,
-    },
-    heroTopRow: {
+    stage: {
+      marginTop: spacing.m,
       alignItems: 'center',
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: spacing.m,
     },
-    heroPill: {
+    badge: {
+      position: 'absolute',
+      top: -18,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
       alignItems: 'center',
-      alignSelf: 'flex-start',
-      backgroundColor: 'rgba(255,255,255,0.16)',
-      borderColor: 'rgba(255,255,255,0.24)',
-      borderRadius: radius.max,
-      borderWidth: 1,
-      flexDirection: 'row',
-      minHeight: 32,
-      paddingHorizontal: spacing.m - 2,
-    },
-    heroPillDot: {
-      backgroundColor: '#7DFFB8',
-      borderRadius: radius.max,
-      height: 8,
-      marginRight: 8,
-      width: 8,
-    },
-    heroPillText: {
-      color: colors.white,
-      fontFamily: fonts.bold,
-      fontSize: 12,
-    },
-    heroStatRow: {
-      flexDirection: 'row',
-      gap: spacing.s,
-      marginBottom: spacing.l,
-      marginTop: spacing.l,
-    },
-    successIconWrap: {
-      alignItems: 'center',
-      backgroundColor: 'rgba(255,255,255,0.16)',
-      borderColor: 'rgba(255,255,255,0.26)',
-      borderRadius: radius.max,
-      borderWidth: 1,
-      height: 54,
       justifyContent: 'center',
-      width: 54,
-    },
-    heroStatCard: {
-      backgroundColor: 'rgba(255,255,255,0.12)',
-      borderColor: 'rgba(255,255,255,0.2)',
-      borderRadius: radius.l,
-      borderWidth: 1,
-      flex: 1,
-      minHeight: 72,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.m - 2,
+      backgroundColor: colors.success,
+      borderWidth: 4,
+      borderColor: colors.background,
     },
     title: {
-      color: colors.white,
+      marginTop: spacing.l,
+      textAlign: 'center',
+      fontSize: 26,
       fontFamily: fonts.bold,
-      fontSize: 24,
-      lineHeight: 30,
+      color: colors.text,
     },
     subtitle: {
-      color: 'rgba(255,255,255,0.82)',
-      fontFamily: fonts.regular,
+      marginTop: spacing.s,
+      paddingHorizontal: spacing.m,
+      textAlign: 'center',
       fontSize: 14,
       lineHeight: 20,
-      marginTop: spacing.xs,
-    },
-    heroStatLabel: {
-      color: 'rgba(255,255,255,0.68)',
       fontFamily: fonts.regular,
-      fontSize: 11,
-      marginBottom: 6,
-      textTransform: 'uppercase',
+      color: colors.muted,
     },
-    heroStatValue: {
-      color: colors.white,
-      fontFamily: fonts.bold,
-      fontSize: 17,
+    list: {
+      marginTop: spacing.l,
+      paddingHorizontal: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    cardPreviewWrap: {
+    row: {
+      flexDirection: 'row',
       alignItems: 'center',
-      marginBottom: spacing.l,
+      gap: spacing.s + 4,
+      paddingVertical: spacing.s + 6,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
     },
-    summary: {
-      marginBottom: spacing.l,
+    rowFirst: {
+      borderTopWidth: 0,
     },
-    sectionTitle: {
-      color: colors.text,
+    rowIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    rowText: {
+      flex: 1,
+    },
+    rowTitle: {
+      fontSize: 14,
       fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    rowBody: {
+      marginTop: 1,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.xs,
+    },
+    primaryButton: {
+      height: 54,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    primaryText: {
       fontSize: 16,
-      marginBottom: spacing.m,
-    },
-    line: {
-      borderBottomColor: isDark ? colors.border : '#E5ECE8',
-      borderBottomWidth: 1,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: spacing.m,
-      paddingBottom: spacing.m,
-    },
-    lineLast: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-    },
-    key: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 13,
-    },
-    val: {
-      color: colors.text,
       fontFamily: fonts.bold,
-      fontSize: 13,
+      color: colors.white,
     },
-    statusPill: {
+    secondaryButton: {
+      height: 44,
       alignItems: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : '#EAF9F1',
-      borderColor: isDark ? colors.border : '#C9ECD8',
-      borderRadius: radius.max,
-      borderWidth: 1,
-      flexDirection: 'row',
-      minHeight: 24,
-      paddingHorizontal: 8,
-    },
-    statusDot: {
-      backgroundColor: colors.success,
-      borderRadius: radius.max,
-      height: 6,
-      marginRight: 6,
-      width: 6,
-    },
-    statusText: {
-      color: colors.success,
-      fontFamily: fonts.bold,
-      fontSize: 11,
-    },
-    nextStepsCard: {
-      marginBottom: spacing.l,
-    },
-    stepRow: {
-      borderBottomColor: isDark ? colors.border : '#E5ECE8',
-      borderBottomWidth: 1,
-      flexDirection: 'row',
-      gap: spacing.m,
-      marginBottom: spacing.m,
-      paddingBottom: spacing.m,
-    },
-    stepRowLast: {
-      flexDirection: 'row',
-      gap: spacing.m,
-    },
-    stepIconWrap: {
-      alignItems: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
-      borderRadius: radius.max,
-      height: 36,
       justifyContent: 'center',
-      width: 36,
     },
-    stepMeta: {
-      flex: 1,
-    },
-    stepTitle: {
-      color: colors.text,
+    secondaryText: {
+      fontSize: 14,
       fontFamily: fonts.bold,
-      fontSize: 13,
-      marginBottom: 4,
-    },
-    stepText: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 17,
-    },
-    tipCard: {
-      alignItems: 'center',
-      backgroundColor: isDark ? '#1A1535' : '#F3EEFF',
-      borderColor: isDark ? '#4E3D8C' : '#D8CCFB',
-      flexDirection: 'row',
-      gap: spacing.s,
-      marginBottom: spacing.l,
-    },
-    tipText: {
-      color: isDark ? colors.text : colors.primaryDark,
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 17,
-    },
-    actions: {
-      gap: spacing.m,
-    },
-    ghostBtn: {
-      alignItems: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.white,
-      borderColor: colors.border,
-      borderRadius: radius.m,
-      borderWidth: 1,
-      justifyContent: 'center',
-      minHeight: 48,
-    },
-    ghostBtnPressed: {
-      opacity: 0.88,
-    },
-    ghostBtnText: {
-      color: colors.text,
-      fontFamily: fonts.regular,
-      fontSize: 15,
+      color: colors.primary,
     },
   });

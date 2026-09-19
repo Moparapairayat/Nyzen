@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -283,7 +283,7 @@ export function BillPayScreen() {
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
           <Pressable style={styles.iconButton} onPress={() => navigation.navigate('BillPayHistoryScreen')}>
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
           </Pressable>
         }
       />
@@ -296,7 +296,7 @@ export function BillPayScreen() {
               <Text style={styles.heroCaption}>BD bill payments are submitted and processed securely.</Text>
             </View>
             <View style={styles.heroIcon}>
-              <Ionicons name="receipt-outline" size={20} color={colors.white} />
+              <AppIcon ionicon="receipt-outline" size={20} color={colors.white} />
             </View>
           </View>
         </LinearGradient>
@@ -332,7 +332,7 @@ export function BillPayScreen() {
                   onPress={() => setSelectedCategoryId(category.id)}
                 >
                   <View style={[styles.categoryIcon, { backgroundColor: `${category.color ?? colors.primary}1A`, borderColor: category.color ?? colors.primary }]}>
-                    <Ionicons name={(category.icon || 'receipt-outline') as any} size={18} color={category.color ?? colors.primary} />
+                    <AppIcon ionicon={(category.icon || 'receipt-outline') as any} size={18} color={category.color ?? colors.primary} />
                   </View>
                   <Text style={styles.categoryName}>{category.name}</Text>
                 </Pressable>

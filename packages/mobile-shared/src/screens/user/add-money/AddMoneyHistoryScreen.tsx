@@ -1,4 +1,7 @@
-import { createScreen } from '../templates';
-import { screenConfigs } from '../screen-configs';
+import React from 'react';
+import { TransactionHistoryScreen } from '../transactions/TransactionHistoryScreen';
 
-export const AddMoneyHistoryScreen = createScreen(screenConfigs.AddMoneyHistoryScreen);
+/** Top-ups into any balance, from the full history. */
+export function AddMoneyHistoryScreen() {
+  return <TransactionHistoryScreen preset={{ type: 'add_money', title: 'Top-ups' }} />;
+}

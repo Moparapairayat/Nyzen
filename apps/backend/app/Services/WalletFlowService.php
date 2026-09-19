@@ -2,9 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\JournalEntry;
+use App\Models\LedgerAccount;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Services\Ledger\InsufficientFundsException;
+use App\Services\Ledger\LedgerService;
+use App\Services\Ledger\Leg;
+use App\Support\Money\IsoCurrencies;
+use App\Support\Money\Money;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -15,15 +23,18 @@ class WalletFlowService
         private readonly WalletCurrencyService $currencies,
         private readonly UserNotificationService $notifications,
         private readonly TransactionDomainSyncService $domainSync,
+        private readonly LedgerService $ledger,
     ) {}
 
+    /**
+     * The user's wallet in one currency. A user holds a separate balance per
+     * currency; the wallet is created, empty, the first time it is needed.
+     */
     public function walletFor(User $user, ?string $currency = null): Wallet
     {
-        $wallet = $this->primaryWallet($user);
-        $wallet->setAttribute(
-            'requested_currency',
-            $this->currencies->activeWalletCurrency($user, $currency),
-        );
+        $code = $this->currencies->activeWalletCurrency($user, $currency);
+        $wallet = $this->currencyWallet($user, $code);
+        $wallet->setAttribute('requested_currency', $code);
         $wallet->syncOriginalAttribute('requested_currency');
 
         return $wallet;
@@ -45,47 +56,50 @@ class WalletFlowService
     public function summarizeWallets(User $user, ?string $displayCurrency = null): array
     {
         $activeCurrency = $this->currencies->activeWalletCurrency($user, $displayCurrency);
-        $wallet = $this->primaryWallet($user);
-        $baseCurrency = strtoupper((string) $wallet->currency);
-        $baseBalance = round((float) $wallet->balance, 2);
-        $displayBalance = $this->convertAmount($baseBalance, $baseCurrency, $activeCurrency);
+        $active = $this->currencyWallet($user, $activeCurrency);
+        $activeBalance = round((float) $active->balance, 2);
 
-        $walletPayload = collect($this->currencies->supportedWalletCodes())
-            ->map(function (string $code) use ($wallet, $baseCurrency, $baseBalance, $activeCurrency): array {
-                $convertedBalance = $this->convertAmount($baseBalance, $baseCurrency, $code);
+        // Each currency is its own balance. The total is those balances valued
+        // in the active currency, for display only.
+        $walletPayload = [];
+        $total = 0.0;
+        foreach ($this->currencies->supportedWalletCodes() as $code) {
+            $wallet = $code === $activeCurrency ? $active : $this->existingWallet($user, $code);
+            $balance = $wallet instanceof Wallet ? round((float) $wallet->balance, 2) : 0.0;
+            $valueInActive = $this->convertAmount($balance, $code, $activeCurrency);
+            $total += $valueInActive;
 
-                return [
-                    'id' => $wallet->id,
-                    'currency' => $code,
-                    'available_balance' => $convertedBalance,
-                    'current_balance' => $convertedBalance,
-                    'ledger_balance' => $convertedBalance,
-                    'balance' => $convertedBalance,
-                    'display_balance' => $this->convertAmount($convertedBalance, $code, $activeCurrency),
-                    'rate_to_active' => $this->currencies->rate($code, $activeCurrency),
-                    'status' => $code === $activeCurrency ? (string) $wallet->status : 'enabled',
-                    'is_active' => $code === $activeCurrency,
-                    'is_enabled' => true,
-                    'source_currency' => $baseCurrency,
-                ];
-            })
-            ->values()
-            ->all();
+            $walletPayload[] = [
+                'id' => $wallet?->id,
+                'currency' => $code,
+                'available_balance' => $balance,
+                'current_balance' => $balance,
+                'ledger_balance' => $balance,
+                'balance' => $balance,
+                'display_balance' => $valueInActive,
+                'rate_to_active' => $this->currencies->rate($code, $activeCurrency),
+                'status' => $wallet instanceof Wallet ? (string) $wallet->status : 'not_opened',
+                'is_active' => $code === $activeCurrency,
+                'is_enabled' => true,
+                'is_opened' => $wallet instanceof Wallet,
+                'source_currency' => $code,
+            ];
+        }
 
         return [
             'wallet' => [
-                'id' => $wallet->id,
-                'available_balance' => $displayBalance,
-                'current_balance' => $displayBalance,
-                'ledger_balance' => $displayBalance,
-                'balance' => $displayBalance,
+                'id' => $active->id,
+                'available_balance' => $activeBalance,
+                'current_balance' => $activeBalance,
+                'ledger_balance' => $activeBalance,
+                'balance' => $activeBalance,
                 'currency' => $activeCurrency,
-                'status' => (string) $wallet->status,
-                'source_currency' => $baseCurrency,
-                'source_balance' => $baseBalance,
+                'status' => (string) $active->status,
+                'source_currency' => $activeCurrency,
+                'source_balance' => $activeBalance,
             ],
             'active_currency' => $activeCurrency,
-            'total_balance' => $displayBalance,
+            'total_balance' => round($total, 2),
             'wallets' => $walletPayload,
             'supported_currencies' => $this->currencies->walletCurrencyOptions($activeCurrency),
             'fx' => $this->currencies->fxStatus(),
@@ -122,24 +136,6 @@ class WalletFlowService
     }
 
     /**
-     * Consolidate every existing wallet balance into a single target-currency wallet.
-     *
-     * @return array{
-     *   active_currency:string,
-     *   total_balance:float,
-     *   wallets:list<array<string, mixed>>,
-     *   supported_currencies:list<array<string, mixed>>
-     * }
-     */
-    public function consolidateBalances(User $user, string $targetCurrency): array
-    {
-        $resolvedCurrency = $this->currencies->activeWalletCurrency($user, $targetCurrency);
-        $this->consolidateToCurrency($user, $resolvedCurrency);
-
-        return $this->summarizeWallets($user->fresh(), $resolvedCurrency);
-    }
-
-    /**
      * @param  array<string, mixed>  $meta
      */
     public function record(
@@ -166,54 +162,59 @@ class WalletFlowService
             ]);
         }
 
+        $currency = $this->transactionCurrencyForWallet($wallet);
+        $moved = $this->moneyFromLegacyFloat(abs($walletDelta), $currency);
+
         return DB::transaction(function () use (
             $user,
-            $wallet,
             $type,
             $direction,
             $amount,
             $fee,
-            $walletDelta,
+            $currency,
+            $moved,
             $description,
             $meta,
             $status
         ): Transaction {
-            $transactionCurrency = $this->transactionCurrencyForWallet($user, $wallet);
-            $convertedWalletDelta = $this->convertWalletDelta(
-                $walletDelta,
-                $transactionCurrency,
-                (string) $wallet->currency,
-            );
-            $currentBalance = (float) $wallet->balance;
-            $nextBalance = $currentBalance + $convertedWalletDelta;
-            if ($nextBalance < 0) {
+            $ledgerWallet = $this->openedLedgerWallet($user, $currency);
+            // Until each flow posts its own counter-accounts (fees, provider
+            // float, the other user), the other side of a wallet movement is
+            // the per-currency clearing account.
+            $clearing = $this->ledger->system(LedgerService::PURPOSE_CLEARING, $currency);
+
+            try {
+                $entry = $this->ledger->post(
+                    'wallet_'.$type,
+                    $direction === 'debit'
+                        ? [Leg::debit($ledgerWallet, $moved), Leg::credit($clearing, $moved)]
+                        : [Leg::debit($clearing, $moved), Leg::credit($ledgerWallet, $moved)],
+                    $user,
+                    null,
+                    $description,
+                    ['type' => $type],
+                );
+            } catch (InsufficientFundsException) {
                 throw ValidationException::withMessages([
                     'amount' => ['Insufficient balance.'],
                 ]);
             }
 
-            $wallet->update([
-                'balance' => round($nextBalance, 2),
-            ]);
+            $currencyWallet = $this->syncWalletMirror($user, $currency);
 
             $transaction = Transaction::create([
                 'user_id' => $user->id,
-                'wallet_id' => $wallet->id,
+                'wallet_id' => $currencyWallet->id,
                 'tx_ref' => $this->makeRef('TXN'),
                 'type' => $type,
                 'direction' => $direction,
                 'amount' => round($amount, 2),
                 'fee' => round($fee, 2),
-                'net_amount' => round(abs($walletDelta), 2),
-                'currency' => $transactionCurrency,
+                'net_amount' => (float) $moved->toDecimal(),
+                'currency' => $currency,
                 'status' => $status,
                 'description' => $description,
-                'meta' => $this->augmentMetaWithLedgerContext(
-                    $meta,
-                    (string) $wallet->currency,
-                    $transactionCurrency,
-                    $convertedWalletDelta,
-                ),
+                'meta' => [...$meta, 'journal_entry' => $entry->reference],
             ]);
 
             // Keep the operational table in the same transaction as the ledger write.
@@ -241,6 +242,45 @@ class WalletFlowService
 
             return $transaction;
         });
+    }
+
+    /**
+     * The history row for a wallet movement a dedicated flow has already posted
+     * to the ledger (e.g. a currency conversion), so it shows up alongside
+     * everything else the user did.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    public function logPostedMovement(
+        User $user,
+        JournalEntry $entry,
+        string $type,
+        string $direction,
+        Money $amount,
+        ?string $description = null,
+        array $meta = [],
+    ): Transaction {
+        $currencyWallet = $this->syncWalletMirror($user, $amount->currency());
+
+        $transaction = Transaction::create([
+            'user_id' => $user->id,
+            'wallet_id' => $currencyWallet->id,
+            'tx_ref' => $this->makeRef('TXN'),
+            'type' => $type,
+            'direction' => $direction,
+            'amount' => (float) $amount->toDecimal(),
+            'fee' => 0,
+            'net_amount' => (float) $amount->toDecimal(),
+            'currency' => $amount->currency(),
+            'status' => 'success',
+            'description' => $description,
+            'meta' => [...$meta, 'journal_entry' => $entry->reference],
+        ]);
+
+        $this->domainSync->sync($transaction);
+        $this->createTransactionNotification($user, $transaction);
+
+        return $transaction;
     }
 
     public function makeRef(string $prefix): string
@@ -272,157 +312,97 @@ class WalletFlowService
         );
     }
 
-    private function primaryWallet(User $user): Wallet
-    {
-        $preferredCurrency = $this->currencies->activeWalletCurrency($user);
-        $wallets = Wallet::query()
-            ->where('user_id', $user->id)
-            ->orderBy('id')
-            ->get();
-
-        if ($wallets->isEmpty()) {
-            return Wallet::query()->create([
-                'user_id' => $user->id,
-                'currency' => $preferredCurrency,
-                'balance' => 0,
-                'status' => 'active',
-            ]);
-        }
-
-        $activeWallet = $wallets->first(
-            fn (Wallet $wallet): bool => strtolower((string) $wallet->status) === 'active',
-        );
-        $primary = $activeWallet instanceof Wallet
-            ? $activeWallet
-            : ($wallets->sortByDesc('id')->first() instanceof Wallet ? $wallets->sortByDesc('id')->first() : null);
-
-        if (! $primary instanceof Wallet) {
-            return Wallet::query()->create([
-                'user_id' => $user->id,
-                'currency' => $preferredCurrency,
-                'balance' => 0,
-                'status' => 'active',
-            ]);
-        }
-
-        $nonArchivedCount = $wallets->filter(
-            fn (Wallet $wallet): bool => strtolower((string) $wallet->status) !== 'archived',
-        )->count();
-        $positiveCount = $wallets->filter(
-            fn (Wallet $wallet): bool => round((float) $wallet->balance, 2) > 0,
-        )->count();
-
-        if ($wallets->count() > 1 && ($nonArchivedCount > 1 || $positiveCount > 1)) {
-            return $this->consolidateToCurrency($user, $preferredCurrency);
-        }
-
-        if (strtolower((string) $primary->status) !== 'active') {
-            $primary->forceFill(['status' => 'active'])->save();
-        }
-
-        return $primary->fresh();
-    }
-
-    private function consolidateToCurrency(User $user, string $targetCurrency): Wallet
-    {
-        return DB::transaction(function () use ($user, $targetCurrency): Wallet {
-            $targetCurrency = $this->currencies->normalizeWalletCurrency($targetCurrency);
-            $wallets = Wallet::query()
-                ->where('user_id', $user->id)
-                ->lockForUpdate()
-                ->orderBy('id')
-                ->get();
-
-            $targetWallet = $wallets->first(
-                fn (Wallet $wallet): bool => strtoupper((string) $wallet->currency) === $targetCurrency,
-            );
-            $activeWallet = $wallets->first(
-                fn (Wallet $wallet): bool => strtolower((string) $wallet->status) === 'active',
-            );
-            $latestWallet = $wallets->sortByDesc('id')->first();
-            $primary = $targetWallet instanceof Wallet
-                ? $targetWallet
-                : ($activeWallet instanceof Wallet ? $activeWallet : $latestWallet);
-
-            if (! $primary instanceof Wallet) {
-                return Wallet::query()->create([
-                    'user_id' => $user->id,
-                    'currency' => $targetCurrency,
-                    'balance' => 0,
-                    'status' => 'active',
-                ]);
-            }
-
-            $combinedBalance = 0.0;
-            foreach ($wallets as $wallet) {
-                $balance = round((float) $wallet->balance, 2);
-                if ($balance <= 0) {
-                    continue;
-                }
-
-                $combinedBalance += $this->convertAmount(
-                    $balance,
-                    (string) $wallet->currency,
-                    $targetCurrency,
-                );
-            }
-
-            foreach ($wallets as $wallet) {
-                if ($wallet->id === $primary->id) {
-                    continue;
-                }
-
-                $wallet->forceFill([
-                    'balance' => 0,
-                    'status' => 'archived',
-                ])->save();
-            }
-
-            $primary->forceFill([
-                'currency' => $targetCurrency,
-                'balance' => round($combinedBalance, 2),
-                'status' => 'active',
-            ])->save();
-
-            return $primary->fresh();
-        });
-    }
-
-    private function transactionCurrencyForWallet(User $user, Wallet $wallet): string
+    private function transactionCurrencyForWallet(Wallet $wallet): string
     {
         return $this->currencies->normalizeWalletCurrency(
             (string) ($wallet->getAttribute('requested_currency') ?? ''),
-            $this->currencies->activeWalletCurrency($user, (string) $wallet->currency),
+            (string) $wallet->currency,
         );
     }
 
-    private function convertWalletDelta(float $walletDelta, string $fromCurrency, string $toCurrency): float
+    /**
+     * Carry a wallet balance that predates the ledger into it, once, then
+     * return the user's ledger account for that currency.
+     */
+    public function openedLedgerWallet(User $user, string $currency): LedgerAccount
     {
-        if ($fromCurrency === $toCurrency) {
-            return round($walletDelta, 2);
+        $account = $this->ledger->userWallet($user, $currency);
+        $wallet = $this->existingWallet($user, $currency);
+
+        if ($wallet instanceof Wallet && ! $account->postings()->exists()) {
+            $opening = $this->moneyFromLegacyFloat((float) $wallet->balance, $currency);
+            if ($opening->isPositive()) {
+                $this->ledger->post(
+                    'opening_balance',
+                    [
+                        Leg::debit($this->ledger->system(LedgerService::PURPOSE_OPENING_BALANCE, $currency), $opening),
+                        Leg::credit($account, $opening),
+                    ],
+                    $user,
+                    "opening-balance:wallet:{$wallet->id}",
+                    'Balance carried over to the ledger',
+                );
+                $account->refresh();
+            }
         }
 
-        $absolute = $this->convertAmount(abs($walletDelta), $fromCurrency, $toCurrency);
+        return $account;
+    }
 
-        return round($walletDelta < 0 ? -$absolute : $absolute, 2);
+    /** The wallet row for one currency, created empty if the user has none. */
+    private function currencyWallet(User $user, string $currency): Wallet
+    {
+        $existing = $this->existingWallet($user, $currency);
+        if ($existing instanceof Wallet) {
+            return $existing;
+        }
+
+        try {
+            return Wallet::query()->create([
+                'user_id' => $user->id,
+                'currency' => $currency,
+                'balance' => 0,
+                'status' => 'active',
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return Wallet::query()
+                ->where('user_id', $user->id)
+                ->where('currency', $currency)
+                ->firstOrFail();
+        }
+    }
+
+    private function existingWallet(User $user, string $currency): ?Wallet
+    {
+        return Wallet::query()
+            ->where('user_id', $user->id)
+            ->where('currency', strtoupper($currency))
+            ->first();
     }
 
     /**
-     * @param  array<string, mixed>  $meta
-     * @return array<string, mixed>|null
+     * `wallets.balance` mirrors the ledger so code that still reads it stays
+     * correct. The ledger is the source of truth.
      */
-    private function augmentMetaWithLedgerContext(
-        array $meta,
-        string $walletCurrency,
-        string $transactionCurrency,
-        float $ledgerDelta,
-    ): ?array {
-        if ($transactionCurrency !== $walletCurrency) {
-            $meta['ledger_currency'] = strtoupper($walletCurrency);
-            $meta['ledger_delta'] = round($ledgerDelta, 2);
-        }
+    private function syncWalletMirror(User $user, string $currency): Wallet
+    {
+        $balance = $this->ledger->userWallet($user, $currency)->fresh()?->balance();
+        $wallet = $this->currencyWallet($user, $currency);
+        $wallet->forceFill([
+            'balance' => $balance?->toDecimal() ?? '0',
+            'status' => 'active',
+        ])->save();
 
-        return $meta !== [] ? $meta : null;
+        return $wallet;
+    }
+
+    /**
+     * Callers still pass float amounts; this is the one place they become
+     * exact. Removed once every flow builds Money itself (plan 2.6/2.8).
+     */
+    private function moneyFromLegacyFloat(float $amount, string $currency): Money
+    {
+        return Money::of(number_format($amount, IsoCurrencies::exponent($currency), '.', ''), $currency);
     }
 
     private function normalizeRefPrefix(string $prefix): string

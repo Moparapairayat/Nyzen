@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, Chip, Input, TopBar, fonts, spacing } from '../../../components/ui';
@@ -132,7 +132,7 @@ export function RequestMoneyAmountScreen() {
                 >
                   <Text style={[styles.expiryCardLabel, selected && styles.expiryCardLabelActive]}>{option.label}</Text>
                   <Text style={[styles.expiryCardHint, selected && styles.expiryCardHintActive]}>{option.hint}</Text>
-                  {selected ? <Ionicons name="checkmark-circle" size={16} color={colors.primary} /> : null}
+                  {selected ? <AppIcon ionicon="checkmark-circle" size={16} color={colors.primary} /> : null}
                 </Pressable>
               );
             })}

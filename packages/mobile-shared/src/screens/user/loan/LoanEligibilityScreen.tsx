@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import {
@@ -79,15 +79,15 @@ export function LoanEligibilityScreen() {
   const statusTone = hasActiveLoan ? colors.warning : isEligible ? colors.success : colors.info;
   const statusSoft = hasActiveLoan
     ? isDark
-      ? 'rgba(225,179,90,0.18)'
-      : 'rgba(200,142,47,0.12)'
+      ? 'rgba(251, 191, 36, 0.18)'
+      : 'rgba(180, 83, 9, 0.12)'
     : isEligible
       ? isDark
-        ? 'rgba(53,200,138,0.18)'
-        : 'rgba(43,182,115,0.12)'
+        ? 'rgba(52, 211, 153, 0.18)'
+        : 'rgba(21, 128, 61, 0.12)'
       : isDark
-        ? 'rgba(142,160,255,0.18)'
-        : 'rgba(90,108,255,0.12)';
+        ? 'rgba(96, 165, 250, 0.18)'
+        : 'rgba(37, 99, 235, 0.12)';
 
   const factorRows = useMemo(
     () => [
@@ -151,7 +151,7 @@ export function LoanEligibilityScreen() {
         >
           <View style={styles.heroHeader}>
             <View style={styles.heroIconWrap}>
-              <Ionicons name="shield-checkmark-outline" size={20} color={colors.white} />
+              <AppIcon ionicon="shield-checkmark-outline" size={20} color={colors.white} />
             </View>
             <View style={styles.heroTextWrap}>
               <Text style={styles.heroTitle}>
@@ -201,7 +201,7 @@ export function LoanEligibilityScreen() {
 
         {errorText ? (
           <Card style={styles.errorCard}>
-            <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+            <AppIcon ionicon="alert-circle-outline" size={18} color={colors.warning} />
             <Text style={styles.errorText}>{errorText}</Text>
           </Card>
         ) : null}
@@ -236,16 +236,16 @@ export function LoanEligibilityScreen() {
                   {
                     backgroundColor: item.ok
                       ? isDark
-                        ? 'rgba(53,200,138,0.18)'
-                        : 'rgba(43,182,115,0.12)'
+                        ? 'rgba(52, 211, 153, 0.18)'
+                        : 'rgba(21, 128, 61, 0.12)'
                       : isDark
-                        ? 'rgba(240,123,123,0.18)'
-                        : 'rgba(228,88,88,0.12)',
+                        ? 'rgba(248, 113, 113, 0.18)'
+                        : 'rgba(220, 38, 38, 0.12)',
                   },
                 ]}
               >
-                <Ionicons
-                  name={item.ok ? 'checkmark' : 'close'}
+                <AppIcon
+                  ionicon={item.ok ? 'checkmark' : 'close'}
                   size={16}
                   color={item.ok ? colors.success : colors.danger}
                 />
@@ -257,7 +257,7 @@ export function LoanEligibilityScreen() {
         {missingFields.length ? (
           <Card style={styles.warningCard}>
             <View style={styles.warningHeader}>
-              <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+              <AppIcon ionicon="alert-circle-outline" size={18} color={colors.warning} />
               <Text style={styles.warningTitle}>Profile updates needed</Text>
             </View>
             <Text style={styles.warningText}>{missingFields.join(', ')}</Text>
@@ -464,7 +464,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     warningCard: {
       marginBottom: spacing.m,
-      backgroundColor: isDark ? 'rgba(200,142,47,0.12)' : 'rgba(200,142,47,0.08)',
+      backgroundColor: isDark ? 'rgba(180, 83, 9, 0.12)' : 'rgba(180, 83, 9, 0.08)',
     },
     warningHeader: {
       flexDirection: 'row',

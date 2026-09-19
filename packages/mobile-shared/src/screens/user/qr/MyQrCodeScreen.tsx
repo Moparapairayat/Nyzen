@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
 import * as FileSystem from 'expo-file-system';
@@ -193,7 +193,7 @@ export function MyQrCodeScreen() {
           <Text style={styles.heroSubtitle}>{heroSubtitle}</Text>
           {isRequestFlow && hasRequestAmount ? (
             <View style={styles.heroRequestPill}>
-              <Ionicons name="cash-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="cash-outline" size={14} color={colors.white} />
               <Text style={styles.heroRequestPillText}>
                 {formatCurrencyAmount(requestAmount, activeCurrency as any)}
               </Text>
@@ -275,7 +275,7 @@ function ActionPill({
       ]}
       onPress={onPress}
     >
-      <Ionicons name={icon as any} size={16} color={colors.primary} />
+      <AppIcon ionicon={icon as any} size={16} color={colors.primary} />
       <Text style={styles.actionLabel}>{label}</Text>
     </Pressable>
   );

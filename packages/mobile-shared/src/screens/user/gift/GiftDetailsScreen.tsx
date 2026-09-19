@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Button, ReceiptActions, SuccessDetailsCard, TopBar, buildSuccessDetails, fonts, spacing } from '../../../components/ui';
@@ -89,7 +89,7 @@ export function GiftDetailsScreen() {
 
         {!detailsQuery.isLoading && detailsQuery.isError && !gift.reference ? (
           <View style={styles.centerState}>
-            <Ionicons name="alert-circle-outline" size={24} color={colors.danger} />
+            <AppIcon ionicon="alert-circle-outline" size={24} color={colors.danger} />
             <Text style={styles.errorText}>{extractApiErrorMessage(detailsQuery.error, 'Unable to load gift card details.')}</Text>
           </View>
         ) : null}
@@ -98,7 +98,7 @@ export function GiftDetailsScreen() {
           <>
             <View style={styles.statusHero}>
               <View style={styles.statusIconWrap}>
-                <Ionicons name={statusIcon as any} size={22} color={statusColor} />
+                <AppIcon ionicon={statusIcon as any} size={22} color={statusColor} />
               </View>
               <View style={styles.statusBody}>
                 <Text style={styles.statusTitle}>{gift.status_text || gift.status || 'Issued'}</Text>

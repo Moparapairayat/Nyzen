@@ -11,21 +11,24 @@ import { ForgotPasswordScreen } from '../screens/shared/auth/ForgotPasswordScree
 import { ForgotPasswordOtpScreen } from '../screens/shared/auth/ForgotPasswordOtpScreen';
 import { ResetPasswordScreen } from '../screens/shared/auth/ResetPasswordScreen';
 import { ResetPasswordSuccessScreen } from '../screens/shared/auth/ResetPasswordSuccessScreen';
-import { RegisterContactScreen } from '../screens/shared/auth/RegisterContactScreen';
+import { RegisterEmailScreen } from '../screens/shared/auth/RegisterEmailScreen';
+import { RegisterPasswordScreen } from '../screens/shared/auth/RegisterPasswordScreen';
+import { RegisterPhoneScreen } from '../screens/shared/auth/RegisterPhoneScreen';
+import { RegisterPinScreen } from '../screens/shared/auth/RegisterPinScreen';
+import { RegisterNameScreen } from '../screens/shared/auth/RegisterNameScreen';
+import { RegisterBirthdayScreen } from '../screens/shared/auth/RegisterBirthdayScreen';
+import { RegisterAddressScreen } from '../screens/shared/auth/RegisterAddressScreen';
+import { RegisterReviewScreen } from '../screens/shared/auth/RegisterReviewScreen';
 import { RegisterOtpScreen } from '../screens/shared/auth/RegisterOtpScreen';
 import { RegisterHandleScreen } from '../screens/shared/auth/RegisterHandleScreen';
-import { RegisterSecurityPinScreen } from '../screens/shared/auth/RegisterSecurityPinScreen';
 import { RegisterSuccessScreen } from '../screens/shared/auth/RegisterSuccessScreen';
-import { EmailVerificationScreen } from '../screens/shared/auth/EmailVerificationScreen';
-import { TwoFactorVerificationScreen } from '../screens/shared/auth/TwoFactorVerificationScreen';
-import { OtpVerificationScreen } from '../screens/shared/auth/OtpVerificationScreen';
 import { KycScreen } from '../screens/shared/auth/KycScreen';
 import { KycDiditSessionScreen } from '../screens/shared/auth/KycDiditSessionScreen';
 import { KycSuccessScreen } from '../screens/shared/auth/KycSuccessScreen';
 import { SetupBiometricScreen } from '../screens/shared/auth/SetupBiometricScreen';
-import { ProfileCompleteScreen } from '../screens/shared/auth/ProfileCompleteScreen';
 import { OnboardScreen } from '../screens/shared/onboard/OnboardScreen';
 import { useAuth } from '../auth/AuthProvider';
+import { AuthTheme } from '../hooks/useTheme';
 
 const Stack = createNativeStackNavigator();
 
@@ -33,22 +36,34 @@ const Stack = createNativeStackNavigator();
 export function AuthStack() {
   const { session } = useAuth();
   const stage = session?.stage;
-  const initialRoute = stage === 'kyc' ? 'KycDiditSessionScreen' : 'OnboardScreen';
+  const initialRoute = stage === 'kyc' ? 'KycScreen' : 'OnboardScreen';
 
+  // Every signed-out screen wears the onboarding's midnight jade, whatever the app theme.
   return (
-    <Stack.Navigator key={initialRoute} screenOptions={{ headerShown: false }} initialRouteName={initialRoute}>
+    <AuthTheme>
+    <Stack.Navigator
+      key={initialRoute}
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#021A17' } }}
+      initialRouteName={initialRoute}
+    >
       <Stack.Screen name="OnboardScreen" component={OnboardScreen} />
       <Stack.Screen name="LoginScreen" component={LoginScreen} />
       <Stack.Screen name="LoginEmailOtpScreen" component={LoginEmailOtpScreen} />
       <Stack.Screen name="LoginSecurityPinScreen" component={LoginSecurityPinScreen} />
+      {/* Sign-up, one question a screen, in this order. */}
       <Stack.Screen name="RegisterScreen" component={RegisterScreen} />
-      <Stack.Screen name="RegisterContactScreen" component={RegisterContactScreen} />
+      <Stack.Screen name="RegisterEmailScreen" component={RegisterEmailScreen} />
       <Stack.Screen name="RegisterOtpScreen" component={RegisterOtpScreen} />
+      <Stack.Screen name="RegisterPasswordScreen" component={RegisterPasswordScreen} />
+      <Stack.Screen name="RegisterPhoneScreen" component={RegisterPhoneScreen} />
+      <Stack.Screen name="RegisterPinScreen" component={RegisterPinScreen} />
+      <Stack.Screen name="RegisterNameScreen" component={RegisterNameScreen} />
+      <Stack.Screen name="RegisterBirthdayScreen" component={RegisterBirthdayScreen} />
+      <Stack.Screen name="RegisterAddressScreen" component={RegisterAddressScreen} />
       <Stack.Screen name="RegisterHandleScreen" component={RegisterHandleScreen} />
-      <Stack.Screen name="RegisterSecurityPinScreen" component={RegisterSecurityPinScreen} />
+      <Stack.Screen name="RegisterReviewScreen" component={RegisterReviewScreen} />
+      <Stack.Screen name="SetupBiometricScreen" component={SetupBiometricScreen} />
       <Stack.Screen name="RegisterSuccessScreen" component={RegisterSuccessScreen} />
-      <Stack.Screen name="OtpVerificationScreen" component={OtpVerificationScreen} />
-      <Stack.Screen name="ProfileCompleteScreen" component={ProfileCompleteScreen} />
       <Stack.Screen name="ForgotPinScreen" component={ForgotPinScreen} />
       <Stack.Screen name="ResetPinScreen" component={ResetPinScreen} />
       <Stack.Screen name="ResetPinSuccessScreen" component={ResetPinSuccessScreen} />
@@ -56,12 +71,10 @@ export function AuthStack() {
       <Stack.Screen name="ForgotPasswordOtpScreen" component={ForgotPasswordOtpScreen} />
       <Stack.Screen name="ResetPasswordScreen" component={ResetPasswordScreen} />
       <Stack.Screen name="ResetPasswordSuccessScreen" component={ResetPasswordSuccessScreen} />
-      <Stack.Screen name="EmailVerificationScreen" component={EmailVerificationScreen} />
-      <Stack.Screen name="TwoFactorVerificationScreen" component={TwoFactorVerificationScreen} />
       <Stack.Screen name="KycScreen" component={KycScreen} />
       <Stack.Screen name="KycDiditSessionScreen" component={KycDiditSessionScreen} />
       <Stack.Screen name="KycSuccessScreen" component={KycSuccessScreen} />
-      <Stack.Screen name="SetupBiometricScreen" component={SetupBiometricScreen} />
     </Stack.Navigator>
+    </AuthTheme>
   );
 }

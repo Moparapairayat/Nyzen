@@ -16,8 +16,6 @@ class HomeScreenSetting extends Model
         'wallet_dark_end',
         'quick_actions',
         'services',
-        'banners',
-        'offers',
         'feature_tiles',
         'is_active',
     ];
@@ -27,8 +25,6 @@ class HomeScreenSetting extends Model
         return [
             'quick_actions' => 'array',
             'services' => 'array',
-            'banners' => 'array',
-            'offers' => 'array',
             'feature_tiles' => 'array',
             'is_active' => 'boolean',
         ];
@@ -58,7 +54,6 @@ class HomeScreenSetting extends Model
                 ['label' => 'Airtime', 'icon' => 'phone-portrait-outline', 'color' => '#5A3DCC', 'screen' => 'AirtimeRechargeScreen', 'is_active' => true],
                 ['label' => 'Bank Account', 'icon' => 'business-outline', 'color' => '#8E44FF', 'screen' => 'BankAccountOpeningScreen', 'is_active' => true],
                 ['label' => 'Card', 'icon' => 'card-outline', 'color' => '#6A38C2', 'screen' => 'VirtualCardsScreen', 'is_active' => true],
-                ['label' => 'Crypto', 'icon' => 'diamond-outline', 'color' => '#3F2B96', 'screen' => 'CryptoScreen', 'is_active' => true],
                 ['label' => 'Bank Transfer', 'icon' => 'swap-horizontal-outline', 'color' => '#4A63D6', 'screen' => 'BankTransferScreen', 'is_active' => true],
                 ['label' => 'Bill Pay', 'icon' => 'receipt-outline', 'color' => '#7C5CE0', 'screen' => 'BillPayScreen', 'is_active' => true],
                 ['label' => 'Education', 'icon' => 'school-outline', 'color' => '#A66BFF', 'screen' => 'EducationFeeScreen', 'is_active' => true],
@@ -71,18 +66,7 @@ class HomeScreenSetting extends Model
                 ['label' => 'Donation', 'icon' => 'heart-outline', 'color' => '#9A78F0', 'screen' => 'DonationScreen', 'is_active' => true],
                 ['label' => 'Gift Card', 'icon' => 'gift-outline', 'color' => '#5B4BC0', 'screen' => 'GiftScreen', 'is_active' => true],
             ],
-            'banners' => [
-                ['title' => 'Send money instantly', 'subtitle' => 'Transfer to any user in seconds.', 'badge' => '0% fee', 'action' => 'SendMoneyScreen', 'color_start' => '#5A3DCC', 'color_end' => '#8E44FF', 'is_active' => true],
-                ['title' => 'Pay bills on time', 'subtitle' => 'Utilities, education, and more.', 'badge' => 'Cashback', 'action' => 'BillPayScreen', 'color_start' => '#3F2B96', 'color_end' => '#6A38C2', 'is_active' => true],
-                ['title' => 'Top up your wallet', 'subtitle' => 'Add money from bank or card.', 'badge' => 'Instant', 'action' => 'AddMoneyScreen', 'color_start' => '#2F459F', 'color_end' => '#4A63D6', 'is_active' => true],
-            ],
-            'offers' => [
-                ['discount_text' => '10% Discount', 'merchant' => 'Cafe House', 'description' => 'Enjoy 10% off on cafe payments today.', 'color' => '#8E44FF', 'is_active' => true],
-                ['discount_text' => '5% Cashback', 'merchant' => 'Metro Transport', 'description' => 'Cashback on all transport ticket payments.', 'color' => '#6A38C2', 'is_active' => true],
-                ['discount_text' => '15% Off', 'merchant' => 'Fresh Market', 'description' => 'Get 15% off grocery payments.', 'color' => '#4A63D6', 'is_active' => true],
-            ],
             'feature_tiles' => [
-                ['label' => 'My Offers', 'icon' => 'gift-outline', 'color' => '#8E44FF', 'screen' => 'MyOffersScreen', 'is_active' => true],
                 ['label' => 'Coupons', 'icon' => 'pricetag-outline', 'color' => '#6A38C2', 'screen' => 'CouponsScreen', 'is_active' => true],
                 ['label' => 'Rewards', 'icon' => 'trophy-outline', 'color' => '#4A63D6', 'screen' => 'RewardsScreen', 'is_active' => true],
             ],
@@ -127,22 +111,6 @@ class HomeScreenSetting extends Model
     /**
      * @return array<int, array<string, string>>
      */
-    public function bannerItems(): array
-    {
-        return $this->normalizeItems($this->banners, ['title', 'subtitle', 'badge', 'action', 'color_start', 'color_end']);
-    }
-
-    /**
-     * @return array<int, array<string, string>>
-     */
-    public function offerItems(): array
-    {
-        return $this->normalizeItems($this->offers, ['discount_text', 'merchant', 'description', 'color']);
-    }
-
-    /**
-     * @return array<int, array<string, string>>
-     */
     public function featureTiles(): array
     {
         return $this->normalizeItems($this->feature_tiles, ['label', 'icon', 'color', 'screen']);
@@ -162,8 +130,6 @@ class HomeScreenSetting extends Model
 
             $setting->quick_actions = static::sanitizePayloadList($setting->quick_actions);
             $setting->services = static::sanitizePayloadList($setting->services);
-            $setting->banners = static::sanitizePayloadList($setting->banners);
-            $setting->offers = static::sanitizePayloadList($setting->offers);
             $setting->feature_tiles = static::sanitizePayloadList($setting->feature_tiles);
         });
     }

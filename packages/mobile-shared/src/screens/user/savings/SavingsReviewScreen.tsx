@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Button,
@@ -234,8 +234,8 @@ export function SavingsReviewScreen() {
         >
           <View style={styles.heroTopRow}>
             <View style={styles.heroPill}>
-              <Ionicons
-                name={mode === 'due' ? 'refresh-outline' : 'shield-checkmark-outline'}
+              <AppIcon
+                ionicon={mode === 'due' ? 'refresh-outline' : 'shield-checkmark-outline'}
                 size={13}
                 color={colors.white}
               />

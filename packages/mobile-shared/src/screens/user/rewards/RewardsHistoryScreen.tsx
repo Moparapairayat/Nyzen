@@ -2,7 +2,7 @@
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useQuery } from '@tanstack/react-query';
 import { Chip, TopBar, fonts, radius, spacing } from '../../../components/ui';
 import { extractApiErrorMessage, extractList } from '../../../services/ui/helpers';
@@ -117,7 +117,7 @@ export function RewardsHistoryScreen() {
               <Text style={styles.heroSubtitle}>Net balance change from posted reward events</Text>
             </View>
             <View style={styles.heroBadge}>
-              <Ionicons name="time-outline" size={14} color={colors.white} />
+              <AppIcon ionicon="time-outline" size={14} color={colors.white} />
               <Text style={styles.heroBadgeText}>{rewardHistory.length} entries</Text>
             </View>
           </View>
@@ -153,7 +153,7 @@ export function RewardsHistoryScreen() {
           {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
           {!historyQuery.isLoading && !filtered.length ? (
             <View style={styles.emptyWrap}>
-              <Ionicons name="gift-outline" size={24} color={colors.primary} />
+              <AppIcon ionicon="gift-outline" size={24} color={colors.primary} />
               <Text style={styles.emptyTitle}>No rewards activity yet</Text>
               <Text style={styles.emptySubtitle}>Earned and redeemed points will appear here once activity posts.</Text>
             </View>
@@ -161,8 +161,8 @@ export function RewardsHistoryScreen() {
           {filtered.map((item) => (
             <View key={item.id} style={styles.itemRow}>
               <View style={styles.iconBubble}>
-                <Ionicons
-                  name={item.type === 'earned' ? 'add-circle-outline' : item.type === 'expired' ? 'time-outline' : 'remove-circle-outline'}
+                <AppIcon
+                  ionicon={item.type === 'earned' ? 'add-circle-outline' : item.type === 'expired' ? 'time-outline' : 'remove-circle-outline'}
                   size={18}
                   color={item.type === 'earned' ? colors.success : item.type === 'expired' ? colors.warning : colors.danger}
                 />

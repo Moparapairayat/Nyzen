@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -174,7 +174,7 @@ export function BankAccountDetailsScreen() {
     },
   });
 
-  const heroGradient = useMemo(() => ['#4A2BD6', '#7F3BFF', '#B956FF'], []);
+  const heroGradient = useMemo(() => ['#1B7065', '#12AC98', '#14C3AB'], []);
 
   const displayStatusLabel = hasExistingAccount ? account?.statusLabel ?? 'Active' : 'Not Opened';
   const showRequirementsBlock = !hasExistingAccount;
@@ -412,7 +412,7 @@ export function BankAccountDetailsScreen() {
           <Text style={styles.sectionTitle}>Benefits</Text>
           {benefits.map((item) => (
             <View key={item} style={styles.featureRow}>
-              <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+              <AppIcon ionicon="checkmark-circle-outline" size={16} color={colors.success} />
               <Text style={styles.featureText}>{item}</Text>
             </View>
           ))}
@@ -429,8 +429,8 @@ export function BankAccountDetailsScreen() {
                 {eligibilityChecklist.map((item) => (
                   <View key={item.key} style={styles.checklistRow}>
                     <Text style={styles.checklistLabel}>{item.label}</Text>
-                    <Ionicons
-                      name={item.complete ? 'checkmark-circle' : 'close-circle'}
+                    <AppIcon
+                      ionicon={item.complete ? 'checkmark-circle' : 'close-circle'}
                       size={18}
                       color={item.complete ? colors.success : colors.danger}
                     />
@@ -531,8 +531,8 @@ function CredentialRow({
         <Text style={styles.credentialValue}>{value}</Text>
       </View>
       <Pressable style={styles.copyButton} onPress={onCopy}>
-        <Ionicons
-          name={copied ? 'checkmark' : 'copy-outline'}
+        <AppIcon
+          ionicon={copied ? 'checkmark' : 'copy-outline'}
           size={13}
           color={copied ? colors.success : colors.primary}
         />
@@ -559,7 +559,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       padding: spacing.l,
       marginBottom: spacing.m,
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(182, 148, 255, 0.45)' : 'rgba(255,255,255,0.32)',
+      borderColor: isDark ? 'rgba(112, 240, 223, 0.45)' : 'rgba(255,255,255,0.32)',
     },
     heroTopRow: {
       flexDirection: 'row',

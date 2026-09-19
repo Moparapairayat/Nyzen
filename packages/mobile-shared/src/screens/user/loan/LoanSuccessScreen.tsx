@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, ReceiptActions, SuccessDetailsCard, TopBar, buildSuccessDetails, fonts, radius, spacing } from '../../../components/ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
@@ -56,7 +56,7 @@ export function LoanSuccessScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Card style={styles.successCard}>
           <View style={styles.iconWrap}>
-            <Ionicons name="checkmark-circle" size={56} color={colors.success} />
+            <AppIcon ionicon="checkmark-circle" size={56} color={colors.success} />
           </View>
           <Text style={styles.successTitle}>{repaymentFlow ? 'Repayment successful' : 'Loan approved'}</Text>
           <Text style={styles.successSubtitle}>
@@ -66,7 +66,7 @@ export function LoanSuccessScreen() {
           </Text>
           <View style={styles.metaRow}>
             <View style={styles.metaPill}>
-              <Ionicons name="wallet-outline" size={12} color={colors.body} />
+              <AppIcon ionicon="wallet-outline" size={12} color={colors.body} />
               <Text style={styles.metaText}>
                 {repaymentFlow
                   ? formatCurrencyAmount(
@@ -77,7 +77,7 @@ export function LoanSuccessScreen() {
               </Text>
             </View>
             <View style={styles.metaPill}>
-              <Ionicons name="calendar-outline" size={12} color={colors.body} />
+              <AppIcon ionicon="calendar-outline" size={12} color={colors.body} />
               <Text style={styles.metaText}>{repaymentFlow ? `Status ${loan.loan_status ?? loan.status ?? 'Active'}` : `Next due ${nextDue}`}</Text>
             </View>
           </View>

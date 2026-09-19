@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
@@ -94,7 +94,7 @@ export function MfsReviewScreen() {
           <Text style={styles.sectionTitle}>Transfer Channel</Text>
           <View style={styles.identityRow}>
             <View style={[styles.identityIcon, { borderColor: provider.color ?? colors.primary, backgroundColor: `${provider.color ?? colors.primary}1A` }]}>
-              <Ionicons name={(provider.icon || 'phone-portrait-outline') as any} size={18} color={provider.color ?? colors.primary} />
+              <AppIcon ionicon={(provider.icon || 'phone-portrait-outline') as any} size={18} color={provider.color ?? colors.primary} />
             </View>
             <View style={styles.identityBody}>
               <Text style={styles.identityTitle}>{provider.name}</Text>
@@ -161,12 +161,12 @@ export function MfsReviewScreen() {
               ) : null}
               {preview.fx_label ? (
                 <View style={styles.noteRow}>
-                  <Ionicons name="swap-horizontal-outline" size={16} color={colors.body} />
+                  <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.body} />
                   <Text style={styles.noteText}>{String(preview.fx_label)}</Text>
                 </View>
               ) : null}
               <View style={styles.noteRow}>
-                <Ionicons name="time-outline" size={16} color={colors.body} />
+                <AppIcon ionicon="time-outline" size={16} color={colors.body} />
                 <Text style={styles.noteText}>{String(preview.settlement_eta ?? 'Processing within 10 minutes')}</Text>
               </View>
               <View style={styles.processingCard}>

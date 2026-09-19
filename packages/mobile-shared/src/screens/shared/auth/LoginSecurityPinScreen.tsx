@@ -1,10 +1,8 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Input, Screen, fonts, spacing } from '../../../components/ui';
+import { PinPad, Screen, fonts, spacing } from '../../../components/ui';
 import { AuthHeader } from './AuthHeader';
-import { userImages } from '../../../media/userImages';
 import { authService } from '../../../services/ui/auth';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { useAuth } from '../../../auth/AuthProvider';
@@ -41,19 +39,16 @@ export function LoginSecurityPinScreen() {
     return () => clearInterval(timer);
   }, [expiresSeconds]);
 
-  const handlePinChange = (value: string) => {
-    const cleaned = value.replace(/\D/g, '').slice(0, 6);
-    setPin(cleaned);
-  };
+  const LOGIN_PIN = { minLength: 6, maxLength: 6 };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (value = pin) => {
     setError('');
     if (!challengeId) {
-      setError('Login session missing. Please sign in again.');
+      setError('Your login session is missing. Please log in again.');
       return;
     }
-    if (!pin.trim() || pin.trim().length !== 6) {
-      setError('Enter your 6-digit transaction PIN.');
+    if (value.trim().length !== 6) {
+      setError('Enter your 6-digit PIN.');
       return;
     }
 
@@ -61,7 +56,7 @@ export function LoginSecurityPinScreen() {
     try {
       const response = await authService.verifyLoginPin({
         challenge_id: challengeId,
-        pin: pin.trim(),
+        pin: value.trim(),
       });
       const token = response.data?.access_token;
       const refreshToken = (response.data as any)?.refresh_token as string | undefined;
@@ -87,61 +82,35 @@ export function LoginSecurityPinScreen() {
       );
     } catch (err) {
       setError(getErrorMessage(err));
+      setPin('');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const minutes = Math.floor(expiresSeconds / 60);
+  const seconds = String(expiresSeconds % 60).padStart(2, '0');
+
   return (
     <Screen scroll contentStyle={styles.content}>
-      <AuthHeader
-        title="Security PIN"
-        subtitle={`Final verification for ${email}`}
-        logoSource={userImages.logoIcon}
-        flatLogo
+      <AuthHeader title="Enter your PIN" subtitle={`The last step to log in${email ? ` as ${email}` : ''}.`} />
+
+      <PinPad
+        pin={pin}
+        onChange={(value) => {
+          setPin(value);
+          if (error) setError('');
+        }}
+        onComplete={(value) => void handleSubmit(value)}
+        policy={LOGIN_PIN}
+        busy={isSubmitting}
+        error={error || null}
+        hint={expiresInSeconds ? (expiresSeconds > 0 ? `Session expires in ${minutes}:${seconds}` : 'Session expired. Log in again.') : 'Your 6-digit transaction PIN'}
       />
 
-      <Card>
-        <View style={styles.cardHeader}>
-          <View>
-            <Text style={styles.cardTitle}>Enter transaction PIN</Text>
-            <Text style={styles.cardSubtitle}>
-              Use the same PIN you set during registration to complete sign in.
-            </Text>
-          </View>
-          <View style={styles.cardBadge}>
-            <Ionicons name="lock-closed-outline" size={16} color={colors.primary} />
-          </View>
-        </View>
-
-        <Input
-          label="Transaction PIN"
-          placeholder="Enter your PIN"
-          secureTextEntry
-          keyboardType="numeric"
-          value={pin}
-          onChangeText={handlePinChange}
-          maxLength={6}
-        />
-        {expiresInSeconds ? (
-          <Text style={styles.expiresText}>
-            Session expires in {Math.floor(expiresSeconds / 60)}:
-            {String(expiresSeconds % 60).padStart(2, '0')}
-          </Text>
-        ) : null}
-        <Pressable onPress={() => navigation.navigate('ForgotPinScreen', { email })}>
-          <Text style={styles.forgotLink}>Forgot PIN?</Text>
-        </Pressable>
-      </Card>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <Button
-        label={isSubmitting ? 'Verifying...' : 'Login'}
-        style={styles.primaryAction}
-        onPress={handleSubmit}
-        disabled={isSubmitting || pin.length !== 6}
-      />
+      <Pressable style={styles.forgot} onPress={() => navigation.navigate('ForgotPinScreen', { email })} hitSlop={8} accessibilityRole="button">
+        <Text style={styles.forgotText}>Forgot your PIN?</Text>
+      </Pressable>
     </Screen>
   );
 }
@@ -149,64 +118,15 @@ export function LoginSecurityPinScreen() {
 const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
     content: {
-      paddingTop: spacing.l,
+      paddingBottom: spacing.xl,
     },
-    cardHeader: {
-      position: 'relative',
-      paddingRight: 44,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.m,
-      marginBottom: spacing.s,
+    forgot: {
+      marginTop: spacing.l,
+      alignSelf: 'center',
     },
-    cardBadge: {
-      position: 'absolute',
-      right: 0,
-      top: 0,
-      width: 34,
-      height: 34,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    cardTitle: {
-      fontSize: 16,
-      lineHeight: 22,
+    forgotText: {
+      fontSize: 14,
       fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.m,
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    expiresText: {
-      marginTop: -spacing.xs,
-      marginBottom: spacing.s,
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    forgotLink: {
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    primaryAction: {
-      width: '100%',
-      marginTop: spacing.s,
-    },
-    error: {
-      marginTop: spacing.s,
-      color: colors.danger,
-      fontFamily: fonts.regular,
+      color: colors.primaryLight,
     },
   });

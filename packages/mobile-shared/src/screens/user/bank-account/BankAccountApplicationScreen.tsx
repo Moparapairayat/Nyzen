@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { Button, Card, Chip, Input, Select, TopBar, fonts, spacing } from '../../../components/ui';
 import { CountryPickerModal } from '../../shared/auth/CountryPickerModal';
 import { buildCountryList, getCountryFlag } from '../../../data/countryDirectory';
@@ -220,7 +220,7 @@ export function BankAccountApplicationScreen() {
               <Text style={[styles.dateFieldText, !dob && styles.dateFieldPlaceholder]}>
                 {formatDobLabel(dob)}
               </Text>
-              <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="calendar-outline" size={18} color={colors.primary} />
             </Pressable>
             {showDobPicker ? (
               <View style={styles.datePickerWrap}>
@@ -244,7 +244,7 @@ export function BankAccountApplicationScreen() {
                   {selectedNationality?.name || 'Select nationality'}
                 </Text>
               </View>
-              <Ionicons name="chevron-down" size={18} color={colors.primary} />
+              <AppIcon ionicon="chevron-down" size={18} color={colors.primary} />
             </Pressable>
           </Card>
         );
@@ -269,7 +269,7 @@ export function BankAccountApplicationScreen() {
                   {selectedCountry?.name || 'Select country'}
                 </Text>
               </View>
-              <Ionicons name="chevron-down" size={18} color={colors.primary} />
+              <AppIcon ionicon="chevron-down" size={18} color={colors.primary} />
             </Pressable>
           </Card>
         );
@@ -489,8 +489,8 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     progressCard: {
       marginBottom: spacing.m,
-      backgroundColor: isDark ? 'rgba(27, 30, 66, 0.9)' : '#F6F1FF',
-      borderColor: isDark ? 'rgba(166, 132, 255, 0.3)' : '#D8CBF5',
+      backgroundColor: isDark ? 'rgba(19, 37, 40, 0.9)' : '#F6FAFA',
+      borderColor: isDark ? 'rgba(74, 236, 214, 0.3)' : '#D6EAE8',
     },
     progressTitle: {
       fontFamily: fonts.bold,

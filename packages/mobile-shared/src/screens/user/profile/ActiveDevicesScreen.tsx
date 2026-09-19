@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, ListItem, TopBar, fonts, spacing } from '../../../components/ui';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { PageHeader, SettingsGroup, fonts, radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 import { userService } from '../../../services/ui/user';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
@@ -17,6 +17,12 @@ type ActiveDevice = {
   last_active?: string;
   current?: boolean;
 };
+
+function iconFromPlatform(platform: string | undefined): AppIconName {
+  const value = String(platform ?? '').toLowerCase();
+  if (value === 'web' || value === 'windows' || value === 'macos') return 'laptop';
+  return 'phone';
+}
 
 export function ActiveDevicesScreen() {
   const navigation = useNavigation<any>();
@@ -55,102 +61,109 @@ export function ActiveDevicesScreen() {
     const rows = (devicesQuery.data?.devices ?? []) as ActiveDevice[];
     return Array.isArray(rows) ? rows : [];
   }, [devicesQuery.data]);
-  const currentDevices = useMemo(() => devices.filter((device) => device.current), [devices]);
-  const otherDevices = useMemo(() => devices.filter((device) => !device.current), [devices]);
-  const activeCount = devices.length;
+  const currentDevices = devices.filter((device) => device.current);
+  const otherDevices = devices.filter((device) => !device.current);
   const isBusy = revokeMutation.isPending || revokeAllMutation.isPending;
 
-  const handleSignOut = (deviceId: string | number) => {
-    Alert.alert('Sign out device', 'This device will be signed out from your account.', [
+  const handleSignOut = (device: ActiveDevice) => {
+    Alert.alert('Sign out this device?', `${device.name ?? 'This device'} will need to log in again.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => revokeMutation.mutate(deviceId) },
+      { text: 'Sign out', style: 'destructive', onPress: () => revokeMutation.mutate(device.id) },
     ]);
   };
 
   const handleSignOutAll = () => {
-    Alert.alert('Sign out all devices', 'This will sign you out from all devices except this one.', [
+    Alert.alert('Sign out other devices?', 'Every device except this phone will need to log in again.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => revokeAllMutation.mutate() },
     ]);
   };
 
+  const renderDevice = (device: ActiveDevice, current: boolean) => (
+    <View key={String(device.id)} style={styles.device}>
+      <View style={[styles.deviceIcon, current && styles.deviceIconCurrent]}>
+        <AppIcon name={iconFromPlatform(device.platform)} size={20} color={current ? colors.white : colors.primary} />
+      </View>
+      <View style={styles.deviceText}>
+        <Text style={styles.deviceName} numberOfLines={1}>
+          {device.name ?? (current ? 'This device' : 'Unknown device')}
+        </Text>
+        <Text style={styles.deviceMeta} numberOfLines={1}>
+          {[device.location ?? 'Unknown location', current ? 'Active now' : device.last_active].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+      {current ? (
+        <View style={styles.currentTag}>
+          <Text style={styles.currentText}>This phone</Text>
+        </View>
+      ) : (
+        <Pressable
+          style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed, isBusy && styles.disabled]}
+          onPress={() => handleSignOut(device)}
+          disabled={isBusy}
+          accessibilityRole="button"
+          accessibilityLabel={`Sign out ${device.name ?? 'device'}`}
+        >
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Active Devices" subtitle={`${activeCount} devices signed in`} onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <PageHeader title="Active devices" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Text style={styles.intro}>
+          {devices.length ? `${devices.length} ${devices.length === 1 ? 'device is' : 'devices are'} signed in to your account.` : 'Devices signed in to your account.'}
+        </Text>
+
         {devicesQuery.isLoading ? (
-          <Card>
-            <Text style={styles.loadingText}>Loading active devices...</Text>
-          </Card>
-        ) : null}
+          <View style={styles.loading}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : (
+          <>
+            <SettingsGroup title="This device">
+              {currentDevices.length ? (
+                currentDevices.map((device) => renderDevice(device, true))
+              ) : (
+                <Text style={styles.empty}>We couldn't identify this device.</Text>
+              )}
+            </SettingsGroup>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Current Session</Text>
-          {currentDevices.length > 0 ? (
-            currentDevices.map((device) => (
-              <View key={String(device.id)} style={styles.deviceCard}>
-                <View style={styles.deviceHeader}>
-                  <View style={styles.deviceIcon}>
-                    <Ionicons name={iconFromPlatform(device.platform, true)} size={18} color={colors.primary} />
-                  </View>
-                  <View style={styles.deviceInfo}>
-                    <Text style={styles.deviceName}>{device.name ?? 'Current Device'}</Text>
-                    <Text style={styles.deviceMeta}>{device.location ?? 'Unknown location'}</Text>
-                  </View>
-                  <View style={styles.currentBadge}>
-                    <Ionicons name="checkmark-circle" size={12} color={colors.success} />
-                    <Text style={styles.currentText}>Current</Text>
-                  </View>
-                </View>
-                <Text style={styles.deviceStatus}>{device.last_active ?? 'Active now'}</Text>
-              </View>
-            ))
-          ) : (
-            <Text style={styles.emptyText}>No current session found.</Text>
-          )}
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Other Devices</Text>
-          {otherDevices.length > 0 ? (
-            otherDevices.map((device) => (
-              <ListItem
-                key={String(device.id)}
-                title={device.name ?? 'Unknown Device'}
-                subtitle={`${device.location ?? 'Unknown location'} - ${device.last_active ?? 'Unknown'}`}
-                left={<Ionicons name={iconFromPlatform(device.platform, false)} size={18} color={colors.primary} />}
-                right={
-                  <Pressable
-                    style={[styles.signOutButton, isBusy && styles.signOutButtonDisabled]}
-                    onPress={() => handleSignOut(device.id)}
-                    disabled={isBusy}
-                  >
-                    <Text style={styles.signOutText}>Sign out</Text>
-                  </Pressable>
-                }
-              />
-            ))
-          ) : (
-            <Text style={styles.emptyText}>No other active devices.</Text>
-          )}
-        </Card>
-
-        <Button
-          label={revokeAllMutation.isPending ? 'Signing out...' : 'Sign out all devices'}
-          variant="secondary"
-          onPress={handleSignOutAll}
-          disabled={isBusy || otherDevices.length === 0}
-        />
+            <SettingsGroup title="Other devices" footer="Don't recognise a device? Sign it out, then change your PIN in Security.">
+              {otherDevices.length ? (
+                otherDevices.map((device) => renderDevice(device, false))
+              ) : (
+                <Text style={styles.empty}>No other devices are signed in.</Text>
+              )}
+            </SettingsGroup>
+          </>
+        )}
       </ScrollView>
+
+      {otherDevices.length > 0 ? (
+        <View style={styles.footer}>
+          <Pressable
+            style={({ pressed }) => [styles.allButton, pressed && styles.pressed, isBusy && styles.disabled]}
+            onPress={handleSignOutAll}
+            disabled={isBusy}
+            accessibilityRole="button"
+          >
+            {revokeAllMutation.isPending ? (
+              <ActivityIndicator color={colors.danger} />
+            ) : (
+              <>
+                <AppIcon name="logOut" size={18} color={colors.danger} weight="bold" />
+                <Text style={styles.allText}>Sign out all other devices</Text>
+              </>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
-}
-
-function iconFromPlatform(platform: string | undefined, preferPhone: boolean) {
-  const value = String(platform ?? '').toLowerCase();
-  if (value === 'ios' || value === 'android') return 'phone-portrait-outline';
-  if (value === 'web' || value === 'windows' || value === 'macos') return 'laptop-outline';
-  return preferPhone ? 'phone-portrait-outline' : 'hardware-chip-outline';
 }
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
@@ -162,94 +175,108 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.xl,
     },
-    sectionTitle: {
-      fontFamily: fonts.bold,
+    pressed: {
+      opacity: 0.8,
+    },
+    disabled: {
+      opacity: 0.5,
+    },
+    intro: {
+      marginTop: spacing.xs,
+      marginHorizontal: spacing.xs,
       fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    loadingText: {
+      lineHeight: 20,
       fontFamily: fonts.regular,
-      fontSize: 12,
       color: colors.body,
     },
-    emptyText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-      marginBottom: spacing.s,
+    loading: {
+      marginTop: spacing.xl,
+      alignItems: 'center',
     },
-    deviceCard: {
-      padding: spacing.m,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      backgroundColor: isDark ? colors.surface : colors.surfaceAlt,
-    },
-    deviceHeader: {
+    device: {
+      minHeight: 68,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s,
+      gap: spacing.s + 4,
     },
     deviceIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: 12,
-      backgroundColor: isDark ? 'rgba(34,197,94,0.18)' : colors.primarySoft,
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
-    deviceInfo: {
+    deviceIconCurrent: {
+      backgroundColor: colors.primary,
+    },
+    deviceText: {
       flex: 1,
+      minWidth: 0,
     },
     deviceName: {
+      fontSize: 15,
       fontFamily: fonts.bold,
-      fontSize: 14,
       color: colors.text,
     },
     deviceMeta: {
-      marginTop: spacing.xs,
+      marginTop: 2,
+      fontSize: 12,
       fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
+      color: colors.muted,
     },
-    deviceStatus: {
-      marginTop: spacing.s,
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.success,
-    },
-    currentBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 4,
-      borderRadius: 999,
-      backgroundColor: isDark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.12)',
+    currentTag: {
+      paddingHorizontal: 8,
+      height: 24,
+      borderRadius: 12,
+      justifyContent: 'center',
+      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
     },
     currentText: {
-      fontFamily: fonts.bold,
       fontSize: 11,
+      fontFamily: fonts.bold,
       color: colors.success,
     },
     signOutButton: {
-      paddingHorizontal: spacing.s,
-      paddingVertical: 4,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      backgroundColor: isDark ? colors.surface : colors.surfaceAlt,
-    },
-    signOutButtonDisabled: {
-      opacity: 0.6,
+      paddingHorizontal: spacing.s + 4,
+      height: 32,
+      borderRadius: radius.max,
+      justifyContent: 'center',
+      backgroundColor: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC',
     },
     signOutText: {
+      fontSize: 12,
       fontFamily: fonts.bold,
-      fontSize: 11,
+      color: colors.danger,
+    },
+    empty: {
+      paddingVertical: spacing.m,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.s,
+    },
+    allButton: {
+      height: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.s,
+      borderRadius: radius.max,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    allText: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
       color: colors.danger,
     },
   });

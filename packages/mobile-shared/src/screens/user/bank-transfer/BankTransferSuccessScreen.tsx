@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Button,
@@ -98,7 +98,7 @@ export function BankTransferSuccessScreen() {
       <TopBar title="Bank Transfer" subtitle="Submitted" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconWrap}>
-          <Ionicons name="time-outline" size={52} color={colors.warning} />
+          <AppIcon ionicon="time-outline" size={52} color={colors.warning} />
         </View>
         <Text style={styles.title}>Transfer Submitted</Text>
         <Text style={styles.subtitle}>
@@ -139,7 +139,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       width: 96,
       height: 96,
       borderRadius: 48,
-      backgroundColor: isDark ? 'rgba(225,179,90,0.18)' : 'rgba(200,142,47,0.12)',
+      backgroundColor: isDark ? 'rgba(251, 191, 36, 0.18)' : 'rgba(180, 83, 9, 0.12)',
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: spacing.m,

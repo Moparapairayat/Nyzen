@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { Card, Chip, TopBar, fonts, spacing } from '../../../components/ui';
@@ -15,12 +15,12 @@ type TransferItem = Record<string, any>;
 function statusTone(status: string, colors: any) {
   const normalized = status.trim().toLowerCase();
   if (normalized.includes('fail') || normalized.includes('reject')) {
-    return { text: colors.danger, bg: 'rgba(228,88,88,0.12)' };
+    return { text: colors.danger, bg: 'rgba(220, 38, 38, 0.12)' };
   }
   if (normalized.includes('pending') || normalized.includes('process')) {
-    return { text: colors.warning, bg: 'rgba(200,142,47,0.12)' };
+    return { text: colors.warning, bg: 'rgba(180, 83, 9, 0.12)' };
   }
-  return { text: colors.success, bg: 'rgba(43,182,115,0.12)' };
+  return { text: colors.success, bg: 'rgba(21, 128, 61, 0.12)' };
 }
 
 export function BankTransferHistoryScreen() {
@@ -172,21 +172,21 @@ export function BankTransferHistoryScreen() {
                 </View>
 
                 <View style={styles.infoRow}>
-                  <Ionicons name="arrow-forward-outline" size={14} color={colors.body} />
+                  <AppIcon ionicon="arrow-forward-outline" size={14} color={colors.body} />
                   <Text style={styles.infoText}>
                     Recipient gets {formatCurrencyAmount(transfer.recipient_gets ?? transfer.payout_amount ?? transfer.amount ?? 0, payoutCurrency as any)}
                   </Text>
                 </View>
 
                 <View style={styles.infoRow}>
-                  <Ionicons name="time-outline" size={14} color={colors.body} />
+                  <AppIcon ionicon="time-outline" size={14} color={colors.body} />
                   <Text style={styles.infoText}>
                     {activeStep?.label ?? 'Submitted'}{activeStep?.description ? ` | ${activeStep.description}` : ''}
                   </Text>
                 </View>
 
                 <View style={styles.infoRow}>
-                  <Ionicons name="git-branch-outline" size={14} color={colors.body} />
+                  <AppIcon ionicon="git-branch-outline" size={14} color={colors.body} />
                   <Text style={styles.infoText}>
                     {transfer.transfer_type_label ?? 'Standard'} | {transfer.settlement_eta ?? 'Manual processing queue'}
                   </Text>

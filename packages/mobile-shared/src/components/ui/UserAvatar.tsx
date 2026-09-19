@@ -36,7 +36,30 @@ type UserAvatarProps = {
   imageStyle?: StyleProp<ImageStyle>;
   textStyle?: StyleProp<TextStyle>;
   fallbackSource?: ImageSourcePropType;
+  /** Show tinted initials instead of the generic avatar image when there is no photo. */
+  preferInitials?: boolean;
 };
+
+// Soft background / strong text pairs for initials, picked per name so the
+// same person always gets the same colour.
+const INITIALS_TONES = [
+  { light: ['#E0F2EE', '#00695D'], dark: ['rgba(20,184,160,0.18)', '#5EDCC4'] },
+  { light: ['#FBF1DC', '#8A5A00'], dark: ['rgba(240,198,116,0.18)', '#F0C674'] },
+  { light: ['#E3ECFF', '#1D4ED8'], dark: ['rgba(96,165,250,0.18)', '#93C5FD'] },
+  { light: ['#FDE7EF', '#B4235A'], dark: ['rgba(244,114,182,0.18)', '#F9A8D4'] },
+  { light: ['#F0F7F6', '#17645A'], dark: ['rgba(78, 236, 215, 0.18)', '#CCE6E2'] },
+  { light: ['#E6F6EA', '#166534'], dark: ['rgba(74,222,128,0.18)', '#86EFAC'] },
+];
+
+function toneForName(name: string, isDark: boolean): { background: string; text: string } {
+  let hash = 0;
+  for (let index = 0; index < name.length; index += 1) {
+    hash = (hash * 31 + name.charCodeAt(index)) >>> 0;
+  }
+  const tone = INITIALS_TONES[hash % INITIALS_TONES.length];
+  const [background, text] = isDark ? tone.dark : tone.light;
+  return { background, text };
+}
 
 const invalidValues = new Set(['', 'null', 'undefined', 'none', 'n/a', 'na']);
 
@@ -167,6 +190,7 @@ export function UserAvatar({
   imageStyle,
   textStyle,
   fallbackSource = userImages.profileAvatarDefault,
+  preferInitials = false,
 }: UserAvatarProps) {
   const { colors, isDark } = useTheme();
   const resolvedName = useMemo(() => resolveName(user, name), [name, user]);
@@ -181,7 +205,9 @@ export function UserAvatar({
 
   const resolvedImageSize = Math.max(12, Math.round(imageSize ?? size * 0.72));
   const canUseRemote = Boolean(remoteUri) && !remoteFailed;
-  const canUseFallback = !canUseRemote && !fallbackFailed;
+  const canUseFallback = !canUseRemote && !preferInitials && !fallbackFailed;
+  const initialsTone = useMemo(() => toneForName(resolvedName, isDark), [resolvedName, isDark]);
+  const showsInitials = !canUseRemote && !canUseFallback;
 
   return (
     <View
@@ -191,8 +217,13 @@ export function UserAvatar({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : colors.surfaceAlt,
-          borderColor: isDark ? colors.borderLight : colors.border,
+          backgroundColor:
+            showsInitials && preferInitials
+              ? initialsTone.background
+              : isDark
+                ? 'rgba(255,255,255,0.08)'
+                : colors.surfaceAlt,
+          borderColor: showsInitials && preferInitials ? 'transparent' : isDark ? colors.borderLight : colors.border,
         },
         style,
       ]}
@@ -215,7 +246,10 @@ export function UserAvatar({
         <Text
           style={[
             styles.initials,
-            { color: colors.text, fontSize: Math.max(12, Math.round(size * 0.34)) },
+            {
+              color: preferInitials ? initialsTone.text : colors.text,
+              fontSize: Math.max(12, Math.round(size * 0.34)),
+            },
             textStyle,
           ]}
           numberOfLines={1}

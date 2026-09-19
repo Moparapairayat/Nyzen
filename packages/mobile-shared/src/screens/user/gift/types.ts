@@ -165,9 +165,9 @@ export function brandGradient(seed?: string | null): [string, string] {
   const value = String(seed ?? '').trim().toLowerCase();
   if (value.includes('amazon')) return ['#F59E0B', '#F97316'];
   if (value.includes('apple')) return ['#111827', '#4B5563'];
-  if (value.includes('google')) return ['#2563EB', '#7C3AED'];
+  if (value.includes('google')) return ['#2563EB', '#169886'];
   if (value.includes('steam')) return ['#0F172A', '#1D4ED8'];
   if (value.includes('spotify')) return ['#16A34A', '#22C55E'];
   if (value.includes('netflix')) return ['#B91C1C', '#DC2626'];
-  return ['#5B2EFF', '#7C3AED'];
+  return ['#11A28F', '#169886'];
 }

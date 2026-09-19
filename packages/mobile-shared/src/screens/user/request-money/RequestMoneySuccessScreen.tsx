@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, ReceiptActions, SuccessDetailsCard, TopBar, fonts, spacing } from '../../../components/ui';
@@ -63,7 +63,7 @@ export function RequestMoneySuccessScreen() {
       : {
           accent: colors.primary,
           icon: 'paper-plane',
-          badgeBg: isDark ? 'rgba(124,58,237,0.18)' : 'rgba(124,58,237,0.14)',
+          badgeBg: isDark ? 'rgba(22, 152, 134, 0.18)' : 'rgba(22, 152, 134, 0.14)',
           gradient: gradients.brand,
         };
 
@@ -112,7 +112,7 @@ export function RequestMoneySuccessScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <LinearGradient colors={statusTone.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
           <View style={styles.heroIconWrap}>
-            <Ionicons name={statusTone.icon as any} size={38} color={colors.white} />
+            <AppIcon ionicon={statusTone.icon as any} size={38} color={colors.white} />
           </View>
           <Text style={styles.heroEyebrow}>{isApproved ? 'REQUEST SETTLED' : isRejected ? 'REQUEST CLOSED' : 'REQUEST SENT'}</Text>
           <Text style={styles.heroTitle}>{title}</Text>
@@ -147,7 +147,7 @@ export function RequestMoneySuccessScreen() {
           {timeline.map((item, index) => (
             <View key={item} style={[styles.timelineRow, index === timeline.length - 1 && styles.timelineRowLast]}>
               <View style={styles.timelineDot}>
-                <Ionicons name="checkmark" size={12} color={colors.white} />
+                <AppIcon ionicon="checkmark" size={12} color={colors.white} />
               </View>
               <Text style={styles.timelineText}>{item}</Text>
             </View>

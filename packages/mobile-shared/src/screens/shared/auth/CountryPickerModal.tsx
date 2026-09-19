@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { fonts, radius, spacing, type ThemeColors } from '../../../components/ui';
 import type { Country } from '../../../services/ui/types';
 import { getCountryFlag } from '../../../data/countryDirectory';
@@ -56,7 +56,7 @@ const CountryRow = memo(function CountryRow({
         </Text>
         <Text style={styles.countryDial}>{item.dial_code}</Text>
       </View>
-      {isActive ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
+      {isActive ? <AppIcon ionicon="checkmark-circle" size={18} color={colors.primary} /> : null}
     </Pressable>
   );
 });

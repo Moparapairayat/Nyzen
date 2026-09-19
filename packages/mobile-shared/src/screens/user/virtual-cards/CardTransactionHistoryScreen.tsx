@@ -1,53 +1,59 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
-import { Button, Card, Chip, Input, ListItem, StatCard, TopBar, fonts, spacing } from '../../../components/ui';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { fonts, radius, spacing } from '../../../components/ui';
 import { extractApiErrorMessage, extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
-import { formatCurrencyAmount, formatSignedAmount, getActiveCurrency } from '../../../services/currencyStore';
+import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
+import { TransactionRow, parseTxDate, txDayLabel } from '../transactions/TransactionRow';
 
 type CardTransaction = {
   id: string;
   cardId: string;
   cardName: string;
   merchant: string;
-  time: string;
+  createdAt?: string;
   amount: number;
+  currency: string;
   type: 'debit' | 'credit';
   icon: string;
   status?: string;
   note?: string;
 };
 
-const statusFilters = ['All', 'Debit', 'Credit'];
-const dateFilters = ['All Time', 'This Month', 'Last Month'];
+type DirectionFilter = 'all' | 'debit' | 'credit';
+type DateFilter = 'all' | 'this' | 'last';
+
+const DIRECTION_FILTERS: Array<{ key: DirectionFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'debit', label: 'Spent' },
+  { key: 'credit', label: 'Added' },
+];
+
+const DATE_FILTERS: Array<{ key: DateFilter; label: string }> = [
+  { key: 'all', label: 'All time' },
+  { key: 'this', label: 'This month' },
+  { key: 'last', label: 'Last month' },
+];
 
 function getTransactionIcon(type: string, merchant: string) {
   const normalizedType = type.toLowerCase();
   const normalizedMerchant = merchant.toLowerCase();
-  if (normalizedType.includes('topup') || normalizedMerchant.includes('top up')) return 'add-circle-outline';
+  if (normalizedType.includes('top') || normalizedMerchant.includes('top up')) return 'add-circle-outline';
+  if (normalizedType.includes('withdraw') || normalizedMerchant.includes('withdraw')) return 'download-outline';
   if (normalizedMerchant.includes('cafe') || normalizedMerchant.includes('restaurant')) return 'cafe-outline';
-  if (normalizedMerchant.includes('transport') || normalizedMerchant.includes('metro')) return 'train-outline';
-  if (normalizedMerchant.includes('hotel') || normalizedMerchant.includes('travel')) return 'bed-outline';
+  if (normalizedMerchant.includes('transport') || normalizedMerchant.includes('uber') || normalizedMerchant.includes('metro')) {
+    return 'car-outline';
+  }
+  if (normalizedMerchant.includes('hotel') || normalizedMerchant.includes('travel') || normalizedMerchant.includes('booking')) {
+    return 'bed-outline';
+  }
   return 'card-outline';
-}
-
-function formatTimestamp(value: unknown) {
-  const text = String(value ?? '').trim();
-  if (!text) return '-';
-  const date = new Date(text);
-  if (Number.isNaN(date.getTime())) return text;
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
 }
 
 export function CardTransactionHistoryScreen() {
@@ -55,17 +61,18 @@ export function CardTransactionHistoryScreen() {
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  const activeCurrency = getActiveCurrency();
 
   const routeCardId = String(route.params?.cardId ?? '').trim();
   const routeCardName = String(route.params?.cardName ?? '').trim();
 
-  const [selectedCard, setSelectedCard] = useState(routeCardName || 'All Cards');
-  const [selectedStatus, setSelectedStatus] = useState(statusFilters[0]);
-  const [selectedDate, setSelectedDate] = useState(dateFilters[0]);
+  const [selectedCard, setSelectedCard] = useState(routeCardName || 'All cards');
+  const [direction, setDirection] = useState<DirectionFilter>('all');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [searchText, setSearchText] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSyncingProvider, setIsSyncingProvider] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -75,97 +82,80 @@ export function CardTransactionHistoryScreen() {
 
   const dateRange = useMemo(() => {
     const now = new Date();
-    if (selectedDate === 'This Month') {
+    if (dateFilter === 'this') {
       const from = new Date(now.getFullYear(), now.getMonth(), 1);
       const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
       return { from: from.toISOString(), to: to.toISOString() };
     }
-    if (selectedDate === 'Last Month') {
+    if (dateFilter === 'last') {
       const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const to = new Date(now.getFullYear(), now.getMonth(), 0);
       return { from: from.toISOString(), to: to.toISOString() };
     }
     return { from: undefined, to: undefined };
-  }, [selectedDate]);
+  }, [dateFilter]);
 
-  const loadTransactions = useCallback(async (nextPage = 1, append = false) => {
-    if (append) {
-      setIsLoadingMore(true);
-    } else {
-      setIsLoading(true);
-      setErrorText(null);
-    }
-    try {
-      const response = await userService.getVirtualCardTransactions({
-        card_id: routeCardId || undefined,
-        page: nextPage,
-        limit: 50,
-        direction:
-          selectedStatus === 'Debit'
-            ? 'debit'
-            : selectedStatus === 'Credit'
-              ? 'credit'
-              : undefined,
-        from: dateRange.from,
-        to: dateRange.to,
-      });
-      const rows = Array.isArray(response?.transactions) ? response.transactions : [];
-      const mapped: CardTransaction[] = rows.map((row: any) => {
-        const direction = String(row?.direction ?? '').toLowerCase();
-        const baseAmount = Number(row?.amount ?? 0);
-        const amount = direction === 'credit' ? Math.abs(baseAmount) : -Math.abs(baseAmount);
-        const type = amount >= 0 ? 'credit' : 'debit';
-        const cardName = String(
-          row?.card?.name ?? row?.card_name ?? row?.card_id ?? routeCardName ?? 'Virtual Card',
-        );
-        const merchant = String(
-          row?.merchant ?? row?.note ?? row?.transaction_id ?? row?.provider_ref ?? 'Card activity',
-        );
-        const typeText = String(row?.type ?? 'transaction');
-        return {
-          id: String(row?.transaction_id ?? row?.id ?? row?.provider_ref ?? Math.random().toString(36)),
-          cardId: String(row?.card_id ?? row?.card?.card_id ?? row?.card?.id ?? ''),
-          cardName,
-          merchant,
-          time: formatTimestamp(row?.created_at ?? row?.created_at_diff),
-          amount,
-          type,
-          icon: getTransactionIcon(typeText, merchant),
-          status: row?.status ? String(row.status) : undefined,
-          note: row?.note ? String(row.note) : undefined,
-        };
-      });
-      const pagination = response?.pagination ?? {};
-      const responsePage = Number(pagination?.page ?? nextPage ?? 1);
-      const responseTotalPages = Math.max(1, Number(pagination?.total_pages ?? 1));
-
-      setPage(responsePage);
-      setTotalPages(responseTotalPages);
-      setTransactions((prev) => {
-        if (!append) return mapped;
-        const merged = [...prev, ...mapped];
-        const seen = new Set<string>();
-        return merged.filter((item) => {
-          if (seen.has(item.id)) return false;
-          seen.add(item.id);
-          return true;
-        });
-      });
-    } catch (error) {
-      setErrorText(extractCardApiErrorMessage(error, 'transactions'));
-      if (!append) {
-        setTransactions([]);
-        setPage(1);
-        setTotalPages(1);
-      }
-    } finally {
+  const loadTransactions = useCallback(
+    async (nextPage = 1, append = false) => {
       if (append) {
-        setIsLoadingMore(false);
+        setIsLoadingMore(true);
       } else {
-        setIsLoading(false);
+        setIsLoading(true);
+        setErrorText(null);
       }
-    }
-  }, [dateRange.from, dateRange.to, routeCardId, routeCardName, selectedStatus]);
+      try {
+        const response = await userService.getVirtualCardTransactions({
+          card_id: routeCardId || undefined,
+          page: nextPage,
+          limit: 50,
+          direction: direction === 'all' ? undefined : direction,
+          from: dateRange.from,
+          to: dateRange.to,
+        });
+        const rows = Array.isArray(response?.transactions) ? response.transactions : [];
+        const mapped: CardTransaction[] = rows.map((row: any) => {
+          const credit = String(row?.direction ?? '').toLowerCase() === 'credit';
+          const merchant = String(row?.merchant ?? row?.note ?? row?.transaction_id ?? row?.provider_ref ?? 'Card activity');
+          return {
+            id: String(row?.transaction_id ?? row?.id ?? row?.provider_ref ?? Math.random().toString(36)),
+            cardId: String(row?.card_id ?? row?.card?.card_id ?? row?.card?.id ?? ''),
+            cardName: String(row?.card?.name ?? row?.card_name ?? routeCardName ?? 'Virtual card') || 'Virtual card',
+            merchant,
+            createdAt: String(row?.created_at ?? row?.occurred_at ?? '').trim() || undefined,
+            amount: Math.abs(Number(row?.amount ?? 0)),
+            currency: String(row?.currency ?? 'USD').toUpperCase(),
+            type: credit ? 'credit' : 'debit',
+            icon: getTransactionIcon(String(row?.type ?? 'transaction'), merchant),
+            status: row?.status ? String(row.status) : undefined,
+            note: row?.note ? String(row.note) : undefined,
+          };
+        });
+        const pagination = response?.pagination ?? {};
+        setPage(Number(pagination?.page ?? nextPage ?? 1));
+        setTotalPages(Math.max(1, Number(pagination?.total_pages ?? 1)));
+        setTransactions((previous) => {
+          if (!append) return mapped;
+          const seen = new Set<string>();
+          return [...previous, ...mapped].filter((item) => {
+            if (seen.has(item.id)) return false;
+            seen.add(item.id);
+            return true;
+          });
+        });
+      } catch (error) {
+        setErrorText(extractCardApiErrorMessage(error, 'transactions'));
+        if (!append) {
+          setTransactions([]);
+          setPage(1);
+          setTotalPages(1);
+        }
+      } finally {
+        if (append) setIsLoadingMore(false);
+        else setIsLoading(false);
+      }
+    },
+    [dateRange.from, dateRange.to, direction, routeCardId, routeCardName],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -175,11 +165,11 @@ export function CardTransactionHistoryScreen() {
 
   const cardNames = useMemo(() => {
     const names = Array.from(new Set(transactions.map((item) => item.cardName).filter(Boolean)));
-    return ['All Cards', ...names];
+    return ['All cards', ...names];
   }, [transactions]);
 
   const selectedCardId = useMemo(() => {
-    if (selectedCard === 'All Cards') return routeCardId || undefined;
+    if (selectedCard === 'All cards') return routeCardId || undefined;
     const match = transactions.find((item) => item.cardName === selectedCard);
     return match?.cardId || routeCardId || undefined;
   }, [routeCardId, selectedCard, transactions]);
@@ -187,25 +177,32 @@ export function CardTransactionHistoryScreen() {
   const filteredTransactions = useMemo(() => {
     const term = searchText.trim().toLowerCase();
     return transactions.filter((item) => {
-      if (selectedCard !== 'All Cards' && item.cardName !== selectedCard) return false;
-      if (selectedStatus === 'Debit' && item.type !== 'debit') return false;
-      if (selectedStatus === 'Credit' && item.type !== 'credit') return false;
+      if (selectedCard !== 'All cards' && item.cardName !== selectedCard) return false;
+      if (direction !== 'all' && item.type !== direction) return false;
       if (term) {
-        const haystack = `${item.id} ${item.cardName} ${item.merchant} ${item.time}`.toLowerCase();
+        const haystack = `${item.id} ${item.cardName} ${item.merchant} ${item.note ?? ''}`.toLowerCase();
         if (!haystack.includes(term)) return false;
       }
       return true;
     });
-  }, [searchText, selectedCard, selectedStatus, transactions]);
+  }, [direction, searchText, selectedCard, transactions]);
 
+  const currency = filteredTransactions[0]?.currency ?? transactions[0]?.currency ?? 'USD';
   const totals = useMemo(() => {
-    const credit = filteredTransactions
-      .filter((item) => item.amount > 0)
-      .reduce((sum, item) => sum + item.amount, 0);
-    const debit = filteredTransactions
-      .filter((item) => item.amount < 0)
-      .reduce((sum, item) => sum + Math.abs(item.amount), 0);
-    return { credit, debit };
+    const added = filteredTransactions.filter((item) => item.type === 'credit').reduce((sum, item) => sum + item.amount, 0);
+    const spent = filteredTransactions.filter((item) => item.type === 'debit').reduce((sum, item) => sum + item.amount, 0);
+    return { added, spent };
+  }, [filteredTransactions]);
+
+  const dayGroups = useMemo(() => {
+    const groups: Array<{ title: string; items: CardTransaction[] }> = [];
+    filteredTransactions.forEach((item) => {
+      const label = txDayLabel(parseTxDate(item.createdAt));
+      const last = groups[groups.length - 1];
+      if (last && last.title === label) last.items.push(item);
+      else groups.push({ title: label, items: [item] });
+    });
+    return groups;
   }, [filteredTransactions]);
 
   const handleDownloadStatement = useCallback(async () => {
@@ -213,12 +210,7 @@ export function CardTransactionHistoryScreen() {
     try {
       const response = await userService.exportVirtualCardTransactions({
         card_id: selectedCardId || undefined,
-        direction:
-          selectedStatus === 'Debit'
-            ? 'debit'
-            : selectedStatus === 'Credit'
-              ? 'credit'
-              : undefined,
+        direction: direction === 'all' ? undefined : direction,
         search: searchText.trim() || undefined,
         from: dateRange.from,
         to: dateRange.to,
@@ -227,9 +219,7 @@ export function CardTransactionHistoryScreen() {
       });
 
       const base64 = String(response?.content_base64 ?? '').trim();
-      if (!base64) {
-        throw new Error('Statement content is empty.');
-      }
+      if (!base64) throw new Error('Statement content is empty.');
 
       const rawFilename = String(response?.filename ?? `virtual-card-transactions-${Date.now()}.csv`);
       const safeFilename = rawFilename.replace(/[^a-z0-9._-]/gi, '_').toLowerCase();
@@ -240,162 +230,245 @@ export function CardTransactionHistoryScreen() {
         encoding: (FileSystem as any).EncodingType?.Base64 ?? ('base64' as any),
       });
 
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
+      if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: String(response?.mime_type ?? 'text/csv'),
-          dialogTitle: 'Virtual card statement',
+          dialogTitle: 'Card statement',
           UTI: '.csv',
         });
         return;
       }
-
       Alert.alert('Statement ready', `Saved at:\n${fileUri}`);
     } catch (error) {
       Alert.alert('Download failed', extractApiErrorMessage(error, 'Unable to export statement.'));
     } finally {
       setIsDownloading(false);
     }
-  }, [dateRange.from, dateRange.to, searchText, selectedCardId, selectedStatus]);
+  }, [dateRange.from, dateRange.to, direction, searchText, selectedCardId]);
 
-  const handleProviderSync = useCallback(async () => {
-    if (!selectedCardId || isSyncingProvider) {
-      return;
-    }
-
-    setIsSyncingProvider(true);
+  // Asks the card provider for anything newer before reloading the list.
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
     try {
-      await userService.refreshVirtualCard(selectedCardId, { sync_transactions: true });
-      await loadTransactions(1, false);
+      if (selectedCardId) {
+        setIsSyncingProvider(true);
+        await userService.refreshVirtualCard(selectedCardId, { sync_transactions: true });
+      }
     } catch (error) {
       Alert.alert('Sync failed', extractCardApiErrorMessage(error, 'sync'));
     } finally {
       setIsSyncingProvider(false);
+      await loadTransactions(1, false);
+      setRefreshing(false);
     }
-  }, [isSyncingProvider, loadTransactions, selectedCardId]);
+  }, [loadTransactions, selectedCardId]);
+
+  const filtered = direction !== 'all' || dateFilter !== 'all' || Boolean(searchText.trim()) || selectedCard !== (routeCardName || 'All cards');
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Card Transactions" subtitle="Track card spending" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {errorText ? (
-          <Card style={styles.errorCard}>
-            <Text style={styles.errorText}>{errorText}</Text>
-            <Button label="Retry" variant="secondary" onPress={() => void loadTransactions()} />
-          </Card>
-        ) : null}
+      <View style={styles.header}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={6}
+        >
+          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+        <View style={styles.headerTitleWrap}>
+          <Text style={styles.headerTitle}>Card activity</Text>
+          {routeCardName ? (
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {routeCardName}
+            </Text>
+          ) : null}
+        </View>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => void handleDownloadStatement()}
+          disabled={isDownloading}
+          accessibilityRole="button"
+          accessibilityLabel="Download statement"
+          hitSlop={6}
+        >
+          {isDownloading ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <AppIcon name="download" size={20} color={colors.text} weight="regular" />
+          )}
+        </Pressable>
+      </View>
 
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryHeader}>
-            <View>
-              <Text style={styles.summaryTitle}>Total Spent</Text>
-              <Text style={styles.summaryValue}>{formatCurrencyAmount(totals.debit, activeCurrency)}</Text>
-              <Text style={styles.summarySubtitle}>
-                {isLoading ? 'Syncing...' : `${filteredTransactions.length} transactions`}
-              </Text>
-            </View>
-            <View style={styles.summaryIcon}>
-              <Ionicons name="card-outline" size={18} color={colors.primary} />
-            </View>
-          </View>
-          <View style={styles.statsRow}>
-            <StatCard label="Credits" value={formatCurrencyAmount(totals.credit, activeCurrency)} />
-            <StatCard label="Debits" value={formatCurrencyAmount(totals.debit, activeCurrency)} />
-          </View>
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Search</Text>
-          <Input
-            label="Merchant or ID"
-            placeholder="Search by merchant or transaction ID"
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} tintColor={colors.primary} colors={[colors.primary]} />
+        }
+      >
+        <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
+          <AppIcon name="search" size={20} color={searchFocused ? colors.primary : colors.muted} weight="regular" />
+          <TextInput
+            style={styles.searchInput}
             value={searchText}
             onChangeText={setSearchText}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder="Search merchant or ID"
+            placeholderTextColor={colors.muted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
           />
-          <Text style={styles.sectionLabel}>Card</Text>
-          <View style={styles.chipRow}>
-            {cardNames.map((item) => (
-              <Chip key={item} label={item} selected={selectedCard === item} onPress={() => setSelectedCard(item)} />
-            ))}
-          </View>
-          <Text style={styles.sectionLabel}>Status</Text>
-          <View style={styles.chipRow}>
-            {statusFilters.map((item) => (
-              <Chip key={item} label={item} selected={selectedStatus === item} onPress={() => setSelectedStatus(item)} />
-            ))}
-          </View>
-          <Text style={styles.sectionLabel}>Date Range</Text>
-          <View style={styles.chipRow}>
-            {dateFilters.map((item) => (
-              <Chip key={item} label={item} selected={selectedDate === item} onPress={() => setSelectedDate(item)} />
-            ))}
-          </View>
-        </Card>
-
-        <Card>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Recent Activity</Text>
-            <View style={styles.sectionActions}>
-              <Pressable onPress={() => void loadTransactions()}>
-                <Text style={styles.link}>Refresh</Text>
-              </Pressable>
-              {selectedCardId ? (
-                <Pressable disabled={isSyncingProvider} onPress={() => void handleProviderSync()}>
-                  <Text style={styles.link}>
-                    {isSyncingProvider ? 'Syncing...' : 'Sync'}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
-          {filteredTransactions.length === 0 ? (
-            <Text style={styles.emptyText}>
-              {isLoading ? 'Loading transactions...' : 'No transactions found.'}
-            </Text>
-          ) : (
-            filteredTransactions.map((item) => (
-              <ListItem
-                key={item.id}
-                title={item.merchant}
-                subtitle={`${item.cardName} - ${item.time} - ${item.id}`}
-                onPress={() =>
-                  navigation.navigate('VirtualCardTransactionDetailsScreen', {
-                    transactionId: item.id,
-                    cardId: item.cardId || selectedCardId,
-                    transaction: item,
-                  })
-                }
-                left={
-                  <View style={styles.iconBubble}>
-                    <Ionicons name={item.icon as any} size={18} color={colors.primary} />
-                  </View>
-                }
-                right={
-                  <Text style={[styles.amount, item.type === 'credit' ? styles.amountPositive : styles.amountNegative]}>
-                    {formatSignedAmount(item.amount, activeCurrency)}
-                  </Text>
-                }
-              />
-            ))
-          )}
-          {page < totalPages ? (
-            <View style={styles.loadMoreWrap}>
-              <Button
-                label={isLoadingMore ? 'Loading...' : 'Load More'}
-                variant="secondary"
-                disabled={isLoadingMore}
-                onPress={() => void loadTransactions(page + 1, true)}
-              />
-            </View>
+          {searchText ? (
+            <Pressable onPress={() => setSearchText('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+              <AppIcon name="closeCircle" size={20} color={colors.muted} weight="fill" />
+            </Pressable>
           ) : null}
-        </Card>
+        </View>
 
-        <Button
-          label={isDownloading ? 'Preparing...' : 'Download Statement'}
-          variant="secondary"
-          disabled={isDownloading}
-          onPress={() => void handleDownloadStatement()}
-        />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
+          {DIRECTION_FILTERS.map((item) => {
+            const active = direction === item.key;
+            return (
+              <Pressable key={item.key} style={[styles.chip, active && styles.chipActive]} onPress={() => setDirection(item.key)}>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+          <View style={styles.chipDivider} />
+          {DATE_FILTERS.map((item) => {
+            const active = dateFilter === item.key;
+            return (
+              <Pressable key={item.key} style={[styles.chip, active && styles.chipActive]} onPress={() => setDateFilter(item.key)}>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {!routeCardId && cardNames.length > 2 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {cardNames.map((name) => {
+              const active = selectedCard === name;
+              return (
+                <Pressable key={name} style={[styles.chip, active && styles.chipSoftActive]} onPress={() => setSelectedCard(name)}>
+                  <AppIcon name="card" size={13} color={active ? colors.primary : colors.muted} />
+                  <Text style={[styles.chipText, active && { color: colors.primary }]}>{name}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryCard}>
+            <View style={styles.summaryIcon}>
+              <AppIcon name="outgoing" size={16} color={colors.text} weight="bold" />
+            </View>
+            <Text style={styles.summaryLabel}>Spent</Text>
+            <Text style={styles.summaryValue} numberOfLines={1} adjustsFontSizeToFit>
+              {formatCurrencyAmount(totals.spent, currency as any)}
+            </Text>
+          </View>
+          <View style={styles.summaryCard}>
+            <View style={[styles.summaryIcon, styles.summaryIconIn]}>
+              <AppIcon name="incoming" size={16} color={colors.success} weight="bold" />
+            </View>
+            <Text style={styles.summaryLabel}>Added</Text>
+            <Text style={styles.summaryValue} numberOfLines={1} adjustsFontSizeToFit>
+              {formatCurrencyAmount(totals.added, currency as any)}
+            </Text>
+          </View>
+        </View>
+
+        {isSyncingProvider ? <Text style={styles.syncNote}>Checking the card provider for new activity…</Text> : null}
+
+        {errorText ? (
+          <Pressable style={styles.errorBanner} onPress={() => void loadTransactions()} accessibilityRole="button">
+            <AppIcon name="alertCircle" size={18} color={colors.danger} weight="fill" />
+            <Text style={styles.errorText}>{errorText}</Text>
+            <Text style={styles.retryText}>Retry</Text>
+          </Pressable>
+        ) : null}
+
+        {isLoading && !transactions.length ? (
+          <View style={styles.listCard}>
+            {[0, 1, 2].map((item) => (
+              <View key={item} style={styles.skeletonRow}>
+                <View style={styles.skeletonIcon} />
+                <View style={styles.skeletonText}>
+                  <View style={[styles.skeletonBar, { width: '55%' }]} />
+                  <View style={[styles.skeletonBar, styles.skeletonThin, { width: '35%' }]} />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {!isLoading && !filteredTransactions.length && !errorText ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIcon}>
+              <AppIcon name={filtered ? 'search' : 'card'} size={26} color={colors.primary} />
+            </View>
+            <Text style={styles.emptyTitle}>{filtered ? 'Nothing matches' : 'No card activity yet'}</Text>
+            <Text style={styles.emptyBody}>
+              {filtered ? 'Try another search or filter.' : 'Payments and top-ups on your card will show up here.'}
+            </Text>
+          </View>
+        ) : null}
+
+        {dayGroups.map((group) => (
+          <View key={group.title}>
+            <Text style={styles.groupTitle}>{group.title}</Text>
+            <View style={styles.listCard}>
+              {group.items.map((item, index) => (
+                <View key={item.id}>
+                  {index > 0 ? <View style={styles.divider} /> : null}
+                  <TransactionRow
+                    timeStyle="clock"
+                    tx={{
+                      id: item.id,
+                      title: item.merchant,
+                      subtitle: item.note && item.note !== item.merchant ? item.note : item.cardName,
+                      createdAt: item.createdAt,
+                      amount: item.amount,
+                      currency: item.currency,
+                      direction: item.type,
+                      status: item.status,
+                      icon: item.icon,
+                    }}
+                    onPress={() =>
+                      navigation.navigate('VirtualCardTransactionDetailsScreen', {
+                        transactionId: item.id,
+                        cardId: item.cardId || selectedCardId,
+                        transaction: {
+                          ...item,
+                          time: item.createdAt,
+                          amount: item.type === 'credit' ? item.amount : -item.amount,
+                        },
+                      })
+                    }
+                  />
+                </View>
+              ))}
+            </View>
+          </View>
+        ))}
+
+        {page < totalPages ? (
+          <Pressable
+            style={styles.loadMore}
+            onPress={() => void loadTransactions(page + 1, true)}
+            disabled={isLoadingMore}
+            accessibilityRole="button"
+          >
+            {isLoadingMore ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={styles.loadMoreText}>Show more</Text>}
+          </Pressable>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -409,117 +482,252 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
-    content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
-    },
-    summaryCard: {
-      marginBottom: spacing.m,
-    },
-    summaryHeader: {
+    header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: spacing.s,
-    },
-    summaryTitle: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    summaryValue: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.bold,
-      fontSize: 20,
-      color: colors.text,
-    },
-    summarySubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.muted,
-    },
-    summaryIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    statsRow: {
-      flexDirection: 'row',
       gap: spacing.s,
-      marginTop: spacing.m,
-    },
-    sectionHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.s,
-    },
-    sectionActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 15,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    sectionLabel: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.body,
-      marginTop: spacing.s,
-      marginBottom: spacing.s,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-    },
-    link: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.primary,
-    },
-    iconBubble: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    amount: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.text,
-    },
-    amountPositive: {
-      color: colors.success,
-    },
-    amountNegative: {
-      color: colors.danger,
-    },
-    errorCard: {
-      marginBottom: spacing.m,
-      gap: spacing.s,
-    },
-    errorText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.danger,
-    },
-    emptyText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
+      paddingHorizontal: spacing.m,
       paddingVertical: spacing.s,
     },
-    loadMoreWrap: {
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    headerTitleWrap: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    headerTitle: {
+      fontSize: 17,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    headerSub: {
+      marginTop: 1,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    content: {
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.xl,
+    },
+    searchBox: {
+      marginTop: spacing.xs,
+      height: 50,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m - 2,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+    },
+    searchBoxFocused: {
+      borderColor: colors.primary,
+    },
+    searchInput: {
+      flex: 1,
+      height: '100%',
+      paddingVertical: 0,
+      fontSize: 15,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    chipRow: {
+      marginTop: spacing.s + 4,
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingRight: spacing.m,
+    },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: spacing.m,
+      height: 36,
+      borderRadius: radius.max,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    chipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    chipSoftActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    chipText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.body,
+    },
+    chipTextActive: {
+      color: colors.white,
+    },
+    chipDivider: {
+      width: 1,
+      height: 20,
+      backgroundColor: colors.border,
+    },
+    summaryRow: {
       marginTop: spacing.m,
+      flexDirection: 'row',
+      gap: spacing.s + 2,
+    },
+    summaryCard: {
+      flex: 1,
+      padding: spacing.s + 6,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    summaryIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+    },
+    summaryIconIn: {
+      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
+    },
+    summaryLabel: {
+      marginTop: spacing.s,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    summaryValue: {
+      marginTop: 2,
+      fontSize: 18,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    syncNote: {
+      marginTop: spacing.s + 4,
+      textAlign: 'center',
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    errorBanner: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      padding: spacing.m,
+      borderRadius: radius.l,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
+    },
+    errorText: {
+      flex: 1,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.danger,
+    },
+    retryText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    groupTitle: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    listCard: {
+      marginTop: spacing.xs,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.xs,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    divider: {
+      height: 1,
+      marginLeft: 44 + spacing.s + 4,
+      backgroundColor: colors.borderLight,
+    },
+    skeletonRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      paddingVertical: spacing.s + 2,
+    },
+    skeletonIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceAlt,
+    },
+    skeletonText: {
+      flex: 1,
+    },
+    skeletonBar: {
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: colors.surfaceAlt,
+    },
+    skeletonThin: {
+      marginTop: 8,
+      height: 10,
+    },
+    empty: {
+      marginTop: spacing.xl,
+      alignItems: 'center',
+      paddingHorizontal: spacing.l,
+    },
+    emptyIcon: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    emptyTitle: {
+      marginTop: spacing.m,
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    emptyBody: {
+      marginTop: 4,
+      textAlign: 'center',
+      fontSize: 13,
+      lineHeight: 19,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    loadMore: {
+      marginTop: spacing.m,
+      height: 46,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    loadMoreText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
     },
   });

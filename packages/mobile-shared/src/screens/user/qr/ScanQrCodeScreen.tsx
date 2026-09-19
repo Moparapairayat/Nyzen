@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Button, Card, Input, ListItem, TopBar, fonts, spacing } from '../../../components/ui';
@@ -144,7 +144,7 @@ export function ScanQrCodeScreen() {
               </CameraView>
             ) : (
               <View style={styles.permissionBox}>
-                <Ionicons name="camera-outline" size={40} color={colors.primary} />
+                <AppIcon ionicon="camera-outline" size={40} color={colors.primary} />
                 <Text style={styles.scanTitle}>Camera access required</Text>
                 <Text style={styles.scanSubtitle}>Enable camera to scan QR codes.</Text>
                 <Button label="Allow Camera" onPress={requestPermission} />

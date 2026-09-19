@@ -1,39 +1,81 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { CardFace } from '../../../components/ui/CardFace';
 import { useAuth } from '../../../auth/AuthProvider';
-import { Button, Card, Input, TopBar, fonts, radius, spacing } from '../../../components/ui';
+import { fonts, radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
-import { VirtualCardView, VirtualCardPalette } from './components/VirtualCardView';
-import { CardPreviewTheme, mapThemeFromApi, mapThemeToPalette } from './components/cardTheme';
+import { VirtualCardView } from './components/VirtualCardView';
+import {
+  CARD_FIRST_TOP_UP,
+  CARD_ISSUE_FEE,
+  CardNetwork,
+  CardPreviewTheme,
+  availableNetworksFromApi,
+  cardDesigns,
+  cardNetworks,
+  faceForTheme,
+  themeForCard,
+} from './components/cardTheme';
 
-type CardNetworkBrand = 'mastercard' | 'visa';
+type CardKind = 'virtual' | 'physical';
 
-type VirtualCardRecord = {
-  id: string;
+type ExistingCard = {
   cardId: string;
   name: string;
-  holderName: string;
   last4: string;
-  currency: string;
-  status: string;
   theme: CardPreviewTheme;
-  brand: CardNetworkBrand;
-  validFrom: string;
-  validThru: string;
 };
+
+const NAME_LIMIT = 22;
+
+const BENEFITS: Array<{ icon: AppIconName; title: string; body: string }> = [
+  { icon: 'lightning', title: 'Ready in seconds', body: 'Use it online as soon as it is issued.' },
+  { icon: 'shieldCheck', title: 'Freeze in one tap', body: 'Lock the card anytime from the app.' },
+  { icon: 'eyeOff', title: 'Details stay hidden', body: 'Card number and CVV show only when you ask.' },
+];
+
+/** The network's own mark, drawn small for the picker. */
+function NetworkMark({ network, isDark }: { network: CardNetwork; isDark: boolean }) {
+  if (network === 'mastercard') {
+    return (
+      <View style={markStyles.mastercard}>
+        <View style={[markStyles.circle, { backgroundColor: '#EB001B' }]} />
+        <View style={[markStyles.circle, markStyles.circleRight, { backgroundColor: '#F79E1B' }]} />
+      </View>
+    );
+  }
+  return <Text style={[markStyles.visa, { color: isDark ? '#FFFFFF' : '#1A1F71' }]}>VISA</Text>;
+}
+
+const markStyles = StyleSheet.create({
+  mastercard: {
+    width: 44,
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  circle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
+  circleRight: {
+    marginLeft: -9,
+    opacity: 0.92,
+  },
+  visa: {
+    width: 44,
+    textAlign: 'center',
+    fontFamily: fonts.bold,
+    fontStyle: 'italic',
+    fontSize: 17,
+    letterSpacing: 0.5,
+  },
+});
 
 function resolveProfileHolderName(user: Record<string, any> | null | undefined): string {
   const firstName = String(user?.firstname ?? '').trim();
@@ -45,75 +87,53 @@ function resolveProfileHolderName(user: Record<string, any> | null | undefined):
   return normalized.slice(0, 26).trimEnd();
 }
 
-function toVirtualCardRecord(raw: any): VirtualCardRecord {
-  const status = String(raw?.status ?? raw?.provider_status ?? 'active').toLowerCase();
-  const brandRaw = String(raw?.brand ?? raw?.type ?? 'visa').toLowerCase();
-  const brand: CardNetworkBrand = brandRaw.includes('visa') ? 'visa' : 'mastercard';
-
+function toExistingCard(raw: any): ExistingCard | null {
+  const status = String(raw?.status ?? raw?.provider_status ?? '').toLowerCase();
+  if (status.includes('cancel') || status.includes('terminat')) return null;
   return {
-    id: String(raw?.id ?? raw?.card_id ?? ''),
     cardId: String(raw?.card_id ?? raw?.id ?? ''),
     name: String(raw?.name ?? raw?.card_name ?? 'NyZen Card'),
-    holderName: String(raw?.holder_name ?? raw?.holderName ?? 'NYZEN USER'),
-    last4: String(raw?.last4 ?? raw?.last_4 ?? '0000'),
-    currency: String(raw?.currency ?? 'USD'),
-    status,
-    theme: mapThemeFromApi(raw?.theme),
-    brand,
-    validFrom: String(raw?.valid_from ?? raw?.validFrom ?? '--/--'),
-    validThru: String(raw?.valid_thru ?? raw?.validThru ?? '--/--'),
+    last4: String(raw?.last4 ?? raw?.last_4 ?? '0000').slice(-4),
+    theme: themeForCard(raw),
   };
 }
 
 export function VirtualCardsScreen() {
   const navigation = useNavigation<any>();
   const { session } = useAuth();
-  const { colors, isDark, shadows } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark, shadows), [colors, isDark, shadows]);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { width } = useWindowDimensions();
 
-  const [cardType, setCardType] = useState<'virtual' | 'physical'>('virtual');
-  const [cardName, setCardName] = useState('NyZen card');
-  const [activeVirtualCard, setActiveVirtualCard] = useState<VirtualCardRecord | null>(null);
+  const [cardKind, setCardKind] = useState<CardKind>('virtual');
+  const [cardName, setCardName] = useState('');
+  const [theme, setTheme] = useState<CardPreviewTheme>('nebula');
+  const [network, setNetwork] = useState<CardNetwork>('visa');
+  const [networks, setNetworks] = useState<CardNetwork[]>(['visa']);
+  const [nameFocused, setNameFocused] = useState(false);
+  const [existingCards, setExistingCards] = useState<ExistingCard[]>([]);
   const [cardsError, setCardsError] = useState<string | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
   const holderName = useMemo(() => resolveProfileHolderName(session?.user), [session?.user]);
 
-  const cleanCardName = cardName.trim().length > 0 ? cardName.trim() : 'Custom card';
-  const isPhysicalCard = cardType === 'physical';
-  const applyCtaTitle = isPhysicalCard ? 'Physical card | Coming soon' : 'Create virtual card | $15';
-  const previewTheme: CardPreviewTheme = activeVirtualCard?.theme ?? 'nebula';
-  const previewHolder = activeVirtualCard?.holderName ?? holderName;
-  const baseValidFrom = activeVirtualCard?.validFrom ?? '01/26';
-  const baseValidThru = activeVirtualCard?.validThru ?? '01/31';
-  const baseLast4 = activeVirtualCard?.last4 ?? '0000';
-  const baseStatus = activeVirtualCard?.status ?? 'active';
-  const palette = mapThemeToPalette(previewTheme);
-  const cardWidth = Math.min(Math.max(width - spacing.xl * 2, 260), 340);
-  const previewCardName = 'NyZen';
-  const previewBrandLabel = 'VISA';
+  const isPhysical = cardKind === 'physical';
+  const cleanCardName = cardName.trim() || 'NyZen Card';
+  const cardWidth = Math.min(width - spacing.m * 2, 380);
+  const cardHeight = Math.round(cardWidth * 0.63);
+  const total = CARD_ISSUE_FEE + CARD_FIRST_TOP_UP;
 
-  const loadCards = useCallback(
-    async (options?: { sync?: boolean }) => {
-      if (options?.sync) {
-        setIsSyncing(true);
-      }
-      try {
-        setCardsError(null);
-        const response = await userService.getVirtualCards(options?.sync ? { sync: true } : undefined);
-        const cards = Array.isArray(response?.cards) ? response.cards.map((item) => toVirtualCardRecord(item)) : [];
-        const latestVirtual = cards[0] ?? null;
-        setActiveVirtualCard(latestVirtual);
-      } catch (error) {
-        setCardsError(extractCardApiErrorMessage(error, 'list'));
-      } finally {
-        if (options?.sync) {
-          setIsSyncing(false);
-        }
-      }
-    },
-    [],
-  );
+  const loadCards = useCallback(async () => {
+    try {
+      setCardsError(null);
+      const response = await userService.getVirtualCards();
+      const rows = Array.isArray(response?.cards) ? response.cards : [];
+      const offered = availableNetworksFromApi(response?.available_networks);
+      setNetworks(offered);
+      setNetwork((current) => (offered.includes(current) ? current : offered[0]));
+      setExistingCards(rows.map(toExistingCard).filter((card: ExistingCard | null): card is ExistingCard => card !== null));
+    } catch (error) {
+      setCardsError(extractCardApiErrorMessage(error, 'list'));
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -121,466 +141,644 @@ export function VirtualCardsScreen() {
     }, [loadCards]),
   );
 
+  const latestCard = existingCards[0] ?? null;
+
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="Cards"
-        subtitle="Manage your virtual card program"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-        right={(
-          <Pressable
-            style={[styles.topActionButton, isSyncing && styles.topActionButtonDisabled]}
-            disabled={isSyncing}
-            onPress={() => void loadCards({ sync: true })}
-          >
-            <Ionicons name="refresh-outline" size={18} color={isSyncing ? colors.body : colors.text} />
-          </Pressable>
-        )}
-      />
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <LinearGradient
-          colors={isDark ? ['#120B29', '#2A1E5C', '#4A32A3'] : ['#24124A', '#3F2B96', '#6B46E3']}
-          end={{ x: 1, y: 1 }}
-          start={{ x: 0, y: 0 }}
-          style={styles.heroCard}
+      <View style={styles.header}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={6}
         >
-          <View style={styles.heroPatternOne} />
-          <View style={styles.heroPatternTwo} />
-          <View style={styles.heroPatternThree} />
-          <Text style={styles.heroTitle}>NyZen Cards</Text>
-          <Text style={styles.heroSubtitle}>Design, issue, and control cards from your NyZen card studio.</Text>
-        </LinearGradient>
+          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+        </Pressable>
+        <Text style={styles.headerTitle}>New card</Text>
+        <View style={styles.headerSpacer} />
+      </View>
 
-        <View style={styles.segmentWrap}>
-          <Pressable
-              onPress={() => setCardType('virtual')}
-            style={({ pressed }) => [
-              styles.segmentBtn,
-              cardType === 'virtual' && styles.segmentBtnActive,
-              pressed && styles.segmentBtnPressed,
-            ]}
-          >
-              <Text style={[styles.segmentText, cardType === 'virtual' && styles.segmentTextActive]}>Virtual</Text>
-            </Pressable>
-          <Pressable
-            onPress={() => setCardType('physical')}
-            style={({ pressed }) => [
-              styles.segmentBtn,
-              cardType === 'physical' && styles.segmentBtnActive,
-              pressed && styles.segmentBtnPressed,
-            ]}
-          >
-              <Text style={[styles.segmentText, cardType === 'physical' && styles.segmentTextActive]}>Physical</Text>
-            </Pressable>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.segment}>
+          {(['virtual', 'physical'] as CardKind[]).map((kind) => {
+            const active = cardKind === kind;
+            return (
+              <Pressable
+                key={kind}
+                style={[styles.segmentItem, active && styles.segmentItemActive]}
+                onPress={() => setCardKind(kind)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <AppIcon
+                  name={kind === 'virtual' ? 'card' : 'wallet'}
+                  size={16}
+                  color={active ? colors.primary : colors.muted}
+                  weight={active ? 'fill' : 'regular'}
+                />
+                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                  {kind === 'virtual' ? 'Virtual' : 'Physical'}
+                </Text>
+                {kind === 'physical' ? (
+                  <View style={styles.soonTag}>
+                    <Text style={styles.soonTagText}>Soon</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
         </View>
 
-        <View style={styles.cardPreviewContainer}>
+        <View style={styles.stage}>
           <VirtualCardView
-            holderName={previewHolder}
-            last4={baseLast4}
+            holderName={holderName}
+            last4="••••"
             balance="USD 0.00"
-            validFrom={baseValidFrom}
-            validThru={baseValidThru}
-            status={baseStatus.includes('cancel') ? 'canceled' : 'active'}
+            validFrom="--/--"
+            validThru="MM/YY"
+            cardName={isPhysical ? 'Physical card' : cleanCardName}
+            kind={isPhysical ? 'Physical' : 'Virtual'}
+            brand={network === 'mastercard' ? 'MASTERCARD' : 'VISA'}
             width={cardWidth}
-            cardName={previewCardName}
-            brand="VISA"
-            palette={palette as VirtualCardPalette}
+            height={cardHeight}
+            palette={theme}
           />
         </View>
 
-        <Text style={styles.cardName}>{previewCardName}</Text>
-        <Text style={styles.cardDesc}>
-          {activeVirtualCard
-            ? `Status: ${activeVirtualCard.status.toUpperCase()} | ${previewBrandLabel} | **** ${activeVirtualCard.last4}`
-            : `${previewBrandLabel} virtual card for online payments, subscriptions, and secure wallet spending.`}
-        </Text>
-        {cardsError ? <Text style={styles.errorText}>{cardsError}</Text> : null}
+        {isPhysical ? (
+          <View style={styles.soonCard}>
+            <View style={styles.soonIcon}>
+              <AppIcon name="rocket" size={24} color={colors.primary} />
+            </View>
+            <Text style={styles.soonTitle}>Physical cards are coming soon</Text>
+            <Text style={styles.soonBody}>
+              A NyZen card for shops and ATMs is on its way. Until then, a virtual card is ready for online payments.
+            </Text>
+            <Pressable style={styles.soonAction} onPress={() => setCardKind('virtual')} accessibilityRole="button">
+              <Text style={styles.soonActionText}>Get a virtual card</Text>
+              <AppIcon name="arrowRight" size={16} color={colors.primary} weight="bold" />
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            {networks.length > 1 ? (
+              <>
+                <Text style={styles.sectionTitle}>Choose network</Text>
+                <View style={styles.networkRow}>
+                  {cardNetworks
+                    .filter((item) => networks.includes(item.id))
+                    .map((item) => {
+                      const selected = item.id === network;
+                      return (
+                        <Pressable
+                          key={item.id}
+                          style={[styles.networkTile, selected && styles.networkTileSelected]}
+                          onPress={() => setNetwork(item.id)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected }}
+                          accessibilityLabel={item.label}
+                        >
+                          <NetworkMark network={item.id} isDark={isDark} />
+                          <Text
+                            style={[styles.networkLabel, selected && styles.networkLabelSelected]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}
+                          >
+                            {item.label}
+                          </Text>
+                          {selected ? (
+                            <View style={styles.networkCheck}>
+                              <AppIcon name="check" size={11} color={colors.white} weight="bold" />
+                            </View>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                </View>
+              </>
+            ) : null}
 
-        {cardType === 'virtual' && activeVirtualCard ? (
-          <Button
-            label="Open active card"
-            variant="ghost"
-            style={styles.openCardCta}
-            onPress={() =>
-              navigation.navigate('SingleCardsScreen', {
-                cardId: activeVirtualCard.cardId || activeVirtualCard.id,
-                card: activeVirtualCard,
-              })
-            }
-          />
+            <Text style={styles.sectionTitle}>Choose a design</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.designRow}>
+              {cardDesigns.map((design) => {
+                const selected = design.id === theme;
+                return (
+                  <Pressable
+                    key={design.id}
+                    style={styles.designItem}
+                    onPress={() => setTheme(design.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`${design.label} design`}
+                  >
+                    <View style={[styles.designFrame, selected && styles.designFrameSelected]}>
+                      <View style={styles.designThumb}>
+                        <CardFace width={76} height={48} face={design.face} compact style={StyleSheet.absoluteFill} />
+                      </View>
+                      {selected ? (
+                        <View style={styles.designCheck}>
+                          <AppIcon name="check" size={11} color={colors.white} weight="bold" />
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.designLabel, selected && styles.designLabelSelected]}>{design.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={styles.sectionTitle}>Name your card</Text>
+            <View style={[styles.inputBox, nameFocused && styles.inputBoxFocused]}>
+              <AppIcon name="edit" size={18} color={nameFocused ? colors.primary : colors.muted} weight="regular" />
+              <TextInput
+                style={styles.input}
+                value={cardName}
+                onChangeText={setCardName}
+                onFocus={() => setNameFocused(true)}
+                onBlur={() => setNameFocused(false)}
+                placeholder="e.g. Travel, Shopping"
+                placeholderTextColor={colors.muted}
+                autoCapitalize="words"
+                maxLength={NAME_LIMIT}
+                returnKeyType="done"
+              />
+              <Text style={styles.counter}>
+                {cardName.length}/{NAME_LIMIT}
+              </Text>
+            </View>
+
+            <View style={styles.holderRow}>
+              <View style={styles.rowText}>
+                <Text style={styles.holderLabel}>Name on card</Text>
+                <Text style={styles.holderValue} numberOfLines={1}>
+                  {holderName}
+                </Text>
+              </View>
+              <View style={styles.profileTag}>
+                <AppIcon name="lock" size={12} color={colors.muted} weight="fill" />
+                <Text style={styles.profileTagText}>From your profile</Text>
+              </View>
+            </View>
+
+            <View style={styles.benefits}>
+              {BENEFITS.map((benefit) => (
+                <View key={benefit.title} style={styles.benefitRow}>
+                  <View style={styles.benefitIcon}>
+                    <AppIcon name={benefit.icon} size={18} color={colors.primary} />
+                  </View>
+                  <View style={styles.rowText}>
+                    <Text style={styles.benefitTitle}>{benefit.title}</Text>
+                    <Text style={styles.benefitBody}>{benefit.body}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
+
+        {latestCard ? (
+          <Pressable
+            style={({ pressed }) => [styles.existingRow, pressed && styles.pressed]}
+            onPress={() => navigation.navigate('SingleCardsScreen', { cardId: latestCard.cardId })}
+            accessibilityRole="button"
+          >
+            <View style={styles.existingThumb}>
+              <CardFace width={48} height={30} face={faceForTheme(latestCard.theme)} compact style={StyleSheet.absoluteFill} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.existingTitle} numberOfLines={1}>
+                {existingCards.length > 1 ? `You have ${existingCards.length} cards` : 'You already have a card'}
+              </Text>
+              <Text style={styles.existingBody} numberOfLines={1}>
+                {latestCard.name} •••• {latestCard.last4}
+              </Text>
+            </View>
+            <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+          </Pressable>
         ) : null}
 
-        <Card style={styles.offerBanner}>
-          <Text style={styles.offerText}>NyZen smart controls, clean pricing, and instant card-level protection.</Text>
-        </Card>
+        {cardsError ? <Text style={styles.errorText}>{cardsError}</Text> : null}
+      </ScrollView>
 
-        <Card style={styles.personalWrap}>
-          <Text style={styles.personalTitle}>NyZen personalization</Text>
-
-          <Input
-            label="Card name"
-            autoCapitalize="words"
-            maxLength={22}
-            onChangeText={setCardName}
-            placeholder="Example: Travel Card"
-            value={cardName}
-          />
-
-          <Input
-            label="Card holder name"
-            value={holderName}
-            editable={false}
-            helperText="Auto-filled from your profile"
-          />
-
-        </Card>
-
-        <Button
-          label={applyCtaTitle}
-          disabled={isPhysicalCard}
-          style={isPhysicalCard ? styles.applyCtaDisabled : undefined}
+      <View style={styles.footer}>
+        {!isPhysical ? (
+          <Text style={styles.priceLine}>
+            ${CARD_ISSUE_FEE} card fee + ${CARD_FIRST_TOP_UP} first top-up, which stays on your card
+          </Text>
+        ) : null}
+        <Pressable
+          style={({ pressed }) => [styles.primaryButton, isPhysical && styles.primaryButtonDisabled, pressed && !isPhysical && styles.pressed]}
+          disabled={isPhysical}
           onPress={() =>
             navigation.navigate('CreateVCCardScreen', {
-              cardType,
+              cardType: cardKind,
               cardName: cleanCardName,
               holderName,
-              theme: previewTheme,
+              theme,
+              network,
               chipStyle: 'gold',
             })
           }
-        />
-      </ScrollView>
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isPhysical }}
+        >
+          <Text style={styles.primaryText}>{isPhysical ? 'Coming soon' : `Continue · $${total.toFixed(2)}`}</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-type ThemeShadows = typeof import('../../../components/ui/theme').lightShadows;
 
-const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadows) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
+    },
+    headerButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    headerSpacer: {
+      width: 44,
+    },
+    headerTitle: {
+      fontSize: 17,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
     content: {
       paddingHorizontal: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingBottom: spacing.l,
     },
-    topActionButton: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      backgroundColor: isDark ? colors.surface : colors.white,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    topActionButtonDisabled: {
-      opacity: 0.6,
-    },
-    heroCard: {
-      borderColor: isDark ? '#4E3D8C' : '#7B64CC',
-      borderRadius: radius.l,
-      borderWidth: 1,
-      marginTop: spacing.m,
-      overflow: 'hidden',
-      paddingHorizontal: spacing.l,
-      paddingVertical: spacing.m,
-      position: 'relative',
-    },
-    heroPatternOne: {
-      backgroundColor: 'rgba(189, 168, 255, 0.2)',
-      borderRadius: radius.max,
-      height: 130,
-      position: 'absolute',
-      right: -30,
-      top: -40,
-      width: 130,
-    },
-    heroPatternTwo: {
-      borderColor: 'rgba(221, 211, 255, 0.34)',
-      borderRadius: radius.max,
-      borderWidth: 2,
-      height: 88,
-      position: 'absolute',
-      right: 10,
-      top: 10,
-      width: 74,
-    },
-    heroPatternThree: {
-      borderColor: 'rgba(221, 211, 255, 0.34)',
-      borderRadius: radius.max,
-      borderWidth: 2,
-      height: 68,
-      position: 'absolute',
-      right: 20,
-      top: 20,
-      width: 54,
-    },
-    heroTitle: {
-      color: '#F6F2FF',
-      fontFamily: fonts.bold,
-      fontSize: 34,
-      letterSpacing: -0.7,
-      marginTop: 2,
-    },
-    heroSubtitle: {
-      color: 'rgba(236, 227, 255, 0.9)',
-      fontFamily: fonts.regular,
-      fontSize: 13,
+    segment: {
       marginTop: spacing.xs,
-      maxWidth: '84%',
-    },
-    segmentWrap: {
-      backgroundColor: isDark ? '#1A1535' : '#EFE9FF',
-      borderRadius: 14,
       flexDirection: 'row',
-      marginTop: spacing.l,
-      padding: 3,
+      padding: 4,
+      borderRadius: radius.l,
+      backgroundColor: colors.surfaceAlt,
     },
-    segmentBtn: {
-      alignItems: 'center',
-      borderRadius: 10,
+    segmentItem: {
       flex: 1,
+      height: 42,
+      flexDirection: 'row',
+      alignItems: 'center',
       justifyContent: 'center',
-      minHeight: 44,
+      gap: 6,
+      borderRadius: radius.m,
     },
-    segmentBtnActive: {
-      backgroundColor: isDark ? '#221C45' : '#FFFFFF',
-      borderColor: isDark ? '#4E3D8C' : '#B8A6EF',
-      borderWidth: 1,
-      ...shadows.soft,
-    },
-    segmentBtnPressed: {
-      opacity: 0.88,
-      transform: [{ scale: 0.99 }],
+    segmentItemActive: {
+      backgroundColor: colors.surface,
+      shadowColor: '#000000',
+      shadowOpacity: isDark ? 0 : 0.06,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: isDark ? 0 : 2,
     },
     segmentText: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 15,
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.muted,
     },
     segmentTextActive: {
       color: colors.text,
-      fontFamily: fonts.bold,
     },
-    carouselWrap: {
-      alignSelf: 'center',
-      marginTop: spacing.xl,
-    },
-    cardPreviewContainer: {
-      alignItems: 'center',
-      marginTop: spacing.xl,
-    },
-    carouselPage: {
-      alignItems: 'center',
+    soonTag: {
+      paddingHorizontal: 6,
+      height: 18,
+      borderRadius: 9,
       justifyContent: 'center',
-      paddingVertical: spacing.xs,
+      backgroundColor: colors.accentSoft,
     },
-    cardTapArea: {
-      backgroundColor: isDark ? 'rgba(74, 50, 163, 0.2)' : 'rgba(106, 56, 194, 0.08)',
-      borderColor: isDark ? 'rgba(160, 134, 255, 0.34)' : 'rgba(124, 101, 224, 0.24)',
-      borderRadius: radius.xl,
-      borderWidth: 1,
-      padding: 4,
-      ...shadows.soft,
-    },
-    cardTapAreaPressed: {
-      opacity: 0.98,
-      transform: [{ scale: 0.985 }],
-    },
-    carouselDots: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: spacing.xs,
-      justifyContent: 'center',
-      marginTop: spacing.m,
-    },
-    carouselDot: {
-      backgroundColor: isDark ? colors.border : '#CCD8D2',
-      borderRadius: radius.max,
-      height: 6,
-      width: 6,
-    },
-    carouselDotActive: {
-      backgroundColor: colors.primary,
-      width: 16,
-    },
-    tapHintWrap: {
-      alignItems: 'center',
-      alignSelf: 'center',
-      backgroundColor: isDark ? '#1A1535' : '#EFE9FF',
-      borderColor: isDark ? '#4E3D8C' : '#CFC2F8',
-      borderRadius: radius.max,
-      borderWidth: 1,
-      flexDirection: 'row',
-      gap: 6,
-      marginTop: spacing.s,
-      paddingHorizontal: spacing.m,
-      paddingVertical: 4,
-    },
-    tapHintText: {
-      color: isDark ? '#C7B9EE' : '#5B44A6',
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      letterSpacing: 0.1,
-    },
-    cardName: {
-      color: colors.text,
+    soonTagText: {
+      fontSize: 10,
       fontFamily: fonts.bold,
-      fontSize: 26,
-      letterSpacing: -0.5,
+      color: isDark ? colors.accent : '#8A5A00',
+    },
+    stage: {
       marginTop: spacing.l,
-      textAlign: 'center',
+      alignItems: 'center',
     },
-    cardDesc: {
-      color: colors.body,
-      fontFamily: fonts.regular,
+    sectionTitle: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s + 4,
       fontSize: 15,
-      lineHeight: 22,
-      marginTop: spacing.s,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    networkRow: {
+      flexDirection: 'row',
+      gap: spacing.s + 2,
+    },
+    networkTile: {
+      flex: 1,
+      height: 60,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+    },
+    networkTileSelected: {
+      borderColor: colors.primary,
+    },
+    networkLabel: {
+      flex: 1,
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    networkLabelSelected: {
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    // Same corner tick as the design picker, so the label keeps the full width.
+    networkCheck: {
+      position: 'absolute',
+      top: -7,
+      right: -7,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+      borderWidth: 2,
+      borderColor: colors.background,
+    },
+    designRow: {
+      gap: spacing.s + 4,
+      paddingRight: spacing.m,
+    },
+    designItem: {
+      alignItems: 'center',
+    },
+    designFrame: {
+      padding: 3,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    designFrameSelected: {
+      borderColor: colors.primary,
+    },
+    designThumb: {
+      width: 76,
+      height: 48,
+      borderRadius: 8,
+      overflow: 'hidden',
+    },
+    designCheck: {
+      position: 'absolute',
+      top: -6,
+      right: -6,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+      borderWidth: 2,
+      borderColor: colors.background,
+    },
+    designLabel: {
+      marginTop: 6,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    designLabelSelected: {
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    inputBox: {
+      height: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m - 2,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+    },
+    inputBoxFocused: {
+      borderColor: colors.primary,
+    },
+    input: {
+      flex: 1,
+      height: '100%',
+      paddingVertical: 0,
+      fontSize: 15,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    counter: {
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    holderRow: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    rowText: {
+      flex: 1,
+      minWidth: 0,
+    },
+    holderLabel: {
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    holderValue: {
+      marginTop: 2,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      letterSpacing: 0.5,
+      color: colors.text,
+    },
+    profileTag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: spacing.s,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: colors.surfaceAlt,
+    },
+    profileTagText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    benefits: {
+      marginTop: spacing.l,
+      gap: spacing.m,
+    },
+    benefitRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+    },
+    benefitIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    benefitTitle: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    benefitBody: {
+      marginTop: 1,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    soonCard: {
+      marginTop: spacing.l,
+      alignItems: 'center',
+      padding: spacing.l,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    soonIcon: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    soonTitle: {
+      marginTop: spacing.s + 4,
       textAlign: 'center',
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    soonBody: {
+      marginTop: 4,
+      textAlign: 'center',
+      fontSize: 13,
+      lineHeight: 19,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    soonAction: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    soonActionText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    existingRow: {
+      marginTop: spacing.l,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    existingThumb: {
+      width: 48,
+      height: 30,
+      borderRadius: 5,
+      overflow: 'hidden',
+    },
+    existingTitle: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    existingBody: {
+      marginTop: 1,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
     errorText: {
-      color: colors.danger,
-      fontFamily: fonts.regular,
+      marginTop: spacing.s,
+      textAlign: 'center',
       fontSize: 12,
-      marginTop: spacing.xs,
-      textAlign: 'center',
+      fontFamily: fonts.regular,
+      color: colors.danger,
     },
-    openCardCta: {
-      marginBottom: spacing.l,
-      marginTop: spacing.m,
-      minHeight: 44,
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.s,
     },
-    offerBanner: {
-      backgroundColor: isDark ? '#1A1535' : '#F3EEFF',
-      borderColor: isDark ? '#4E3D8C' : '#D8CCFB',
-      marginTop: spacing.l,
+    priceLine: {
       marginBottom: spacing.s,
-    },
-    offerText: {
-      color: isDark ? '#E4DAFF' : '#3D2B80',
-      fontFamily: fonts.regular,
-      fontSize: 14,
       textAlign: 'center',
-    },
-    sectionLabel: {
-      color: colors.body,
+      fontSize: 12,
       fontFamily: fonts.regular,
-      fontSize: 13,
-      marginTop: spacing.l,
-      textAlign: 'center',
+      color: colors.muted,
     },
-    personalWrap: {
-      marginBottom: spacing.l,
-      marginTop: spacing.l,
-    },
-    personalTitle: {
-      color: colors.text,
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      marginBottom: spacing.m,
-    },
-    optionLabel: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 13,
-      marginBottom: spacing.s,
-      marginTop: spacing.s,
-    },
-    themeGrid: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginTop: spacing.s,
-    },
-    themeOption: {
-      alignItems: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.white,
-      borderColor: colors.border,
-      borderRadius: 10,
-      borderWidth: 1,
-      justifyContent: 'center',
-      minHeight: 40,
-      padding: 4,
-      position: 'relative',
-      width: '15.5%',
-    },
-    themeOptionSelected: {
-      backgroundColor: isDark ? colors.surface : colors.surfaceAlt,
-      borderColor: colors.primary,
-      ...shadows.soft,
-    },
-    themeOptionPressed: {
-      opacity: 0.84,
-      transform: [{ scale: 0.98 }],
-    },
-    themeSwatch: {
-      borderRadius: 6,
-      borderColor: 'rgba(255,255,255,0.28)',
-      borderWidth: 1,
-      height: 20,
-      width: '100%',
-    },
-    themeSwatchSheen: {
-      backgroundColor: 'rgba(255,255,255,0.18)',
-      borderTopLeftRadius: 6,
-      borderTopRightRadius: 6,
-      height: 6,
-      left: 0,
-      position: 'absolute',
-      right: 0,
-      top: 0,
-    },
-    themeCheckWrap: {
-      alignItems: 'center',
-      backgroundColor: isDark ? colors.surface : '#E5F2EA',
-      borderColor: isDark ? colors.border : '#C3DECF',
+    primaryButton: {
+      height: 54,
       borderRadius: radius.max,
-      borderWidth: 1,
-      height: 14,
-      justifyContent: 'center',
-      position: 'absolute',
-      right: -4,
-      top: -4,
-      width: 14,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    chipBtn: {
       alignItems: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.white,
-      borderColor: colors.border,
-      borderRadius: radius.m,
-      borderWidth: 1,
-      flex: 1,
       justifyContent: 'center',
-      minHeight: 38,
+      backgroundColor: colors.primary,
     },
-    chipBtnSelected: {
-      backgroundColor: isDark ? colors.surface : colors.surfaceAlt,
-      borderColor: colors.primary,
+    primaryButtonDisabled: {
+      opacity: 0.45,
     },
-    chipBtnPressed: {
-      opacity: 0.84,
-      transform: [{ scale: 0.99 }],
-    },
-    chipBtnText: {
-      color: colors.body,
-      fontFamily: fonts.regular,
-      fontSize: 13,
-    },
-    chipBtnTextSelected: {
-      color: colors.text,
+    primaryText: {
+      fontSize: 16,
       fontFamily: fonts.bold,
-    },
-    applyCtaDisabled: {
-      opacity: 0.58,
+      color: colors.white,
     },
   });

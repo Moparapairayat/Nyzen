@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
@@ -360,7 +360,7 @@ export function NewTicketScreen() {
               onPress={handleAddAttachment}
               disabled={usedAttachmentSlots >= MAX_ATTACHMENT_COUNT}
             >
-              <Ionicons name="attach-outline" size={16} color={colors.primary} />
+              <AppIcon ionicon="attach-outline" size={16} color={colors.primary} />
               <Text style={styles.attachButtonText}>Add File</Text>
             </Pressable>
           </View>
@@ -374,13 +374,13 @@ export function NewTicketScreen() {
                       <Image source={{ uri: item.url }} style={styles.attachmentPreview} />
                     </Pressable>
                   ) : (
-                    <Ionicons name="document-text-outline" size={16} color={colors.primary} />
+                    <AppIcon ionicon="document-text-outline" size={16} color={colors.primary} />
                   )}
                   <Text style={styles.attachmentName} numberOfLines={1}>
                     {item.name ?? item.key.split('/').pop() ?? 'Attachment'}
                   </Text>
                   <Pressable onPress={() => handleRemoveAttachment(item.key)} style={styles.removeAttachmentButton}>
-                    <Ionicons name="close" size={16} color={colors.danger} />
+                    <AppIcon ionicon="close" size={16} color={colors.danger} />
                   </Pressable>
                 </View>
               ))}
@@ -400,7 +400,7 @@ export function NewTicketScreen() {
                     </Pressable>
                   ) : (
                     <View style={styles.queuePreviewFallback}>
-                      <Ionicons name="document-outline" size={14} color={colors.primary} />
+                      <AppIcon ionicon="document-outline" size={14} color={colors.primary} />
                     </View>
                   )}
                   <View style={styles.queueItemMeta}>
@@ -427,7 +427,7 @@ export function NewTicketScreen() {
                         onPress={() => handleRetryQueuedAttachment(item.id)}
                         style={styles.queueActionButton}
                       >
-                        <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+                        <AppIcon ionicon="refresh-outline" size={14} color={colors.primary} />
                       </Pressable>
                     ) : null}
                     <Pressable
@@ -438,8 +438,8 @@ export function NewTicketScreen() {
                       }
                       style={styles.queueActionButton}
                     >
-                      <Ionicons
-                        name={item.status === 'uploading' ? 'stop-circle-outline' : 'close'}
+                      <AppIcon
+                        ionicon={item.status === 'uploading' ? 'stop-circle-outline' : 'close'}
                         size={14}
                         color={colors.danger}
                       />
@@ -473,7 +473,7 @@ export function NewTicketScreen() {
       >
         <View style={styles.previewBackdrop}>
           <Pressable style={styles.previewCloseButton} onPress={() => setPreviewUri(null)}>
-            <Ionicons name="close" size={22} color={colors.text} />
+            <AppIcon ionicon="close" size={22} color={colors.text} />
           </Pressable>
           {previewUri ? (
             <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="contain" />

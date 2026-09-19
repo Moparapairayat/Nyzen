@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import {
   Button,
   Card,
@@ -122,7 +122,7 @@ export function AirtimeRechargeSuccessScreen() {
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={[styles.iconWrap, { backgroundColor: statusTone.chipBg, borderColor: statusTone.chipBorder }]}>
-          <Ionicons name={statusTone.icon} size={64} color={statusTone.color} />
+          <AppIcon ionicon={statusTone.icon} size={64} color={statusTone.color} />
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>

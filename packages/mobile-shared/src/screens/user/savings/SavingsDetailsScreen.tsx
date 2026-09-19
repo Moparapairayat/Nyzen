@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Button,
@@ -177,7 +177,7 @@ export function SavingsDetailsScreen() {
           <Card>
             <View style={styles.dueHeader}>
               <View style={[styles.dueIconWrap, { backgroundColor: isDark ? 'rgba(234,179,8,0.18)' : 'rgba(234,179,8,0.12)' }]}>
-                <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+                <AppIcon ionicon="alert-circle-outline" size={18} color={colors.warning} />
               </View>
               <View style={styles.dueCopy}>
                 <Text style={styles.sectionTitle}>Installment Due</Text>
@@ -276,7 +276,7 @@ export function SavingsDetailsScreen() {
                 events.slice(0, 6).map((event: any) => (
                   <View key={String(event?.id ?? event?.related_reference ?? Math.random())} style={styles.eventRow}>
                     <View style={styles.eventIconWrap}>
-                      <Ionicons name="receipt-outline" size={16} color={statusColor} />
+                      <AppIcon ionicon="receipt-outline" size={16} color={statusColor} />
                     </View>
                     <View style={styles.eventBody}>
                       <Text style={styles.eventTitle}>{String(event?.title ?? 'Savings update')}</Text>

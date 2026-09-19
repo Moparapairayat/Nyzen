@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import * as Clipboard from 'expo-clipboard';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
@@ -78,7 +78,7 @@ export function SavingsSuccessScreen() {
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconWrap}>
-          <Ionicons name="checkmark-circle" size={64} color={colors.success} />
+          <AppIcon ionicon="checkmark-circle" size={64} color={colors.success} />
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
@@ -90,7 +90,7 @@ export function SavingsSuccessScreen() {
               <Text style={styles.accountValue}>{accountNumber}</Text>
             </View>
             <Pressable style={styles.copyButton} onPress={handleCopy}>
-              <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={14} color={copied ? colors.success : colors.primary} />
+              <AppIcon ionicon={copied ? 'checkmark' : 'copy-outline'} size={14} color={copied ? colors.success : colors.primary} />
               <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
             </Pressable>
           </View>

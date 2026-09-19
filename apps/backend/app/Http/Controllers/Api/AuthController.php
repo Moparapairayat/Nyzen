@@ -32,6 +32,12 @@ class AuthController extends Controller
 
     private const REGISTER_VERIFICATION_SECONDS = 600;
 
+    // An unfinished sign-up is kept this long, so people can come back to it.
+    private const REGISTER_DRAFT_HOURS = 72;
+
+    /** Personal details a sign-up draft may hold, beyond name, username, country and mobile. */
+    private const DRAFT_DETAIL_FIELDS = ['date_of_birth', 'address', 'city', 'state', 'zip'];
+
     private const RESET_TOKEN_SECONDS = 600;
 
     public function __construct(
@@ -120,13 +126,19 @@ class AuthController extends Controller
 
         $email = strtolower(trim($validated['email']));
         $exists = User::where('email', $email)->exists();
+        // Only whether a draft exists: its details come back after the email code is verified.
+        $draftExists = ! $exists && Cache::has($this->registerDraftCacheKey($email));
 
         return response()->json([
             'email' => $email,
             'available' => ! $exists,
-            'draft_exists' => false,
+            'draft_exists' => $draftExists,
             'draft' => null,
-            'resume' => null,
+            'resume' => $draftExists ? [
+                'step' => 'email_verification',
+                'requires_email_reverify' => true,
+                'summary' => 'You started signing up. Confirm your email to carry on.',
+            ] : null,
             'recoverable_existing_account' => $exists,
         ]);
     }
@@ -141,10 +153,12 @@ class AuthController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:190'],
         ]);
+        $email = strtolower(trim($validated['email']));
+        Cache::forget($this->registerDraftCacheKey($email));
 
         return response()->json([
             'ok' => true,
-            'email' => strtolower(trim($validated['email'])),
+            'email' => $email,
         ]);
     }
 
@@ -157,7 +171,8 @@ class AuthController extends Controller
             'username' => $this->usernameRules(),
             'country' => ['nullable', 'string', 'max:12'],
             'mobile_number' => ['nullable', 'string', 'max:25'],
-        ]);
+            ...$this->signupDetailRules(),
+        ], $this->signupDetailMessages());
 
         $cacheKey = $this->registerVerificationCacheKey($validated['registration_otp_token']);
         $verification = Cache::get($cacheKey);
@@ -210,10 +225,19 @@ class AuthController extends Controller
             'mobile_number' => $mobileDigits !== '' ? $mobileDigits : ($draft['mobile_number'] ?? null),
             'expires_at' => $expiresAt->toIso8601String(),
         ];
+        foreach (self::DRAFT_DETAIL_FIELDS as $field) {
+            $value = array_key_exists($field, $validated) ? trim((string) $validated[$field]) : '';
+            $updatedDraft[$field] = $value !== '' ? $value : ($draft[$field] ?? null);
+        }
 
         $verification['draft'] = $updatedDraft;
         $verification['expires_at'] = $expiresAt->timestamp;
         Cache::put($cacheKey, $verification, $expiresAt);
+        Cache::put(
+            $this->registerDraftCacheKey((string) $verification['email']),
+            $updatedDraft,
+            now()->addHours(self::REGISTER_DRAFT_HOURS),
+        );
 
         return response()->json([
             'ok' => true,
@@ -289,27 +313,40 @@ class AuthController extends Controller
         $email = strtolower(trim($validated['email']));
         $otpSession = $this->verifyOtpSession('register', $validated['request_id'], $email, $validated['email_token']);
 
+        // What was typed on an earlier visit wins over the little the code request carried.
+        $draft = is_array($otpSession['draft'] ?? null) ? $otpSession['draft'] : [];
+        $saved = Cache::get($this->registerDraftCacheKey($email));
+        if (is_array($saved)) {
+            $draft = array_merge($draft, array_filter($saved, fn ($value) => $value !== null && $value !== ''));
+        }
+
         $verificationToken = Str::random(64);
         Cache::put(
             $this->registerVerificationCacheKey($verificationToken),
             [
                 'email' => $email,
-                'draft' => $otpSession['draft'] ?? null,
+                'draft' => $draft,
                 'expires_at' => now()->addSeconds(self::REGISTER_VERIFICATION_SECONDS)->timestamp,
             ],
             now()->addSeconds(self::REGISTER_VERIFICATION_SECONDS),
         );
 
+        $response = [
+            'step' => 'security_pin',
+            'first_name' => $draft['first_name'] ?? null,
+            'last_name' => $draft['last_name'] ?? null,
+            'username' => $draft['username'] ?? null,
+            'country' => $draft['country'] ?? null,
+            'mobile_number' => $draft['mobile_number'] ?? null,
+        ];
+        foreach (self::DRAFT_DETAIL_FIELDS as $field) {
+            $response[$field] = $draft[$field] ?? null;
+        }
+
         return response()->json([
             'verification_token' => $verificationToken,
             'expires_in_seconds' => self::REGISTER_VERIFICATION_SECONDS,
-            'draft' => [
-                'step' => 'security_pin',
-                'first_name' => $otpSession['draft']['first_name'] ?? null,
-                'last_name' => $otpSession['draft']['last_name'] ?? null,
-                'country' => $otpSession['draft']['country'] ?? null,
-                'mobile_number' => $otpSession['draft']['mobile_number'] ?? null,
-            ],
+            'draft' => $response,
         ]);
     }
 
@@ -329,6 +366,13 @@ class AuthController extends Controller
             'country_code' => ['nullable', 'string', 'size:2'],
             'currency' => ['nullable', 'string', 'size:3'],
             'registration_otp_token' => ['required', 'string', 'min:24'],
+            ...$this->signupDetailRules(),
+            'accept_terms' => ['accepted'],
+            'accept_privacy' => ['accepted'],
+        ], [
+            ...$this->signupDetailMessages(),
+            'accept_terms.accepted' => 'Please accept the Terms of Service to open an account.',
+            'accept_privacy.accepted' => 'Please confirm you have read the Privacy Policy.',
         ]);
 
         $email = strtolower(trim($validated['email']));
@@ -407,6 +451,13 @@ class AuthController extends Controller
             $displayName = 'NyZen User';
         }
 
+        $details = [];
+        foreach (self::DRAFT_DETAIL_FIELDS as $field) {
+            $value = trim((string) ($validated[$field] ?? ($draft[$field] ?? '')));
+            $details[$field] = $value !== '' ? $value : null;
+        }
+        $agreedAt = now();
+
         $user = User::create([
             'name' => $displayName,
             'firstname' => $firstName !== '' ? $firstName : null,
@@ -417,6 +468,11 @@ class AuthController extends Controller
             'transaction_pin' => $validated['pin'] ?? null,
             'phone' => $normalizedPhone,
             'country_code' => $country ? strtoupper((string) $country->code) : null,
+            ...$details,
+            'terms_accepted_at' => $agreedAt,
+            'terms_version' => (string) config('legal.terms_version'),
+            'privacy_accepted_at' => $agreedAt,
+            'privacy_version' => (string) config('legal.privacy_version'),
             'role' => 'user',
             'account_status' => 'active',
         ]);
@@ -443,6 +499,7 @@ class AuthController extends Controller
         );
 
         Cache::forget($this->registerVerificationCacheKey($validated['registration_otp_token']));
+        Cache::forget($this->registerDraftCacheKey($email));
 
         $token = $user->createToken('mobile')->plainTextToken;
 
@@ -962,6 +1019,48 @@ class AuthController extends Controller
     private function registerVerificationCacheKey(string $token): string
     {
         return "auth:register:verification:{$token}";
+    }
+
+    private function registerDraftCacheKey(string $email): string
+    {
+        return 'auth:register:draft:'.hash('sha256', strtolower(trim($email)));
+    }
+
+    /**
+     * Date of birth and home address, as sign-up collects them.
+     *
+     * @return array<string, array<int, string>>
+     */
+    private function signupDetailRules(): array
+    {
+        $minimumAge = max(0, (int) config('legal.minimum_age', 18));
+
+        return [
+            'date_of_birth' => [
+                'nullable',
+                'date_format:Y-m-d',
+                'after_or_equal:1900-01-01',
+                'before_or_equal:'.now()->subYears($minimumAge)->toDateString(),
+            ],
+            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:80'],
+            'state' => ['nullable', 'string', 'max:80'],
+            'zip' => ['nullable', 'string', 'max:20'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function signupDetailMessages(): array
+    {
+        $minimumAge = max(0, (int) config('legal.minimum_age', 18));
+
+        return [
+            'date_of_birth.before_or_equal' => "You need to be at least {$minimumAge} to open a NyZen account.",
+            'date_of_birth.after_or_equal' => 'Please check your date of birth.',
+            'date_of_birth.date_format' => 'Please enter your date of birth as YYYY-MM-DD.',
+        ];
     }
 
     private function resetTokenCacheKey(string $scope, string $token): string

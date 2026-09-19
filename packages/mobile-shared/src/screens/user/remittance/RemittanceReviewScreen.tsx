@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
@@ -70,7 +70,7 @@ export function RemittanceReviewScreen() {
           <Text style={styles.sectionTitle}>Recipient</Text>
           <View style={styles.row}>
             <View style={styles.iconBubble}>
-              <Ionicons name="person-outline" size={18} color={colors.primary} />
+              <AppIcon ionicon="person-outline" size={18} color={colors.primary} />
             </View>
             <View style={styles.rowBody}>
               <Text style={styles.rowTitle}>{String(recipient.recipient_name ?? 'Recipient')}</Text>
@@ -125,23 +125,23 @@ export function RemittanceReviewScreen() {
           </View>
           {quote?.fx_label ? (
             <View style={styles.noteRow}>
-              <Ionicons name="swap-horizontal-outline" size={16} color={colors.body} />
+              <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.body} />
               <Text style={styles.noteText}>{String(quote.fx_label)}</Text>
             </View>
           ) : null}
           {quote?.fee_note ? (
             <View style={styles.noteRow}>
-              <Ionicons name="information-circle-outline" size={16} color={colors.body} />
+              <AppIcon ionicon="information-circle-outline" size={16} color={colors.body} />
               <Text style={styles.noteText}>{String(quote.fee_note)}</Text>
             </View>
           ) : null}
           <View style={styles.noteRow}>
-            <Ionicons name="time-outline" size={16} color={colors.body} />
+            <AppIcon ionicon="time-outline" size={16} color={colors.body} />
             <Text style={styles.noteText}>{String(quote?.settlement_eta ?? corridor.eta ?? 'Processing within 2 hours')}</Text>
           </View>
           {quoteExpiresAt ? (
             <View style={styles.noteRow}>
-              <Ionicons name={quoteExpired ? 'alert-circle-outline' : 'timer-outline'} size={16} color={quoteExpired ? colors.danger : colors.body} />
+              <AppIcon ionicon={quoteExpired ? 'alert-circle-outline' : 'timer-outline'} size={16} color={quoteExpired ? colors.danger : colors.body} />
               <Text style={[styles.noteText, quoteExpired && { color: colors.danger }]}>
                 {quoteExpired ? 'Quote expired. Go back and refresh before submitting.' : `Quote locked for ${Math.floor((quoteSecondsRemaining ?? 0) / 60)}:${String((quoteSecondsRemaining ?? 0) % 60).padStart(2, '0')}`}
               </Text>
