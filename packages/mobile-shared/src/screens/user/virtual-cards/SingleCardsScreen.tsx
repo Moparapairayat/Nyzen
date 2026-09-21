@@ -2,29 +2,37 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
-import { PinSheet, fonts, radius, spacing } from '../../../components/ui';
+import {
+  HeaderIconButton,
+  PageHeader,
+  PinSheet,
+  SettingsGroup,
+  SettingsRow,
+  fonts,
+  radius,
+  spacing,
+} from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
-import { formatCurrencyAmount, getCurrencySymbol } from '../../../services/currencyStore';
+import { formatCurrencyAmount } from '../../../services/currencyStore';
+import { haptics } from '../../../services/haptics';
 import { userService } from '../../../services/ui/user';
 import { VirtualCardView } from './components/VirtualCardView';
-import { mapThemeFromApi, networkFromApi, themeForCard } from './components/cardTheme';
+import { cardDesignLabel, mapThemeFromApi, networkFromApi, themeForCard } from './components/cardTheme';
 
 type CardRecord = {
   id: string;
@@ -32,20 +40,16 @@ type CardRecord = {
   name: string;
   holderName: string;
   brand: string;
+  kind: string;
   status: string;
   last4: string;
-  cardNumber?: string;
   validFrom: string;
   validThru: string;
-  cvv: string;
   currency: string;
   balance: number;
   issuedAt?: string;
   providerCardId?: string;
-  controls: {
-    freeze_card: boolean;
-    online_enabled: boolean;
-  };
+  controls: { freeze_card: boolean; online_enabled: boolean };
   theme: string;
 };
 
@@ -55,28 +59,15 @@ type CardTransaction = {
   time: string;
   amount: number;
   direction: 'credit' | 'debit';
-  type: string;
 };
 
-type RevealedCardDetails = {
-  card_number: string;
-  cvv: string;
-  valid_thru: string;
-};
-
-type MoveMode = 'fund' | 'withdraw';
-type PinTask = { kind: 'reveal' } | { kind: 'upgrade' } | { kind: MoveMode; amount: number; note: string };
+type RevealedCardDetails = { card_number: string; cvv: string; valid_thru: string };
+type PinTask = { kind: 'reveal' } | { kind: 'upgrade' };
 type Banner = { tone: 'success' | 'error'; text: string };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Card details cover themselves again after this long. */
 const REVEAL_SECONDS = 60;
-const AMOUNT_ROWS = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-  ['.', '0', 'back'],
-] as const;
-type AmountKey = (typeof AMOUNT_ROWS)[number][number];
 
 function toCardRecord(raw: any): CardRecord {
   const controls =
@@ -88,12 +79,11 @@ function toCardRecord(raw: any): CardRecord {
     name: String(raw?.name ?? raw?.card_name ?? 'NyZen Card'),
     holderName: String(raw?.holder_name ?? 'NYZEN USER'),
     brand: String(raw?.brand ?? 'Visa'),
+    kind: String(raw?.kind ?? 'Debit'),
     status: String(raw?.status ?? 'active').toLowerCase(),
     last4: String(raw?.last4 ?? raw?.last_4 ?? '0000'),
-    cardNumber: String(raw?.card_pan ?? '').trim() || undefined,
     validFrom: String(raw?.valid_from ?? '--/--'),
     validThru: String(raw?.valid_thru ?? '--/--'),
-    cvv: String(raw?.cvv ?? '***'),
     currency: String(raw?.currency ?? 'USD'),
     balance: Number(raw?.balance ?? 0),
     issuedAt: String(raw?.created_at ?? raw?.issued_at ?? '').trim() || undefined,
@@ -107,214 +97,33 @@ function toCardRecord(raw: any): CardRecord {
 }
 
 function toTransactionRecord(raw: any): CardTransaction {
-  const direction = String(raw?.direction ?? '').toLowerCase() === 'credit' ? 'credit' : 'debit';
-  const amount = Math.abs(Number(raw?.amount ?? 0));
   return {
     id: String(raw?.transaction_id ?? raw?.id ?? raw?.provider_ref ?? `${Date.now()}`),
     merchant: String(raw?.merchant ?? raw?.note ?? 'Card activity'),
     time: formatDateTime(raw?.created_at ?? raw?.created_at_diff ?? raw?.occurred_at),
-    amount,
-    direction,
-    type: String(raw?.type ?? 'transaction'),
+    amount: Math.abs(Number(raw?.amount ?? 0)),
+    direction: String(raw?.direction ?? '').toLowerCase() === 'credit' ? 'credit' : 'debit',
   };
 }
 
-function formatDateTime(value?: string | null): string {
-  if (!value) return '--';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}, ${hours}:${minutes}`;
-}
-
-function formatDate(value?: string | null): string {
-  if (!value) return '--';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
+function formatDate(value?: string) {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return '—';
   return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-/** "4111203277881234" -> "4111 2032 7788 1234" */
-function groupPan(cardNumber: string): string {
-  const digits = cardNumber.replace(/\D/g, '');
-  if (!digits) return cardNumber;
-  return digits.match(/.{1,4}/g)?.join(' ') ?? digits;
+function formatDateTime(value?: string) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const hours = date.getHours() % 12 || 12;
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const suffix = date.getHours() >= 12 ? 'PM' : 'AM';
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}, ${hours}:${minutes} ${suffix}`;
 }
 
-type AmountSheetProps = {
-  mode: MoveMode | null;
-  currency: string;
-  cardBalance: number;
-  walletBalance: number | null;
-  onClose: () => void;
-  onContinue: (amount: number, note: string) => void;
-};
-
-/** Amount entry for moving money onto or off the card. */
-function AmountSheet({ mode, currency, cardBalance, walletBalance, onClose, onContinue }: AmountSheetProps) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => createSheetStyles(colors), [colors]);
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (mode) {
-      setAmount('');
-      setNote('');
-      setError(null);
-    }
-  }, [mode]);
-
-  const funding = mode === 'fund';
-  const available = funding ? walletBalance : cardBalance;
-  const symbol = getCurrencySymbol(currency as any);
-  const presets = funding ? [10, 25, 50, 100] : [];
-
-  const pressKey = (key: AmountKey) => {
-    setError(null);
-    setAmount((previous) => {
-      if (key === 'back') return previous.slice(0, -1);
-      if (key === '.') {
-        if (previous.includes('.')) return previous;
-        return previous ? `${previous}.` : '0.';
-      }
-      const [whole, fraction] = previous.split('.');
-      if (fraction !== undefined && fraction.length >= 2) return previous;
-      if (fraction === undefined && whole.length >= 7) return previous;
-      if (previous === '0') return key;
-      return previous + key;
-    });
-  };
-
-  const submit = () => {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0) {
-      setError('Enter an amount.');
-      return;
-    }
-    if (available !== null && value > available) {
-      setError(
-        funding
-          ? `Your USD balance has ${formatCurrencyAmount(available, currency as any)}.`
-          : `The card has ${formatCurrencyAmount(available, currency as any)}.`,
-      );
-      return;
-    }
-    onContinue(Number(value.toFixed(2)), note.trim());
-  };
-
-  return (
-    <Modal visible={mode !== null} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View style={styles.root}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <View style={styles.headRow}>
-            <Text style={styles.title}>{funding ? 'Add funds' : 'Withdraw to wallet'}</Text>
-            <Pressable
-              style={styles.close}
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              hitSlop={8}
-            >
-              <AppIcon name="close" size={18} color={colors.text} weight="bold" />
-            </Pressable>
-          </View>
-          <Text style={styles.caption}>
-            {funding ? 'From your USD balance' : 'To your USD balance'}
-            {available !== null ? ` · ${formatCurrencyAmount(available, currency as any)} available` : ''}
-          </Text>
-
-          <Text
-            style={[styles.amount, !amount && styles.amountEmpty, error ? { color: colors.danger } : null]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {symbol}
-            {amount || '0'}
-          </Text>
-          <Text style={[styles.error, !error && styles.errorHidden]}>{error ?? ' '}</Text>
-
-          <View style={styles.presets}>
-            {presets.map((value) => (
-              <Pressable
-                key={value}
-                style={styles.preset}
-                onPress={() => {
-                  setError(null);
-                  setAmount(String(value));
-                }}
-              >
-                <Text style={styles.presetText}>
-                  {symbol}
-                  {value}
-                </Text>
-              </Pressable>
-            ))}
-            {!funding && cardBalance > 0 ? (
-              <Pressable
-                style={styles.preset}
-                onPress={() => {
-                  setError(null);
-                  setAmount(cardBalance.toFixed(2));
-                }}
-              >
-                <Text style={styles.presetText}>Withdraw all</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          <View style={styles.noteBox}>
-            <AppIcon name="edit" size={16} color={colors.muted} weight="regular" />
-            <TextInput
-              style={styles.noteInput}
-              value={note}
-              onChangeText={setNote}
-              placeholder="Add a note (optional)"
-              placeholderTextColor={colors.muted}
-              maxLength={80}
-            />
-          </View>
-
-          <View style={styles.keypad}>
-            {AMOUNT_ROWS.map((row) => (
-              <View key={row.join('')} style={styles.keyRow}>
-                {row.map((key) => (
-                  <Pressable
-                    key={key}
-                    style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
-                    onPress={() => pressKey(key)}
-                    accessibilityRole="button"
-                    accessibilityLabel={key === 'back' ? 'Delete' : key}
-                  >
-                    {key === 'back' ? (
-                      <AppIcon name="backspace" size={24} color={colors.text} weight="regular" />
-                    ) : (
-                      <Text style={styles.keyText}>{key === '.' ? '·' : key}</Text>
-                    )}
-                  </Pressable>
-                ))}
-              </View>
-            ))}
-          </View>
-
-          <Pressable
-            style={[styles.continue, !amount && styles.continueDisabled]}
-            disabled={!amount}
-            onPress={submit}
-            accessibilityRole="button"
-          >
-            <Text style={styles.continueText}>Continue</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
+/** Everything one card can do: what is on it, how it is spent, and its own details. */
 export function SingleCardsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -335,12 +144,12 @@ export function SingleCardsScreen() {
   const [freezeBusy, setFreezeBusy] = useState(false);
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
-  const [amountMode, setAmountMode] = useState<MoveMode | null>(null);
   const [pinTask, setPinTask] = useState<PinTask | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   // The Cards tab can open this screen on a specific action, once.
   const pendingAction = useRef<string | undefined>(route.params?.action);
+  const flashed = useRef<string | undefined>(undefined);
 
   const cardId = String(
     route.params?.cardId ?? route.params?.id ?? route.params?.card?.cardId ?? route.params?.card?.card_id ?? '',
@@ -374,21 +183,14 @@ export function SingleCardsScreen() {
     setErrorMessage(null);
     try {
       const [cardData, txData] = await Promise.all([
-        userService.getVirtualCardDetails(cardId, {
-          sync: true,
-          sync_transactions: true,
-        }),
-        userService.getVirtualCardTransactions({
-          card_id: cardId,
-          page: 1,
-          limit: 30,
-        }),
+        userService.getVirtualCardDetails(cardId, { sync: true, sync_transactions: true }),
+        userService.getVirtualCardTransactions({ card_id: cardId, page: 1, limit: 30 }),
       ]);
 
       setCard(toCardRecord(cardData?.card ?? {}));
       setTransactions(
         Array.isArray(txData?.transactions)
-          ? txData.transactions.map((item: any) => toTransactionRecord(item)).slice(0, 6)
+          ? txData.transactions.map((item: any) => toTransactionRecord(item)).slice(0, 5)
           : [],
       );
       setRevealed(null);
@@ -407,18 +209,43 @@ export function SingleCardsScreen() {
     }, [loadCardData, loadWalletBalance]),
   );
 
+  // A move of money returns here with a line to show, once.
+  const flash = route.params?.flash as string | undefined;
+  useEffect(() => {
+    if (!flash || flashed.current === flash) return;
+    flashed.current = flash;
+    setBanner({ tone: 'success', text: flash });
+    refreshCardLists();
+  }, [flash, refreshCardLists]);
+
   const isFrozen = Boolean(card?.controls.freeze_card || card?.status.includes('frozen'));
   const isCanceled = Boolean(card?.status.includes('cancel') || card?.status.includes('terminat'));
+
+  const openMove = useCallback(
+    (mode: 'fund' | 'withdraw') => {
+      if (!card) return;
+      navigation.navigate('CardMoveMoneyScreen', {
+        cardId: card.cardId,
+        cardName: card.name,
+        last4: card.last4,
+        mode,
+        currency: card.currency,
+        cardBalance: card.balance,
+        walletBalance,
+      });
+    },
+    [card, navigation, walletBalance],
+  );
 
   // Open the action the caller asked for once the card is here.
   useEffect(() => {
     if (!card || !pendingAction.current || isCanceled) return;
     const action = pendingAction.current;
     pendingAction.current = undefined;
-    if (action === 'fund' || action === 'withdraw') setAmountMode(action);
+    if (action === 'fund' || action === 'withdraw') openMove(action);
     if (action === 'reveal') setPinTask({ kind: 'reveal' });
     if (action === 'upgrade') setPinTask({ kind: 'upgrade' });
-  }, [card, isCanceled]);
+  }, [card, isCanceled, openMove]);
 
   useEffect(() => {
     if (!banner) return undefined;
@@ -432,7 +259,6 @@ export function SingleCardsScreen() {
     return () => clearTimeout(timer);
   }, [copiedField]);
 
-  // Card details hide themselves again after a minute.
   useEffect(() => {
     if (!showSensitive) return undefined;
     const timer = setTimeout(() => setShowSensitive(false), REVEAL_SECONDS * 1000);
@@ -441,12 +267,6 @@ export function SingleCardsScreen() {
 
   const applyCardResponse = useCallback((raw: any) => {
     if (raw && typeof raw === 'object') setCard(toCardRecord(raw));
-  }, []);
-
-  const prependTransaction = useCallback((raw: any) => {
-    if (!raw || typeof raw !== 'object') return;
-    const nextTx = toTransactionRecord(raw);
-    setTransactions((previous) => [nextTx, ...previous.filter((item) => item.id !== nextTx.id)].slice(0, 6));
   }, []);
 
   const onRefresh = async () => {
@@ -472,31 +292,16 @@ export function SingleCardsScreen() {
             setFreezeBusy(true);
             try {
               const response = await userService.updateVirtualCardControls(card.cardId, { freeze: willFreeze });
-              if (response?.card) {
-                applyCardResponse(response.card);
-              } else {
+              if (response?.card) applyCardResponse(response.card);
+              else
                 setCard((previous) =>
-                  previous
-                    ? {
-                        ...previous,
-                        controls: {
-                          ...previous.controls,
-                          freeze_card: willFreeze,
-                        },
-                      }
-                    : previous,
+                  previous ? { ...previous, controls: { ...previous.controls, freeze_card: willFreeze } } : previous,
                 );
-              }
-              setBanner({
-                tone: 'success',
-                text: willFreeze ? 'Card frozen.' : 'Card unfrozen.',
-              });
+              haptics.press();
+              setBanner({ tone: 'success', text: willFreeze ? 'Card frozen.' : 'Card unfrozen.' });
               refreshCardLists();
             } catch (error) {
-              setBanner({
-                tone: 'error',
-                text: extractCardApiErrorMessage(error, 'controls'),
-              });
+              setBanner({ tone: 'error', text: extractCardApiErrorMessage(error, 'controls') });
             } finally {
               setFreezeBusy(false);
             }
@@ -510,12 +315,7 @@ export function SingleCardsScreen() {
     if (!card || onlineBusy) return;
     const previousControls = { ...card.controls };
     setCard((previous) =>
-      previous
-        ? {
-            ...previous,
-            controls: { ...previous.controls, online_enabled: value },
-          }
-        : previous,
+      previous ? { ...previous, controls: { ...previous.controls, online_enabled: value } } : previous,
     );
     setOnlineBusy(true);
     try {
@@ -526,10 +326,7 @@ export function SingleCardsScreen() {
       }
     } catch (error) {
       setCard((previous) => (previous ? { ...previous, controls: previousControls } : previous));
-      setBanner({
-        tone: 'error',
-        text: extractCardApiErrorMessage(error, 'controls'),
-      });
+      setBanner({ tone: 'error', text: extractCardApiErrorMessage(error, 'controls') });
     } finally {
       setOnlineBusy(false);
     }
@@ -562,39 +359,12 @@ export function SingleCardsScreen() {
         return;
       }
 
-      if (pinTask.kind === 'upgrade') {
-        const response = await userService.upgradeVirtualCardLimit(card.cardId, { pin });
-        applyCardResponse(response?.card);
-        setPinTask(null);
-        setBanner({
-          tone: 'success',
-          text: String(response?.message ?? 'Limit upgrade requested.'),
-        });
-        return;
-      }
-
-      const payload = {
-        amount: pinTask.amount,
-        pin,
-        note: pinTask.note || undefined,
-      };
-      const response =
-        pinTask.kind === 'fund'
-          ? await userService.addVirtualCardFund(card.cardId, payload)
-          : await userService.withdrawVirtualCardFund(card.cardId, payload);
+      const response = await userService.upgradeVirtualCardLimit(card.cardId, { pin });
       applyCardResponse(response?.card);
-      prependTransaction(response?.transaction);
-      const moved = formatCurrencyAmount(pinTask.amount, card.currency as any);
-      setBanner({
-        tone: 'success',
-        text: pinTask.kind === 'fund' ? `${moved} added to your card.` : `${moved} moved to your USD balance.`,
-      });
       setPinTask(null);
-      refreshCardLists();
-      void loadWalletBalance();
+      setBanner({ tone: 'success', text: String(response?.message ?? 'Limit upgrade requested.') });
     } catch (error) {
-      const context = pinTask.kind === 'reveal' ? 'confidential' : pinTask.kind;
-      setPinError(extractCardApiErrorMessage(error, context as any));
+      setPinError(extractCardApiErrorMessage(error, pinTask.kind === 'reveal' ? 'confidential' : 'upgrade'));
     } finally {
       setPinBusy(false);
     }
@@ -613,148 +383,80 @@ export function SingleCardsScreen() {
   const cardWidth = Math.min(viewportWidth - spacing.m * 2, 380);
   const cardHeight = Math.round(cardWidth * 0.63);
   const showingDetails = Boolean(revealed && showSensitive);
-  const pinCopy =
-    pinTask?.kind === 'reveal'
-      ? {
-          title: 'Show card details',
-          subtitle: 'Enter your PIN to see the card number, expiry and CVV.',
-          icon: 'eye' as AppIconName,
-        }
-      : pinTask?.kind === 'upgrade'
-        ? {
-            title: 'Raise your card limit',
-            subtitle:
-              'We send your verified details to the card provider. A missing date of birth or address will stop the request.',
-            icon: 'rocket' as AppIconName,
-          }
-        : pinTask?.kind === 'fund'
-          ? {
-              title: `Add ${formatCurrencyAmount(pinTask.amount, (card?.currency ?? 'USD') as any)}`,
-              subtitle: 'From your USD balance to this card.',
-              icon: 'addMoney' as AppIconName,
-            }
-          : pinTask?.kind === 'withdraw'
-            ? {
-                title: `Withdraw ${formatCurrencyAmount(pinTask.amount, (card?.currency ?? 'USD') as any)}`,
-                subtitle: 'From this card to your USD balance.',
-                icon: 'incoming' as AppIconName,
-              }
-            : { title: '', subtitle: '', icon: 'lock' as AppIconName };
 
-  const quickActions: Array<{
+  const actions: Array<{
     key: string;
     label: string;
     icon: AppIconName;
     onPress: () => void;
     busy?: boolean;
-    active?: boolean;
+    on?: boolean;
   }> = [
-    {
-      key: 'fund',
-      label: 'Add funds',
-      icon: 'addMoney',
-      onPress: () => setAmountMode('fund'),
-    },
-    {
-      key: 'withdraw',
-      label: 'Withdraw',
-      icon: 'incoming',
-      onPress: () => setAmountMode('withdraw'),
-    },
+    { key: 'fund', label: 'Add funds', icon: 'addMoney', onPress: () => openMove('fund') },
+    { key: 'withdraw', label: 'Withdraw', icon: 'incoming', onPress: () => openMove('withdraw') },
     {
       key: 'freeze',
       label: isFrozen ? 'Unfreeze' : 'Freeze',
       icon: isFrozen ? 'lockOpen' : 'snow',
       onPress: toggleFreeze,
       busy: freezeBusy,
-      active: isFrozen,
+      on: isFrozen,
     },
     {
       key: 'details',
       label: showingDetails ? 'Hide' : 'Details',
       icon: showingDetails ? 'eyeOff' : 'eye',
       onPress: toggleDetails,
-      active: showingDetails,
+      on: showingDetails,
     },
   ];
 
   const statusTone = isCanceled
-    ? {
-        label: 'Canceled',
-        color: colors.danger,
-        soft: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC',
-      }
+    ? { label: 'Canceled', color: colors.danger, soft: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC' }
     : isFrozen
-      ? {
-          label: 'Frozen',
-          color: colors.info,
-          soft: isDark ? 'rgba(96,165,250,0.14)' : '#E3ECFF',
-        }
-      : {
-          label: 'Active',
-          color: colors.success,
-          soft: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
-        };
+      ? { label: 'Frozen', color: colors.info, soft: isDark ? 'rgba(96,165,250,0.14)' : '#E3ECFF' }
+      : { label: 'Active', color: colors.success, soft: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8' };
+
+  const secretRows = revealed
+    ? [
+        { key: 'number', label: 'Card number', value: revealed.card_number.replace(/(.{4})/g, '$1 ').trim() },
+        { key: 'expiry', label: 'Expiry', value: revealed.valid_thru || card?.validThru || '--/--' },
+        { key: 'cvv', label: 'CVV', value: revealed.cvv },
+      ]
+    : [];
 
   const infoRows: Array<{ label: string; value: string; copy?: string }> = card
     ? [
         { label: 'Card name', value: card.name },
         { label: 'Name on card', value: card.holderName },
-        {
-          label: 'Network',
-          value: network === 'mastercard' ? 'Mastercard' : 'Visa',
-        },
+        { label: 'Network', value: network === 'mastercard' ? 'Mastercard' : 'Visa' },
+        { label: 'Design', value: cardDesignLabel(mapThemeFromApi(card.theme)) },
         { label: 'Expires', value: revealed?.valid_thru || card.validThru },
         { label: 'Issued', value: formatDate(card.issuedAt) },
         ...(card.providerCardId
-          ? [
-              {
-                label: 'Card reference',
-                value: card.providerCardId,
-                copy: card.providerCardId,
-              },
-            ]
+          ? [{ label: 'Card reference', value: card.providerCardId, copy: card.providerCardId }]
           : []),
       ]
     : [];
 
   return (
     <SafeAreaView style={styles.safe}>
-      <View style={styles.header}>
-        <Pressable
-          style={styles.headerButton}
-          onPress={() =>
-            navigation.canGoBack()
-              ? navigation.goBack()
-              : navigation.navigate('DashboardScreen', {
-                  tab: 'Cards',
-                  at: Date.now(),
-                })
-          }
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={6}
-        >
-          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {card?.name ?? 'Card'}
-        </Text>
-        <Pressable
-          style={styles.headerButton}
-          onPress={() => void onRefresh()}
-          disabled={refreshing}
-          accessibilityRole="button"
-          accessibilityLabel="Refresh"
-          hitSlop={6}
-        >
-          {refreshing ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            <AppIcon name="refresh" size={20} color={colors.text} weight="regular" />
-          )}
-        </Pressable>
-      </View>
+      <PageHeader
+        title={card?.name ?? 'Card'}
+        onBack={() =>
+          navigation.canGoBack()
+            ? navigation.goBack()
+            : navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() })
+        }
+        right={
+          <HeaderIconButton
+            icon="refresh"
+            label="Refresh this card"
+            busy={refreshing}
+            onPress={() => void onRefresh()}
+          />
+        }
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -776,16 +478,7 @@ export function SingleCardsScreen() {
               color={banner.tone === 'error' ? colors.danger : colors.success}
               weight="fill"
             />
-            <Text
-              style={[
-                styles.bannerText,
-                {
-                  color: banner.tone === 'error' ? colors.danger : colors.text,
-                },
-              ]}
-            >
-              {banner.text}
-            </Text>
+            <Text style={styles.bannerText}>{banner.text}</Text>
           </View>
         ) : null}
 
@@ -823,8 +516,8 @@ export function SingleCardsScreen() {
                   status={isCanceled ? 'canceled' : 'active'}
                   width={cardWidth}
                   height={cardHeight}
-                  cardName={card.name}
                   brand={network === 'mastercard' ? 'MASTERCARD' : 'VISA'}
+                  kind={card.kind}
                   palette={mapThemeFromApi(card.theme)}
                 />
                 {isFrozen && !isCanceled ? (
@@ -851,12 +544,14 @@ export function SingleCardsScreen() {
 
             {isCanceled ? (
               <View style={styles.canceledNote}>
-                <AppIcon name="info" size={18} color={colors.muted} />
-                <Text style={styles.canceledText}>This card was canceled and can no longer be used or topped up.</Text>
+                <AppIcon name="alertCircle" size={16} color={colors.danger} />
+                <Text style={styles.canceledText}>
+                  This card is closed. Anything left on it returns to your balance.
+                </Text>
               </View>
             ) : (
               <View style={styles.actions}>
-                {quickActions.map((action) => (
+                {actions.map((action) => (
                   <Pressable
                     key={action.key}
                     style={({ pressed }) => [styles.action, pressed && styles.pressed]}
@@ -865,11 +560,16 @@ export function SingleCardsScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={action.label}
                   >
-                    <View style={[styles.actionCircle, action.active && styles.actionCircleActive]}>
+                    <View style={[styles.actionRing, action.on && styles.actionRingOn]}>
                       {action.busy ? (
                         <ActivityIndicator size="small" color={colors.primary} />
                       ) : (
-                        <AppIcon name={action.icon} size={22} color={action.active ? colors.white : colors.primary} />
+                        <AppIcon
+                          name={action.icon}
+                          size={20}
+                          color={action.on ? colors.white : colors.primary}
+                          weight="bold"
+                        />
                       )}
                     </View>
                     <Text style={styles.actionLabel}>{action.label}</Text>
@@ -878,423 +578,194 @@ export function SingleCardsScreen() {
               </View>
             )}
 
-            {showingDetails && revealed ? (
-              <View style={[styles.card, styles.cardSpaced]}>
-                <View style={styles.cardHead}>
-                  <Text style={styles.cardTitle}>Card details</Text>
-                  <Text style={styles.cardHint}>Hides in {REVEAL_SECONDS}s</Text>
-                </View>
-                {[
-                  {
-                    key: 'number',
-                    label: 'Card number',
-                    value: groupPan(revealed.card_number),
-                  },
-                  {
-                    key: 'expiry',
-                    label: 'Expiry',
-                    value: revealed.valid_thru || card.validThru,
-                  },
-                  { key: 'cvv', label: 'CVV', value: revealed.cvv },
-                ].map((row) => (
-                  <View key={row.key} style={styles.row}>
-                    <Text style={styles.rowLabel}>{row.label}</Text>
-                    <Pressable
-                      style={styles.copyRow}
-                      onPress={() => void copyValue(row.key, row.value)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Copy ${row.label}`}
-                      hitSlop={6}
-                    >
-                      <Text style={styles.secretValue}>{row.value}</Text>
-                      <AppIcon
-                        name={copiedField === row.key ? 'check' : 'copy'}
-                        size={16}
-                        color={copiedField === row.key ? colors.success : colors.primary}
-                        weight={copiedField === row.key ? 'bold' : 'regular'}
-                      />
-                    </Pressable>
-                  </View>
+            {showingDetails && secretRows.length ? (
+              <SettingsGroup
+                title="Card details"
+                footer={`These hide themselves again after ${REVEAL_SECONDS} seconds.`}
+              >
+                {secretRows.map((row) => (
+                  <SettingsRow
+                    key={row.key}
+                    title={row.label}
+                    subtitle={row.value}
+                    right={
+                      <Pressable
+                        onPress={() => void copyValue(row.key, row.value)}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Copy ${row.label}`}
+                      >
+                        <AppIcon
+                          name={copiedField === row.key ? 'check' : 'copy'}
+                          size={18}
+                          color={copiedField === row.key ? colors.success : colors.primary}
+                        />
+                      </Pressable>
+                    }
+                  />
                 ))}
-              </View>
+              </SettingsGroup>
             ) : null}
 
-            <Text style={styles.sectionTitle}>Settings</Text>
-            <View style={styles.card}>
-              <View style={[styles.settingRow, styles.settingRowFirst]}>
-                <View style={styles.settingIcon}>
-                  <AppIcon name="laptop" size={18} color={colors.primary} />
-                </View>
-                <View style={styles.rowText}>
-                  <Text style={styles.settingTitle}>Online payments</Text>
-                  <Text style={styles.settingBody}>Shops, apps and subscriptions</Text>
-                </View>
-                <Switch
-                  value={card.controls.online_enabled}
-                  disabled={onlineBusy || isCanceled}
-                  onValueChange={(value) => void toggleOnline(value)}
-                  trackColor={{
-                    false: colors.border,
-                    true: colors.primaryLight,
-                  }}
-                  thumbColor={card.controls.online_enabled ? colors.primary : '#FFFFFF'}
-                />
-              </View>
+            <SettingsGroup title="Card settings" style={styles.group}>
+              <SettingsRow
+                icon="laptop"
+                title="Online payments"
+                subtitle="Shops, apps and subscriptions"
+                toggle={{
+                  value: card.controls.online_enabled,
+                  onChange: (value) => void toggleOnline(value),
+                  disabled: onlineBusy || isCanceled,
+                }}
+              />
               {!isCanceled ? (
-                <Pressable
-                  style={({ pressed }) => [styles.settingRow, pressed && styles.rowPressed]}
+                <SettingsRow
+                  icon="rocket"
+                  title="Raise your limit"
+                  subtitle="Ask the card provider for a higher limit"
                   onPress={() => setPinTask({ kind: 'upgrade' })}
-                  accessibilityRole="button"
-                >
-                  <View style={styles.settingIcon}>
-                    <AppIcon name="rocket" size={18} color={colors.primary} />
-                  </View>
-                  <View style={styles.rowText}>
-                    <Text style={styles.settingTitle}>Raise your limit</Text>
-                    <Text style={styles.settingBody}>Ask for a higher card limit</Text>
-                  </View>
-                  <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
-                </Pressable>
+                />
               ) : null}
-              <Pressable
-                style={({ pressed }) => [styles.settingRow, pressed && styles.rowPressed]}
+              <SettingsRow
+                icon="history"
+                title="All transactions"
+                subtitle="Search and export card activity"
                 onPress={() =>
-                  navigation.navigate('CardTransactionHistoryScreen', {
-                    cardId: card.cardId,
-                    cardName: card.name,
-                  })
+                  navigation.navigate('CardTransactionHistoryScreen', { cardId: card.cardId, cardName: card.name })
                 }
-                accessibilityRole="button"
-              >
-                <View style={styles.settingIcon}>
-                  <AppIcon name="history" size={18} color={colors.primary} />
+              />
+            </SettingsGroup>
+
+            <LinearGradient
+              colors={isDark ? ['#15181C', '#23282E'] : ['#111418', '#2B3036']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.physical}
+            >
+              <View style={styles.physicalText}>
+                <View style={styles.soonPill}>
+                  <Text style={styles.soonText}>Coming soon</Text>
                 </View>
-                <View style={styles.rowText}>
-                  <Text style={styles.settingTitle}>All transactions</Text>
-                  <Text style={styles.settingBody}>Search and export card activity</Text>
-                </View>
-                <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
-              </Pressable>
-            </View>
+                <Text style={styles.physicalTitle}>NyZen physical card</Text>
+                <Text style={styles.physicalSubtitle}>
+                  Want this card in plastic? Tap to pay in shops and withdraw cash at ATMs worldwide.
+                </Text>
+              </View>
+              <View style={styles.physicalArt}>
+                <AppIcon name="card" size={30} color={colors.accent} weight="duotone" duotoneOpacity={0.3} />
+              </View>
+            </LinearGradient>
 
             <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitleInline}>Recent activity</Text>
-              {transactions.length > 0 ? (
+              <Text style={styles.sectionTitle}>Recent activity</Text>
+              {transactions.length ? (
                 <Pressable
                   onPress={() =>
-                    navigation.navigate('CardTransactionHistoryScreen', {
-                      cardId: card.cardId,
-                      cardName: card.name,
-                    })
+                    navigation.navigate('CardTransactionHistoryScreen', { cardId: card.cardId, cardName: card.name })
                   }
                   hitSlop={8}
+                  accessibilityRole="button"
                 >
-                  <Text style={styles.linkText}>See all</Text>
+                  <Text style={styles.link}>See all</Text>
                 </Pressable>
               ) : null}
             </View>
-            <View style={styles.card}>
-              {transactions.length === 0 ? (
-                <View style={styles.emptyActivity}>
-                  <AppIcon name="card" size={24} color={colors.muted} />
-                  <Text style={styles.emptyText}>No card activity yet. Payments and top-ups show up here.</Text>
-                </View>
+            <SettingsGroup>
+              {transactions.length ? (
+                transactions.map((item) => (
+                  <SettingsRow
+                    key={item.id}
+                    icon={item.direction === 'credit' ? 'incoming' : 'outgoing'}
+                    title={item.merchant}
+                    subtitle={item.time || undefined}
+                    right={
+                      <Text
+                        style={[styles.txAmount, item.direction === 'credit' ? styles.txIn : styles.txOut]}
+                        numberOfLines={1}
+                      >
+                        {item.direction === 'credit' ? '+' : '−'}
+                        {formatCurrencyAmount(item.amount, card.currency as any)}
+                      </Text>
+                    }
+                  />
+                ))
               ) : (
-                transactions.map((tx, index) => {
-                  const credit = tx.direction === 'credit';
-                  return (
-                    <View key={`${tx.id}_${index}`} style={[styles.txRow, index === 0 && styles.settingRowFirst]}>
-                      <View style={[styles.txIcon, credit && styles.txIconCredit]}>
-                        <AppIcon
-                          name={credit ? 'incoming' : 'outgoing'}
-                          size={18}
-                          color={credit ? colors.success : colors.text}
-                        />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.txMerchant} numberOfLines={1}>
-                          {tx.merchant || tx.type.replace(/_/g, ' ')}
-                        </Text>
-                        <Text style={styles.txTime}>{tx.time}</Text>
-                      </View>
-                      <Text style={[styles.txAmount, credit && { color: colors.success }]}>
-                        {credit ? '+' : '−'}
-                        {formatCurrencyAmount(tx.amount, card.currency as any)}
-                      </Text>
-                    </View>
-                  );
-                })
+                <SettingsRow icon="card" title="No card activity yet" subtitle="Spending shows up here" />
               )}
-            </View>
+            </SettingsGroup>
 
-            <Text style={styles.sectionTitle}>About this card</Text>
-            <View style={styles.card}>
-              {infoRows.map((row, index) => (
-                <View key={row.label} style={[styles.row, index === 0 && styles.settingRowFirst]}>
-                  <Text style={styles.rowLabel}>{row.label}</Text>
-                  {row.copy ? (
-                    <Pressable
-                      style={styles.copyRow}
-                      onPress={() => void copyValue(row.label, row.copy!)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Copy ${row.label}`}
-                      hitSlop={6}
-                    >
-                      <Text style={styles.rowValue} numberOfLines={1}>
-                        {row.value}
-                      </Text>
-                      <AppIcon
-                        name={copiedField === row.label ? 'check' : 'copy'}
-                        size={15}
-                        color={copiedField === row.label ? colors.success : colors.primary}
-                      />
-                    </Pressable>
-                  ) : (
-                    <Text style={styles.rowValue} numberOfLines={1}>
-                      {row.value}
-                    </Text>
-                  )}
-                </View>
+            <SettingsGroup title="About this card" style={styles.group}>
+              {infoRows.map((row) => (
+                <SettingsRow
+                  key={row.label}
+                  title={row.label}
+                  subtitle={row.value}
+                  right={
+                    row.copy ? (
+                      <Pressable
+                        onPress={() => void copyValue(row.label, row.copy!)}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Copy ${row.label}`}
+                      >
+                        <AppIcon
+                          name={copiedField === row.label ? 'check' : 'copy'}
+                          size={18}
+                          color={copiedField === row.label ? colors.success : colors.primary}
+                        />
+                      </Pressable>
+                    ) : (
+                      <View />
+                    )
+                  }
+                />
               ))}
-            </View>
+            </SettingsGroup>
           </>
         ) : null}
       </ScrollView>
 
-      <AmountSheet
-        mode={amountMode}
-        currency={card?.currency ?? 'USD'}
-        cardBalance={card?.balance ?? 0}
-        walletBalance={walletBalance}
-        onClose={() => setAmountMode(null)}
-        onContinue={(amount, note) => {
-          const mode = amountMode;
-          setAmountMode(null);
-          if (mode) {
-            setPinError(null);
-            setPinTask({ kind: mode, amount, note });
-          }
-        }}
-      />
-
       <PinSheet
         visible={pinTask !== null}
-        title={pinCopy.title}
-        subtitle={pinCopy.subtitle}
-        icon={pinCopy.icon}
+        title={pinTask?.kind === 'upgrade' ? 'Raise your card limit' : 'Show card details'}
+        subtitle={
+          pinTask?.kind === 'upgrade'
+            ? 'We send your verified details to the card provider. A missing date of birth or address will stop the request.'
+            : 'Enter your PIN to see the card number, expiry and CVV.'
+        }
+        icon={pinTask?.kind === 'upgrade' ? 'rocket' : 'eye'}
         busy={pinBusy}
         error={pinError}
         onClose={() => {
-          if (pinBusy) return;
           setPinTask(null);
           setPinError(null);
         }}
-        onSubmit={(pin) => void submitPin(pin)}
+        onSubmit={submitPin}
       />
     </SafeAreaView>
   );
 }
 
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-
-const createSheetStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    root: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.backdrop,
-    },
-    sheet: {
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
-      backgroundColor: colors.surface,
-      paddingHorizontal: spacing.m + 4,
-      paddingTop: spacing.s + 2,
-      paddingBottom: spacing.xl,
-    },
-    handle: {
-      alignSelf: 'center',
-      width: 44,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.border,
-    },
-    headRow: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    title: {
-      fontSize: 19,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    close: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
-    caption: {
-      marginTop: 2,
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    amount: {
-      marginTop: spacing.m,
-      textAlign: 'center',
-      fontSize: 44,
-      lineHeight: 52,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    amountEmpty: {
-      color: colors.border,
-    },
-    error: {
-      marginTop: 2,
-      minHeight: 18,
-      textAlign: 'center',
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.danger,
-    },
-    errorHidden: {
-      opacity: 0,
-    },
-    presets: {
-      marginTop: spacing.s,
-      flexDirection: 'row',
-      justifyContent: 'center',
-      flexWrap: 'wrap',
-      gap: spacing.s,
-    },
-    preset: {
-      paddingHorizontal: spacing.m,
-      height: 34,
-      borderRadius: radius.max,
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-    },
-    presetText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    noteBox: {
-      marginTop: spacing.m,
-      height: 46,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingHorizontal: spacing.m - 2,
-      borderRadius: radius.l,
-      backgroundColor: colors.surfaceAlt,
-    },
-    noteInput: {
-      flex: 1,
-      height: '100%',
-      paddingVertical: 0,
-      fontSize: 14,
-      fontFamily: fonts.regular,
-      color: colors.text,
-    },
-    // Fixed rows of three so the keypad never wraps.
-    keypad: {
-      marginTop: spacing.m,
-      gap: spacing.s,
-    },
-    keyRow: {
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    key: {
-      flex: 1,
-      height: 54,
-      borderRadius: radius.l,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
-    keyPressed: {
-      backgroundColor: colors.primarySoft,
-    },
-    keyText: {
-      fontSize: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    continue: {
-      marginTop: spacing.m,
-      height: 54,
-      borderRadius: radius.max,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
-    },
-    continueDisabled: {
-      opacity: 0.45,
-    },
-    continueText: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
-  });
-
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
-    pressed: {
-      opacity: 0.8,
-      transform: [{ scale: 0.97 }],
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.s,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s,
-    },
-    headerButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.max,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    headerTitle: {
-      flex: 1,
-      textAlign: 'center',
-      fontSize: 17,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
     content: {
       paddingHorizontal: spacing.m,
       paddingBottom: spacing.xl,
     },
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.97 }],
+    },
     banner: {
-      marginBottom: spacing.s + 4,
+      marginBottom: spacing.s,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 4,
+      padding: spacing.s + 4,
       borderRadius: radius.l,
     },
     bannerSuccess: {
@@ -1306,23 +777,24 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     bannerText: {
       flex: 1,
       fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.bold,
+      fontFamily: fonts.regular,
+      color: colors.text,
     },
     loadingWrap: {
-      marginTop: spacing.s,
       alignItems: 'center',
+      paddingVertical: spacing.l,
     },
     skeletonCard: {
       borderRadius: radius.xl,
       backgroundColor: colors.surfaceAlt,
     },
     loadingSpinner: {
-      marginTop: spacing.l,
+      marginTop: spacing.m,
     },
     errorCard: {
       marginTop: spacing.l,
       alignItems: 'center',
+      gap: spacing.s,
       padding: spacing.l,
       borderRadius: radius.xl,
       backgroundColor: colors.surface,
@@ -1330,13 +802,11 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderColor: colors.borderLight,
     },
     errorTitle: {
-      marginTop: spacing.s + 4,
       fontSize: 16,
       fontFamily: fonts.bold,
       color: colors.text,
     },
     errorBody: {
-      marginTop: 4,
       textAlign: 'center',
       fontSize: 13,
       lineHeight: 19,
@@ -1344,21 +814,20 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       color: colors.muted,
     },
     retryButton: {
-      marginTop: spacing.m,
+      marginTop: spacing.xs,
       paddingHorizontal: spacing.l,
-      height: 42,
+      paddingVertical: spacing.s,
       borderRadius: radius.max,
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
+      backgroundColor: colors.primarySoft,
     },
     retryText: {
       fontSize: 14,
       fontFamily: fonts.bold,
-      color: colors.white,
+      color: colors.primary,
     },
     stage: {
-      marginTop: spacing.xs,
       alignItems: 'center',
+      paddingTop: spacing.xs,
     },
     frozenVeil: {
       ...StyleSheet.absoluteFillObject,
@@ -1395,9 +864,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     balanceValue: {
       marginTop: 2,
       fontSize: 30,
-      lineHeight: 36,
       fontFamily: fonts.bold,
       color: colors.text,
+      letterSpacing: -0.5,
     },
     statusPill: {
       flexDirection: 'row',
@@ -1421,9 +890,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s,
-      padding: spacing.m,
+      padding: spacing.m - 2,
       borderRadius: radius.l,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
     },
     canceledText: {
       flex: 1,
@@ -1434,199 +903,103 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     actions: {
       marginTop: spacing.l,
+      marginBottom: spacing.s,
       flexDirection: 'row',
       justifyContent: 'space-between',
     },
     action: {
       flex: 1,
       alignItems: 'center',
+      gap: 8,
     },
-    actionCircle: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    actionCircleActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    actionLabel: {
-      marginTop: 6,
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    sectionTitle: {
-      marginTop: spacing.l,
-      marginBottom: spacing.s + 4,
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    sectionHead: {
-      marginTop: spacing.l,
-      marginBottom: spacing.s + 4,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    sectionTitleInline: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    linkText: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    card: {
-      paddingHorizontal: spacing.m,
-      borderRadius: radius.xl,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    cardSpaced: {
-      marginTop: spacing.l,
-    },
-    cardHead: {
-      paddingTop: spacing.m,
-      paddingBottom: spacing.xs,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    cardTitle: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cardHint: {
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    row: {
-      minHeight: 50,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.m,
-      borderTopWidth: 1,
-      borderTopColor: colors.borderLight,
-    },
-    rowPressed: {
-      opacity: 0.7,
-    },
-    rowLabel: {
-      fontSize: 14,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    rowValue: {
-      flexShrink: 1,
-      textAlign: 'right',
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    rowText: {
-      flex: 1,
-      minWidth: 0,
-    },
-    copyRow: {
-      flexShrink: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    secretValue: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      letterSpacing: 1,
-      color: colors.text,
-    },
-    settingRow: {
-      minHeight: 64,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 4,
-      borderTopWidth: 1,
-      borderTopColor: colors.borderLight,
-    },
-    settingRowFirst: {
-      borderTopWidth: 0,
-    },
-    settingIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
+    actionRing: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.primarySoft,
     },
-    settingTitle: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.text,
+    actionRingOn: {
+      backgroundColor: colors.primary,
     },
-    settingBody: {
-      marginTop: 1,
+    actionLabel: {
       fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
+      fontFamily: fonts.bold,
+      color: colors.body,
     },
-    emptyActivity: {
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingVertical: spacing.l,
+    group: {
+      marginTop: spacing.m,
     },
-    emptyText: {
-      textAlign: 'center',
-      fontSize: 13,
-      lineHeight: 19,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    txRow: {
-      minHeight: 64,
+    sectionHead: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s + 4,
-      borderTopWidth: 1,
-      borderTopColor: colors.borderLight,
+      justifyContent: 'space-between',
     },
-    txIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
-    txIconCredit: {
-      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
-    },
-    txMerchant: {
-      fontSize: 14,
+    sectionTitle: {
+      fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.text,
     },
-    txTime: {
-      marginTop: 2,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
+    link: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
     },
     txAmount: {
       fontSize: 14,
       fontFamily: fonts.bold,
+    },
+    txIn: {
+      color: colors.success,
+    },
+    txOut: {
       color: colors.text,
+    },
+    physical: {
+      marginTop: spacing.m + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderRadius: radius.xl,
+      padding: spacing.m,
+    },
+    physicalText: {
+      flex: 1,
+    },
+    soonPill: {
+      alignSelf: 'flex-start',
+      marginBottom: spacing.s,
+      paddingHorizontal: spacing.s,
+      paddingVertical: 2,
+      borderRadius: radius.max,
+      backgroundColor: 'rgba(232,182,90,0.2)',
+    },
+    soonText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      color: colors.accent,
+    },
+    physicalTitle: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    physicalSubtitle: {
+      marginTop: 4,
+      fontSize: 12,
+      lineHeight: 17,
+      fontFamily: fonts.regular,
+      color: 'rgba(255,255,255,0.72)',
+    },
+    physicalArt: {
+      width: 60,
+      height: 60,
+      marginLeft: spacing.s,
+      borderRadius: 30,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(255,255,255,0.08)',
     },
   });

@@ -78,11 +78,7 @@ export const authColors: typeof lightColors = {
 
 const themeMode = (globalThis as any).__nyzenThemeMode as ThemeMode | undefined;
 const resolvedMode =
-  themeMode === 'light' || themeMode === 'dark'
-    ? themeMode
-    : Appearance.getColorScheme() === 'dark'
-      ? 'dark'
-      : 'light';
+  themeMode === 'light' || themeMode === 'dark' ? themeMode : Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
 
 export const isDark = resolvedMode === 'dark';
 export const colors = isDark ? darkColors : lightColors;

@@ -130,7 +130,9 @@ export function VirtualCardTransactionDetailsScreen() {
         tx.currency,
         [
           { label: 'Merchant', value: tx.merchant },
-          ...(tx.raw?.provider_reference ? [{ label: 'Gateway Reference', value: String(tx.raw.provider_reference) }] : []),
+          ...(tx.raw?.provider_reference
+            ? [{ label: 'Gateway Reference', value: String(tx.raw.provider_reference) }]
+            : []),
           ...(tx.raw?.currency ? [{ label: 'Currency', value: String(tx.raw.currency) }] : []),
         ],
       ),
@@ -215,7 +217,10 @@ export function VirtualCardTransactionDetailsScreen() {
         ) : null}
 
         <View style={styles.hero}>
-          <TransactionVisual look={{ icon: fallback.icon ?? (isCredit ? 'add-circle-outline' : 'card-outline') }} size={64} />
+          <TransactionVisual
+            look={{ icon: fallback.icon ?? (isCredit ? 'add-circle-outline' : 'card-outline') }}
+            size={64}
+          />
           <Text style={styles.headline} numberOfLines={2}>
             {tx.merchant}
           </Text>
@@ -250,7 +255,11 @@ export function VirtualCardTransactionDetailsScreen() {
             accessibilityRole="button"
           >
             <View style={styles.actionCircle}>
-              {isSharing ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="share" size={22} color={colors.primary} />}
+              {isSharing ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <AppIcon name="share" size={22} color={colors.primary} />
+              )}
             </View>
             <Text style={styles.actionLabel}>Receipt</Text>
           </Pressable>
@@ -309,7 +318,11 @@ export function VirtualCardTransactionDetailsScreen() {
                       <Text style={styles.rowValue} numberOfLines={1}>
                         {row.value}
                       </Text>
-                      <AppIcon name={copied === key ? 'check' : 'copy'} size={15} color={copied === key ? colors.success : colors.primary} />
+                      <AppIcon
+                        name={copied === key ? 'check' : 'copy'}
+                        size={15}
+                        color={copied === key ? colors.success : colors.primary}
+                      />
                     </Pressable>
                   ) : (
                     <Text style={styles.rowValue} numberOfLines={3}>

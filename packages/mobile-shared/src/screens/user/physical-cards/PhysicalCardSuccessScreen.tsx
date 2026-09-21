@@ -3,7 +3,15 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Button, ReceiptActions, SuccessDetailsCard, TopBar, buildSuccessDetails, fonts, spacing } from '../../../components/ui';
+import {
+  Button,
+  ReceiptActions,
+  SuccessDetailsCard,
+  TopBar,
+  buildSuccessDetails,
+  fonts,
+  spacing,
+} from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 
 type RouteParams = {
@@ -16,7 +24,9 @@ export function PhysicalCardSuccessScreen() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const params = route.params ?? {};
-  const transactionReference = String((params as any).reference ?? (params as any).trx ?? (params as any).transaction_id ?? '').trim();
+  const transactionReference = String(
+    (params as any).reference ?? (params as any).trx ?? (params as any).transaction_id ?? '',
+  ).trim();
   const nameOnCard = params.nameOnCard ?? 'Card Holder';
   const details = buildSuccessDetails(params, 'USD', [
     { label: 'Name on Card', value: nameOnCard },
@@ -25,7 +35,11 @@ export function PhysicalCardSuccessScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Plastic Card" subtitle="Order Confirmed" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <TopBar
+        title="Plastic Card"
+        subtitle="Order Confirmed"
+        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+      />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconWrap}>
           <AppIcon ionicon="checkmark-circle" size={64} color={colors.success} />
@@ -36,8 +50,15 @@ export function PhysicalCardSuccessScreen() {
         <SuccessDetailsCard details={details} title="Order Details" />
         <ReceiptActions details={details} transactionReference={transactionReference} />
         <View style={styles.actions}>
-          <Button label="Go to Cards" onPress={() => navigation.navigate('VirtualCardsScreen')} />
-          <Button label="Track Order" variant="secondary" onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+          <Button
+            label="Go to Cards"
+            onPress={() => navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() })}
+          />
+          <Button
+            label="Track Order"
+            variant="secondary"
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+          />
         </View>
       </ScrollView>
     </SafeAreaView>

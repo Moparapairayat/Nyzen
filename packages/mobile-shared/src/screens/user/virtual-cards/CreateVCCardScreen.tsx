@@ -10,7 +10,13 @@ import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
 import { ApplyFlowHeader } from './components/ApplyFlowHeader';
 import { VirtualCardView } from './components/VirtualCardView';
-import { CARD_FIRST_TOP_UP, CARD_ISSUE_FEE, CardPreviewTheme, mapThemeFromApi, networkFromApi } from './components/cardTheme';
+import {
+  CARD_FIRST_TOP_UP,
+  CARD_ISSUE_FEE,
+  CardPreviewTheme,
+  mapThemeFromApi,
+  networkFromApi,
+} from './components/cardTheme';
 
 type RouteParams = {
   cardType?: 'virtual' | 'physical';
@@ -54,7 +60,8 @@ export function CreateVCCardScreen() {
       const summary = await userService.getWalletSummary();
       const rows: any[] = Array.isArray(summary?.wallets) ? summary.wallets : [];
       const usd = rows.find((row) => String(row?.currency ?? '').toUpperCase() === 'USD');
-      const fallback = String(summary?.wallet?.currency ?? '').toUpperCase() === 'USD' ? summary?.wallet?.available_balance : 0;
+      const fallback =
+        String(summary?.wallet?.currency ?? '').toUpperCase() === 'USD' ? summary?.wallet?.available_balance : 0;
       const balance = Number(usd?.available_balance ?? usd?.balance ?? fallback ?? 0);
       setUsdBalance(Number.isFinite(balance) ? balance : 0);
     } catch (error) {
@@ -87,7 +94,6 @@ export function CreateVCCardScreen() {
             balance="USD 0.00"
             validFrom="--/--"
             validThru="MM/YY"
-            cardName={cardName}
             brand={network === 'mastercard' ? 'MASTERCARD' : 'VISA'}
             width={cardWidth}
             height={Math.round(cardWidth * 0.63)}
@@ -124,7 +130,9 @@ export function CreateVCCardScreen() {
             <AppIcon name="warning" size={18} color={colors.warning} weight="fill" />
             <View style={styles.rowText}>
               <Text style={styles.shortTitle}>Add {formatCurrencyAmount(shortfall, 'USD')} to continue</Text>
-              <Text style={styles.shortBody}>Your USD balance needs {formatCurrencyAmount(totalDebit, 'USD')} for this card.</Text>
+              <Text style={styles.shortBody}>
+                Your USD balance needs {formatCurrencyAmount(totalDebit, 'USD')} for this card.
+              </Text>
             </View>
             <Pressable
               style={styles.shortAction}
@@ -168,7 +176,11 @@ export function CreateVCCardScreen() {
 
       <View style={styles.footer}>
         <Pressable
-          style={({ pressed }) => [styles.primaryButton, !canContinue && styles.primaryButtonDisabled, pressed && canContinue && styles.pressed]}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            !canContinue && styles.primaryButtonDisabled,
+            pressed && canContinue && styles.pressed,
+          ]}
           disabled={!canContinue}
           onPress={() =>
             navigation.navigate('VirtualCardReviewScreen', {

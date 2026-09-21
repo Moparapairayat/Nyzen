@@ -956,6 +956,13 @@ export const userService = {
       },
     );
   },
+  /** Removes saved billers; answers with the ones left. */
+  deleteSavedBillers(ids: number[]) {
+    return backendPost<{ deleted: number; saved_billers: any[] }>(UI_ROUTES.user.walletBillPaySavedDelete, {
+      requiresAuth: true,
+      body: { ids },
+    });
+  },
   getWalletBillPayCreate() {
     return backendGet<Record<string, any>>(
       UI_ROUTES.user.walletBillPayCreate,

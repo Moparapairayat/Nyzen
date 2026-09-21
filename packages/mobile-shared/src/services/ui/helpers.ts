@@ -86,22 +86,14 @@ export function extractSendMoneyApiErrorMessage(
   if (reasonCode) {
     const mapped: Record<string, string> = {
       INSUFFICIENT_BALANCE: 'Insufficient balance for this transfer.',
-      TRANSFER_SAFETY_CONFIRMATION_REQUIRED:
-        'Please confirm recipient details before sending.',
-      TRANSFER_SINGLE_LIMIT_EXCEEDED:
-        'Amount exceeds single transfer limit. Try a smaller amount.',
-      TRANSFER_DAILY_LIMIT_EXCEEDED:
-        'Daily transfer amount limit reached. Try again later.',
-      TRANSFER_DAILY_COUNT_LIMIT:
-        'Daily transfer count limit reached. Try again tomorrow.',
-      TRANSFER_NEW_RECIPIENT_LIMIT:
-        'New recipient limit exceeded. Send a smaller first transfer.',
-      TRANSFER_COOLDOWN_ACTIVE:
-        'Too many transfers in a short time. Please wait and retry.',
-      BIOMETRIC_NOT_ENABLED:
-        'Biometric authentication is not enabled for your account.',
-      AUTHORIZATION_REQUIRED:
-        'Authorization is required to continue this transfer.',
+      TRANSFER_SAFETY_CONFIRMATION_REQUIRED: 'Please confirm recipient details before sending.',
+      TRANSFER_SINGLE_LIMIT_EXCEEDED: 'Amount exceeds single transfer limit. Try a smaller amount.',
+      TRANSFER_DAILY_LIMIT_EXCEEDED: 'Daily transfer amount limit reached. Try again later.',
+      TRANSFER_DAILY_COUNT_LIMIT: 'Daily transfer count limit reached. Try again tomorrow.',
+      TRANSFER_NEW_RECIPIENT_LIMIT: 'New recipient limit exceeded. Send a smaller first transfer.',
+      TRANSFER_COOLDOWN_ACTIVE: 'Too many transfers in a short time. Please wait and retry.',
+      BIOMETRIC_NOT_ENABLED: 'Biometric authentication is not enabled for your account.',
+      AUTHORIZATION_REQUIRED: 'Authorization is required to continue this transfer.',
     };
     if (mapped[reasonCode]) {
       return mapped[reasonCode];
@@ -120,6 +112,7 @@ type CardErrorContext =
   | 'controls'
   | 'cancel'
   | 'confidential'
+  | 'upgrade'
   | 'transactions'
   | 'sync';
 
@@ -127,11 +120,7 @@ function includesAny(text: string, patterns: string[]): boolean {
   return patterns.some((pattern) => text.includes(pattern));
 }
 
-export function extractCardApiErrorMessage(
-  error: unknown,
-  context: CardErrorContext,
-  fallback?: string,
-): string {
+export function extractCardApiErrorMessage(error: unknown, context: CardErrorContext, fallback?: string): string {
   const defaults: Record<CardErrorContext, string> = {
     create: 'Unable to create virtual card right now.',
     list: 'Failed to load virtual cards.',
@@ -141,6 +130,7 @@ export function extractCardApiErrorMessage(
     controls: 'Unable to update card controls right now.',
     cancel: 'Unable to cancel card right now.',
     confidential: 'Failed to verify PIN for card details.',
+    upgrade: 'Unable to ask for a higher limit right now.',
     transactions: 'Failed to load card transactions.',
     sync: 'Unable to sync with Strowallet right now.',
   };
@@ -151,7 +141,10 @@ export function extractCardApiErrorMessage(
   if (includesAny(normalized, ['network request failed', 'failed to fetch', 'connection refused'])) {
     return 'Network issue: unable to reach backend. Check internet and API URL.';
   }
-  if (includesAny(normalized, ['kyc must be approved', 'kyc']) && includesAny(normalized, ['approved', 'verification'])) {
+  if (
+    includesAny(normalized, ['kyc must be approved', 'kyc']) &&
+    includesAny(normalized, ['approved', 'verification'])
+  ) {
     return 'KYC is not approved yet. Complete KYC verification first.';
   }
   if (includesAny(normalized, ['strowallet provider is disabled', 'provider is not set to strowallet'])) {

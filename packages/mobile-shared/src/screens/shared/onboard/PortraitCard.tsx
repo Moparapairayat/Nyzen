@@ -3,6 +3,7 @@ import { Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon } from '../../../components/ui/AppIcon';
 import { CARD_INK, CardFace, CardFaceName } from '../../../components/ui/CardFace';
+import { BrandWordmark } from '../../../components/ui/BrandWordmark';
 import { fonts } from '../../../components/ui/theme';
 import { nyzenMarkDataUri } from '../../../media/nyzenMarkBase64';
 
@@ -42,7 +43,12 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
     const sweepLoop = Animated.loop(
       Animated.sequence([
         Animated.delay(900),
-        Animated.timing(sweep, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(sweep, {
+          toValue: 1,
+          duration: 1500,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
         Animated.timing(sweep, { toValue: 0, duration: 0, useNativeDriver: true }),
         Animated.delay(2600),
       ]),
@@ -59,11 +65,17 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
   // Android does not always honour.
   const frontStyle = {
     opacity: flip.interpolate({ inputRange: [0, 0.5, 0.501, 1], outputRange: [1, 1, 0, 0] }),
-    transform: [{ perspective: 1200 }, { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }],
+    transform: [
+      { perspective: 1200 },
+      { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) },
+    ],
   };
   const backStyle = {
     opacity: flip.interpolate({ inputRange: [0, 0.5, 0.501, 1], outputRange: [0, 0, 1, 1] }),
-    transform: [{ perspective: 1200 }, { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '360deg'] }) }],
+    transform: [
+      { perspective: 1200 },
+      { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '360deg'] }) },
+    ],
   };
   const sweepX = sweep.interpolate({ inputRange: [0, 1], outputRange: [-width * 1.1, width * 1.1] });
   const pad = Math.round(width * 0.085);
@@ -74,7 +86,10 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
         <View style={[styles.card, { width, height, borderRadius: width * 0.09 }]}>
           <CardFace width={width} height={height} face={face} orientation="portrait" style={StyleSheet.absoluteFill} />
 
-          <AnimatedView pointerEvents="none" style={[styles.sweep, { height: height * 1.4, transform: [{ translateX: sweepX }, { rotate: '18deg' }] }]}>
+          <AnimatedView
+            pointerEvents="none"
+            style={[styles.sweep, { height: height * 1.4, transform: [{ translateX: sweepX }, { rotate: '18deg' }] }]}
+          >
             <LinearGradient
               colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.22)', 'rgba(255,255,255,0)']}
               start={{ x: 0, y: 0.5 }}
@@ -85,7 +100,7 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
 
           <View style={[styles.frontBody, { padding: pad }]}>
             <View>
-              <Text style={[styles.wordmark, { fontSize: Math.round(width * 0.11), letterSpacing: width * 0.02 }]}>NYZEN</Text>
+              <BrandWordmark size={Math.round(width * 0.085)} />
               <Text style={[styles.kind, { fontSize: Math.max(9, Math.round(width * 0.045)) }]}>DEBIT</Text>
             </View>
 
@@ -107,7 +122,7 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
 
             <View style={styles.bottomRow}>
               <View style={styles.holderBlock}>
-                <Text style={[styles.number, { fontSize: Math.round(width * 0.07) }]}>••••  {last4}</Text>
+                <Text style={[styles.number, { fontSize: Math.round(width * 0.07) }]}>•••• {last4}</Text>
                 <Text style={[styles.label, { fontSize: Math.max(8, Math.round(width * 0.036)) }]}>CARD HOLDER</Text>
                 <Text style={[styles.value, { fontSize: Math.max(10, Math.round(width * 0.052)) }]} numberOfLines={1}>
                   NYZEN MEMBER
@@ -115,11 +130,27 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
               </View>
               {network === 'mastercard' ? (
                 <View style={styles.mastercard}>
-                  <View style={[styles.mcCircle, { width: width * 0.13, height: width * 0.13, borderRadius: width * 0.065, backgroundColor: '#EB001B' }]} />
                   <View
                     style={[
                       styles.mcCircle,
-                      { width: width * 0.13, height: width * 0.13, borderRadius: width * 0.065, marginLeft: -width * 0.05, backgroundColor: '#F79E1B' },
+                      {
+                        width: width * 0.13,
+                        height: width * 0.13,
+                        borderRadius: width * 0.065,
+                        backgroundColor: '#EB001B',
+                      },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.mcCircle,
+                      {
+                        width: width * 0.13,
+                        height: width * 0.13,
+                        borderRadius: width * 0.065,
+                        marginLeft: -width * 0.05,
+                        backgroundColor: '#F79E1B',
+                      },
                     ]}
                   />
                 </View>
@@ -142,7 +173,9 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
           <View style={[styles.stripe, { left: width * 0.1, width: width * 0.19 }]} />
           <View style={[styles.backBody, { paddingLeft: width * 0.38, paddingRight: pad, paddingVertical: pad }]}>
             <View>
-              <Text style={[styles.backLabel, { fontSize: Math.max(8, Math.round(width * 0.036)) }]}>AUTHORISED SIGNATURE</Text>
+              <Text style={[styles.backLabel, { fontSize: Math.max(8, Math.round(width * 0.036)) }]}>
+                AUTHORISED SIGNATURE
+              </Text>
               <View style={styles.signature}>
                 <View style={styles.signatureLines} />
                 <View style={styles.cvvBox}>
@@ -155,7 +188,10 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
               NyZen partner.
             </Text>
             <View style={styles.backFooter}>
-              <Image source={{ uri: nyzenMarkDataUri }} style={{ width: width * 0.13, height: width * 0.13, borderRadius: 6 }} />
+              <Image
+                source={{ uri: nyzenMarkDataUri }}
+                style={{ width: width * 0.13, height: width * 0.13, borderRadius: 6 }}
+              />
               <Text style={[styles.backBrand, { fontSize: Math.round(width * 0.07) }]}>NYZEN</Text>
             </View>
           </View>

@@ -57,15 +57,29 @@ const normalizeUsernameInput = (value: string): string => buildUsernameIdentifie
 const looksLikePhone = (value: string) => /^\+?[\d\s\-()]+$/.test(value.trim()) && digitsOnly(value).length > 0;
 
 const getExpectedDigitsForCountry = (country: Country | null): number => {
-  const fallback = String(country?.code ?? '').trim().toUpperCase() === 'BD' ? 11 : 0;
+  const fallback =
+    String(country?.code ?? '')
+      .trim()
+      .toUpperCase() === 'BD'
+      ? 11
+      : 0;
   const raw = Number(country?.mobile_number_digit ?? fallback);
   return Number.isFinite(raw) && raw > 0 ? raw : 0;
 };
 
 const findCountryByCode = (countries: Country[], code?: string | null): Country | null => {
-  const normalized = String(code ?? '').trim().toUpperCase();
+  const normalized = String(code ?? '')
+    .trim()
+    .toUpperCase();
   if (!normalized) return null;
-  return countries.find((item) => String(item.code ?? '').trim().toUpperCase() === normalized) ?? null;
+  return (
+    countries.find(
+      (item) =>
+        String(item.code ?? '')
+          .trim()
+          .toUpperCase() === normalized,
+    ) ?? null
+  );
 };
 
 const findCountryByDialCode = (countries: Country[], dialCode?: string | null): Country | null => {
@@ -256,16 +270,14 @@ export function SendMoneyScreen() {
   }, []);
 
   const mapApiRecipient = (row: any, source: Contact['source']): Contact | null => {
-    const username = String(row?.username ?? '').trim().replace(/^@+/, '');
+    const username = String(row?.username ?? '')
+      .trim()
+      .replace(/^@+/, '');
     const usernameIdentifier =
-      buildUsernameIdentifier(String(row?.identifiers?.username ?? '').trim()) ??
-      buildUsernameIdentifier(username);
+      buildUsernameIdentifier(String(row?.identifiers?.username ?? '').trim()) ?? buildUsernameIdentifier(username);
     const phone = sanitizePhone(String(row?.identifiers?.mobile ?? row?.mobile ?? '').trim());
     const name =
-      String(row?.favorite_alias ?? '').trim() ||
-      String(row?.display_name ?? '').trim() ||
-      usernameIdentifier ||
-      phone;
+      String(row?.favorite_alias ?? '').trim() || String(row?.display_name ?? '').trim() || usernameIdentifier || phone;
 
     if (!usernameIdentifier && !phone) return null;
 
@@ -279,7 +291,10 @@ export function SendMoneyScreen() {
       username,
       usernameIdentifier,
       mobileIdentifier: phone || null,
-      countryCode: String(row?.country_code ?? '').trim().toUpperCase() || null,
+      countryCode:
+        String(row?.country_code ?? '')
+          .trim()
+          .toUpperCase() || null,
       dialCode: String(row?.dial_code ?? '').trim() || null,
       avatarUrl: String(row?.avatar_url ?? row?.avatar ?? row?.image_url ?? '').trim() || null,
       isFavorite: Boolean(row?.is_favorite) || source === 'favorite',
@@ -290,9 +305,7 @@ export function SendMoneyScreen() {
 
   const favoriteRecipients = useMemo(() => {
     const rows = Array.isArray(favoritesQuery.data?.recipients) ? favoritesQuery.data.recipients : [];
-    return rows
-      .map((row) => mapApiRecipient(row, 'favorite'))
-      .filter((row): row is Contact => Boolean(row));
+    return rows.map((row) => mapApiRecipient(row, 'favorite')).filter((row): row is Contact => Boolean(row));
   }, [favoritesQuery.data]);
 
   const favoriteKeys = useMemo(() => new Set(favoriteRecipients.map(recipientKey)), [favoriteRecipients]);
@@ -330,7 +343,10 @@ export function SendMoneyScreen() {
         username: '',
         usernameIdentifier: null,
         mobileIdentifier: phone || null,
-        countryCode: String(matchedCountry?.code ?? '').trim().toUpperCase() || null,
+        countryCode:
+          String(matchedCountry?.code ?? '')
+            .trim()
+            .toUpperCase() || null,
         dialCode: String(matchedCountry?.dial_code ?? '').trim() || null,
         avatarUrl: null,
         isFavorite: false,
@@ -373,7 +389,9 @@ export function SendMoneyScreen() {
       return searchResults.some((item) => item.usernameIdentifier?.toLowerCase() === wanted);
     }
     const wanted = queryDigits.replace(/^0+/, '');
-    return searchResults.some((item) => digitsOnly(item.phone).replace(/^0+/, '').endsWith(wanted) && wanted.length >= 8);
+    return searchResults.some(
+      (item) => digitsOnly(item.phone).replace(/^0+/, '').endsWith(wanted) && wanted.length >= 8,
+    );
   }, [queryDigits, queryMode, searchResults, searching, trimmedQuery]);
 
   const showManualEntry =
@@ -484,12 +502,16 @@ export function SendMoneyScreen() {
         throw lastError ?? new Error('Recipient not found.');
       }
       const recipient = resolved?.recipient ?? {};
-      const recipientType = String(recipient?.type ?? '').trim().toUpperCase();
+      const recipientType = String(recipient?.type ?? '')
+        .trim()
+        .toUpperCase();
       if (recipientType && recipientType !== 'USER') {
         throw new Error('Recipient type is not supported for send money.');
       }
 
-      const resolvedUsername = String(recipient?.username ?? '').trim().replace(/^@+/, '');
+      const resolvedUsername = String(recipient?.username ?? '')
+        .trim()
+        .replace(/^@+/, '');
       const resolvedUsernameIdentifier = buildUsernameIdentifier(
         String(recipient?.identifiers?.username ?? '').trim() || resolvedUsername,
       );
@@ -500,7 +522,9 @@ export function SendMoneyScreen() {
         const resolvedCountry = findCountryForPhone(
           availableCountries,
           resolvedMobile,
-          String(recipient?.country_code ?? '').trim().toUpperCase() || null,
+          String(recipient?.country_code ?? '')
+            .trim()
+            .toUpperCase() || null,
           String(recipient?.dial_code ?? '').trim() || null,
         );
         if (resolvedCountry) setCountry(resolvedCountry);
@@ -525,7 +549,7 @@ export function SendMoneyScreen() {
         recipientIdentifier: identifier,
       });
     } catch (error: any) {
-      const message = extractApiErrorMessage(error, 'Recipient not found. Check the username or mobile number.');
+      const message = extractApiErrorMessage(error, 'Recipient not found. Check the ZenTag or mobile number.');
       setLookupError(
         contact?.source === 'contact' && /not found/i.test(message) ? `${contact.name} isn't on NyZen yet.` : message,
       );
@@ -576,7 +600,9 @@ export function SendMoneyScreen() {
               <Text style={styles.rowName} numberOfLines={1}>
                 {contact.name}
               </Text>
-              {contact.isVerified ? <AppIcon name="shieldCheck" size={15} color={colors.success} weight="fill" /> : null}
+              {contact.isVerified ? (
+                <AppIcon name="shieldCheck" size={15} color={colors.success} weight="fill" />
+              ) : null}
             </View>
             <Text style={styles.rowMeta} numberOfLines={1}>
               {subtitle || 'No identifier'}
@@ -592,7 +618,9 @@ export function SendMoneyScreen() {
                 void handleToggleFavorite(contact);
               }}
               accessibilityRole="button"
-              accessibilityLabel={contact.isFavorite ? `Remove ${contact.name} from favorites` : `Add ${contact.name} to favorites`}
+              accessibilityLabel={
+                contact.isFavorite ? `Remove ${contact.name} from favorites` : `Add ${contact.name} to favorites`
+              }
             >
               {isFavoriteBusy ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -685,7 +713,7 @@ export function SendMoneyScreen() {
                 accessibilityLabel="Change country code"
               >
                 <Text style={styles.countryFlag}>{flagOf(country?.code) || '🌐'}</Text>
-                <Text style={styles.countryDial}>{isLoadingCountries ? '…' : country?.dial_code ?? '--'}</Text>
+                <Text style={styles.countryDial}>{isLoadingCountries ? '…' : (country?.dial_code ?? '--')}</Text>
                 <AppIcon name="chevronDown" size={12} color={colors.muted} weight="bold" />
               </Pressable>
             ) : (
@@ -702,7 +730,7 @@ export function SendMoneyScreen() {
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setSearchFocused(false)}
               onSubmitEditing={submitSearch}
-              placeholder="Name, @username or phone"
+              placeholder="Name, ZenTag or phone"
               placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}
@@ -758,7 +786,7 @@ export function SendMoneyScreen() {
                   </Text>
                   <Text style={styles.rowMeta} numberOfLines={1}>
                     {queryMode === 'username'
-                      ? 'NyZen username'
+                      ? 'ZenTag'
                       : trimmedQuery.startsWith('+')
                         ? 'Mobile number'
                         : `${country?.name ?? 'Mobile number'}${expectedMobileDigits > 0 ? `  ·  ${queryDigits.length}/${expectedMobileDigits} digits` : ''}`}
@@ -781,7 +809,7 @@ export function SendMoneyScreen() {
               </>
             ) : !showManualEntry ? (
               <View style={styles.listCard}>
-                {renderEmpty('search', 'No matches', 'Try a full @username or mobile number.')}
+                {renderEmpty('search', 'No matches', 'Try a full ZenTag or mobile number.')}
               </View>
             ) : null}
           </>
@@ -789,7 +817,9 @@ export function SendMoneyScreen() {
           <>
             <View style={styles.sectionHead}>
               <Text style={styles.sectionTitle}>Favorites</Text>
-              {favoriteRecipients.length > 0 ? <Text style={styles.sectionCount}>{favoriteRecipients.length}</Text> : null}
+              {favoriteRecipients.length > 0 ? (
+                <Text style={styles.sectionCount}>{favoriteRecipients.length}</Text>
+              ) : null}
             </View>
             <ScrollView
               horizontal
@@ -909,7 +939,7 @@ export function SendMoneyScreen() {
                   ? listForActiveTab.map(renderRecipientRow)
                   : activeTab === 'recent'
                     ? renderEmpty('history', 'No transfers yet', 'People you send money to will show up here.')
-                    : renderEmpty('users', 'No contacts yet', 'Search for a @username or mobile number to send.')}
+                    : renderEmpty('users', 'No contacts yet', 'Search for a ZenTag or mobile number to send.')}
             </View>
 
             {activeTab === 'contacts' && contactsPermission === 'granted' ? (

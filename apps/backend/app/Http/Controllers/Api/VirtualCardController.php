@@ -24,7 +24,7 @@ use RuntimeException;
 class VirtualCardController extends Controller
 {
     /** Card designs the app offers; the first is the default. */
-    private const CARD_THEMES = ['nebula', 'midnight', 'ocean', 'sunset', 'islamic', 'emerald'];
+    private const CARD_THEMES = ['nebula', 'sunset', 'signature', 'pulse', 'marble', 'aurora'];
 
     public function __construct(
         private readonly WalletFlowService $walletFlow,
@@ -1304,6 +1304,10 @@ class VirtualCardController extends Controller
             'status' => (string) $card->status,
             'provider_status' => $providerStatus,
             'brand' => $this->cardBrand($meta),
+            // What is printed on the card itself. Ours spend money already loaded
+            // onto them, so they are debit cards; the value is kept here so a
+            // different product could say something else without touching the app.
+            'kind' => strtoupper(trim((string) ($meta['card_kind'] ?? 'DEBIT'))) ?: 'DEBIT',
             // Cards issued before designs were saved have none; the app picks one for them.
             'theme' => in_array($meta['theme'] ?? null, self::CARD_THEMES, true) ? $meta['theme'] : null,
             'controls' => [

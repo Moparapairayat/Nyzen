@@ -5791,7 +5791,63 @@ class ServiceModuleController extends Controller
             ->all();
         $operator['wallet_currency'] = $activeCurrency;
 
+        // The amount someone types is in wallet money, so the operator's own limits
+        // have to be in wallet money too.
+        [$walletMin, $walletMax] = $this->operatorLimitsInWalletCurrency(
+            $operator,
+            $activeCurrency,
+            $supportedWalletCodes,
+        );
+        $operator['wallet_min_amount'] = $walletMin;
+        $operator['wallet_max_amount'] = $walletMax;
+
         return $operator;
+    }
+
+    /**
+     * The operator's smallest and largest top-up, in the wallet's own currency.
+     *
+     * @param  array<string, mixed>  $operator
+     * @param  list<string>  $supportedWalletCodes
+     * @return array{0: ?float, 1: ?float}
+     */
+    private function operatorLimitsInWalletCurrency(
+        array $operator,
+        string $walletCurrency,
+        array $supportedWalletCodes,
+    ): array {
+        $senderCurrency = strtoupper((string) ($operator['sender_currency_code'] ?? '')) ?: null;
+        $destinationCurrency = strtoupper((string) ($operator['destination_currency_code'] ?? '')) ?: null;
+        $supportsLocalAmounts = (bool) ($operator['supports_local_amounts'] ?? false);
+        $min = $operator['min_amount'] ?? null;
+        $max = $operator['max_amount'] ?? null;
+        $localMin = $operator['local_min_amount'] ?? null;
+        $localMax = $operator['local_max_amount'] ?? null;
+
+        $round = static fn (mixed $value): ?float => is_numeric($value) && (float) $value > 0
+            ? round((float) $value, 2)
+            : null;
+        $convert = fn (mixed $value, string $from): ?float => is_numeric($value) && (float) $value > 0
+            ? round($this->walletFlow->convertAmount((float) $value, $from, $walletCurrency), 2)
+            : null;
+
+        if ($senderCurrency !== null && $senderCurrency === $walletCurrency) {
+            return [$round($min), $round($max)];
+        }
+
+        if ($supportsLocalAmounts && $destinationCurrency !== null && $destinationCurrency === $walletCurrency) {
+            return [$round($localMin), $round($localMax)];
+        }
+
+        if ($senderCurrency !== null && in_array($senderCurrency, $supportedWalletCodes, true)) {
+            return [$convert($min, $senderCurrency), $convert($max, $senderCurrency)];
+        }
+
+        if ($supportsLocalAmounts && $destinationCurrency !== null && in_array($destinationCurrency, $supportedWalletCodes, true)) {
+            return [$convert($localMin, $destinationCurrency), $convert($localMax, $destinationCurrency)];
+        }
+
+        return [null, null];
     }
 
     /**

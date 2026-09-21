@@ -4,6 +4,7 @@ import { AppIcon, type AppIconName } from './AppIcon';
 import { PinPad, usePinPolicy } from './PinPad';
 import { fonts, spacing } from './theme';
 import { useTheme } from '../../hooks/useTheme';
+import { haptics } from '../../services/haptics';
 
 type PinSheetProps = {
   visible: boolean;
@@ -21,7 +22,17 @@ type PinSheetProps = {
 };
 
 /** Bottom sheet that asks for the transaction PIN on a keypad. */
-export function PinSheet({ visible, title, subtitle, icon = 'lock', busy, error, onClose, onSubmit, onBiometric }: PinSheetProps) {
+export function PinSheet({
+  visible,
+  title,
+  subtitle,
+  icon = 'lock',
+  busy,
+  error,
+  onClose,
+  onSubmit,
+  onBiometric,
+}: PinSheetProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const policy = usePinPolicy();
@@ -32,7 +43,10 @@ export function PinSheet({ visible, title, subtitle, icon = 'lock', busy, error,
   }, [visible]);
 
   useEffect(() => {
-    if (error) setPin('');
+    if (error) {
+      setPin('');
+      haptics.error();
+    }
   }, [error]);
 
   return (
@@ -45,7 +59,14 @@ export function PinSheet({ visible, title, subtitle, icon = 'lock', busy, error,
             <View style={styles.iconCircle}>
               <AppIcon name={icon} size={22} color={colors.primary} />
             </View>
-            <Pressable style={styles.close} onPress={onClose} disabled={busy} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={8}>
+            <Pressable
+              style={styles.close}
+              onPress={onClose}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+              hitSlop={8}
+            >
               <AppIcon name="close" size={18} color={colors.text} weight="bold" />
             </Pressable>
           </View>

@@ -10,9 +10,7 @@ const mapHistoryItems = (data: any, listKey: string, label: string) => {
     const hasAmount = amountRaw !== undefined && amountRaw !== null && amountRaw !== '';
     const amount = Number(amountRaw ?? 0);
     const sign = row.trx_type === '-' ? '-' : '+';
-    const reference = String(
-      row.reference ?? row.trx ?? row.transaction_id ?? row.intent_id ?? row.id ?? '',
-    ).trim();
+    const reference = String(row.reference ?? row.trx ?? row.transaction_id ?? row.intent_id ?? row.id ?? '').trim();
     const transaction: TransactionItem = {
       trx: row.trx ?? (reference || undefined),
       trx_type: row.trx_type ?? (amount < 0 ? '-' : '+'),
@@ -36,9 +34,9 @@ const mapHistoryItems = (data: any, listKey: string, label: string) => {
     };
     const canFetchRemoteDetails = Boolean(row.reference ?? row.trx ?? row.transaction_id);
     return {
-      title: reference ? `${label} | ${reference}` : row.title ?? label,
+      title: reference ? `${label} | ${reference}` : (row.title ?? label),
       subtitle: row.created_at_diff ?? row.created_at ?? row.status_text ?? row.status ?? '',
-      right: hasAmount ? `${sign}$${Math.abs(amount)}` : row.status_text ?? row.status ?? '',
+      right: hasAmount ? `${sign}$${Math.abs(amount)}` : (row.status_text ?? row.status ?? ''),
       tone: row.trx_type === '-' ? ('negative' as const) : ('positive' as const),
       route: 'TransactionDetailsScreen',
       routeParams: {
@@ -196,15 +194,15 @@ export const screenConfigs: Record<string, ScreenConfig> = {
     primaryActionLabel: 'Save',
   },
   BankTransferHistoryScreen: {
-      title: 'Bank Transfer History',
-      subtitle: 'Your recent activity and updates.',
-      variant: 'list',
-      api: {
-        queryKey: ['bank-transfer-history'],
-        queryFn: () => userService.getBankTransferHistory(),
-        mapItems: (data) => mapHistoryItems(data, 'histories', 'Bank Transfer'),
-      },
+    title: 'Bank Transfer History',
+    subtitle: 'Your recent activity and updates.',
+    variant: 'list',
+    api: {
+      queryKey: ['bank-transfer-history'],
+      queryFn: () => userService.getBankTransferHistory(),
+      mapItems: (data) => mapHistoryItems(data, 'histories', 'Bank Transfer'),
     },
+  },
   BankTransferScreen: {
     title: 'Bank Transfer',
     subtitle: 'Enter details to continue.',
@@ -601,8 +599,20 @@ export const screenConfigs: Record<string, ScreenConfig> = {
     variant: 'list',
     showSearch: false,
     items: [
-      { title: 'Change PIN', subtitle: 'Update your PIN', right: 'Open', icon: 'key-outline', route: 'ChangePinScreen' },
-      { title: 'Biometric Login', subtitle: 'Use fingerprint', right: 'On', icon: 'finger-print-outline', route: 'SetupBiometricScreen' },
+      {
+        title: 'Change PIN',
+        subtitle: 'Update your PIN',
+        right: 'Open',
+        icon: 'key-outline',
+        route: 'ChangePinScreen',
+      },
+      {
+        title: 'Biometric Login',
+        subtitle: 'Use fingerprint',
+        right: 'On',
+        icon: 'finger-print-outline',
+        route: 'SetupBiometricScreen',
+      },
     ],
   },
   MyQrCodeScreen: {
@@ -821,10 +831,22 @@ export const screenConfigs: Record<string, ScreenConfig> = {
     variant: 'list',
     showSearch: false,
     items: [
-      { title: 'Shopping Card', subtitle: 'Limit $500', right: 'Active', icon: 'card-outline', route: 'SingleCardsScreen' },
-      { title: 'Travel Card', subtitle: 'Limit $1,000', right: 'Paused', icon: 'airplane-outline', route: 'SingleCardsScreen' },
+      {
+        title: 'Shopping Card',
+        subtitle: 'Limit $500',
+        right: 'Active',
+        icon: 'card-outline',
+        route: 'SingleCardsScreen',
+      },
+      {
+        title: 'Travel Card',
+        subtitle: 'Limit $1,000',
+        right: 'Paused',
+        icon: 'airplane-outline',
+        route: 'SingleCardsScreen',
+      },
     ],
     primaryActionLabel: 'Create New Card',
-    primaryActionRoute: 'CreateVCCardScreen',
+    primaryActionRoute: 'VirtualCardsScreen',
   },
 };

@@ -107,6 +107,7 @@
     walletBillPayCreate: '/wallet/bill-pay/create',
     walletBillPayPreview: '/wallet/bill-pay/preview',
     walletBillPayHistory: '/wallet/bill-pay/history',
+    walletBillPaySavedDelete: '/wallet/bill-pay/saved/delete',
     walletRequestMoneyCreate: '/wallet/request-money/create',
     walletRequestMoneyHistory: '/wallet/request-money/history',
     walletRequestMoneyReceivedHistory: '/wallet/request-money/received-history',

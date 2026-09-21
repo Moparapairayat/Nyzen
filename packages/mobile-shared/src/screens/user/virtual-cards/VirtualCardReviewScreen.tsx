@@ -10,7 +10,13 @@ import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
 import { ApplyFlowHeader } from './components/ApplyFlowHeader';
 import { VirtualCardView } from './components/VirtualCardView';
-import { CARD_FIRST_TOP_UP, CARD_ISSUE_FEE, cardDesignLabel, mapThemeFromApi, networkFromApi } from './components/cardTheme';
+import {
+  CARD_FIRST_TOP_UP,
+  CARD_ISSUE_FEE,
+  cardDesignLabel,
+  mapThemeFromApi,
+  networkFromApi,
+} from './components/cardTheme';
 
 type RouteParams = {
   cardType?: 'virtual' | 'physical';
@@ -115,7 +121,6 @@ export function VirtualCardReviewScreen() {
             balance="USD 0.00"
             validFrom="--/--"
             validThru="MM/YY"
-            cardName={cardName}
             brand={network === 'mastercard' ? 'MASTERCARD' : 'VISA'}
             width={cardWidth}
             height={Math.round(cardWidth * 0.63)}
@@ -159,7 +164,8 @@ export function VirtualCardReviewScreen() {
             {accepted ? <AppIcon name="check" size={14} color={colors.white} weight="bold" /> : null}
           </View>
           <Text style={styles.termsText}>
-            I agree to the card terms and to {formatCurrencyAmount(totalDebit, 'USD')} being taken from my USD balance now.
+            I agree to the card terms and to {formatCurrencyAmount(totalDebit, 'USD')} being taken from my USD balance
+            now.
           </Text>
         </Pressable>
 

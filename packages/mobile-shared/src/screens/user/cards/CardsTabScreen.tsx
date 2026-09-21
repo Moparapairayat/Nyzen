@@ -36,6 +36,7 @@ type TabCard = {
   balance: number;
   currency: string;
   brand: 'VISA' | 'MASTERCARD';
+  kind: string;
   validFrom: string;
   validThru: string;
   frozen: boolean;
@@ -51,7 +52,6 @@ type CardActivity = {
   createdAt: string;
 };
 
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function toTabCard(raw: any): TabCard | null {
@@ -66,7 +66,12 @@ function toTabCard(raw: any): TabCard | null {
     last4: String(raw?.last4 ?? raw?.last_4 ?? '0000').slice(-4),
     balance: Number(raw?.balance ?? 0) || 0,
     currency: String(raw?.currency ?? 'USD').toUpperCase(),
-    brand: String(raw?.brand ?? raw?.type ?? 'visa').toLowerCase().includes('master') ? 'MASTERCARD' : 'VISA',
+    kind: String(raw?.kind ?? 'Debit'),
+    brand: String(raw?.brand ?? raw?.type ?? 'visa')
+      .toLowerCase()
+      .includes('master')
+      ? 'MASTERCARD'
+      : 'VISA',
     validFrom: String(raw?.valid_from ?? '--/--'),
     validThru: String(raw?.valid_thru ?? '--/--'),
     frozen: Boolean(raw?.controls?.freeze_card) || status.includes('frozen') || status.includes('freeze'),
@@ -208,7 +213,8 @@ export function CardsTabScreen() {
       label: 'Transactions',
       icon: 'history',
       onPress: () =>
-        selected && navigation.navigate('CardTransactionHistoryScreen', { cardId: selected.cardId, cardName: selected.name }),
+        selected &&
+        navigation.navigate('CardTransactionHistoryScreen', { cardId: selected.cardId, cardName: selected.name }),
     },
     { key: 'settings', label: 'Settings', icon: 'settings', onPress: () => openCard() },
     { key: 'new', label: 'New card', icon: 'card', onPress: () => navigation.navigate('VirtualCardsScreen') },
@@ -264,26 +270,29 @@ export function CardsTabScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`${card.brand === 'VISA' ? 'Visa' : 'Mastercard'} card ending ${card.last4}${card.frozen ? ', frozen' : ''}`}
                 >
-                  <View style={card.frozen ? styles.frozenCard : undefined}>
+                  <View style={{ width: cardWidth, height: cardHeight }}>
                     <VirtualCardView
                       holderName={card.holderName}
                       last4={card.last4}
                       balance={formatCurrencyAmount(card.balance, card.currency as CurrencyCode)}
                       validFrom={card.validFrom}
                       validThru={card.validThru}
-                      cardName={card.name}
                       brand={card.brand}
+                      kind={card.kind}
                       width={cardWidth}
                       height={cardHeight}
                       palette={card.theme}
                     />
+                    {/* A frozen card is shown the same way here as on the card's own screen. */}
+                    {card.frozen ? (
+                      <View pointerEvents="none" style={styles.frozenVeil}>
+                        <View style={styles.frozenChip}>
+                          <AppIcon name="snow" size={16} color={colors.info} weight="bold" />
+                          <Text style={styles.frozenText}>Frozen</Text>
+                        </View>
+                      </View>
+                    ) : null}
                   </View>
-                  {card.frozen ? (
-                    <View style={styles.frozenBadge}>
-                      <AppIcon name="snow" size={14} color={colors.white} weight="bold" />
-                      <Text style={styles.frozenBadgeText}>Frozen</Text>
-                    </View>
-                  ) : null}
                 </Pressable>
               ))}
             </ScrollView>
@@ -291,21 +300,28 @@ export function CardsTabScreen() {
             {cards.length > 1 ? (
               <View style={styles.dots}>
                 {cards.map((card, index) => (
-                  <View key={card.id || `dot-${index}`} style={[styles.dot, index === activeIndex && styles.dotActive]} />
+                  <View
+                    key={card.id || `dot-${index}`}
+                    style={[styles.dot, index === activeIndex && styles.dotActive]}
+                  />
                 ))}
               </View>
             ) : null}
 
             {selected ? (
               <View style={styles.summary}>
-                <View>
-                  <Text style={styles.summaryLabel}>Available on this card</Text>
+                <View style={styles.summaryText}>
+                  <Text style={styles.summaryLabel} numberOfLines={1}>
+                    {selected.name} · •••• {selected.last4}
+                  </Text>
                   <Text style={styles.summaryValue}>
                     {formatCurrencyAmount(selected.balance, selected.currency as CurrencyCode)}
                   </Text>
                 </View>
                 <View style={[styles.statusChip, selected.frozen ? styles.statusFrozen : styles.statusActive]}>
-                  <View style={[styles.statusDot, { backgroundColor: selected.frozen ? colors.info : colors.success }]} />
+                  <View
+                    style={[styles.statusDot, { backgroundColor: selected.frozen ? colors.info : colors.success }]}
+                  />
                   <Text style={[styles.statusText, { color: selected.frozen ? colors.info : colors.success }]}>
                     {selected.frozen ? 'Frozen' : 'Active'}
                   </Text>
@@ -350,11 +366,7 @@ export function CardsTabScreen() {
             </View>
             <Text style={styles.emptyTitle}>Get your first NyZen card</Text>
             <Text style={styles.emptyText}>A virtual card ready in minutes. Pay online anywhere in the world.</Text>
-            {[
-              'Spend in any currency',
-              'Freeze and unfreeze instantly',
-              'Set your own limits',
-            ].map((line) => (
+            {['Spend in any currency', 'Freeze and unfreeze instantly', 'Set your own limits'].map((line) => (
               <View key={line} style={styles.benefitRow}>
                 <AppIcon name="checkCircle" size={16} color={colors.accent} weight="fill" />
                 <Text style={styles.benefitText}>{line}</Text>
@@ -397,7 +409,10 @@ export function CardsTabScreen() {
               <Pressable
                 style={styles.seeAll}
                 onPress={() =>
-                  navigation.navigate('CardTransactionHistoryScreen', { cardId: selected.cardId, cardName: selected.name })
+                  navigation.navigate('CardTransactionHistoryScreen', {
+                    cardId: selected.cardId,
+                    cardName: selected.name,
+                  })
                 }
                 accessibilityRole="button"
                 accessibilityLabel="See all card transactions"
@@ -489,25 +504,26 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: radius.xl,
       backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : colors.border,
     },
-    frozenCard: {
-      opacity: 0.55,
+    frozenVeil: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: radius.xl,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(8,20,24,0.45)',
     },
-    frozenBadge: {
-      position: 'absolute',
-      top: spacing.m,
-      alignSelf: 'center',
+    frozenChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: spacing.s + 4,
-      paddingVertical: 4,
+      gap: 6,
+      paddingHorizontal: spacing.m,
+      height: 34,
       borderRadius: radius.max,
-      backgroundColor: 'rgba(37,99,235,0.9)',
+      backgroundColor: '#FFFFFF',
     },
-    frozenBadgeText: {
-      fontSize: 12,
+    frozenText: {
+      fontSize: 14,
       fontFamily: fonts.bold,
-      color: colors.white,
+      color: '#0E1B1F',
     },
     dots: {
       marginTop: spacing.s + 4,
@@ -535,6 +551,10 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderLight,
+    },
+    summaryText: {
+      flex: 1,
+      marginRight: spacing.s,
     },
     summaryLabel: {
       fontSize: 12,

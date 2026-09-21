@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, BackHandler, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Animated,
+  BackHandler,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
@@ -7,6 +17,7 @@ import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
 import { fonts, radius, spacing } from '../../../components/ui';
 import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
+import { haptics } from '../../../services/haptics';
 import { VirtualCardView } from './components/VirtualCardView';
 import { CARD_FIRST_TOP_UP, mapThemeFromApi } from './components/cardTheme';
 
@@ -24,10 +35,20 @@ type RouteParams = {
 
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 
-const NEXT_STEPS: Array<{ icon: AppIconName; title: string; body: string }> = [
-  { icon: 'eye', title: 'See your card details', body: 'Number, expiry and CVV, shown only when you ask.' },
+const NEXT_STEPS: Array<{ icon: AppIconName; title: string; body: string; action?: string }> = [
+  {
+    icon: 'eye',
+    title: 'See your card details',
+    body: 'Number, expiry and CVV, shown only when you ask.',
+    action: 'reveal',
+  },
   { icon: 'snow', title: 'Freeze it anytime', body: 'One tap locks the card if something looks wrong.' },
-  { icon: 'addMoney', title: 'Top up when you need', body: 'Move money from your USD balance onto the card.' },
+  {
+    icon: 'addMoney',
+    title: 'Top up when you need',
+    body: 'Move money from your USD balance onto the card.',
+    action: 'fund',
+  },
 ];
 
 export function VirtualCardSuccessScreen() {
@@ -43,25 +64,45 @@ export function VirtualCardSuccessScreen() {
   const holderName = String(params.holderName ?? 'NYZEN USER').trim() || 'NYZEN USER';
   const last4 = String(params.last4 ?? '----');
   const validThru = String(params.validThru ?? '').trim() || 'MM/YY';
-  const brand = String(params.brand ?? 'visa').toLowerCase().includes('master') ? 'MASTERCARD' : 'VISA';
+  const brand = String(params.brand ?? 'visa')
+    .toLowerCase()
+    .includes('master')
+    ? 'MASTERCARD'
+    : 'VISA';
   const prefund = Number(params.prefundAmount ?? CARD_FIRST_TOP_UP);
   const theme = mapThemeFromApi(params.theme);
   const cardWidth = Math.min(width - spacing.l * 2, 360);
 
   const reveal = useRef(new Animated.Value(0)).current;
   const badge = useRef(new Animated.Value(0)).current;
+  const ring = useRef(new Animated.Value(0)).current;
+  const shine = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    haptics.success();
+  }, []);
 
   useEffect(() => {
     Animated.sequence([
       Animated.spring(reveal, { toValue: 1, useNativeDriver: true, friction: 7, tension: 50 }),
-      Animated.timing(badge, { toValue: 1, duration: 260, easing: Easing.out(Easing.back(2)), useNativeDriver: true }),
+      Animated.parallel([
+        Animated.timing(badge, {
+          toValue: 1,
+          duration: 260,
+          easing: Easing.out(Easing.back(2)),
+          useNativeDriver: true,
+        }),
+        // A ring spreads from the tick and fades, the way a stamp lands.
+        Animated.timing(ring, { toValue: 1, duration: 620, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      ]),
+      Animated.timing(shine, { toValue: 1, duration: 720, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
     ]).start();
-  }, [badge, reveal]);
+  }, [badge, reveal, ring, shine]);
 
   const goToCards = () => navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() });
-  const openCard = () => {
+  const openCard = (action?: string) => {
     if (cardId) {
-      navigation.replace('SingleCardsScreen', { cardId });
+      navigation.replace('SingleCardsScreen', { cardId, action });
     } else {
       goToCards();
     }
@@ -77,6 +118,19 @@ export function VirtualCardSuccessScreen() {
     });
     return () => subscription.remove();
   }, []);
+
+  const shineStyle = {
+    opacity: shine.interpolate({ inputRange: [0, 0.15, 0.85, 1], outputRange: [0, 0.55, 0.45, 0] }),
+    transform: [
+      { translateX: shine.interpolate({ inputRange: [0, 1], outputRange: [-cardWidth, cardWidth] }) },
+      { rotate: '18deg' },
+    ],
+  };
+
+  const ringStyle = {
+    opacity: ring.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 0.25, 0] }),
+    transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.7, 2.1] }) }],
+  };
 
   const cardStyle = {
     opacity: reveal,
@@ -99,39 +153,32 @@ export function VirtualCardSuccessScreen() {
         <Ellipse cx="50%" cy="36%" rx="85%" ry="36%" fill="url(#cardReadyGlow)" />
       </Svg>
 
-      <View style={styles.header}>
-        <View style={styles.headerSpacer} />
-        <Pressable
-          style={styles.headerButton}
-          onPress={goToCards}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          hitSlop={6}
-        >
-          <AppIcon name="close" size={20} color={colors.text} weight="bold" />
-        </Pressable>
-      </View>
-
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.stage}>
           <AnimatedView style={cardStyle}>
-            <VirtualCardView
-              holderName={holderName}
-              last4={last4}
-              balance={formatCurrencyAmount(prefund, 'USD')}
-              validFrom="--/--"
-              validThru={validThru}
-              cardName={cardName}
-              brand={brand}
-              width={cardWidth}
-              height={Math.round(cardWidth * 0.63)}
-              palette={theme}
-            />
+            <View style={styles.cardClip}>
+              <VirtualCardView
+                holderName={holderName}
+                last4={last4}
+                balance={formatCurrencyAmount(prefund, 'USD')}
+                validFrom="--/--"
+                validThru={validThru}
+                brand={brand}
+                width={cardWidth}
+                height={Math.round(cardWidth * 0.63)}
+                palette={theme}
+              />
+              <AnimatedView pointerEvents="none" style={[styles.shine, shineStyle, { height: cardWidth }]} />
+            </View>
           </AnimatedView>
+          <AnimatedView pointerEvents="none" style={[styles.ring, ringStyle]} />
           <AnimatedView
             style={[
               styles.badge,
-              { opacity: badge, transform: [{ scale: badge.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }] },
+              {
+                opacity: badge,
+                transform: [{ scale: badge.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }],
+              },
             ]}
           >
             <AppIcon name="check" size={24} color={colors.white} weight="bold" />
@@ -139,13 +186,17 @@ export function VirtualCardSuccessScreen() {
         </View>
 
         <Text style={styles.title}>Your card is ready</Text>
-        <Text style={styles.subtitle}>
-          {cardName} •••• {last4} is active with {formatCurrencyAmount(prefund, 'USD')} on it, ready for online payments.
-        </Text>
+        <Text style={styles.subtitle}>{formatCurrencyAmount(prefund, 'USD')} is on it, ready for online payments.</Text>
 
         <View style={styles.list}>
           {NEXT_STEPS.map((step, index) => (
-            <View key={step.title} style={[styles.row, index === 0 && styles.rowFirst]}>
+            <Pressable
+              key={step.title}
+              style={({ pressed }) => [styles.row, index === 0 && styles.rowFirst, pressed && styles.pressed]}
+              onPress={() => openCard(step.action)}
+              accessibilityRole="button"
+              accessibilityLabel={step.title}
+            >
               <View style={styles.rowIcon}>
                 <AppIcon name={step.icon} size={18} color={colors.primary} />
               </View>
@@ -153,7 +204,8 @@ export function VirtualCardSuccessScreen() {
                 <Text style={styles.rowTitle}>{step.title}</Text>
                 <Text style={styles.rowBody}>{step.body}</Text>
               </View>
-            </View>
+              <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+            </Pressable>
           ))}
         </View>
       </ScrollView>
@@ -161,7 +213,7 @@ export function VirtualCardSuccessScreen() {
       <View style={styles.footer}>
         <Pressable
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-          onPress={openCard}
+          onPress={() => openCard()}
           accessibilityRole="button"
         >
           <Text style={styles.primaryText}>View my card</Text>
@@ -193,33 +245,34 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       opacity: 0.85,
       transform: [{ scale: 0.98 }],
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s,
-    },
-    headerSpacer: {
-      width: 44,
-    },
-    headerButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.max,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
     content: {
+      flexGrow: 1,
+      justifyContent: 'center',
       paddingHorizontal: spacing.m,
+      paddingTop: spacing.l,
       paddingBottom: spacing.l,
     },
     stage: {
-      marginTop: spacing.m,
       alignItems: 'center',
+    },
+    cardClip: {
+      borderRadius: radius.xl,
+      overflow: 'hidden',
+    },
+    shine: {
+      position: 'absolute',
+      top: -20,
+      width: 70,
+      backgroundColor: '#FFFFFF',
+    },
+    ring: {
+      position: 'absolute',
+      top: -18,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      borderWidth: 2,
+      borderColor: colors.success,
     },
     badge: {
       position: 'absolute',

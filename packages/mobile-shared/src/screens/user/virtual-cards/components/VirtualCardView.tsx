@@ -1,36 +1,24 @@
 import React, { useMemo } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { fonts, radius } from '../../../../components/ui';
+import { BrandWordmark, fonts, radius } from '../../../../components/ui';
 import { AppIcon } from '../../../../components/ui/AppIcon';
-import { CARD_INK, CardFace, CardFaceName } from '../../../../components/ui/CardFace';
+import { CardFace, CardFaceName, CardInk, cardFaceInk, cardFaceMarkOnTop } from '../../../../components/ui/CardFace';
 import { useTheme } from '../../../../hooks/useTheme';
 
-export type VirtualCardPalette =
-  | 'deepGreen'
-  | 'tealGlass'
-  | 'nebula'
-  | 'midnight'
-  | 'ocean'
-  | 'sunset'
-  | 'islamic'
-  | 'emerald';
+export type VirtualCardPalette = 'deepGreen' | 'nebula' | 'sunset' | 'signature' | 'pulse' | 'marble' | 'aurora';
 
 // Card designs a user can pick map onto the NyZen card faces; the default
 // ("nebula") is the brand's jade card.
 const FACE_FOR_PALETTE: Record<VirtualCardPalette, CardFaceName> = {
   nebula: 'jade',
   deepGreen: 'forest',
-  emerald: 'teal',
-  islamic: 'emerald',
-  tealGlass: 'teal',
-  midnight: 'midnight',
-  ocean: 'navy',
   sunset: 'burgundy',
+  signature: 'signature',
+  pulse: 'pulse',
+  marble: 'marble',
+  aurora: 'aurora',
 };
-
-// A classic serif gives the wordmark the engraved look of a metal card.
-const WORDMARK_FONT = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
 
 type VirtualCardViewProps = {
   holderName: string;
@@ -44,10 +32,9 @@ type VirtualCardViewProps = {
   cvv?: string;
   width?: number;
   height?: number;
-  cardName?: string;
   brand?: string;
   palette?: VirtualCardPalette;
-  /** "Virtual" or "Physical"; printed like the DEBIT mark on a bank card. */
+  /** The product printed on the card: ours are funded first, so 'Debit'. */
   kind?: string;
 };
 
@@ -61,38 +48,51 @@ export function VirtualCardView({
   cvv = '***',
   width,
   height = 232,
-  cardName,
   brand,
   palette = 'nebula',
-  kind = 'Virtual',
+  kind = 'Debit',
 }: VirtualCardViewProps) {
   const { shadows } = useTheme();
   const cardWidth = width ?? 320;
-  const styles = useMemo(() => createStyles(cardWidth, height), [cardWidth, height]);
+  const faceName = FACE_FOR_PALETTE[palette] ?? 'jade';
+  const ink = cardFaceInk(faceName);
+  const styles = useMemo(() => createStyles(cardWidth, height, ink), [cardWidth, height, ink]);
 
   const rawNumber = cardNumber ? cardNumber.replace(/\s+/g, '') : '';
   // The right half carries the sunburst, so the masked number stays short.
   const displayNumber = showFullNumber && rawNumber ? rawNumber.replace(/(.{4})/g, '$1 ').trim() : `••••  ${last4}`;
-  const isMastercard = String(brand ?? '').toLowerCase().includes('master');
+  const isMastercard = String(brand ?? '')
+    .toLowerCase()
+    .includes('master');
   const canceled = status === 'canceled';
+  const markOnTop = cardFaceMarkOnTop(faceName);
+
+  const networkMark = (
+    <View style={styles.networkBlock}>
+      {/* What a real card prints above its network mark: the product it is. */}
+      <Text style={styles.kind}>{kind.toUpperCase()}</Text>
+      {isMastercard ? (
+        <View style={styles.mastercard}>
+          <View style={[styles.mcCircle, { backgroundColor: '#EB001B' }]} />
+          <View style={[styles.mcCircle, styles.mcCircleRight, { backgroundColor: '#F79E1B' }]} />
+        </View>
+      ) : (
+        <Text style={styles.visa}>VISA</Text>
+      )}
+    </View>
+  );
 
   return (
     <View style={[styles.wrapper, shadows.lift, { width: cardWidth, height }]}>
       <View style={styles.card}>
-        <CardFace
-          width={cardWidth}
-          height={height}
-          face={FACE_FOR_PALETTE[palette] ?? 'jade'}
-          dimmed={canceled}
-          style={StyleSheet.absoluteFill}
-        />
+        <CardFace width={cardWidth} height={height} face={faceName} dimmed={canceled} style={StyleSheet.absoluteFill} />
 
         <View style={styles.content}>
-          <View style={styles.brandBlock}>
-            <Text style={styles.wordmark}>NYZEN</Text>
-            <Text style={styles.cardName} numberOfLines={1}>
-              {canceled ? 'CANCELED' : (cardName ?? `${kind} card`).toUpperCase()}
-            </Text>
+          <View style={styles.topRow}>
+            <View style={styles.brandBlock}>
+              <BrandWordmark size={Math.round(height * 0.085)} color={ink.onDark ? undefined : ink.text} />
+            </View>
+            {markOnTop ? networkMark : null}
           </View>
 
           <View style={styles.chipRow}>
@@ -107,7 +107,7 @@ export function VirtualCardView({
               <View style={styles.chipLineV} />
             </LinearGradient>
             <View style={styles.contactless}>
-              <AppIcon name="wifi" size={Math.round(height * 0.1)} color={CARD_INK} weight="bold" />
+              <AppIcon name="wifi" size={Math.round(height * 0.1)} color={ink.label} weight="bold" />
             </View>
           </View>
 
@@ -137,16 +137,7 @@ export function VirtualCardView({
                 <Text style={styles.value}>{cvv}</Text>
               </View>
             ) : null}
-            <View style={styles.networkBlock}>
-              {isMastercard ? (
-                <View style={styles.mastercard}>
-                  <View style={[styles.mcCircle, { backgroundColor: '#EB001B' }]} />
-                  <View style={[styles.mcCircle, styles.mcCircleRight, { backgroundColor: '#F79E1B' }]} />
-                </View>
-              ) : (
-                <Text style={styles.visa}>VISA</Text>
-              )}
-            </View>
+            {markOnTop ? null : networkMark}
           </View>
         </View>
       </View>
@@ -154,14 +145,20 @@ export function VirtualCardView({
   );
 }
 
-// Keeps white text readable where it crosses the gold rays.
-const legible = {
-  textShadowColor: 'rgba(0,0,0,0.35)',
-  textShadowOffset: { width: 0, height: 1 },
-  textShadowRadius: 3,
+// Keeps light text readable over the artwork behind it; light cards need none.
+const shadowFor = (ink: CardInk) => {
+  const depth = ink.shadow ?? 0.35;
+  return ink.onDark
+    ? {
+        textShadowColor: `rgba(0,0,0,${depth})`,
+        textShadowOffset: { width: 0, height: 1 },
+        textShadowRadius: depth > 0.5 ? 5 : 3,
+      }
+    : {};
 };
 
-const createStyles = (width: number, height: number) => {
+const createStyles = (width: number, height: number, ink: CardInk) => {
+  const legible = shadowFor(ink);
   // Everything scales with the card, so a small preview looks like a big one.
   const pad = Math.round(width * 0.065);
   return StyleSheet.create({
@@ -180,33 +177,34 @@ const createStyles = (width: number, height: number) => {
       paddingBottom: pad * 0.8,
       justifyContent: 'space-between',
     },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
     brandBlock: {
       alignSelf: 'flex-start',
       maxWidth: '58%',
-    },
-    wordmark: {
-      fontFamily: WORDMARK_FONT,
-      fontSize: Math.round(height * 0.115),
-      letterSpacing: Math.round(height * 0.02),
-      color: CARD_INK,
-    },
-    cardName: {
-      marginTop: 2,
-      fontFamily: WORDMARK_FONT,
-      fontSize: Math.max(9, Math.round(height * 0.048)),
-      letterSpacing: Math.max(1, Math.round(height * 0.008)),
-      color: 'rgba(246,231,191,0.75)',
     },
     visa: {
       fontFamily: fonts.bold,
       fontStyle: 'italic',
       fontSize: Math.round(height * 0.1),
       letterSpacing: 0.5,
-      color: '#FFFFFF',
+      color: ink.text,
       ...legible,
     },
     networkBlock: {
       marginLeft: 'auto',
+      alignItems: 'flex-end',
+    },
+    kind: {
+      marginBottom: 3,
+      fontFamily: fonts.regular,
+      fontSize: Math.max(8, Math.round(height * 0.04)),
+      letterSpacing: 1,
+      color: ink.label,
+      opacity: 0.85,
+      ...legible,
     },
     mastercard: {
       flexDirection: 'row',
@@ -259,7 +257,7 @@ const createStyles = (width: number, height: number) => {
       fontFamily: fonts.bold,
       fontSize: Math.round(height * 0.085),
       letterSpacing: 1.5,
-      color: '#FFFFFF',
+      color: ink.text,
       ...legible,
     },
     numberShort: {
@@ -280,14 +278,16 @@ const createStyles = (width: number, height: number) => {
       fontFamily: fonts.regular,
       fontSize: Math.max(8, Math.round(height * 0.04)),
       letterSpacing: 1,
-      color: 'rgba(246,231,191,0.7)',
+      color: ink.label,
+      opacity: 0.85,
+      ...legible,
     },
     value: {
       marginTop: 2,
       fontFamily: fonts.bold,
       fontSize: Math.max(10, Math.round(height * 0.058)),
       letterSpacing: 0.8,
-      color: '#FFFFFF',
+      color: ink.text,
       ...legible,
     },
   });

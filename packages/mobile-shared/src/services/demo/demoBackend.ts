@@ -8,6 +8,7 @@
 import { UI_ROUTES } from '../ui/routes';
 import type { ApiResponse, AuthData, AuthUser } from '../ui/types';
 import { getActiveCurrency } from '../currencyStore';
+import { demoLandTaxLogo } from '../../media/demo/demoBillerLogos';
 import { demoProfilePhoto } from '../../media/demo/demoProfilePhoto';
 
 type RequestConfig = {
@@ -59,6 +60,273 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 const demoAvatar = (path: string) => `https://randomuser.me/api/portraits/${path}.jpg`;
 const demoLogo = (domain: string) => `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
 
+// Demo only: biller logos load straight from their public artwork, because the demo
+// never reaches our own server. The real API serves our own copies from public/billers.
+const DEMO_BILLER_LOGOS: Record<string, string> = {
+  dpdc: 'https://play-lh.googleusercontent.com/_THi7mGGin47MA_xQYI-0GZTpbsDZs5fylSf3CNl7QEYYIKtE8ffCj-sqc-6utGsgvDO8oKhndlYke_sFsXKhA=w512-h512-rw',
+  desco: 'https://play-lh.googleusercontent.com/IAcoKP_YuKSOD9Z-ML8-XrqkVsctEAN4fq0HdHzV8wg00xtniQPrnZYZ6wSnchk8CpfcNMHQe0C2M3t0c-DG=w512-h512-rw',
+  nesco: 'https://play-lh.googleusercontent.com/WKIY_TOLwUoj3hM1Zo0pgStXnbFipvNioL5JYQc5NW1PWubYaYP2YKSLqOzy0-4ny6EZ3WOFD913CjM7a-8UiZk=w512-h512-rw',
+  breb: 'https://images.seeklogo.com/logo-png/36/1/palli-bidyut-board-logo-png_seeklogo-369105.png',
+  titas: 'https://upload.wikimedia.org/wikipedia/en/6/61/Titas_Gas_logo.png',
+  dhaka_wasa: 'https://consumer-portal.dhakawasa.org/images/wasa_logo.jpg',
+  land_tax: demoLandTaxLogo,
+};
+
+const withDemoLogos = (billers: Record<string, Record<string, unknown>[]>) =>
+  Object.fromEntries(
+    Object.entries(billers).map(([category, rows]) => [
+      category,
+      rows.map((row) => ({ ...row, logo_url: DEMO_BILLER_LOGOS[String(row.id)] ?? null })),
+    ]),
+  );
+
+type DemoAirtimeOperator = {
+  id: number;
+  name: string;
+  /** Number prefixes this operator answers to, where we know them. */
+  prefixes?: string[];
+  usdAmounts: number[];
+  packs?: Array<{ usd: number; description: string }>;
+  data?: boolean;
+  minUsd: number;
+  maxUsd: number;
+};
+
+/** Enough of the world's operators for the demo to behave like the real provider. */
+const DEMO_AIRTIME: Record<
+  string,
+  { name: string; calling: string; currency: string; operators: DemoAirtimeOperator[] }
+> = {
+  BD: {
+    name: 'Bangladesh',
+    calling: '880',
+    currency: 'BDT',
+    operators: [
+      { id: 101, name: 'Grameenphone', prefixes: ['013', '017'], usdAmounts: [1, 2, 4, 8], minUsd: 0.2, maxUsd: 80 },
+      { id: 102, name: 'Robi', prefixes: ['018'], usdAmounts: [1, 2, 4, 8], minUsd: 0.2, maxUsd: 80 },
+      { id: 103, name: 'Airtel Bangladesh', prefixes: ['016'], usdAmounts: [1, 2, 4, 8], minUsd: 0.2, maxUsd: 80 },
+      { id: 104, name: 'Banglalink', prefixes: ['014', '019'], usdAmounts: [1, 2, 4, 8], minUsd: 0.2, maxUsd: 80 },
+      { id: 105, name: 'Teletalk', prefixes: ['015'], usdAmounts: [1, 2, 4, 8], minUsd: 0.2, maxUsd: 80 },
+      {
+        id: 106,
+        name: 'Grameenphone Data',
+        prefixes: ['013', '017'],
+        data: true,
+        usdAmounts: [],
+        minUsd: 0.8,
+        maxUsd: 25,
+        packs: [
+          { usd: 0.8, description: '1 GB · 7 days' },
+          { usd: 1.6, description: '3 GB · 30 days' },
+          { usd: 3.2, description: '10 GB · 30 days' },
+          { usd: 6.5, description: '25 GB · 30 days' },
+        ],
+      },
+    ],
+  },
+  IN: {
+    name: 'India',
+    calling: '91',
+    currency: 'INR',
+    operators: [
+      { id: 201, name: 'Airtel India', usdAmounts: [2, 4, 7, 12], minUsd: 0.5, maxUsd: 60 },
+      { id: 202, name: 'Jio', usdAmounts: [2, 4, 7, 12], minUsd: 0.5, maxUsd: 60 },
+      { id: 203, name: 'Vi India', usdAmounts: [2, 4, 7, 12], minUsd: 0.5, maxUsd: 60 },
+    ],
+  },
+  PK: {
+    name: 'Pakistan',
+    calling: '92',
+    currency: 'PKR',
+    operators: [
+      { id: 301, name: 'Jazz', usdAmounts: [2, 4, 8, 15], minUsd: 0.5, maxUsd: 60 },
+      { id: 302, name: 'Zong', usdAmounts: [2, 4, 8, 15], minUsd: 0.5, maxUsd: 60 },
+      { id: 303, name: 'Telenor Pakistan', usdAmounts: [2, 4, 8, 15], minUsd: 0.5, maxUsd: 60 },
+    ],
+  },
+  US: {
+    name: 'United States',
+    calling: '1',
+    currency: 'USD',
+    operators: [
+      { id: 401, name: 'AT&T', usdAmounts: [10, 20, 30, 50], minUsd: 5, maxUsd: 100 },
+      { id: 402, name: 'T-Mobile US', usdAmounts: [10, 20, 30, 50], minUsd: 5, maxUsd: 100 },
+      { id: 403, name: 'Verizon', usdAmounts: [10, 20, 30, 50], minUsd: 5, maxUsd: 100 },
+    ],
+  },
+  GB: {
+    name: 'United Kingdom',
+    calling: '44',
+    currency: 'GBP',
+    operators: [
+      { id: 501, name: 'EE', usdAmounts: [8, 13, 20, 30], minUsd: 5, maxUsd: 80 },
+      { id: 502, name: 'Vodafone UK', usdAmounts: [8, 13, 20, 30], minUsd: 5, maxUsd: 80 },
+      { id: 503, name: 'O2 UK', usdAmounts: [8, 13, 20, 30], minUsd: 5, maxUsd: 80 },
+    ],
+  },
+  AE: {
+    name: 'United Arab Emirates',
+    calling: '971',
+    currency: 'AED',
+    operators: [
+      { id: 601, name: 'Etisalat', usdAmounts: [6, 14, 28, 55], minUsd: 3, maxUsd: 100 },
+      { id: 602, name: 'du', usdAmounts: [6, 14, 28, 55], minUsd: 3, maxUsd: 100 },
+    ],
+  },
+  SA: {
+    name: 'Saudi Arabia',
+    calling: '966',
+    currency: 'SAR',
+    operators: [
+      { id: 701, name: 'STC', usdAmounts: [8, 14, 27, 54], minUsd: 3, maxUsd: 100 },
+      { id: 702, name: 'Mobily', usdAmounts: [8, 14, 27, 54], minUsd: 3, maxUsd: 100 },
+    ],
+  },
+  MY: {
+    name: 'Malaysia',
+    calling: '60',
+    currency: 'MYR',
+    operators: [
+      { id: 801, name: 'Maxis', usdAmounts: [3, 7, 12, 22], minUsd: 1, maxUsd: 60 },
+      { id: 802, name: 'Celcom', usdAmounts: [3, 7, 12, 22], minUsd: 1, maxUsd: 60 },
+    ],
+  },
+  PH: {
+    name: 'Philippines',
+    calling: '63',
+    currency: 'PHP',
+    operators: [
+      { id: 901, name: 'Globe Telecom', usdAmounts: [2, 5, 9, 18], minUsd: 1, maxUsd: 50 },
+      { id: 902, name: 'Smart', usdAmounts: [2, 5, 9, 18], minUsd: 1, maxUsd: 50 },
+    ],
+  },
+  NG: {
+    name: 'Nigeria',
+    calling: '234',
+    currency: 'NGN',
+    operators: [
+      { id: 1001, name: 'MTN Nigeria', usdAmounts: [2, 5, 10, 20], minUsd: 0.5, maxUsd: 50 },
+      { id: 1002, name: 'Airtel Nigeria', usdAmounts: [2, 5, 10, 20], minUsd: 0.5, maxUsd: 50 },
+      { id: 1003, name: 'Glo', usdAmounts: [2, 5, 10, 20], minUsd: 0.5, maxUsd: 50 },
+    ],
+  },
+};
+
+/** A dollar figure in the wallet's own money, rounded the way that currency reads. */
+const demoWalletAmount = (usd: number) => {
+  const active = getActiveCurrency();
+  const value = usd * rateBetween('USD', active);
+  return value >= 100 ? Math.round(value / 10) * 10 : Number(value.toFixed(2));
+};
+
+const serializeDemoOperator = (operator: DemoAirtimeOperator, countryCode: string) => {
+  const active = getActiveCurrency();
+  const packs = (operator.packs ?? []).map((pack) => ({
+    amount: demoWalletAmount(pack.usd),
+    description: pack.description,
+  }));
+
+  return {
+    id: operator.id,
+    name: operator.name,
+    logo_urls: [],
+    suggested_amounts: operator.usdAmounts.map(demoWalletAmount),
+    fixed_amounts: packs.map((pack) => pack.amount),
+    fixed_amount_details: packs,
+    is_data_product: Boolean(operator.data),
+    is_bundle_product: false,
+    is_pin_product: false,
+    denomination_type: operator.packs?.length ? 'FIXED' : 'RANGE',
+    sender_currency_code: active,
+    destination_currency_code: DEMO_AIRTIME[countryCode]?.currency ?? active,
+    supports_local_amounts: true,
+    wallet_currency: active,
+    wallet_min_amount: demoWalletAmount(operator.minUsd),
+    wallet_max_amount: demoWalletAmount(operator.maxUsd),
+  };
+};
+
+type DemoRecharge = {
+  trx: string;
+  recipient: string;
+  country_code: string;
+  operator_id: number;
+  operator_name: string;
+  amount: number;
+  wallet_currency: string;
+  status: string;
+  created_at: string;
+};
+
+let demoRecharges: DemoRecharge[] = [
+  {
+    trx: 'AIR-2210',
+    recipient: '01711220334',
+    country_code: 'BD',
+    operator_id: 101,
+    operator_name: 'Grameenphone',
+    amount: 2,
+    wallet_currency: 'USD',
+    status: 'COMPLETED',
+    created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+  },
+  {
+    trx: 'AIR-2199',
+    recipient: '01812330221',
+    country_code: 'BD',
+    operator_id: 102,
+    operator_name: 'Robi',
+    amount: 4,
+    wallet_currency: 'USD',
+    status: 'COMPLETED',
+    created_at: new Date(Date.now() - 11 * 86400000).toISOString(),
+  },
+];
+
+/** "2 days ago" style, the way the API words it. */
+const demoRelativeTime = (iso: string) => {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return '1 day ago';
+  if (days < 30) return `${days} days ago`;
+  const months = Math.floor(days / 30);
+  return months === 1 ? '1 month ago' : `${months} months ago`;
+};
+
+const serializeDemoRecharges = () =>
+  demoRecharges.map((row) => ({
+    ...row,
+    reference: row.trx,
+    status_text: row.status === 'COMPLETED' ? 'Completed' : 'Processing',
+    created_at_diff: demoRelativeTime(row.created_at),
+    biller: row.operator_name,
+    account_number: `${row.country_code}:${row.recipient}`,
+    category: 'airtime',
+  }));
+
+type DemoSavedBiller = {
+  id: number;
+  category: string;
+  biller_id: string;
+  biller_name: string;
+  account_number: string;
+  customer_name: string | null;
+  last_amount: number;
+  last_paid_at: string;
+};
+
+// A few saved billers to start with, like an account that has paid bills before.
+let demoSavedBillers: DemoSavedBiller[] = [
+  { id: 1, category: 'electricity', biller_id: 'dpdc', biller_name: 'DPDC', account_number: '0148374521', customer_name: null, last_amount: 1850, last_paid_at: new Date(Date.now() - 3 * 86400000).toISOString() },
+  { id: 2, category: 'internet', biller_id: 'link3', biller_name: 'Link3', account_number: 'L3-770082', customer_name: 'Mopara Pair Ayat', last_amount: 1500, last_paid_at: new Date(Date.now() - 9 * 86400000).toISOString() },
+  { id: 3, category: 'gas', biller_id: 'titas', biller_name: 'Titas Gas', account_number: '2201907730', customer_name: 'Mopara Pair Ayat', last_amount: 1080, last_paid_at: new Date(Date.now() - 21 * 86400000).toISOString() },
+];
+
+const serializeSavedBillers = () =>
+  [...demoSavedBillers]
+    .sort((a, b) => b.last_paid_at.localeCompare(a.last_paid_at))
+    .map((row) => ({ ...row, account_last4: row.account_number.slice(-4), nickname: null }));
+
 const DEMO_CONTACTS = [
   { username: 'alex', mobile: '01711112222', display_name: 'Alex Carter', avatar_url: demoAvatar('men/32'), country_code: 'US' },
   { username: 'sophia', mobile: '01722223333', display_name: 'Sophia Khan', avatar_url: demoAvatar('women/44'), country_code: 'GB' },
@@ -76,6 +344,7 @@ const DEMO_CARDS: Array<Record<string, any>> = [
     valid_from: '09/26',
     valid_thru: '09/29',
     brand: 'visa',
+    kind: 'Debit',
     last4: '6973',
     theme: 'nebula',
     balance: 1657,
@@ -91,8 +360,9 @@ const DEMO_CARDS: Array<Record<string, any>> = [
     valid_from: '06/26',
     valid_thru: '06/30',
     brand: 'mastercard',
+    kind: 'Debit',
     last4: '4576',
-    theme: 'midnight',
+    theme: 'signature',
     balance: 320.5,
     currency: 'USD',
     status: 'active',
@@ -789,31 +1059,57 @@ const handleGet = (path: string, params: Record<string, any>) => {
   if (path === UI_ROUTES.user.walletBillPayCreate) {
     return ok({
       categories: [
-        { id: 'electricity', name: 'Electricity', icon: 'flash-outline', color: '#F97316' },
-        { id: 'gas', name: 'Gas', icon: 'flame-outline', color: '#EF4444' },
-        { id: 'water', name: 'Water', icon: 'water-outline', color: '#0EA5E9' },
-        { id: 'internet', name: 'Internet', icon: 'wifi-outline', color: '#1BBCA6' },
-        { id: 'tv', name: 'TV', icon: 'tv-outline', color: '#22C55E' },
+        { id: 'electricity', name: 'Electricity', icon: 'flash-outline', color: '#F97316', description: 'Postpaid and prepaid electricity bills in Bangladesh.' },
+        { id: 'gas', name: 'Gas', icon: 'flame-outline', color: '#EF4444', description: 'Residential and commercial gas utility bills.' },
+        { id: 'water', name: 'Water', icon: 'water-outline', color: '#0EA5E9', description: 'Water and city utility bills.' },
+        { id: 'internet', name: 'Internet', icon: 'wifi-outline', color: '#6366F1', description: 'Bangladesh ISP and broadband subscriptions.' },
+        { id: 'tv', name: 'TV', icon: 'tv-outline', color: '#22C55E', description: 'DTH and TV subscription bills.' },
+        { id: 'government', name: 'Government fees', icon: 'document-text-outline', color: '#7C3AED', description: 'NID, passport, BRTA and land tax payments.' },
+        { id: 'insurance', name: 'Insurance', icon: 'shield-checkmark-outline', color: '#2563EB', description: 'Life and general insurance premiums.' },
       ],
-      billers: {
+      billers: withDemoLogos({
         electricity: [
-          { id: 'dpdc', name: 'DPDC', account_label: 'Consumer Number', account_placeholder: 'Enter DPDC consumer number', min_amount: 100, max_amount: 50000, fee_bdt: 10, settlement_eta: 'Processing within 30 minutes', supports_billing_month: true },
-          { id: 'desco', name: 'DESCO', account_label: 'Customer Number', account_placeholder: 'Enter DESCO customer number', min_amount: 100, max_amount: 50000, fee_bdt: 10, settlement_eta: 'Processing within 30 minutes', supports_billing_month: true },
+          { id: 'dpdc', name: 'DPDC', code: 'DPDC', account_label: 'Consumer Number', account_placeholder: 'Enter DPDC consumer number', field_hint: 'Use the consumer number printed on your DPDC bill.', min_amount: 100, max_amount: 50000, fee_bdt: 10, settlement_eta: 'Processing within 30 minutes', supports_billing_month: true },
+          { id: 'desco', name: 'DESCO', code: 'DESCO', account_label: 'Customer Number', account_placeholder: 'Enter DESCO customer number', field_hint: 'Use your DESCO customer number exactly as printed.', min_amount: 100, max_amount: 50000, fee_bdt: 10, settlement_eta: 'Processing within 30 minutes', supports_billing_month: true },
+          { id: 'nesco', name: 'NESCO', code: 'NESCO', account_label: 'Consumer Number', account_placeholder: 'Enter NESCO consumer number', field_hint: 'Use the consumer number from your NESCO invoice.', min_amount: 100, max_amount: 50000, fee_bdt: 10, settlement_eta: 'Processing within 30 minutes', supports_billing_month: true },
+          { id: 'breb', name: 'BREB', code: 'BREB', account_label: 'Meter Number', account_placeholder: 'Enter BREB meter number', field_hint: 'Use the BREB meter number linked to your bill.', min_amount: 100, max_amount: 50000, fee_bdt: 12, settlement_eta: 'Processing within 45 minutes', supports_billing_month: true },
         ],
         gas: [
-          { id: 'titas', name: 'Titas Gas', account_label: 'Customer Code', account_placeholder: 'Enter Titas customer code', min_amount: 100, max_amount: 30000, fee_bdt: 10, settlement_eta: 'Processing within 30 minutes', supports_billing_month: true, supports_customer_name: true },
+          { id: 'titas', name: 'Titas Gas', code: 'TITAS', account_label: 'Customer Code', account_placeholder: 'Enter Titas customer code', field_hint: 'Use the customer code printed on your Titas bill.', min_amount: 100, max_amount: 30000, fee_bdt: 10, settlement_eta: 'Processing within 30 minutes', supports_customer_name: true, supports_billing_month: true },
+          { id: 'karnaphuli', name: 'Karnaphuli Gas', code: 'KGL', account_label: 'Customer Number', account_placeholder: 'Enter Karnaphuli customer number', field_hint: 'Use the customer number shown on the gas bill.', min_amount: 100, max_amount: 30000, fee_bdt: 10, settlement_eta: 'Processing within 45 minutes', supports_customer_name: true, supports_billing_month: true },
+          { id: 'bakhrabad', name: 'Bakhrabad Gas', code: 'BGL', account_label: 'Customer Number', account_placeholder: 'Enter Bakhrabad customer number', field_hint: 'Use the customer number linked to your Bakhrabad account.', min_amount: 100, max_amount: 30000, fee_bdt: 10, settlement_eta: 'Processing within 45 minutes', supports_customer_name: true, supports_billing_month: true },
         ],
         water: [
-          { id: 'dhaka_wasa', name: 'Dhaka WASA', account_label: 'Customer Number', account_placeholder: 'Enter Dhaka WASA customer number', min_amount: 50, max_amount: 20000, fee_bdt: 8, settlement_eta: 'Processing within 45 minutes', supports_billing_month: true, supports_customer_name: true },
+          { id: 'dhaka_wasa', name: 'Dhaka WASA', code: 'DWASA', account_label: 'Customer Number', account_placeholder: 'Enter Dhaka WASA customer number', field_hint: 'Use the WASA customer number from your utility invoice.', min_amount: 50, max_amount: 20000, fee_bdt: 8, settlement_eta: 'Processing within 45 minutes', supports_customer_name: true, supports_billing_month: true },
+          { id: 'chattogram_wasa', name: 'Chattogram WASA', code: 'CWASA', account_label: 'Holding Number', account_placeholder: 'Enter Chattogram WASA holding number', field_hint: 'Use the holding or customer number from your bill.', min_amount: 50, max_amount: 20000, fee_bdt: 8, settlement_eta: 'Processing within 45 minutes', supports_customer_name: true, supports_billing_month: true },
+          { id: 'khulna_wasa', name: 'Khulna WASA', code: 'KWASA', account_label: 'Customer Number', account_placeholder: 'Enter Khulna WASA customer number', field_hint: 'Use the customer number printed on your Khulna WASA bill.', min_amount: 50, max_amount: 20000, fee_bdt: 8, settlement_eta: 'Processing within 45 minutes', supports_customer_name: true, supports_billing_month: true },
         ],
         internet: [
-          { id: 'link3', name: 'Link3', account_label: 'Customer ID', account_placeholder: 'Enter Link3 customer ID', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
-          { id: 'amber_it', name: 'Amber IT', account_label: 'Customer ID', account_placeholder: 'Enter Amber IT customer ID', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
+          { id: 'link3', name: 'Link3', code: 'LINK3', account_label: 'Customer ID', account_placeholder: 'Enter Link3 customer ID', field_hint: 'Use the customer ID from your ISP invoice or app.', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
+          { id: 'amber_it', name: 'Amber IT', code: 'AMBERIT', account_label: 'Customer ID', account_placeholder: 'Enter Amber IT customer ID', field_hint: 'Use your Amber IT customer ID exactly as issued.', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
+          { id: 'carnival', name: 'Carnival Internet', code: 'CARNIVAL', account_label: 'Customer ID', account_placeholder: 'Enter Carnival customer ID', field_hint: 'Use the customer identifier shown on your Carnival invoice.', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
+          { id: 'dot_internet', name: 'Dot Internet', code: 'DOTINTERNET', account_label: 'Subscriber ID', account_placeholder: 'Enter Dot Internet subscriber ID', field_hint: 'Use the subscriber ID from your Dot Internet account.', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
+          { id: 'btcl', name: 'BTCL', code: 'BTCL', account_label: 'Phone or client number', account_placeholder: 'Enter your BTCL client number', field_hint: 'The client number printed on your BTCL bill.', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 30 minutes', supports_customer_name: true },
+          { id: 'triangle', name: 'Triangle Services', code: 'TRIANGLE', account_label: 'Customer ID', account_placeholder: 'Enter Triangle customer ID', field_hint: 'The customer ID from your Triangle invoice.', min_amount: 200, max_amount: 15000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
+          { id: 'adn_telecom', name: 'ADN Telecom', code: 'ADN', account_label: 'Customer ID', account_placeholder: 'Enter ADN customer ID', field_hint: 'The customer ID from your ADN Telecom invoice.', min_amount: 200, max_amount: 20000, fee_bdt: 15, settlement_eta: 'Processing within 20 minutes', supports_customer_name: true },
         ],
         tv: [
-          { id: 'akash_dth', name: 'Akash DTH', account_label: 'Subscriber ID', account_placeholder: 'Enter Akash subscriber ID', min_amount: 200, max_amount: 15000, fee_bdt: 12, settlement_eta: 'Processing within 20 minutes' },
+          { id: 'akash_dth', name: 'Akash DTH', code: 'AKASH', account_label: 'Subscriber ID', account_placeholder: 'Enter Akash subscriber ID', field_hint: 'Use the Akash subscriber ID shown in your account.', min_amount: 200, max_amount: 15000, fee_bdt: 12, settlement_eta: 'Processing within 20 minutes' },
+          { id: 'realvu', name: 'RealVU', code: 'REALVU', account_label: 'Subscriber ID', account_placeholder: 'Enter RealVU subscriber ID', field_hint: 'Use the RealVU subscriber identifier from your invoice.', min_amount: 200, max_amount: 15000, fee_bdt: 12, settlement_eta: 'Processing within 20 minutes' },
         ],
-      },
+        government: [
+          { id: 'nid', name: 'NID Services', code: 'NID', account_label: 'NID number', account_placeholder: 'Enter your 10 or 17 digit NID number', field_hint: 'The number printed on your national ID card.', min_amount: 50, max_amount: 10000, fee_bdt: 15, settlement_eta: 'Processing within 1 hour', supports_customer_name: true },
+          { id: 'passport', name: 'e-Passport fee', code: 'EPP', account_label: 'Application ID', account_placeholder: 'Enter your e-passport application ID', field_hint: 'The application ID on your e-passport slip.', min_amount: 1000, max_amount: 15000, fee_bdt: 20, settlement_eta: 'Processing within 1 hour', supports_customer_name: true },
+          { id: 'brta', name: 'BRTA', code: 'BRTA', account_label: 'Vehicle registration number', account_placeholder: 'Enter your vehicle registration number', field_hint: 'As printed on your vehicle registration papers.', min_amount: 100, max_amount: 50000, fee_bdt: 20, settlement_eta: 'Processing within 1 hour', supports_customer_name: true },
+          { id: 'land_tax', name: 'Land development tax', code: 'LDT', account_label: 'Holding number', account_placeholder: 'Enter your land holding number', field_hint: 'The holding number on your land tax receipt.', min_amount: 50, max_amount: 50000, fee_bdt: 15, settlement_eta: 'Processing within 1 hour', supports_customer_name: true },
+        ],
+        insurance: [
+          { id: 'metlife', name: 'MetLife Bangladesh', code: 'METLIFE', account_label: 'Policy number', account_placeholder: 'Enter your MetLife policy number', field_hint: 'The policy number on your premium notice.', min_amount: 500, max_amount: 100000, fee_bdt: 20, settlement_eta: 'Processing within 1 hour', supports_customer_name: true, supports_billing_month: true },
+          { id: 'green_delta', name: 'Green Delta Insurance', code: 'GDIC', account_label: 'Policy number', account_placeholder: 'Enter your Green Delta policy number', field_hint: 'The policy number on your premium notice.', min_amount: 500, max_amount: 100000, fee_bdt: 20, settlement_eta: 'Processing within 1 hour', supports_customer_name: true, supports_billing_month: true },
+          { id: 'guardian_life', name: 'Guardian Life Insurance', code: 'GLIL', account_label: 'Policy number', account_placeholder: 'Enter your Guardian Life policy number', field_hint: 'The policy number on your premium notice.', min_amount: 500, max_amount: 100000, fee_bdt: 20, settlement_eta: 'Processing within 1 hour', supports_customer_name: true, supports_billing_month: true },
+          { id: 'pragati_life', name: 'Pragati Life Insurance', code: 'PLIL', account_label: 'Policy number', account_placeholder: 'Enter your Pragati Life policy number', field_hint: 'The policy number on your premium notice.', min_amount: 500, max_amount: 100000, fee_bdt: 20, settlement_eta: 'Processing within 1 hour', supports_customer_name: true, supports_billing_month: true },
+        ],
+      }),
       recent_bills: state.transactions
         .filter((tx) => tx.type === 'bill_pay')
         .slice(0, 6)
@@ -828,6 +1124,7 @@ const handleGet = (path: string, params: Record<string, any>) => {
           created_at: tx.created_at,
           created_at_diff: tx.created_at,
         })),
+      saved_billers: serializeSavedBillers(),
       payout_currency: 'BDT',
       source: {
         wallet: buildWalletSummary().wallet,
@@ -1145,55 +1442,48 @@ const handleGet = (path: string, params: Record<string, any>) => {
 
   if (path === UI_ROUTES.airtime.countries) {
     return ok({
-      countries: [
-        { iso_name: 'BD', name: 'Bangladesh', calling_codes: ['880'], currency_code: 'BDT' },
-        { iso_name: 'US', name: 'United States', calling_codes: ['1'], currency_code: 'USD' },
-      ],
+      countries: Object.entries(DEMO_AIRTIME).map(([code, row]) => ({
+        iso_name: code,
+        name: row.name,
+        calling_codes: [row.calling],
+        currency_code: row.currency,
+      })),
+      provider: 'demo',
     });
   }
   if (path.startsWith('/airtime/operators-by-country/')) {
+    const code = String(path.split('/').pop() ?? '').toUpperCase();
+    const country = DEMO_AIRTIME[code];
     return ok({
-      operators: [
-        { id: 1, name: 'Grameenphone', suggested_amounts: [20, 50, 100, 200], fixed_amounts: [20, 50, 100, 200] },
-        { id: 2, name: 'Robi', suggested_amounts: [50, 100, 200, 500], fixed_amounts: [50, 100, 200, 500] },
-      ],
+      country: code,
+      operators: (country?.operators ?? []).map((operator) => serializeDemoOperator(operator, code)),
+      wallet_currency: getActiveCurrency(),
+      provider: 'demo',
     });
   }
   if (path === UI_ROUTES.airtime.detectOperator) {
+    const code = String(params?.country_code ?? '').toUpperCase();
     const phoneNumber = String(params?.phone_number ?? '').replace(/\D/g, '');
-
-    if (phoneNumber.startsWith('017') || phoneNumber.startsWith('013')) {
-      return ok({
-        matched: true,
-        operator: {
-          id: 1,
-          name: 'Grameenphone',
-          suggested_amounts: [20, 50, 100, 200],
-          fixed_amounts: [20, 50, 100, 200],
-        },
-      });
+    const country = DEMO_AIRTIME[code];
+    // Only the prefixes we know answer straight away; the rest are picked by hand.
+    const matched = (country?.operators ?? []).find((operator) =>
+      (operator.prefixes ?? []).some((prefix) => phoneNumber.startsWith(prefix)),
+    );
+    if (matched) {
+      return ok({ matched: true, operator: serializeDemoOperator(matched, code), provider: 'demo' });
     }
-
-    if (phoneNumber.startsWith('018') || phoneNumber.startsWith('016')) {
-      return ok({
-        matched: true,
-        operator: {
-          id: 2,
-          name: 'Robi',
-          suggested_amounts: [50, 100, 200, 500],
-          fixed_amounts: [50, 100, 200, 500],
-        },
-      });
-    }
-
     return ok({
       matched: false,
       operator: null,
+      provider: 'demo',
       message: 'Operator could not be detected for this number. Select it manually.',
     });
   }
   if (path.startsWith('/airtime/verify-receipt')) return ok(simpleReceipt(`AIRTIME-${Date.now()}`));
-  if (path === UI_ROUTES.airtime.history) return ok({ histories: [] });
+  if (path === UI_ROUTES.airtime.history) {
+    const records = serializeDemoRecharges();
+    return ok({ histories: records, top_ups: records, pagination: { total: records.length } });
+  }
 
   if (path === UI_ROUTES.tickets.list) return ok({ tickets: [], pagination: { total: 0 } });
   if (path.startsWith('/ticket/view/')) return ok({ ticket: { id: path.split('/').pop(), status: 'OPEN' }, replies: [] });
@@ -2237,6 +2527,12 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
       receipt: simpleReceipt(tx.reference).receipt,
     });
   }
+  if (path === UI_ROUTES.user.walletBillPaySavedDelete) {
+    const ids = (Array.isArray(payload.ids) ? payload.ids : []).map((value: unknown) => Number(value));
+    const before = demoSavedBillers.length;
+    demoSavedBillers = demoSavedBillers.filter((row) => !ids.includes(row.id));
+    return ok({ deleted: before - demoSavedBillers.length, saved_billers: serializeSavedBillers() });
+  }
   if (path === UI_ROUTES.user.walletBillPayCreate) {
     const amount = toNumber(payload.amount, 0);
     if (amount <= 0) fail('Amount must be greater than zero.', 422);
@@ -2248,6 +2544,27 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
     const totalDebit = Number((sourceAmount + sourceFee).toFixed(2));
     if (totalDebit > walletBalance()) fail('Insufficient balance.', 422);
     const nextBalance = setWalletBalance(walletBalance() - totalDebit);
+    // Like the real API: a paid bill is saved to pay again, once per account.
+    const billerId = String(payload.biller_id ?? '').trim();
+    const accountNumber = String(payload.account_number ?? '').trim();
+    if (billerId && accountNumber) {
+      const existing = demoSavedBillers.find((row) => row.biller_id === billerId && row.account_number === accountNumber);
+      if (existing) {
+        existing.last_amount = amount;
+        existing.last_paid_at = nowIso();
+      } else {
+        demoSavedBillers.push({
+          id: Math.max(0, ...demoSavedBillers.map((row) => row.id)) + 1,
+          category: String(payload.category ?? '').trim(),
+          biller_id: billerId,
+          biller_name: String(payload.biller ?? billerId).trim(),
+          account_number: accountNumber,
+          customer_name: payload.customer_name ? String(payload.customer_name) : null,
+          last_amount: amount,
+          last_paid_at: nowIso(),
+        });
+      }
+    }
     const timeline = [
       {
         code: 'submitted',
@@ -2441,6 +2758,22 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
       note: payload.note,
       counterparty: { type: 'OPERATOR', name: payload.operator_name, mobile: payload.phone_number },
     });
+    const countryCode = String(payload.country_code ?? '').toUpperCase();
+    demoRecharges = [
+      {
+        trx: tx.reference,
+        recipient: String(payload.phone_number ?? ''),
+        country_code: countryCode,
+        operator_id: toNumber(payload.operator_id, 0),
+        operator_name: String(payload.operator_name ?? 'Airtime'),
+        amount,
+        wallet_currency: getActiveCurrency(),
+        status: 'COMPLETED',
+        created_at: tx.created_at,
+      },
+      ...demoRecharges.filter((row) => row.recipient !== String(payload.phone_number ?? '')),
+    ].slice(0, 10);
+
     return ok({
       wallet: {
         bill_payment: {
@@ -2449,11 +2782,21 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
           fee: 0,
           net_amount: amount,
           status: 'COMPLETED',
+          status_text: 'Completed',
           created_at: tx.created_at,
           account_number: payload.phone_number,
         },
         transaction: tx,
         new_balance: nextBalance,
+        new_balance_currency: getActiveCurrency(),
+      },
+      airtime: {
+        provider: 'demo',
+        provider_status: 'SUCCESSFUL',
+        wallet_amount: amount,
+        wallet_currency: getActiveCurrency(),
+        delivered_amount: Number((amount * rateBetween(getActiveCurrency(), DEMO_AIRTIME[countryCode]?.currency ?? getActiveCurrency())).toFixed(2)),
+        delivered_currency: DEMO_AIRTIME[countryCode]?.currency ?? getActiveCurrency(),
       },
       receipt: simpleReceipt(tx.reference).receipt,
     });

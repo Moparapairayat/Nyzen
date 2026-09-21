@@ -78,6 +78,22 @@ class PiiProtectionService
         ];
     }
 
+    /**
+     * Reads back a value stored by identifier(), phone() or email(); null if it can't be.
+     */
+    public function reveal(?string $encrypted): ?string
+    {
+        if ($encrypted === null || $encrypted === '') {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($encrypted);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     private function normalizePhone(mixed $value): ?string
     {
         $text = preg_replace('/\s+/', '', trim((string) $value));

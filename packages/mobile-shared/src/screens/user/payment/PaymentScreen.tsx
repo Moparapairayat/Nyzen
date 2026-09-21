@@ -34,12 +34,8 @@ export function PaymentScreen() {
         id: String(route.params.coupon.id ?? ''),
         code: String(route.params.coupon.code ?? ''),
         title: String(route.params.coupon.title ?? ''),
-        minSpend: route.params.coupon.minSpend
-          ? String(route.params.coupon.minSpend)
-          : undefined,
-        status: route.params.coupon.status
-          ? String(route.params.coupon.status)
-          : undefined,
+        minSpend: route.params.coupon.minSpend ? String(route.params.coupon.minSpend) : undefined,
+        status: route.params.coupon.status ? String(route.params.coupon.status) : undefined,
       }
     : null;
   const [query, setQuery] = useState('');
@@ -54,9 +50,7 @@ export function PaymentScreen() {
   });
 
   const merchants = useMemo(() => {
-    const rows = Array.isArray(recipientsQuery.data?.recipients)
-      ? recipientsQuery.data.recipients
-      : [];
+    const rows = Array.isArray(recipientsQuery.data?.recipients) ? recipientsQuery.data.recipients : [];
     return rows
       .map((row: any) => {
         const username = String(row?.username ?? '').trim();
@@ -91,12 +85,16 @@ export function PaymentScreen() {
 
   const avatar = (name: string) => (
     <View style={styles.avatar}>
-      <Text style={styles.avatarText}>{name.split(' ').map((n) => n[0]).join('')}</Text>
+      <Text style={styles.avatarText}>
+        {name
+          .split(' ')
+          .map((n) => n[0])
+          .join('')}
+      </Text>
     </View>
   );
 
-  const merchantSubtitle = (merchant: Merchant) =>
-    merchant.username ? `@${merchant.username}` : merchant.phone;
+  const merchantSubtitle = (merchant: Merchant) => (merchant.username ? `@${merchant.username}` : merchant.phone);
 
   const renderMerchant = (merchant: Merchant) => {
     const merchantId = merchant.username || merchant.phone;
@@ -156,7 +154,7 @@ export function PaymentScreen() {
           <Text style={styles.sectionTitle}>Merchant</Text>
           <Input
             label="Merchant ID or phone"
-            placeholder="Enter @username or mobile"
+            placeholder="Enter ZenTag or mobile"
             value={query}
             onChangeText={(value) => {
               setQuery(value);
@@ -239,9 +237,7 @@ export function PaymentScreen() {
                 coupon: selectedCoupon,
               });
             } catch (error: any) {
-              setLookupError(
-                extractApiErrorMessage(error, 'Merchant not found. Check username/mobile.'),
-              );
+              setLookupError(extractApiErrorMessage(error, 'Merchant not found. Check the ZenTag or mobile number.'));
             } finally {
               setIsResolving(false);
             }

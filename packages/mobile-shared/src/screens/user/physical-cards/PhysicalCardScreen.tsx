@@ -28,19 +28,27 @@ export function PhysicalCardScreen() {
   const previewPalette = 'deepGreen';
 
   const canContinue = useMemo(
-    () => Boolean(nameOnCard.trim()) && Boolean(fullName.trim()) && Boolean(address.trim()) && Boolean(city.trim()) && Boolean(country.trim()),
+    () =>
+      Boolean(nameOnCard.trim()) &&
+      Boolean(fullName.trim()) &&
+      Boolean(address.trim()) &&
+      Boolean(city.trim()) &&
+      Boolean(country.trim()),
     [nameOnCard, fullName, address, city, country],
   );
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Plastic Card" subtitle="Order your plastic card" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <TopBar
+        title="Plastic Card"
+        subtitle="Order your plastic card"
+        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+      />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Card>
           <Text style={styles.sectionTitle}>Card Preview</Text>
           <View style={styles.previewWrap}>
             <VirtualCardView
-              cardName="Plastic Card"
               holderName={nameOnCard || 'Card Holder'}
               last4="4821"
               balance={formatCurrencyAmount(1250, activeCurrency)}
@@ -77,7 +85,13 @@ export function PhysicalCardScreen() {
           </View>
           <View style={styles.inlineRow}>
             <View style={styles.inlineItem}>
-              <Input label="Postal Code" placeholder="Zip code" keyboardType="numeric" value={postal} onChangeText={setPostal} />
+              <Input
+                label="Postal Code"
+                placeholder="Zip code"
+                keyboardType="numeric"
+                value={postal}
+                onChangeText={setPostal}
+              />
             </View>
             <View style={styles.inlineItem}>
               <Input label="Country" placeholder="Country" value={country} onChangeText={setCountry} />

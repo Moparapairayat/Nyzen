@@ -5,7 +5,15 @@ import * as Clipboard from 'expo-clipboard';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../components/ui/AppIcon';
-import { HeaderIconButton, PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../components/ui';
+import {
+  HeaderIconButton,
+  PageHeader,
+  SettingsGroup,
+  SettingsRow,
+  fonts,
+  radius,
+  spacing,
+} from '../../../components/ui';
 import { useAuth } from '../../../auth/AuthProvider';
 import { userService } from '../../../services/ui/user';
 import { useTheme } from '../../../hooks/useTheme';
@@ -44,7 +52,11 @@ export function ProfileInformationScreen() {
   const username = usernameRaw ? `@${usernameRaw.replace(/^@+/, '')}` : '';
   const email = String(profile.email ?? '').trim();
   const mobileValue = String(profile.mobile ?? profile.phone ?? '').trim();
-  const phone = mobileValue ? (mobileValue.startsWith('+') ? mobileValue : `${profile.dial_code ?? ''}${mobileValue}`) : '';
+  const phone = mobileValue
+    ? mobileValue.startsWith('+')
+      ? mobileValue
+      : `${profile.dial_code ?? ''}${mobileValue}`
+    : '';
   const country = String(profile.country_name ?? profile.country_code ?? '').trim();
   const address = String(profile.address ?? '').trim();
   const city = String(profile.city ?? '').trim();
@@ -55,8 +67,7 @@ export function ProfileInformationScreen() {
   const kycApproved = Number(profile.kv ?? 0) === 1;
 
   const completenessState = profile.profile_completeness as
-    | { percent?: number; next_step?: string | null; missing?: string[]; steps?: ChecklistStep[] }
-    | undefined;
+    { percent?: number; next_step?: string | null; missing?: string[]; steps?: ChecklistStep[] } | undefined;
   const profilePercent = Number(profile.profile_complete_percent ?? completenessState?.percent ?? Number.NaN);
   const nextStep = completenessState?.next_step ?? null;
   const missingLabels = (completenessState?.missing ?? []).map((item) => mapMissingFieldLabel(item)).filter(Boolean);
@@ -79,14 +90,28 @@ export function ProfileInformationScreen() {
     if (kycApproved) return 100;
     return Math.min(90, base);
   }, [profile, kycApproved]);
-  const completeness = Number.isFinite(profilePercent) ? Math.max(0, Math.min(100, Math.round(profilePercent))) : fallbackCompleteness;
+  const completeness = Number.isFinite(profilePercent)
+    ? Math.max(0, Math.min(100, Math.round(profilePercent)))
+    : fallbackCompleteness;
 
   const checklist: ChecklistStep[] =
     Array.isArray(completenessState?.steps) && completenessState.steps.length
       ? completenessState.steps
       : [
-          { key: 'basic_profile', label: 'Basic profile', done: Boolean(profile.firstname && profile.lastname && profile.email), score: 0, maxScore: 0 },
-          { key: 'address', label: 'Address', done: Boolean(profile.address && profile.city && profile.state && profile.zip), score: 0, maxScore: 0 },
+          {
+            key: 'basic_profile',
+            label: 'Basic profile',
+            done: Boolean(profile.firstname && profile.lastname && profile.email),
+            score: 0,
+            maxScore: 0,
+          },
+          {
+            key: 'address',
+            label: 'Address',
+            done: Boolean(profile.address && profile.city && profile.state && profile.zip),
+            score: 0,
+            maxScore: 0,
+          },
           { key: 'transaction_pin', label: 'Transaction PIN', done: false, score: 0, maxScore: 0 },
           { key: 'kyc', label: 'Identity verification', done: kycApproved, score: 0, maxScore: 0 },
         ];
@@ -118,7 +143,9 @@ export function ProfileInformationScreen() {
       <PageHeader
         title="Personal details"
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-        right={<HeaderIconButton icon="edit" label="Edit details" onPress={() => navigation.navigate('ProfileEditScreen')} />}
+        right={
+          <HeaderIconButton icon="edit" label="Edit details" onPress={() => navigation.navigate('ProfileEditScreen')} />
+        }
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {completeness < 100 ? (
@@ -165,7 +192,7 @@ export function ProfileInformationScreen() {
           <SettingsRow icon="profile" title="Full name" subtitle={name || notAdded} />
           <SettingsRow
             icon="at"
-            title="Username"
+            title="ZenTag"
             subtitle={username || notAdded}
             right={
               username ? (
@@ -180,14 +207,29 @@ export function ProfileInformationScreen() {
                 : undefined
             }
           />
-          <SettingsRow icon="mail" title="Email" subtitle={email || notAdded} right={email ? verifiedTag(emailVerified) : undefined} />
-          <SettingsRow icon="phone" title="Phone" subtitle={phone || notAdded} right={phone ? verifiedTag(phoneVerified) : undefined} />
+          <SettingsRow
+            icon="mail"
+            title="Email"
+            subtitle={email || notAdded}
+            right={email ? verifiedTag(emailVerified) : undefined}
+          />
+          <SettingsRow
+            icon="phone"
+            title="Phone"
+            subtitle={phone || notAdded}
+            right={phone ? verifiedTag(phoneVerified) : undefined}
+          />
         </SettingsGroup>
 
         <SettingsGroup title="Address">
           <SettingsRow icon="location" title="Country" subtitle={country || notAdded} />
           <SettingsRow icon="map" title="Street address" subtitle={address || notAdded} />
-          <SettingsRow icon="pin" title="City" subtitle={[city, state].filter(Boolean).join(', ') || notAdded} value={zip || undefined} />
+          <SettingsRow
+            icon="pin"
+            title="City"
+            subtitle={[city, state].filter(Boolean).join(', ') || notAdded}
+            value={zip || undefined}
+          />
         </SettingsGroup>
 
         <SettingsGroup title="Verification">
@@ -344,7 +386,7 @@ function mapMissingFieldLabel(field: string): string {
   if (field === 'firstname') return 'First name';
   if (field === 'lastname') return 'Last name';
   if (field === 'email') return 'Email';
-  if (field === 'username') return 'Username';
+  if (field === 'username') return 'ZenTag';
   if (field === 'mobile') return 'Mobile number';
   if (field === 'address') return 'Address';
   if (field === 'city') return 'City';

@@ -1,5 +1,14 @@
 import React, { useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { AppIcon, type AppIconName } from './AppIcon';
 import { fonts, radius, spacing } from './theme';
 import { useTheme } from '../../hooks/useTheme';
@@ -20,7 +29,13 @@ export function PageHeader({ title, onBack, right }: PageHeaderProps) {
   return (
     <View style={styles.header}>
       {onBack ? (
-        <Pressable style={styles.headerButton} onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={6}>
+        <Pressable
+          style={styles.headerButton}
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={6}
+        >
           <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
         </Pressable>
       ) : (
@@ -57,7 +72,11 @@ export function HeaderIconButton({
       accessibilityLabel={label}
       hitSlop={6}
     >
-      {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name={icon} size={20} color={colors.text} weight="regular" />}
+      {busy ? (
+        <ActivityIndicator size="small" color={colors.primary} />
+      ) : (
+        <AppIcon name={icon} size={20} color={colors.text} weight="regular" />
+      )}
     </Pressable>
   );
 }
@@ -92,6 +111,7 @@ export function SettingsGroup({ title, footer, children, style }: SettingsGroupP
 }
 
 type SettingsRowProps = {
+  key?: string;
   icon?: AppIconName;
   title: string;
   subtitle?: string;
@@ -113,7 +133,12 @@ export function SettingsRow({ icon, title, subtitle, value, onPress, right, dang
   const content = (
     <>
       {icon ? (
-        <View style={[styles.rowIcon, { backgroundColor: danger ? (isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC') : colors.primarySoft }]}>
+        <View
+          style={[
+            styles.rowIcon,
+            { backgroundColor: danger ? (isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC') : colors.primarySoft },
+          ]}
+        >
           <AppIcon name={icon} size={18} color={tint} />
         </View>
       ) : null}
@@ -143,7 +168,7 @@ export function SettingsRow({ icon, title, subtitle, value, onPress, right, dang
           thumbColor={toggle.value ? colors.primary : '#FFFFFF'}
         />
       ) : (
-        right ?? (onPress ? <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" /> : null)
+        (right ?? (onPress ? <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" /> : null))
       )}
     </>
   );

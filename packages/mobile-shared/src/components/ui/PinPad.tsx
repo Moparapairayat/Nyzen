@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { AppIcon } from './AppIcon';
 import { fonts, radius, spacing } from './theme';
 import { useTheme } from '../../hooks/useTheme';
+import { haptics } from '../../services/haptics';
 import { authService } from '../../services/ui/auth';
 
 const PIN_ROWS = [
@@ -60,6 +61,7 @@ export function PinPad({ pin, onChange, onComplete, policy, busy, error, hint, o
 
   const pressKey = (key: PinKey) => {
     if (busy) return;
+    haptics.select();
     if (key === 'bio') {
       onBiometric?.();
       return;
@@ -81,13 +83,16 @@ export function PinPad({ pin, onChange, onComplete, policy, busy, error, hint, o
     <View>
       <View style={styles.dots}>
         {Array.from({ length: slots }).map((_, index) => (
-          <View key={index} style={[styles.dot, index < pin.length && styles.dotFilled, error ? styles.dotError : null]} />
+          <View
+            key={index}
+            style={[styles.dot, index < pin.length && styles.dotFilled, error ? styles.dotError : null]}
+          />
         ))}
       </View>
       <View style={styles.hintRow}>
         {busy ? <ActivityIndicator size="small" color={colors.primary} /> : null}
         <Text style={[styles.hint, error && !busy ? { color: colors.danger } : null]}>
-          {busy ? 'Checking…' : error ?? hint ?? `Enter your ${fixedLength ? `${policy.maxLength}-digit ` : ''}PIN`}
+          {busy ? 'Checking…' : (error ?? hint ?? `Enter your ${fixedLength ? `${policy.maxLength}-digit ` : ''}PIN`)}
         </Text>
       </View>
 

@@ -17,5 +17,20 @@ export { PinSheet } from './PinSheet';
 export { PinPad, usePinPolicy } from './PinPad';
 export { PageHeader, HeaderIconButton, SettingsGroup, SettingsRow } from './SettingsKit';
 export { FormField } from './FormField';
+export { BrandWordmark } from './BrandWordmark';
 export { colors, spacing, radius, gradients, fonts, shadows, isDark, lightColors, darkColors } from './theme';
 export type { ThemeColors, ThemeGradients, ThemeShadows } from './theme';
+export {
+  ServicePage,
+  SectionLabel,
+  ProviderMark,
+  markInitials,
+  HeroAmount,
+  DetailCard,
+  ServiceNote,
+  ChoiceChip,
+  ActionButton,
+  AmountKeypad,
+  applyAmountKey,
+} from './ServiceKit';
+export type { DetailRow } from './ServiceKit';

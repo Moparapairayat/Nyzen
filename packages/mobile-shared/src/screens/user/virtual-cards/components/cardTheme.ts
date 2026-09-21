@@ -1,32 +1,32 @@
 import type { CardFaceName } from '../../../../components/ui/CardFace';
 import type { VirtualCardPalette } from './VirtualCardView';
 
-export type CardPreviewTheme =
-  | 'nebula'
-  | 'midnight'
-  | 'ocean'
-  | 'sunset'
-  | 'islamic'
-  | 'emerald';
+export type CardPreviewTheme = 'nebula' | 'sunset' | 'signature' | 'pulse' | 'marble' | 'aurora';
 
 /** The designs a customer can pick, in picker order; the first is the default. */
 export const cardDesigns: { id: CardPreviewTheme; label: string; face: CardFaceName }[] = [
   { id: 'nebula', label: 'Jade', face: 'jade' },
-  { id: 'midnight', label: 'Midnight', face: 'midnight' },
-  { id: 'ocean', label: 'Ocean', face: 'navy' },
   { id: 'sunset', label: 'Bordeaux', face: 'burgundy' },
-  { id: 'islamic', label: 'Royal', face: 'emerald' },
-  { id: 'emerald', label: 'Teal', face: 'teal' },
+  { id: 'signature', label: 'Signature', face: 'signature' },
+  { id: 'pulse', label: 'Pulse', face: 'pulse' },
+  { id: 'marble', label: 'Marble', face: 'marble' },
+  { id: 'aurora', label: 'Aurora', face: 'aurora' },
 ];
 
 const KNOWN_THEMES = new Set<string>(cardDesigns.map((design) => design.id));
 
 export function isCardTheme(theme: unknown): theme is CardPreviewTheme {
-  return KNOWN_THEMES.has(String(theme ?? '').trim().toLowerCase());
+  return KNOWN_THEMES.has(
+    String(theme ?? '')
+      .trim()
+      .toLowerCase(),
+  );
 }
 
 export function mapThemeFromApi(theme: string | undefined | null): CardPreviewTheme {
-  const normalized = String(theme ?? '').trim().toLowerCase();
+  const normalized = String(theme ?? '')
+    .trim()
+    .toLowerCase();
   return isCardTheme(normalized) ? normalized : 'nebula';
 }
 
@@ -46,7 +46,9 @@ export function faceForTheme(theme: CardPreviewTheme): CardFaceName {
  * The design a card is shown in everywhere. Cards issued before designs were
  * saved get one picked from their id, so a card looks the same on every screen.
  */
-export function themeForCard(raw: { theme?: unknown; id?: unknown; card_id?: unknown } | null | undefined): CardPreviewTheme {
+export function themeForCard(
+  raw: { theme?: unknown; id?: unknown; card_id?: unknown } | null | undefined,
+): CardPreviewTheme {
   if (isCardTheme(raw?.theme)) return String(raw?.theme).trim().toLowerCase() as CardPreviewTheme;
   const key = String(raw?.card_id ?? raw?.id ?? '');
   let hash = 0;
@@ -68,7 +70,11 @@ export const cardNetworks: { id: CardNetwork; label: string }[] = [
 ];
 
 export function networkFromApi(value: unknown): CardNetwork {
-  return String(value ?? '').toLowerCase().includes('master') ? 'mastercard' : 'visa';
+  return String(value ?? '')
+    .toLowerCase()
+    .includes('master')
+    ? 'mastercard'
+    : 'visa';
 }
 
 /** The networks the server offers; an older server that says nothing offers Visa. */

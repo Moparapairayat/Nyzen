@@ -1,5 +1,15 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -47,10 +57,18 @@ function getTransactionIcon(type: string, merchant: string) {
   if (normalizedType.includes('top') || normalizedMerchant.includes('top up')) return 'add-circle-outline';
   if (normalizedType.includes('withdraw') || normalizedMerchant.includes('withdraw')) return 'download-outline';
   if (normalizedMerchant.includes('cafe') || normalizedMerchant.includes('restaurant')) return 'cafe-outline';
-  if (normalizedMerchant.includes('transport') || normalizedMerchant.includes('uber') || normalizedMerchant.includes('metro')) {
+  if (
+    normalizedMerchant.includes('transport') ||
+    normalizedMerchant.includes('uber') ||
+    normalizedMerchant.includes('metro')
+  ) {
     return 'car-outline';
   }
-  if (normalizedMerchant.includes('hotel') || normalizedMerchant.includes('travel') || normalizedMerchant.includes('booking')) {
+  if (
+    normalizedMerchant.includes('hotel') ||
+    normalizedMerchant.includes('travel') ||
+    normalizedMerchant.includes('booking')
+  ) {
     return 'bed-outline';
   }
   return 'card-outline';
@@ -115,7 +133,9 @@ export function CardTransactionHistoryScreen() {
         const rows = Array.isArray(response?.transactions) ? response.transactions : [];
         const mapped: CardTransaction[] = rows.map((row: any) => {
           const credit = String(row?.direction ?? '').toLowerCase() === 'credit';
-          const merchant = String(row?.merchant ?? row?.note ?? row?.transaction_id ?? row?.provider_ref ?? 'Card activity');
+          const merchant = String(
+            row?.merchant ?? row?.note ?? row?.transaction_id ?? row?.provider_ref ?? 'Card activity',
+          );
           return {
             id: String(row?.transaction_id ?? row?.id ?? row?.provider_ref ?? Math.random().toString(36)),
             cardId: String(row?.card_id ?? row?.card?.card_id ?? row?.card?.id ?? ''),
@@ -189,8 +209,12 @@ export function CardTransactionHistoryScreen() {
 
   const currency = filteredTransactions[0]?.currency ?? transactions[0]?.currency ?? 'USD';
   const totals = useMemo(() => {
-    const added = filteredTransactions.filter((item) => item.type === 'credit').reduce((sum, item) => sum + item.amount, 0);
-    const spent = filteredTransactions.filter((item) => item.type === 'debit').reduce((sum, item) => sum + item.amount, 0);
+    const added = filteredTransactions
+      .filter((item) => item.type === 'credit')
+      .reduce((sum, item) => sum + item.amount, 0);
+    const spent = filteredTransactions
+      .filter((item) => item.type === 'debit')
+      .reduce((sum, item) => sum + item.amount, 0);
     return { added, spent };
   }, [filteredTransactions]);
 
@@ -263,7 +287,11 @@ export function CardTransactionHistoryScreen() {
     }
   }, [loadTransactions, selectedCardId]);
 
-  const filtered = direction !== 'all' || dateFilter !== 'all' || Boolean(searchText.trim()) || selectedCard !== (routeCardName || 'All cards');
+  const filtered =
+    direction !== 'all' ||
+    dateFilter !== 'all' ||
+    Boolean(searchText.trim()) ||
+    selectedCard !== (routeCardName || 'All cards');
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -306,7 +334,12 @@ export function CardTransactionHistoryScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} tintColor={colors.primary} colors={[colors.primary]} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
         }
       >
         <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
@@ -324,17 +357,31 @@ export function CardTransactionHistoryScreen() {
             returnKeyType="search"
           />
           {searchText ? (
-            <Pressable onPress={() => setSearchText('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+            <Pressable
+              onPress={() => setSearchText('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
               <AppIcon name="closeCircle" size={20} color={colors.muted} weight="fill" />
             </Pressable>
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+          keyboardShouldPersistTaps="handled"
+        >
           {DIRECTION_FILTERS.map((item) => {
             const active = direction === item.key;
             return (
-              <Pressable key={item.key} style={[styles.chip, active && styles.chipActive]} onPress={() => setDirection(item.key)}>
+              <Pressable
+                key={item.key}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setDirection(item.key)}
+              >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
               </Pressable>
             );
@@ -343,7 +390,11 @@ export function CardTransactionHistoryScreen() {
           {DATE_FILTERS.map((item) => {
             const active = dateFilter === item.key;
             return (
-              <Pressable key={item.key} style={[styles.chip, active && styles.chipActive]} onPress={() => setDateFilter(item.key)}>
+              <Pressable
+                key={item.key}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setDateFilter(item.key)}
+              >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
               </Pressable>
             );
@@ -355,7 +406,11 @@ export function CardTransactionHistoryScreen() {
             {cardNames.map((name) => {
               const active = selectedCard === name;
               return (
-                <Pressable key={name} style={[styles.chip, active && styles.chipSoftActive]} onPress={() => setSelectedCard(name)}>
+                <Pressable
+                  key={name}
+                  style={[styles.chip, active && styles.chipSoftActive]}
+                  onPress={() => setSelectedCard(name)}
+                >
                   <AppIcon name="card" size={13} color={active ? colors.primary : colors.muted} />
                   <Text style={[styles.chipText, active && { color: colors.primary }]}>{name}</Text>
                 </Pressable>
@@ -466,7 +521,11 @@ export function CardTransactionHistoryScreen() {
             disabled={isLoadingMore}
             accessibilityRole="button"
           >
-            {isLoadingMore ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={styles.loadMoreText}>Show more</Text>}
+            {isLoadingMore ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Text style={styles.loadMoreText}>Show more</Text>
+            )}
           </Pressable>
         ) : null}
       </ScrollView>

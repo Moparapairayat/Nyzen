@@ -16,6 +16,7 @@
     "expo-contacts": "*",
     "expo-document-picker": "*",
     "expo-file-system": "*",
+    "expo-haptics": "*",
     "expo-local-authentication": "*",
     "expo-location": "*",
     "expo-media-library": "*",

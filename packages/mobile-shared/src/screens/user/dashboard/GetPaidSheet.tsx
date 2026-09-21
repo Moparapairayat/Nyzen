@@ -19,7 +19,7 @@ type GetPaidSheetProps = {
   onOpenFullQr: () => void;
 };
 
-/** Everything someone needs to pay you: your QR, your @username, and one-tap sharing. */
+/** Everything someone needs to pay you: your QR, your ZenTag, and one-tap sharing. */
 export function GetPaidSheet({
   visible,
   onClose,
@@ -116,7 +116,7 @@ export function GetPaidSheet({
             ) : qrState === 'failed' ? (
               <View style={styles.qrEmpty}>
                 <AppIcon name="qr" size={28} color={colors.muted} />
-                <Text style={styles.qrEmptyText}>QR isn't available right now. Your @username still works.</Text>
+                <Text style={styles.qrEmptyText}>QR isn't available right now. Your ZenTag still works.</Text>
               </View>
             ) : (
               <View style={styles.qrEmpty}>
@@ -124,7 +124,7 @@ export function GetPaidSheet({
               </View>
             )}
           </View>
-          <Text style={styles.hint}>Scan with NyZen to pay me, or share my @username</Text>
+          <Text style={styles.hint}>Scan with NyZen to pay me, or share my ZenTag</Text>
 
           <View style={styles.actions}>
             {actions.map((action) => (

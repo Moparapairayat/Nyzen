@@ -1,624 +1,474 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useMemo, useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useQuery } from '@tanstack/react-query';
-import { Button, Card, Chip, Input, ListItem, Select, TopBar, fonts, spacing } from '../../../components/ui';
-import { extractApiErrorMessage } from '../../../services/ui/helpers';
-import { userService } from '../../../services/ui/user';
-import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import {
+  ActionButton,
+  HeaderIconButton,
+  ProviderMark,
+  ServiceNote,
+  ServicePage,
+  fonts,
+  radius,
+  spacing,
+} from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
+import { BillCategoryGlyph, hasBillCategoryGlyph } from './BillCategoryGlyph';
+import { type BillerEntry, type SavedBiller, maskAccount, useBillPayCatalog } from './billPayCatalog';
 
-type BillCategory = {
-  id: string;
-  name: string;
-  icon?: string;
-  color?: string;
-  description?: string;
-};
+type MenuSpot = { top: number; right: number };
 
-type Biller = {
-  id: string;
-  name: string;
-  code?: string;
-  account_label?: string;
-  account_placeholder?: string;
-  field_hint?: string;
-  min_amount?: number;
-  max_amount?: number;
-  fee_bdt?: number;
-  settlement_eta?: string;
-  supports_customer_name?: boolean;
-  supports_billing_month?: boolean;
-};
-
-type RecentBill = {
-  bill_payment_id?: string;
-  trx?: string;
-  category?: string;
-  biller?: string;
-  biller_id?: string;
-  account_number?: string;
-  customer_name?: string;
-  billing_month?: string;
-  amount?: number;
-  currency?: string;
-  created_at_diff?: string;
-};
-
-const quickAmounts = [500, 1000, 2000, 5000];
-
-function normalizeCategoryKey(value: unknown): string {
-  return String(value ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '_');
-}
-
-function humanizeCategory(value: unknown): string {
-  return String(value ?? '')
-    .trim()
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
+/** Pay bills: saved billers up top, then every biller to search and filter. */
 export function BillPayScreen() {
   const navigation = useNavigation<any>();
-  const { colors, gradients, isDark, shadows } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark, shadows), [colors, isDark, shadows]);
-  const activeCurrency = getActiveCurrency();
-  const [selectedCategoryId, setSelectedCategoryId] = useState('');
-  const [selectedBillerId, setSelectedBillerId] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [billingMonth, setBillingMonth] = useState('');
-  const [customAmount, setCustomAmount] = useState('');
-  const [selectedQuickAmount, setSelectedQuickAmount] = useState<number | null>(1000);
-  const [formError, setFormError] = useState<string | null>(null);
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const catalog = useBillPayCatalog();
+  const [query, setQuery] = useState('');
+  const [categoryId, setCategoryId] = useState('all');
+  const [menu, setMenu] = useState<MenuSpot | null>(null);
+  const filterRef = useRef<View>(null);
 
-  const catalogQuery = useQuery({
-    queryKey: ['wallet-bill-pay-catalog'],
-    queryFn: () => userService.getWalletBillPayCreate(),
-    staleTime: 30_000,
-  });
-
-  const categories = useMemo<BillCategory[]>(() => {
-    const rows = Array.isArray(catalogQuery.data?.categories) ? catalogQuery.data.categories : [];
-    return rows.map((row: any) => ({
-      id: String(row?.id ?? '').trim(),
-      name: String(row?.name ?? '').trim(),
-      icon: String(row?.icon ?? 'receipt-outline').trim(),
-      color: String(row?.color ?? colors.primary).trim(),
-      description: String(row?.description ?? '').trim(),
-    }));
-  }, [catalogQuery.data?.categories, colors.primary]);
-
-  const billersMap = useMemo<Record<string, Biller[]>>(() => {
-    const raw = catalogQuery.data?.billers && typeof catalogQuery.data.billers === 'object'
-      ? catalogQuery.data.billers
-      : {};
-    return Object.entries(raw).reduce<Record<string, Biller[]>>((acc, [key, rows]) => {
-      acc[key] = Array.isArray(rows)
-        ? rows.map((row: any) => ({
-            id: String(row?.id ?? '').trim(),
-            name: String(row?.name ?? '').trim(),
-            code: String(row?.code ?? '').trim(),
-            account_label: String(row?.account_label ?? '').trim(),
-            account_placeholder: String(row?.account_placeholder ?? '').trim(),
-            field_hint: String(row?.field_hint ?? '').trim(),
-            min_amount: Number(row?.min_amount ?? 0),
-            max_amount: Number(row?.max_amount ?? 0),
-            fee_bdt: Number(row?.fee_bdt ?? 0),
-            settlement_eta: String(row?.settlement_eta ?? '').trim(),
-            supports_customer_name: Boolean(row?.supports_customer_name),
-            supports_billing_month: Boolean(row?.supports_billing_month),
-          }))
-        : [];
-      return acc;
-    }, {});
-  }, [catalogQuery.data?.billers]);
-
-  const recentBills = useMemo<RecentBill[]>(() => {
-    const rows = Array.isArray(catalogQuery.data?.recent_bills) ? catalogQuery.data.recent_bills : [];
-    return rows.map((row: any) => ({
-      bill_payment_id: String(row?.bill_payment_id ?? '').trim(),
-      trx: String(row?.trx ?? '').trim(),
-      category: String(row?.category ?? '').trim(),
-      biller: String(row?.biller ?? '').trim(),
-      biller_id: String(row?.biller_id ?? '').trim(),
-      account_number: String(row?.account_number ?? '').trim(),
-      customer_name: String(row?.customer_name ?? '').trim(),
-      billing_month: String(row?.billing_month ?? '').trim(),
-      amount: Number(row?.amount ?? 0),
-      currency: String(row?.currency ?? 'BDT').trim().toUpperCase(),
-      created_at_diff: String(row?.created_at_diff ?? row?.created_at ?? '').trim(),
-    }));
-  }, [catalogQuery.data?.recent_bills]);
-
-  const walletCard = catalogQuery.data?.source?.wallet ?? catalogQuery.data?.wallet ?? {};
-  const walletCurrency = String(
-    catalogQuery.data?.source?.active_currency ?? catalogQuery.data?.active_currency ?? walletCard?.currency ?? activeCurrency,
-  )
-    .trim()
-    .toUpperCase() || activeCurrency;
-  const walletBalance = formatCurrencyAmount(Number(walletCard?.available_balance ?? 0), walletCurrency as any);
-
-  useEffect(() => {
-    if (!selectedCategoryId && categories.length > 0) {
-      setSelectedCategoryId(categories[0].id);
-    }
-  }, [categories, selectedCategoryId]);
-
-  const selectedCategory = useMemo(
-    () => categories.find((item) => item.id === selectedCategoryId) ?? null,
-    [categories, selectedCategoryId],
+  const selectedCategory = catalog.categories.find((item) => item.id === categoryId) ?? null;
+  const needle = query.trim().toLowerCase();
+  const billers = catalog.allBillers.filter(
+    (biller) =>
+      (categoryId === 'all' || biller.categoryId === categoryId) &&
+      (!needle ||
+        biller.name.toLowerCase().includes(needle) ||
+        biller.code.toLowerCase().includes(needle) ||
+        biller.categoryName.toLowerCase().includes(needle)),
   );
+  const logoOf = (saved: SavedBiller) => catalog.allBillers.find((item) => item.id === saved.billerId)?.logoUrl ?? null;
 
-  const categoryBillers = useMemo<Biller[]>(() => {
-    if (!selectedCategoryId) return [];
-    return billersMap[selectedCategoryId] ?? [];
-  }, [billersMap, selectedCategoryId]);
-
-  useEffect(() => {
-    if (!categoryBillers.length) {
-      if (selectedBillerId) setSelectedBillerId('');
-      return;
-    }
-    const exists = categoryBillers.some((item) => item.id === selectedBillerId);
-    if (!exists) {
-      setSelectedBillerId(categoryBillers[0].id);
-    }
-  }, [categoryBillers, selectedBillerId]);
-
-  const selectedBiller = useMemo(
-    () => categoryBillers.find((item) => item.id === selectedBillerId) ?? null,
-    [categoryBillers, selectedBillerId],
-  );
-
-  useEffect(() => {
-    if (!selectedBiller?.supports_customer_name && customerName) {
-      setCustomerName('');
-    }
-    if (!selectedBiller?.supports_billing_month && billingMonth) {
-      setBillingMonth('');
-    }
-  }, [billingMonth, customerName, selectedBiller?.supports_billing_month, selectedBiller?.supports_customer_name]);
-
-  const amountValue = useMemo(() => {
-    const raw = customAmount.trim() !== '' ? customAmount : selectedQuickAmount ? String(selectedQuickAmount) : '0';
-    return Number(raw || 0);
-  }, [customAmount, selectedQuickAmount]);
-
-  const amountRange = useMemo(
-    () => ({
-      min: Number(selectedBiller?.min_amount ?? 0),
-      max: Number(selectedBiller?.max_amount ?? 0),
-    }),
-    [selectedBiller?.max_amount, selectedBiller?.min_amount],
-  );
-
-  const amountValidationMessage = useMemo(() => {
-    if (!selectedBiller || amountValue <= 0) return null;
-    if (amountRange.min > 0 && amountValue < amountRange.min) {
-      return `Minimum amount is ${formatCurrencyAmount(amountRange.min, 'BDT')}.`;
-    }
-    if (amountRange.max > 0 && amountValue > amountRange.max) {
-      return `Maximum amount is ${formatCurrencyAmount(amountRange.max, 'BDT')}.`;
-    }
-    return null;
-  }, [amountRange.max, amountRange.min, amountValue, selectedBiller]);
-
-  const canContinue = Boolean(
-    selectedCategory &&
-    selectedBiller &&
-    accountNumber.trim() &&
-    amountValue > 0 &&
-    !amountValidationMessage,
-  );
-  const loadError = catalogQuery.isError
-    ? extractApiErrorMessage(catalogQuery.error, 'Failed to load Bangladesh billers.')
-    : null;
-
-  const billerOptions = categoryBillers.map((item) => ({ label: item.name, value: item.id }));
-  const quickAmountOptions = useMemo(() => {
-    if (!selectedBiller) return quickAmounts;
-    const filtered = quickAmounts.filter((amount) => {
-      if (amountRange.min > 0 && amount < amountRange.min) return false;
-      if (amountRange.max > 0 && amount > amountRange.max) return false;
-      return true;
+  const payBiller = (biller: BillerEntry) =>
+    navigation.navigate('BillPayDetailsScreen', { draft: { categoryId: biller.categoryId, billerId: biller.id } });
+  const paySaved = (saved: SavedBiller) =>
+    navigation.navigate('BillPayDetailsScreen', {
+      draft: {
+        categoryId: saved.categoryId,
+        billerId: saved.billerId,
+        accountNumber: saved.accountNumber,
+        customerName: saved.customerName || undefined,
+        amount: saved.lastAmount || undefined,
+      },
     });
-    return filtered.length ? filtered : [amountRange.min || 0].filter((value) => value > 0);
-  }, [amountRange.max, amountRange.min, selectedBiller]);
 
-  useEffect(() => {
-    if (!selectedBiller) return;
-    if (selectedQuickAmount && !quickAmountOptions.includes(selectedQuickAmount)) {
-      setSelectedQuickAmount(quickAmountOptions[0] ?? null);
-    }
-  }, [quickAmountOptions, selectedBiller, selectedQuickAmount]);
-
-  const applyRecentBill = (item: RecentBill) => {
-    setFormError(null);
-    const recentCategoryId = categories.find((category) => {
-      const normalized = normalizeCategoryKey(item.category);
-      return normalized === normalizeCategoryKey(category.id) || normalized === normalizeCategoryKey(category.name);
-    })?.id;
-
-    const nextCategoryId = recentCategoryId ?? selectedCategoryId;
-    if (nextCategoryId) {
-      setSelectedCategoryId(nextCategoryId);
-      const scopedBillers = billersMap[nextCategoryId] ?? [];
-      const matchedBiller = scopedBillers.find((biller) => {
-        const recentName = String(item.biller ?? '').trim().toLowerCase();
-        const recentId = String(item.biller_id ?? '').trim().toLowerCase();
-        return recentId === String(biller.id).trim().toLowerCase() || recentName === String(biller.name).trim().toLowerCase();
-      });
-      if (matchedBiller) {
-        setSelectedBillerId(matchedBiller.id);
-      }
-    }
-
-    setAccountNumber(String(item.account_number ?? '').trim());
-    setCustomerName(String(item.customer_name ?? '').trim());
-    setBillingMonth(String(item.billing_month ?? '').trim());
-    const recentAmount = Number(item.amount ?? 0);
-    if (recentAmount > 0) {
-      if (quickAmounts.includes(recentAmount)) {
-        setSelectedQuickAmount(recentAmount);
-        setCustomAmount('');
-      } else {
-        setSelectedQuickAmount(null);
-        setCustomAmount(String(recentAmount));
-      }
-    }
+  const openMenu = () =>
+    filterRef.current?.measureInWindow((x, y, width, height) =>
+      setMenu({ top: y + height + 6, right: Math.max(spacing.m, spacing.m) }),
+    );
+  const choose = (id: string) => {
+    setCategoryId(id);
+    setMenu(null);
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="Bill Pay"
-        subtitle="Bangladesh billers only"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-        right={
-          <Pressable style={styles.iconButton} onPress={() => navigation.navigate('BillPayHistoryScreen')}>
-            <AppIcon ionicon="time-outline" size={18} color={colors.primary} />
-          </Pressable>
-        }
-      />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-          <View style={styles.heroTop}>
-            <View>
-              <Text style={styles.heroLabel}>Available Wallet Balance</Text>
-              <Text style={styles.heroValue}>{walletBalance}</Text>
-              <Text style={styles.heroCaption}>BD bill payments are submitted and processed securely.</Text>
-            </View>
-            <View style={styles.heroIcon}>
-              <AppIcon ionicon="receipt-outline" size={20} color={colors.white} />
-            </View>
+    <ServicePage
+      title="Pay bills"
+      onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+      right={
+        <HeaderIconButton
+          icon="history"
+          label="Bill history"
+          onPress={() => navigation.navigate('BillPayHistoryScreen')}
+        />
+      }
+    >
+      {catalog.error ? (
+        <>
+          <ServiceNote tone="danger">{catalog.error}</ServiceNote>
+          <View style={styles.retry}>
+            <ActionButton label="Try again" onPress={() => void catalog.refetch()} />
           </View>
-        </LinearGradient>
+        </>
+      ) : null}
 
-        {catalogQuery.isLoading ? (
-          <Card>
-            <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.helperText}>Loading Bangladesh billers...</Text>
-            </View>
-          </Card>
-        ) : null}
-        {loadError ? (
-          <Card>
-            <Text style={styles.errorText}>{loadError}</Text>
-          </Card>
-        ) : null}
-        {formError ? (
-          <Card>
-            <Text style={styles.errorText}>{formError}</Text>
-          </Card>
-        ) : null}
+      {/* Scanning opens the app's QR scanner; it doesn't read a bill's own QR yet. */}
+      <Pressable
+        style={({ pressed }) => [styles.scan, pressed && styles.rowPressed]}
+        onPress={() => navigation.navigate('ScanQrCodeScreen')}
+        accessibilityRole="button"
+        accessibilityLabel="Scan a QR code"
+      >
+        <AppIcon name="qr" size={20} color={colors.primary} />
+        <Text style={styles.scanText}>Tap to scan QR code</Text>
+      </Pressable>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Category</Text>
-          <View style={styles.categoryGrid}>
-            {categories.map((category) => {
-              const selected = category.id === selectedCategoryId;
+      <View style={styles.savedCard}>
+        <View style={styles.savedHead}>
+          <Text style={styles.savedTitle}>Saved billers</Text>
+          {catalog.savedBillers.length ? (
+            <Pressable
+              onPress={() => navigation.navigate('BillPayManageScreen')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Manage ${catalog.savedBillers.length} saved billers`}
+            >
+              <Text style={styles.manage}>Manage ({catalog.savedBillers.length})</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {catalog.savedBillers.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedRow}>
+            {catalog.savedBillers.map((saved) => (
+              <Pressable
+                key={saved.id}
+                style={({ pressed }) => [styles.savedTile, pressed && styles.pressed]}
+                onPress={() => paySaved(saved)}
+                accessibilityRole="button"
+                accessibilityLabel={`Pay ${saved.nickname || saved.billerName}, account ending ${saved.accountLast4}`}
+              >
+                <ProviderMark name={saved.billerName} imageUrl={logoOf(saved)} size={48} />
+                <Text style={styles.savedName} numberOfLines={1}>
+                  {saved.nickname || saved.billerName}
+                </Text>
+                <Text style={styles.savedMeta} numberOfLines={1}>
+                  {maskAccount(saved.accountNumber)}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <Text style={styles.savedEmpty}>
+            {catalog.isLoading ? 'Loading…' : 'Bills you pay are saved here, so paying again takes one tap.'}
+          </Text>
+        )}
+      </View>
+
+      <Text style={styles.label}>Search for a biller</Text>
+      <View style={styles.search}>
+        <AppIcon name="search" size={18} color={colors.muted} />
+        <TextInput
+          style={styles.searchInput}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search by name or type"
+          placeholderTextColor={colors.muted}
+          autoCorrect={false}
+          returnKeyType="search"
+          accessibilityLabel="Search billers"
+        />
+        {query ? (
+          <Pressable
+            onPress={() => setQuery('')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
+            <AppIcon name="closeCircle" size={18} color={colors.muted} weight="fill" />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.listHead}>
+        <Text style={styles.listTitle}>{selectedCategory ? `${selectedCategory.name} billers` : 'All billers'}</Text>
+        <Pressable
+          ref={filterRef}
+          style={({ pressed }) => [styles.filter, categoryId !== 'all' && styles.filterOn, pressed && styles.pressed]}
+          onPress={openMenu}
+          accessibilityRole="button"
+          accessibilityLabel="Filter billers"
+          hitSlop={6}
+        >
+          <AppIcon name="options" size={18} color={categoryId !== 'all' ? colors.primary : colors.text} />
+        </Pressable>
+      </View>
+
+      <View style={styles.list}>
+        {catalog.isLoading ? (
+          Array.from({ length: 4 }, (_, index) => <View key={index} style={styles.skeleton} />)
+        ) : billers.length ? (
+          billers.map((biller, index) => (
+            <Pressable
+              key={`${biller.categoryId}-${biller.id}`}
+              style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}
+              onPress={() => payBiller(biller)}
+              accessibilityRole="button"
+              accessibilityLabel={`${biller.name}, ${biller.categoryName}`}
+            >
+              <ProviderMark name={biller.name} imageUrl={biller.logoUrl} size={42} />
+              <View style={styles.rowText}>
+                <Text style={styles.rowName} numberOfLines={1}>
+                  {biller.name}
+                </Text>
+                <View style={styles.rowType}>
+                  {hasBillCategoryGlyph(biller.categoryId) ? (
+                    <BillCategoryGlyph id={biller.categoryId} color={colors.muted} size={13} />
+                  ) : null}
+                  <Text style={styles.rowMeta} numberOfLines={1}>
+                    {biller.categoryName}
+                  </Text>
+                </View>
+              </View>
+              <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+            </Pressable>
+          ))
+        ) : (
+          <Text style={styles.noMatch}>
+            {needle ? `No billers match “${query.trim()}”.` : 'No billers in this category yet.'}
+          </Text>
+        )}
+      </View>
+
+      <ServiceNote icon="info">Bangladesh billers only. Most bills are paid within 30 minutes.</ServiceNote>
+
+      <Modal visible={Boolean(menu)} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(null)} accessibilityLabel="Close filter" />
+        {menu ? (
+          <View style={[styles.menu, { top: menu.top, right: menu.right }]}>
+            <Text style={styles.menuTitle}>Filter billers</Text>
+            {[{ id: 'all', name: 'All billers', color: colors.primary }, ...catalog.categories].map((option) => {
+              const on = option.id === categoryId;
               return (
                 <Pressable
-                  key={category.id}
-                  style={[styles.categoryCard, selected && styles.categoryCardActive]}
-                  onPress={() => setSelectedCategoryId(category.id)}
+                  key={option.id}
+                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+                  onPress={() => choose(option.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
                 >
-                  <View style={[styles.categoryIcon, { backgroundColor: `${category.color ?? colors.primary}1A`, borderColor: category.color ?? colors.primary }]}>
-                    <AppIcon ionicon={(category.icon || 'receipt-outline') as any} size={18} color={category.color ?? colors.primary} />
-                  </View>
-                  <Text style={styles.categoryName}>{category.name}</Text>
+                  {option.id !== 'all' && hasBillCategoryGlyph(option.id) ? (
+                    <BillCategoryGlyph id={option.id} color={on ? colors.primary : colors.body} size={16} />
+                  ) : (
+                    <AppIcon name="apps" size={16} color={on ? colors.primary : colors.body} />
+                  )}
+                  <Text style={[styles.menuText, on && styles.menuTextOn]}>{option.name}</Text>
+                  {on ? <AppIcon name="check" size={15} color={colors.primary} weight="bold" /> : null}
                 </Pressable>
               );
             })}
           </View>
-          {selectedCategory?.description ? <Text style={styles.helperText}>{selectedCategory.description}</Text> : null}
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Biller Setup</Text>
-          <Select
-            label="Biller"
-            placeholder="Select Bangladesh biller"
-            value={selectedBillerId}
-            options={billerOptions}
-            onSelect={setSelectedBillerId}
-          />
-          <Input
-            label={selectedBiller?.account_label || 'Customer Number'}
-            placeholder={selectedBiller?.account_placeholder || 'Enter customer number'}
-            value={accountNumber}
-            onChangeText={setAccountNumber}
-            keyboardType="default"
-            helperText={selectedBiller?.field_hint || 'Use the customer number printed on your bill.'}
-          />
-          {selectedBiller?.supports_customer_name ? (
-            <Input
-              label="Customer Name"
-              placeholder="Enter customer name"
-              value={customerName}
-              onChangeText={setCustomerName}
-            />
-          ) : null}
-          {selectedBiller?.supports_billing_month ? (
-            <Input
-              label="Billing Month"
-              placeholder="Example: March 2026"
-              value={billingMonth}
-              onChangeText={setBillingMonth}
-            />
-          ) : null}
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Bill Amount</Text>
-          <Text style={styles.mutedLabel}>Biller receives BDT</Text>
-          <View style={styles.chipRow}>
-            {quickAmountOptions.map((amount) => (
-              <Chip
-                key={amount}
-                label={formatCurrencyAmount(amount, 'BDT')}
-                selected={selectedQuickAmount === amount && !customAmount}
-                onPress={() => {
-                  setFormError(null);
-                  setSelectedQuickAmount(amount);
-                  setCustomAmount('');
-                }}
-              />
-            ))}
-          </View>
-          <Input
-            label="Custom Amount"
-            placeholder="Enter bill amount in BDT"
-            keyboardType="numeric"
-            value={customAmount}
-            onChangeText={(value) => {
-              setFormError(null);
-              setCustomAmount(value);
-              if (value.trim() !== '') setSelectedQuickAmount(null);
-            }}
-            errorText={amountValidationMessage ?? undefined}
-            helperText={
-              selectedBiller
-                ? `Allowed range: ${formatCurrencyAmount(amountRange.min || 0, 'BDT')} - ${formatCurrencyAmount(amountRange.max || 0, 'BDT')}`
-                : undefined
-            }
-          />
-        </Card>
-
-        {selectedBiller ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Processing Rules</Text>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Service Fee</Text>
-              <Text style={styles.summaryValue}>{formatCurrencyAmount(selectedBiller.fee_bdt ?? 0, 'BDT')}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Manual Workflow</Text>
-              <Text style={styles.summaryValue}>Submitted</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Settlement ETA</Text>
-              <Text style={styles.summaryValue}>{selectedBiller.settlement_eta || 'Processing within 30 minutes'}</Text>
-            </View>
-          </Card>
         ) : null}
-
-        <Card>
-          <Text style={styles.sectionTitle}>Recent Bills</Text>
-          {recentBills.length > 0 ? (
-            recentBills.map((bill) => (
-              <ListItem
-                key={bill.bill_payment_id || bill.trx || `${bill.biller}-${bill.account_number}`}
-                title={bill.biller || 'Recent bill'}
-                subtitle={`${humanizeCategory(bill.category || 'Bill')} | ${bill.account_number || 'Reference unavailable'}`}
-                right="Use"
-                onPress={() => applyRecentBill(bill)}
-              />
-            ))
-          ) : (
-            <Text style={styles.helperText}>Your recent Bangladesh bill payments will appear here.</Text>
-          )}
-        </Card>
-
-        <Button
-          label="Continue to Review"
-          disabled={!canContinue}
-          onPress={() => {
-            if (amountValidationMessage) {
-              setFormError(amountValidationMessage);
-              return;
-            }
-
-            setFormError(null);
-            navigation.navigate('BillPayReviewScreen', {
-              categoryId: selectedCategory?.id,
-              categoryName: selectedCategory?.name,
-              billerId: selectedBiller?.id,
-              billerName: selectedBiller?.name,
-              accountNumber: accountNumber.trim(),
-              customerName: selectedBiller?.supports_customer_name ? customerName.trim() || undefined : undefined,
-              billingMonth: selectedBiller?.supports_billing_month ? billingMonth.trim() || undefined : undefined,
-              amount: amountValue,
-            });
-          }}
-        />
-      </ScrollView>
-    </SafeAreaView>
+      </Modal>
+    </ServicePage>
   );
 }
 
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-type ThemeShadows = typeof import('../../../components/ui/theme').lightShadows;
-
-const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadows) =>
+const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.background },
-    content: { padding: spacing.m, paddingBottom: spacing.xxl },
-    iconButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
+    },
+    retry: {
+      marginTop: spacing.m,
+    },
+    scan: {
+      marginTop: spacing.xs,
+      height: 54,
+      flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
-    },
-    heroCard: {
-      borderRadius: 20,
-      padding: spacing.l,
-      marginBottom: spacing.m,
-    },
-    heroTop: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      gap: spacing.m,
-    },
-    heroLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: 'rgba(255,255,255,0.85)',
-    },
-    heroValue: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.bold,
-      fontSize: 24,
-      color: colors.white,
-    },
-    heroCaption: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: 'rgba(255,255,255,0.82)',
-      maxWidth: 230,
-    },
-    heroIcon: {
-      width: 52,
-      height: 52,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.22)',
-      backgroundColor: 'rgba(255,255,255,0.1)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    loadingRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    helperText: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    errorText: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.danger,
-    },
-    categoryGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s,
-    },
-    categoryCard: {
-      width: '31%',
-      minWidth: 92,
+      gap: spacing.s + 2,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderLight,
-      borderRadius: 16,
-      paddingHorizontal: spacing.s,
-      paddingVertical: spacing.m,
+    },
+    scanText: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    savedCard: {
+      marginTop: spacing.m,
+      paddingTop: spacing.m - 2,
+      paddingBottom: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    savedHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.m,
+    },
+    savedTitle: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    manage: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    savedRow: {
+      paddingTop: spacing.s + 4,
+      paddingHorizontal: spacing.m - 4,
+      gap: spacing.s,
+    },
+    savedTile: {
+      width: 80,
+      alignItems: 'center',
+      paddingVertical: spacing.s + 2,
+      borderRadius: radius.l,
+      backgroundColor: colors.surfaceAlt,
+    },
+    savedName: {
+      marginTop: spacing.s,
+      maxWidth: 72,
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    savedMeta: {
+      marginTop: 1,
+      fontSize: 11,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    savedEmpty: {
+      marginTop: spacing.s,
+      paddingHorizontal: spacing.m,
+      fontSize: 13,
+      lineHeight: 19,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    label: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s + 2,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    search: {
+      height: 50,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m - 2,
+      borderRadius: 25,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 0,
+      fontSize: 15,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    listHead: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s + 2,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    listTitle: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    filter: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surface,
-      ...shadows.soft,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    categoryCardActive: {
+    filterOn: {
       borderColor: colors.primary,
       backgroundColor: colors.primarySoft,
     },
-    categoryIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+    list: {
+      paddingHorizontal: spacing.m - 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.s,
+      borderColor: colors.borderLight,
     },
-    categoryName: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.text,
-      textAlign: 'center',
-    },
-    mutedLabel: {
-      marginBottom: spacing.s,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    chipRow: {
+    row: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
-      marginBottom: spacing.s,
-    },
-    summaryRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
       alignItems: 'center',
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
+      gap: spacing.s + 4,
+      paddingVertical: spacing.s + 4,
+      paddingHorizontal: 4,
     },
-    summaryLabel: {
+    rowBorder: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    rowPressed: {
+      opacity: 0.7,
+    },
+    rowText: {
       flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 13,
-      color: colors.body,
     },
-    summaryValue: {
-      flexShrink: 1,
-      marginLeft: spacing.s,
-      textAlign: 'right',
+    rowName: {
+      fontSize: 15,
       fontFamily: fonts.bold,
-      fontSize: 13,
       color: colors.text,
+    },
+    rowType: {
+      marginTop: 3,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    rowMeta: {
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    skeleton: {
+      height: 52,
+      marginVertical: spacing.s,
+      borderRadius: radius.l,
+      backgroundColor: colors.surfaceAlt,
+    },
+    noMatch: {
+      paddingVertical: spacing.l,
+      textAlign: 'center',
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    menu: {
+      position: 'absolute',
+      width: 214,
+      paddingVertical: spacing.s,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      shadowColor: '#000',
+      shadowOpacity: 0.18,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 10,
+    },
+    menuTitle: {
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    menuItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 2,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s + 3,
+    },
+    menuText: {
+      flex: 1,
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    menuTextOn: {
+      fontFamily: fonts.bold,
+      color: colors.primary,
     },
   });

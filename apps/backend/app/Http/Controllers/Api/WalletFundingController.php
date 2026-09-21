@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\BenefitCouponService;
 use App\Services\BkashPaymentService;
 use App\Services\DodoPaymentsService;
+use App\Services\SavedBillerService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +30,7 @@ class WalletFundingController extends Controller
         private readonly BkashPaymentService $bkashPayments,
         private readonly UserNotificationService $notifications,
         private readonly BenefitCouponService $benefitCoupons,
+        private readonly SavedBillerService $savedBillers,
     ) {}
 
     public function addMoneyMethods(Request $request): JsonResponse
@@ -997,8 +999,9 @@ class WalletFundingController extends Controller
 
         return response()->json([
             'categories' => array_values($this->billPayCategoryCatalog()),
-            'billers' => $this->billPayBillerCatalog(),
+            'billers' => $this->withBillerLogos($this->billPayBillerCatalog()),
             'recent_bills' => $recentBills,
+            'saved_billers' => $this->savedBillers->listFor($request->user()),
             'payout_currency' => 'BDT',
             'source' => [
                 'wallet' => $walletSummary['wallet'],
@@ -1128,6 +1131,14 @@ class WalletFundingController extends Controller
             ],
             'processing',
         );
+        $this->savedBillers->remember(
+            $user,
+            (string) ($biller['category'] ?? $validated['category']),
+            $biller,
+            (string) $validated['account_number'],
+            $validated['customer_name'] ?? null,
+            $billAmount,
+        );
         $billPayment = BillPayment::query()
             ->with('transaction')
             ->where('transaction_id', $tx->id)
@@ -1137,7 +1148,7 @@ class WalletFundingController extends Controller
         return response()->json([
             'wallet' => [
                 'bill_payment' => $billPayment instanceof BillPayment
-                    ? $this->serializeBillPaymentRecord($billPayment)
+                    ? $this->serializeBillPayRecord($billPayment)
                     : [
                         'bill_payment_id' => 'bill-'.$tx->id,
                         'amount' => $billAmount,
@@ -1163,6 +1174,22 @@ class WalletFundingController extends Controller
                 'verification_hash' => hash('sha256', $tx->tx_ref),
                 'generated_at' => now()->toIso8601String(),
             ],
+        ]);
+    }
+
+    public function billPaySavedDelete(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $user = $request->user();
+        $deleted = $this->savedBillers->delete($user, array_map('intval', $validated['ids']));
+
+        return response()->json([
+            'deleted' => $deleted,
+            'saved_billers' => $this->savedBillers->listFor($user),
         ]);
     }
 
@@ -2797,6 +2824,24 @@ HTML;
                 'currency' => 'BDT',
                 'country_code' => 'BD',
             ],
+            'government' => [
+                'id' => 'government',
+                'name' => 'Government fees',
+                'icon' => 'document-text-outline',
+                'color' => '#7C3AED',
+                'description' => 'NID, passport, BRTA and land tax payments.',
+                'currency' => 'BDT',
+                'country_code' => 'BD',
+            ],
+            'insurance' => [
+                'id' => 'insurance',
+                'name' => 'Insurance',
+                'icon' => 'shield-checkmark-outline',
+                'color' => '#2563EB',
+                'description' => 'Life and general insurance premiums.',
+                'currency' => 'BDT',
+                'country_code' => 'BD',
+            ],
         ];
     }
 
@@ -3051,6 +3096,57 @@ HTML;
                     'supports_customer_name' => true,
                     'supports_billing_month' => false,
                 ],
+                [
+                    'id' => 'btcl',
+                    'category' => 'internet',
+                    'name' => 'BTCL',
+                    'code' => 'BTCL',
+                    'account_label' => 'Phone or client number',
+                    'account_placeholder' => 'Enter your BTCL client number',
+                    'field_hint' => 'The client number printed on your BTCL bill.',
+                    'min_amount' => 200,
+                    'max_amount' => 15000,
+                    'fee_bdt' => 15,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 30 minutes',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => false,
+                ],
+                [
+                    'id' => 'triangle',
+                    'category' => 'internet',
+                    'name' => 'Triangle Services',
+                    'code' => 'TRIANGLE',
+                    'account_label' => 'Customer ID',
+                    'account_placeholder' => 'Enter Triangle customer ID',
+                    'field_hint' => 'The customer ID from your Triangle invoice.',
+                    'min_amount' => 200,
+                    'max_amount' => 15000,
+                    'fee_bdt' => 15,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 20 minutes',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => false,
+                ],
+                [
+                    'id' => 'adn_telecom',
+                    'category' => 'internet',
+                    'name' => 'ADN Telecom',
+                    'code' => 'ADN',
+                    'account_label' => 'Customer ID',
+                    'account_placeholder' => 'Enter ADN customer ID',
+                    'field_hint' => 'The customer ID from your ADN Telecom invoice.',
+                    'min_amount' => 200,
+                    'max_amount' => 20000,
+                    'fee_bdt' => 15,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 20 minutes',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => false,
+                ],
             ],
             'tv' => [
                 [
@@ -3088,12 +3184,183 @@ HTML;
                     'supports_billing_month' => false,
                 ],
             ],
+            'government' => [
+                [
+                    'id' => 'nid',
+                    'category' => 'government',
+                    'name' => 'NID Services',
+                    'code' => 'NID',
+                    'account_label' => 'NID number',
+                    'account_placeholder' => 'Enter your 10 or 17 digit NID number',
+                    'field_hint' => 'The number printed on your national ID card.',
+                    'min_amount' => 50,
+                    'max_amount' => 10000,
+                    'fee_bdt' => 15,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => false,
+                ],
+                [
+                    'id' => 'passport',
+                    'category' => 'government',
+                    'name' => 'e-Passport fee',
+                    'code' => 'EPP',
+                    'account_label' => 'Application ID',
+                    'account_placeholder' => 'Enter your e-passport application ID',
+                    'field_hint' => 'The application ID on your e-passport slip.',
+                    'min_amount' => 1000,
+                    'max_amount' => 15000,
+                    'fee_bdt' => 20,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => false,
+                ],
+                [
+                    'id' => 'brta',
+                    'category' => 'government',
+                    'name' => 'BRTA',
+                    'code' => 'BRTA',
+                    'account_label' => 'Vehicle registration number',
+                    'account_placeholder' => 'Enter your vehicle registration number',
+                    'field_hint' => 'As printed on your vehicle registration papers.',
+                    'min_amount' => 100,
+                    'max_amount' => 50000,
+                    'fee_bdt' => 20,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => false,
+                ],
+                [
+                    'id' => 'land_tax',
+                    'category' => 'government',
+                    'name' => 'Land development tax',
+                    'code' => 'LDT',
+                    'account_label' => 'Holding number',
+                    'account_placeholder' => 'Enter your land holding number',
+                    'field_hint' => 'The holding number on your land tax receipt.',
+                    'min_amount' => 50,
+                    'max_amount' => 50000,
+                    'fee_bdt' => 15,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => false,
+                ],
+            ],
+            'insurance' => [
+                [
+                    'id' => 'metlife',
+                    'category' => 'insurance',
+                    'name' => 'MetLife Bangladesh',
+                    'code' => 'METLIFE',
+                    'account_label' => 'Policy number',
+                    'account_placeholder' => 'Enter your MetLife policy number',
+                    'field_hint' => 'The policy number on your premium notice.',
+                    'min_amount' => 500,
+                    'max_amount' => 100000,
+                    'fee_bdt' => 20,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => true,
+                ],
+                [
+                    'id' => 'green_delta',
+                    'category' => 'insurance',
+                    'name' => 'Green Delta Insurance',
+                    'code' => 'GDIC',
+                    'account_label' => 'Policy number',
+                    'account_placeholder' => 'Enter your Green Delta policy number',
+                    'field_hint' => 'The policy number on your premium notice.',
+                    'min_amount' => 500,
+                    'max_amount' => 100000,
+                    'fee_bdt' => 20,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => true,
+                ],
+                [
+                    'id' => 'guardian_life',
+                    'category' => 'insurance',
+                    'name' => 'Guardian Life Insurance',
+                    'code' => 'GLIL',
+                    'account_label' => 'Policy number',
+                    'account_placeholder' => 'Enter your Guardian Life policy number',
+                    'field_hint' => 'The policy number on your premium notice.',
+                    'min_amount' => 500,
+                    'max_amount' => 100000,
+                    'fee_bdt' => 20,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => true,
+                ],
+                [
+                    'id' => 'pragati_life',
+                    'category' => 'insurance',
+                    'name' => 'Pragati Life Insurance',
+                    'code' => 'PLIL',
+                    'account_label' => 'Policy number',
+                    'account_placeholder' => 'Enter your Pragati Life policy number',
+                    'field_hint' => 'The policy number on your premium notice.',
+                    'min_amount' => 500,
+                    'max_amount' => 100000,
+                    'fee_bdt' => 20,
+                    'currency' => 'BDT',
+                    'country_code' => 'BD',
+                    'settlement_eta' => 'Processing within 1 hour',
+                    'supports_customer_name' => true,
+                    'supports_billing_month' => true,
+                ],
+            ],
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Adds each biller's logo from config('bill_pay.logos'), or null until one is set.
+     *
+     * @param  array<string, array<int, array<string, mixed>>>  $catalog
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function withBillerLogos(array $catalog): array
+    {
+        $logos = (array) config('bill_pay.logos', []);
+
+        return array_map(
+            fn (array $billers): array => array_map(
+                fn (array $biller): array => $biller + ['logo_url' => $this->billerLogoUrl($logos[$biller['id'] ?? ''] ?? null)],
+                $billers,
+            ),
+            $catalog,
+        );
+    }
+
+    /** A biller logo is either a full URL, or a file we serve ourselves. */
+    private function billerLogoUrl(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        return Str::startsWith($value, ['http://', 'https://']) ? $value : asset($value);
+    }
+
     private function resolveBillPayCategory(string $value): array
     {
         $normalized = Str::lower(trim($value));
@@ -3441,7 +3708,7 @@ HTML;
     private function serializeOperationalHistoryRow(string $type, mixed $row): ?array
     {
         if ($type === 'bill_pay' && $row instanceof BillPayment) {
-            return $this->serializeBillPaymentRecord($row);
+            return $this->serializeBillPayRecord($row);
         }
 
         $tx = $row->transaction ?? null;

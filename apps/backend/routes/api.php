@@ -160,6 +160,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/wallet/bill-pay/preview', [WalletFundingController::class, 'billPayPreview']);
         Route::post('/wallet/bill-pay/create', [WalletFundingController::class, 'billPayCreate']);
         Route::get('/wallet/bill-pay/history', [WalletFundingController::class, 'billPayHistory']);
+        Route::post('/wallet/bill-pay/saved/delete', [WalletFundingController::class, 'billPaySavedDelete']);
         Route::post('/wallet/request-money/create', [WalletFundingController::class, 'requestMoneyCreate']);
         Route::get('/wallet/request-money/history', [WalletFundingController::class, 'requestMoneyHistory']);
         Route::get('/wallet/request-money/received-history', [WalletFundingController::class, 'requestMoneyReceivedHistory']);

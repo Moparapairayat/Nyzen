@@ -37,7 +37,9 @@ const CURRENCY_NAMES: Record<string, string> = {
 
 /** Flag emoji for an ISO country code ("US") — regional indicator letters. */
 function flagEmoji(countryCode?: string): string {
-  const code = String(countryCode ?? '').trim().toUpperCase();
+  const code = String(countryCode ?? '')
+    .trim()
+    .toUpperCase();
   if (!/^[A-Z]{2}$/.test(code)) return '';
   return String.fromCodePoint(...[...code].map((char) => 127397 + char.charCodeAt(0)));
 }
@@ -75,12 +77,15 @@ export function AccountsTabScreen() {
     };
   });
   const activeBalance =
-    balances.find((item) => item.code === activeCurrency)?.balance ?? (Number(summary?.wallet?.available_balance ?? 0) || 0);
+    balances.find((item) => item.code === activeCurrency)?.balance ??
+    (Number(summary?.wallet?.available_balance ?? 0) || 0);
   const totalBalance = Number(summary?.total_balance ?? activeBalance) || 0;
   const heldCount = balances.filter((item) => item.balance > 0).length;
 
   const user = session?.user;
-  const username = String(user?.username ?? '').trim().replace(/^@+/, '');
+  const username = String(user?.username ?? '')
+    .trim()
+    .replace(/^@+/, '');
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -91,17 +96,58 @@ export function AccountsTabScreen() {
     }
   };
 
-  const accountActions: Array<{ key: string; label: string; icon: AppIconName; primary?: boolean; onPress: () => void }> = [
-    { key: 'add', label: 'Add money', icon: 'addMoney', primary: true, onPress: () => navigation.navigate('AddMoneyScreen') },
-    { key: 'convert', label: 'Convert', icon: 'transfer', onPress: () => navigation.navigate('ConvertScreen', { from: activeCurrency }) },
+  const accountActions: Array<{
+    key: string;
+    label: string;
+    icon: AppIconName;
+    primary?: boolean;
+    onPress: () => void;
+  }> = [
+    {
+      key: 'add',
+      label: 'Add money',
+      icon: 'addMoney',
+      primary: true,
+      onPress: () => navigation.navigate('AddMoneyScreen'),
+    },
+    {
+      key: 'convert',
+      label: 'Convert',
+      icon: 'transfer',
+      onPress: () => navigation.navigate('ConvertScreen', { from: activeCurrency }),
+    },
     { key: 'receive', label: 'Receive', icon: 'qr', onPress: () => navigation.navigate('MyQrCodeScreen') },
   ];
 
   const manageRows: Array<{ key: string; title: string; subtitle: string; icon: AppIconName; screen: string }> = [
-    { key: 'history', title: 'Transaction history', subtitle: 'Every payment in and out', icon: 'history', screen: 'TransactionHistoryScreen' },
-    { key: 'statement', title: 'Statements', subtitle: 'Download monthly statements', icon: 'statement', screen: 'StatementScreen' },
-    { key: 'receive', title: 'Receive money', subtitle: 'Your NyZen ID and QR code', icon: 'qr', screen: 'MyQrCodeScreen' },
-    { key: 'banks', title: 'Bank accounts', subtitle: 'Accounts you opened with NyZen', icon: 'bankAccount', screen: 'BankAccountListScreen' },
+    {
+      key: 'history',
+      title: 'Transaction history',
+      subtitle: 'Every payment in and out',
+      icon: 'history',
+      screen: 'TransactionHistoryScreen',
+    },
+    {
+      key: 'statement',
+      title: 'Statements',
+      subtitle: 'Download monthly statements',
+      icon: 'statement',
+      screen: 'StatementScreen',
+    },
+    {
+      key: 'receive',
+      title: 'Receive money',
+      subtitle: 'Your ZenTag and QR code',
+      icon: 'qr',
+      screen: 'MyQrCodeScreen',
+    },
+    {
+      key: 'banks',
+      title: 'Bank accounts',
+      subtitle: 'Accounts you opened with NyZen',
+      icon: 'bankAccount',
+      screen: 'BankAccountListScreen',
+    },
   ];
 
   return (
@@ -158,7 +204,7 @@ export function AccountsTabScreen() {
 
           <View style={styles.accountFooter}>
             <View>
-              <Text style={styles.footerLabel}>NyZen ID</Text>
+              <Text style={styles.footerLabel}>ZenTag</Text>
               <Text style={styles.footerValue}>{username ? `@${username}` : '—'}</Text>
             </View>
             <View style={styles.footerRight}>
@@ -174,17 +220,16 @@ export function AccountsTabScreen() {
           {accountActions.map((action) => (
             <Pressable
               key={action.key}
-              style={({ pressed }) => [styles.actionPill, action.primary && styles.actionPillPrimary, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.actionPill,
+                action.primary && styles.actionPillPrimary,
+                pressed && styles.pressed,
+              ]}
               onPress={action.onPress}
               accessibilityRole="button"
               accessibilityLabel={action.label}
             >
-              <AppIcon
-                name={action.icon}
-                size={18}
-                color={action.primary ? colors.white : colors.text}
-                weight="bold"
-              />
+              <AppIcon name={action.icon} size={18} color={action.primary ? colors.white : colors.text} weight="bold" />
               <Text style={[styles.actionText, action.primary && styles.actionTextPrimary]}>{action.label}</Text>
             </Pressable>
           ))}
@@ -202,7 +247,11 @@ export function AccountsTabScreen() {
             return (
               <Pressable
                 key={item.code}
-                style={({ pressed }) => [styles.currencyRow, index > 0 && styles.rowDivider, pressed && styles.pressedRow]}
+                style={({ pressed }) => [
+                  styles.currencyRow,
+                  index > 0 && styles.rowDivider,
+                  pressed && styles.pressedRow,
+                ]}
                 onPress={() => {
                   if (!selected) void applyCurrency(item.code);
                 }}
@@ -226,9 +275,7 @@ export function AccountsTabScreen() {
                 <Text style={styles.currencyAmount}>
                   {showBalance ? formatCurrencyAmount(item.balance, item.code) : '••••'}
                 </Text>
-                {selected ? (
-                  <AppIcon name="checkCircle" size={18} color={colors.primary} weight="fill" />
-                ) : null}
+                {selected ? <AppIcon name="checkCircle" size={18} color={colors.primary} weight="fill" /> : null}
               </Pressable>
             );
           })}

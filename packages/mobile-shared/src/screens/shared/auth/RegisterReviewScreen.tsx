@@ -45,7 +45,7 @@ export function RegisterReviewScreen() {
       value: [data.address, data.city, data.region, data.zip].filter(Boolean).join(', '),
       edit: 'RegisterAddressScreen',
     },
-    { label: 'Username', value: data.username ? `@${data.username}` : '', edit: 'RegisterHandleScreen' },
+    { label: 'ZenTag', value: data.username ? `@${data.username}` : '', edit: 'RegisterHandleScreen' },
     { label: 'Email', value: data.email },
     {
       label: 'Mobile',

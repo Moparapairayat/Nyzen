@@ -56,7 +56,7 @@ function buildSuggestions(firstName: string, lastName: string, email: string, po
     .slice(0, 5);
 }
 
-/** Sign-up, step 10: the @username people can pay, with a few free ideas to tap. */
+/** Sign-up, step 10: the ZenTag people can pay, with a few free ideas to tap. */
 export function RegisterHandleScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -111,7 +111,7 @@ export function RegisterHandleScreen() {
         const response = await authService.checkUsername({ username });
         if (active) setAvailable(Boolean(response.data?.available));
       } catch (err) {
-        if (active) setError(signupError(err, "We couldn't check this username. Please try again."));
+        if (active) setError(signupError(err, "We couldn't check this ZenTag. Please try again."));
       } finally {
         if (active) setChecking(false);
       }
@@ -140,12 +140,12 @@ export function RegisterHandleScreen() {
     ? 'Checking…'
     : available && valid
       ? `@${username} is free. It's yours if you want it.`
-      : 'You can share it instead of your number.';
+      : 'Share it instead of your number.';
 
   return (
     <SignupStep
       step="username"
-      title="Pick your @username"
+      title="Pick your ZenTag"
       subtitle={`Friends can send you money with it, like @${suggestions[0] ?? 'yourname'}.`}
       footer={
         <AuthButton
@@ -157,7 +157,7 @@ export function RegisterHandleScreen() {
       }
     >
       <FormField
-        label="Username"
+        label="ZenTag"
         icon="at"
         placeholder="yourname"
         autoCapitalize="none"

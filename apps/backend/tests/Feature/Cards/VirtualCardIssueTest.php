@@ -38,14 +38,14 @@ beforeEach(function () {
 
 test('the chosen card design is kept and returned with the card', function () {
     $this->actingAs($this->user, 'sanctum')
-        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Travel', 'theme' => 'ocean'])
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Travel', 'theme' => 'signature'])
         ->assertCreated()
-        ->assertJsonPath('card.theme', 'ocean');
+        ->assertJsonPath('card.theme', 'signature');
 
     $this->actingAs($this->user, 'sanctum')
         ->getJson('/api/v1/virtual-card/list')
         ->assertOk()
-        ->assertJsonPath('cards.0.theme', 'ocean');
+        ->assertJsonPath('cards.0.theme', 'signature');
 });
 
 test('a card issued without a design gets the default one', function () {

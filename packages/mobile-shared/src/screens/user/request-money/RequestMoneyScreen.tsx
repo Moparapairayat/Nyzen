@@ -55,15 +55,29 @@ const normalizeMobileInput = (value: string, maxDigits = 0): string => {
 };
 
 const getExpectedDigitsForCountry = (country: Country | null): number => {
-  const fallback = String(country?.code ?? '').trim().toUpperCase() === 'BD' ? 11 : 0;
+  const fallback =
+    String(country?.code ?? '')
+      .trim()
+      .toUpperCase() === 'BD'
+      ? 11
+      : 0;
   const raw = Number(country?.mobile_number_digit ?? fallback);
   return Number.isFinite(raw) && raw > 0 ? raw : 0;
 };
 
 const findCountryByCode = (countries: Country[], code?: string | null): Country | null => {
-  const normalized = String(code ?? '').trim().toUpperCase();
+  const normalized = String(code ?? '')
+    .trim()
+    .toUpperCase();
   if (!normalized) return null;
-  return countries.find((item) => String(item.code ?? '').trim().toUpperCase() === normalized) ?? null;
+  return (
+    countries.find(
+      (item) =>
+        String(item.code ?? '')
+          .trim()
+          .toUpperCase() === normalized,
+    ) ?? null
+  );
 };
 
 const findCountryByDialCode = (countries: Country[], dialCode?: string | null): Country | null => {
@@ -126,7 +140,13 @@ const buildMobileInputValue = (phone: string, country: Country | null): string =
     localDigits = phoneDigits.slice(dialDigits.length);
   }
 
-  if (String(country?.code ?? '').trim().toUpperCase() === 'BD' && localDigits && !localDigits.startsWith('0')) {
+  if (
+    String(country?.code ?? '')
+      .trim()
+      .toUpperCase() === 'BD' &&
+    localDigits &&
+    !localDigits.startsWith('0')
+  ) {
     localDigits = `0${localDigits}`;
   }
 
@@ -191,9 +211,7 @@ const getModeInputValue = (
 };
 
 const getContactStableKey = (contact: Contact): string =>
-  [contact.usernameIdentifier, contact.mobileIdentifier, contact.source, contact.name]
-    .filter(Boolean)
-    .join('|');
+  [contact.usernameIdentifier, contact.mobileIdentifier, contact.source, contact.name].filter(Boolean).join('|');
 
 const matchesContactSearch = (contact: Contact, mode: RecipientMode, term: string): boolean => {
   if (!term) return true;
@@ -201,7 +219,9 @@ const matchesContactSearch = (contact: Contact, mode: RecipientMode, term: strin
   const name = contact.name.toLowerCase();
   if (mode === 'username') {
     const username = getUsernameIdentifier(contact).toLowerCase();
-    const rawUsername = String(contact.username ?? '').trim().toLowerCase();
+    const rawUsername = String(contact.username ?? '')
+      .trim()
+      .toLowerCase();
     return name.includes(term) || username.includes(term) || rawUsername.includes(term.replace(/^@/, ''));
   }
 
@@ -247,10 +267,11 @@ export function RequestMoneyScreen() {
     const items: Contact[] = [];
 
     for (const row of rows) {
-      const username = String(row?.username ?? '').trim().replace(/^@+/, '');
+      const username = String(row?.username ?? '')
+        .trim()
+        .replace(/^@+/, '');
       const usernameIdentifier =
-        buildUsernameIdentifier(String(row?.identifiers?.username ?? '').trim()) ??
-        buildUsernameIdentifier(username);
+        buildUsernameIdentifier(String(row?.identifiers?.username ?? '').trim()) ?? buildUsernameIdentifier(username);
       const mobile = sanitizePhone(String(row?.identifiers?.mobile ?? row?.mobile ?? '').trim());
       if (!usernameIdentifier && !mobile) continue;
 
@@ -264,7 +285,10 @@ export function RequestMoneyScreen() {
         username,
         usernameIdentifier,
         mobileIdentifier: mobile || null,
-        countryCode: String(row?.country_code ?? '').trim().toUpperCase() || null,
+        countryCode:
+          String(row?.country_code ?? '')
+            .trim()
+            .toUpperCase() || null,
         dialCode: String(row?.dial_code ?? '').trim() || null,
         source: 'recent',
       });
@@ -291,7 +315,10 @@ export function RequestMoneyScreen() {
         username: '',
         usernameIdentifier: null,
         mobileIdentifier: phone || null,
-        countryCode: String(matchedCountry?.code ?? '').trim().toUpperCase() || null,
+        countryCode:
+          String(matchedCountry?.code ?? '')
+            .trim()
+            .toUpperCase() || null,
         dialCode: String(matchedCountry?.dial_code ?? '').trim() || null,
         source: 'local',
       });
@@ -306,12 +333,8 @@ export function RequestMoneyScreen() {
   }, [dynamicContacts, mobileContacts, mode]);
 
   const pendingCount = useMemo(() => {
-    const rows = Array.isArray(receivedQuery.data?.requested_moneys)
-      ? receivedQuery.data.requested_moneys
-      : [];
-    return rows.filter((row: any) =>
-      String(row?.status_text ?? row?.status ?? '').toUpperCase() === 'PENDING',
-    ).length;
+    const rows = Array.isArray(receivedQuery.data?.requested_moneys) ? receivedQuery.data.requested_moneys : [];
+    return rows.filter((row: any) => String(row?.status_text ?? row?.status ?? '').toUpperCase() === 'PENDING').length;
   }, [receivedQuery.data]);
 
   const expectedMobileDigits = useMemo(() => getExpectedDigitsForCountry(country), [country]);
@@ -392,10 +415,7 @@ export function RequestMoneyScreen() {
   }, [mode, selectedContact]);
 
   const searchTerm = useMemo(
-    () =>
-      mode === 'username'
-        ? normalizedQuery.toLowerCase().replace(/^@/, '')
-        : digitsOnly(normalizedQuery),
+    () => (mode === 'username' ? normalizedQuery.toLowerCase().replace(/^@/, '') : digitsOnly(normalizedQuery)),
     [mode, normalizedQuery],
   );
 
@@ -405,11 +425,20 @@ export function RequestMoneyScreen() {
   }, [filteredContacts, mode, searchTerm, selectedContact]);
 
   const suggestedContacts = useMemo(() => visibleContacts.slice(0, searchTerm ? 4 : 3), [searchTerm, visibleContacts]);
-  const directoryContacts = useMemo(() => visibleContacts.slice(searchTerm ? 4 : 3, searchTerm ? 60 : 120), [searchTerm, visibleContacts]);
+  const directoryContacts = useMemo(
+    () => visibleContacts.slice(searchTerm ? 4 : 3, searchTerm ? 60 : 120),
+    [searchTerm, visibleContacts],
+  );
 
   const avatar = (name: string) => (
     <View style={styles.avatar}>
-      <Text style={styles.avatarText}>{name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</Text>
+      <Text style={styles.avatarText}>
+        {name
+          .split(' ')
+          .map((n) => n[0])
+          .join('')
+          .slice(0, 2)}
+      </Text>
     </View>
   );
 
@@ -524,13 +553,13 @@ export function RequestMoneyScreen() {
               style={[styles.modeItem, mode === 'username' && styles.modeItemActive]}
             >
               <AppIcon ionicon="at-outline" size={14} color={mode === 'username' ? colors.primary : colors.muted} />
-              <Text style={[styles.modeText, mode === 'username' && styles.modeTextActive]}>Username</Text>
+              <Text style={[styles.modeText, mode === 'username' && styles.modeTextActive]}>ZenTag</Text>
             </Pressable>
           </View>
 
           <Input
             label={mode === 'mobile' ? 'Paying mobile number' : 'Paying username'}
-            placeholder={mode === 'mobile' ? 'Enter mobile number' : 'Enter @username'}
+            placeholder={mode === 'mobile' ? 'Enter mobile number' : 'Enter ZenTag'}
             value={query}
             onChangeText={(value) => {
               const nextValue = mode === 'mobile' ? normalizeMobileInput(value, expectedMobileDigits) : value;
@@ -548,7 +577,7 @@ export function RequestMoneyScreen() {
             helperText={
               mode === 'mobile'
                 ? `Country code applies automatically.${expectedMobileDigits > 0 ? ` Digits ${mobileDigitsCount}/${expectedMobileDigits}.` : ''}`
-                : 'Use the exact @username for the fastest match.'
+                : 'Use the exact ZenTag for the fastest match.'
             }
             leftAdornment={
               mode === 'mobile' ? (
@@ -558,7 +587,7 @@ export function RequestMoneyScreen() {
                   disabled={isLoadingCountries}
                 >
                   <Text style={styles.countryEmoji}>{getCountryFlag(country?.code)}</Text>
-                  <Text style={styles.countryText}>{isLoadingCountries ? '...' : country?.dial_code ?? '--'}</Text>
+                  <Text style={styles.countryText}>{isLoadingCountries ? '...' : (country?.dial_code ?? '--')}</Text>
                   <AppIcon ionicon="chevron-down" size={12} color={colors.muted} />
                 </Pressable>
               ) : undefined
@@ -594,8 +623,8 @@ export function RequestMoneyScreen() {
                   : isLoadingLocalContacts
                     ? 'Syncing local contacts...'
                     : 'Allow local contacts access'}
-                </Text>
-              </Pressable>
+              </Text>
+            </Pressable>
           ) : null}
         </Card>
 
@@ -629,7 +658,9 @@ export function RequestMoneyScreen() {
             directoryContacts.map(renderContactRow)
           ) : (
             <Text style={styles.emptyText}>
-              {searchTerm ? 'No user matched this search. Try exact mobile or username.' : 'No recent recipients yet.'}
+              {searchTerm
+                ? 'No user matched this search. Try the exact mobile number or ZenTag.'
+                : 'No recent recipients yet.'}
             </Text>
           )}
         </Card>
@@ -692,7 +723,9 @@ export function RequestMoneyScreen() {
                 throw lastError ?? new Error('Recipient not found.');
               }
               const recipient = resolved?.recipient ?? {};
-              const resolvedUsername = String(recipient?.username ?? '').trim().replace(/^@+/, '');
+              const resolvedUsername = String(recipient?.username ?? '')
+                .trim()
+                .replace(/^@+/, '');
               const resolvedUsernameIdentifier = buildUsernameIdentifier(resolvedUsername);
               const resolvedMobile = sanitizePhone(String(recipient?.mobile ?? '').trim());
               const resolvedName = String(recipient?.display_name ?? '').trim();
@@ -700,7 +733,9 @@ export function RequestMoneyScreen() {
                 findCountryForPhone(
                   availableCountries,
                   resolvedMobile,
-                  String(recipient?.country_code ?? '').trim().toUpperCase() || null,
+                  String(recipient?.country_code ?? '')
+                    .trim()
+                    .toUpperCase() || null,
                   String(recipient?.dial_code ?? '').trim() || null,
                 ) ?? null;
 
@@ -711,18 +746,26 @@ export function RequestMoneyScreen() {
               navigation.navigate('RequestMoneyAmountScreen', {
                 contact: {
                   name: resolvedName || selectedContact?.name || 'Contact',
-                  phone: resolvedMobile || (selectedContact ? getMobileIdentifier(selectedContact) : applyCountryDialCode(query, country)),
+                  phone:
+                    resolvedMobile ||
+                    (selectedContact ? getMobileIdentifier(selectedContact) : applyCountryDialCode(query, country)),
                   username: resolvedUsername,
                   identifier:
                     mode === 'username'
                       ? resolvedUsernameIdentifier || normalizeUsernameInput(query)
-                      : resolvedMobile || (selectedContact ? getMobileIdentifier(selectedContact) : applyCountryDialCode(query, country)),
-                  countryCode: String(recipient?.country_code ?? '').trim().toUpperCase() || resolvedCountry?.code || null,
+                      : resolvedMobile ||
+                        (selectedContact ? getMobileIdentifier(selectedContact) : applyCountryDialCode(query, country)),
+                  countryCode:
+                    String(recipient?.country_code ?? '')
+                      .trim()
+                      .toUpperCase() ||
+                    resolvedCountry?.code ||
+                    null,
                   dialCode: String(recipient?.dial_code ?? '').trim() || resolvedCountry?.dial_code || null,
                 },
               });
             } catch (error: any) {
-              setLookupError(extractApiErrorMessage(error, 'Recipient not found. Check username/mobile.'));
+              setLookupError(extractApiErrorMessage(error, 'Recipient not found. Check the ZenTag or mobile number.'));
             } finally {
               setIsResolving(false);
             }

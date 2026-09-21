@@ -10,6 +10,7 @@ import { CardsTabScreen } from '../cards/CardsTabScreen';
 import { ProfileAndSettingsScreen } from '../profile/ProfileAndSettingsScreen';
 import { radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
+import { haptics } from '../../../services/haptics';
 import { TAB_BAR } from './tabBarSpace';
 
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
@@ -18,8 +19,8 @@ const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 // fills with mint.
 const CAPSULE = '#0B211E';
 const CAPSULE_DARK = '#12302B';
-const CAPSULE_SHADE = ['#12332E', '#0B211E', '#081815'] as const;
-const CAPSULE_SHADE_DARK = ['#1A413A', '#12302B', '#0D2521'] as const;
+const CAPSULE_SHADE = ['rgba(18,51,46,0.92)', 'rgba(11,33,30,0.86)', 'rgba(8,24,21,0.9)'] as const;
+const CAPSULE_SHADE_DARK = ['rgba(26,65,58,0.9)', 'rgba(18,48,43,0.84)', 'rgba(13,37,33,0.88)'] as const;
 const MINT = '#7FF0D8';
 const INK = '#023730';
 const IDLE_ICON = 'rgba(255,255,255,0.62)';
@@ -36,7 +37,10 @@ function TabButton({ tab, active, onPress }: { key?: string; tab: Tab; active: b
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
       accessibilityRole="tab"
       accessibilityLabel={tab.label}
       accessibilityState={{ selected: active }}
@@ -44,6 +48,14 @@ function TabButton({ tab, active, onPress }: { key?: string; tab: Tab; active: b
       style={tabStyles.slot}
     >
       <View style={tabStyles.ring} />
+      <AnimatedView
+        pointerEvents="none"
+        style={[
+          tabStyles.discGlow,
+          { opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [0, 0.9] }) },
+          { transform: [{ scale: lit.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] },
+        ]}
+      />
       <AnimatedView
         style={[
           tabStyles.disc,
@@ -119,8 +131,9 @@ export function DashboardScreen() {
             locations={[0, 0.55, 1]}
             style={styles.capsuleShade}
           />
-          {/* A hairline of light along the top, like the edge of glass. */}
+          {/* Hairlines of light along both edges, the way glass catches it. */}
           <View pointerEvents="none" style={styles.capsuleSheen} />
+          <View pointerEvents="none" style={styles.capsuleFoot} />
           <View style={styles.tabGroup}>{tabs.slice(0, 2).map((tab, index) => renderTab(tab, index))}</View>
           <View pointerEvents="none" style={styles.centerGap} />
           <View style={styles.tabGroup}>{tabs.slice(2).map((tab, index) => renderTab(tab, index + 2))}</View>
@@ -129,7 +142,10 @@ export function DashboardScreen() {
         {/* Scan stays the jade button it always was, rising out of the capsule. */}
         <Pressable
           style={styles.scanFabWrap}
-          onPress={() => navigation.navigate('ScanQrCodeScreen')}
+          onPress={() => {
+            haptics.tap();
+            navigation.navigate('ScanQrCodeScreen');
+          }}
           accessibilityRole="button"
           accessibilityLabel="Scan QR code"
         >
@@ -164,12 +180,23 @@ const tabStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
   },
+  discGlow: {
+    position: 'absolute',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(127,240,216,0.22)',
+  },
   disc: {
     position: 'absolute',
     width: 48,
     height: 48,
     borderRadius: 24,
     backgroundColor: MINT,
+    shadowColor: MINT,
+    shadowOpacity: 0.55,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
   },
   icon: {
     position: 'absolute',
@@ -199,9 +226,10 @@ const createStyles = (colors: typeof import('../../../components/ui/theme').ligh
       alignItems: 'center',
       paddingHorizontal: spacing.s + 2,
       borderRadius: CAPSULE_HEIGHT / 2,
-      backgroundColor: isDark ? CAPSULE_DARK : CAPSULE,
+      // Translucent, so the page tints through the glass.
+      backgroundColor: isDark ? 'rgba(18,48,43,0.72)' : 'rgba(11,33,30,0.78)',
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.08)',
+      borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.14)',
       // A light lift only, so no dark halo shows around it.
       shadowColor: '#021A17',
       shadowOpacity: 0.16,
@@ -220,7 +248,15 @@ const createStyles = (colors: typeof import('../../../components/ui/theme').ligh
       left: 28,
       right: 28,
       height: 1,
-      backgroundColor: 'rgba(255,255,255,0.14)',
+      backgroundColor: 'rgba(255,255,255,0.22)',
+    },
+    capsuleFoot: {
+      position: 'absolute',
+      bottom: 1,
+      left: 40,
+      right: 40,
+      height: 1,
+      backgroundColor: 'rgba(255,255,255,0.07)',
     },
     tabGroup: {
       flex: 1,
@@ -244,7 +280,9 @@ const createStyles = (colors: typeof import('../../../components/ui/theme').ligh
       borderRadius: radius.max,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? CAPSULE_DARK : CAPSULE,
+      backgroundColor: isDark ? 'rgba(18,48,43,0.92)' : 'rgba(11,33,30,0.94)',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.12)',
       shadowColor: '#021A17',
       shadowOpacity: 0.16,
       shadowRadius: 8,

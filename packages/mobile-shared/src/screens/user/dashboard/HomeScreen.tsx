@@ -64,6 +64,7 @@ type Contact = {
 
 type HomeCard = {
   id: string;
+  cardId: string;
   face: CardFaceName;
   last4: string;
   balance: number;
@@ -124,7 +125,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 /** Flag emoji for an ISO country code ("US") — regional indicator letters. */
 function flagEmoji(countryCode?: string): string {
-  const code = String(countryCode ?? '').trim().toUpperCase();
+  const code = String(countryCode ?? '')
+    .trim()
+    .toUpperCase();
   if (!/^[A-Z]{2}$/.test(code)) return '';
   return String.fromCodePoint(...[...code].map((char) => 127397 + char.charCodeAt(0)));
 }
@@ -164,10 +167,15 @@ function mapItems(source: unknown, fallback: ServiceItem[]): ServiceItem[] {
 function toHomeCard(raw: any): HomeCard | null {
   const status = String(raw?.status ?? raw?.provider_status ?? '').toLowerCase();
   if (status.includes('cancel') || status.includes('terminat')) return null;
-  const brand = String(raw?.brand ?? raw?.type ?? 'visa').toLowerCase().includes('master') ? 'mastercard' : 'visa';
+  const brand = String(raw?.brand ?? raw?.type ?? 'visa')
+    .toLowerCase()
+    .includes('master')
+    ? 'mastercard'
+    : 'visa';
   const formFactor = String(raw?.form_factor ?? raw?.card_type ?? raw?.metadata?.form_factor ?? '').toLowerCase();
   return {
     id: String(raw?.id ?? raw?.card_id ?? ''),
+    cardId: String(raw?.card_id ?? raw?.id ?? ''),
     face: faceForTheme(themeForCard(raw)),
     last4: String(raw?.last4 ?? raw?.last_4 ?? '').slice(-4) || '••••',
     balance: Number(raw?.balance ?? 0) || 0,
@@ -183,7 +191,9 @@ function MastercardMark() {
   return (
     <View style={{ flexDirection: 'row' }}>
       <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#EB001B' }} />
-      <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#F79E1B', marginLeft: -7, opacity: 0.92 }} />
+      <View
+        style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#F79E1B', marginLeft: -7, opacity: 0.92 }}
+      />
     </View>
   );
 }
@@ -278,7 +288,9 @@ export function HomeScreen() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
-  const username = String(user?.username ?? '').trim().replace(/^@+/, '');
+  const username = String(user?.username ?? '')
+    .trim()
+    .replace(/^@+/, '');
   const accountHandle = username ? `@${username}` : '';
 
   const walletBalanceValue = Number(
@@ -301,7 +313,11 @@ export function HomeScreen() {
       ...(Array.isArray(walletSummaryData?.wallets) ? walletSummaryData.wallets : []),
       ...(Array.isArray(walletSummaryData?.supported_currencies) ? walletSummaryData.supported_currencies : []),
     ]
-      .map((item: any) => String(item?.currency ?? item?.code ?? item ?? '').trim().toUpperCase())
+      .map((item: any) =>
+        String(item?.currency ?? item?.code ?? item ?? '')
+          .trim()
+          .toUpperCase(),
+      )
       .filter((code: string): code is CurrencyCode => SUPPORTED_CURRENCIES.includes(code as CurrencyCode));
     const list = [...new Set<CurrencyCode>([activeCurrency, ...fromApi, ...SUPPORTED_CURRENCIES])];
     return SUPPORTED_CURRENCIES.filter((code) => list.includes(code));
@@ -316,7 +332,9 @@ export function HomeScreen() {
     const rows = Array.isArray(recipientsData?.recipients) ? recipientsData.recipients : [];
     return rows
       .map((row: any, index: number) => {
-        const rowUsername = String(row?.username ?? '').trim().replace(/^@+/, '');
+        const rowUsername = String(row?.username ?? '')
+          .trim()
+          .replace(/^@+/, '');
         const rowMobile = String(row?.mobile ?? '').trim();
         const name =
           String(row?.display_name ?? row?.name ?? '').trim() || (rowUsername ? `@${rowUsername}` : rowMobile);
@@ -326,7 +344,10 @@ export function HomeScreen() {
           username: rowUsername || undefined,
           mobile: rowMobile || undefined,
           avatarUrl: String(row?.avatar_url ?? '').trim() || undefined,
-          countryCode: String(row?.country_code ?? '').trim().toUpperCase() || undefined,
+          countryCode:
+            String(row?.country_code ?? '')
+              .trim()
+              .toUpperCase() || undefined,
         };
       })
       .filter((contact: Contact) => contact.name !== '' && (contact.username || contact.mobile))
@@ -373,9 +394,7 @@ export function HomeScreen() {
   const ribbonSpace =
     actionsTop !== null && chipsBottom !== null ? actionsTop - RIBBON_GAP - chipsBottom - RIBBON_TOP_GAP : 0;
   const ribbonRoom =
-    eyeRight !== null
-      ? screenWidth + HERO_RIBBONS_PIVOT_OUTSIDE - (balanceRowX + eyeRight + RIBBON_EYE_GAP)
-      : 0;
+    eyeRight !== null ? screenWidth + HERO_RIBBONS_PIVOT_OUTSIDE - (balanceRowX + eyeRight + RIBBON_EYE_GAP) : 0;
   const ribbonFit = Math.min(
     RIBBON_MAX_SIZE,
     ribbonSpace / HERO_RIBBONS_FAN_HEIGHT,
@@ -402,7 +421,7 @@ export function HomeScreen() {
   };
 
   const sendToContact = (contact: Contact) => {
-    const identifier = contact.username ? `@${contact.username}` : contact.mobile ?? '';
+    const identifier = contact.username ? `@${contact.username}` : (contact.mobile ?? '');
     navigation.navigate('SendMoneyAmountScreen', {
       recipient: {
         name: contact.name,
@@ -470,7 +489,7 @@ export function HomeScreen() {
                 style={styles.headerButton}
                 onPress={() => setGetPaidOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Get paid: your QR code and NyZen ID"
+                accessibilityLabel="Get paid: your QR code and ZenTag"
                 hitSlop={6}
               >
                 <AppIcon name="qr" size={20} color={colors.white} weight="regular" />
@@ -592,7 +611,7 @@ export function HomeScreen() {
             <Text style={styles.sectionTitle}>My Cards</Text>
             <Pressable
               style={styles.seeAll}
-              onPress={() => navigation.navigate('VirtualCardsScreen')}
+              onPress={() => navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() })}
               accessibilityRole="button"
               accessibilityLabel="See all cards"
               hitSlop={10}
@@ -617,7 +636,7 @@ export function HomeScreen() {
               {cards.map((card, index) => (
                 <Pressable
                   key={card.id || `card-${index}`}
-                  onPress={() => navigation.navigate('VirtualCardsScreen')}
+                  onPress={() => navigation.navigate('SingleCardsScreen', { cardId: card.cardId })}
                   accessibilityRole="button"
                   accessibilityLabel={`${card.brand === 'visa' ? 'Visa' : 'Mastercard'} ${card.kind.toLowerCase()} card ending ${card.last4}, balance ${formatCurrencyAmount(card.balance, card.currency as CurrencyCode)}${card.frozen ? ', frozen' : ''}`}
                   style={({ pressed }) => [pressed && styles.pressed]}
