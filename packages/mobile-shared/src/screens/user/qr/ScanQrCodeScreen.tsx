@@ -17,7 +17,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
@@ -28,6 +29,7 @@ import { haptics } from '../../../services/haptics';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
 import { useTheme } from '../../../hooks/useTheme';
+import { payLinkSlug } from '../payment-links/linkKit';
 
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 
@@ -116,6 +118,16 @@ export function ScanQrCodeScreen() {
     const value = rawCode.trim();
     if (!value) return 'Scan or enter a QR code first.';
 
+    // A NyZen payment link opens its pay screen here instead of the browser.
+    const slug = payLinkSlug(value);
+    if (slug) {
+      haptics.success();
+      setSheet(null);
+      navigation.navigate('PayLinkScreen', { slug });
+      release(1500);
+      return null;
+    }
+
     try {
       setChecking(true);
       const response = await userService.scanQrCode({ code: value });
@@ -179,6 +191,35 @@ export function ScanQrCodeScreen() {
     setCode('');
     setCodeError(null);
     setSheet({ kind: 'code' });
+  };
+
+  // A QR someone sent as a picture: read it straight from the photo.
+  const scanFromGallery = async () => {
+    if (locked.current || checking) return;
+    locked.current = true;
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      const uri = picked.canceled ? '' : String(picked.assets?.[0]?.uri ?? '');
+      if (!uri) {
+        release(300);
+        return;
+      }
+      const results = await scanFromURLAsync(uri, ['qr']);
+      const data = String(results?.[0]?.data ?? '');
+      if (!data) {
+        showToast("Couldn't find a QR code in that photo.");
+        release(600);
+        return;
+      }
+      const error = await resolve(data);
+      if (error) {
+        showToast(error);
+        release(1500);
+      }
+    } catch {
+      showToast("Couldn't read that photo.");
+      release(600);
+    }
   };
 
   const pasteCode = async () => {
@@ -316,6 +357,14 @@ export function ScanQrCodeScreen() {
                 {!permission.canAskAgain ? (
                   <Text style={styles.askNote}>Turn on Camera for NyZen in Settings, then come back.</Text>
                 ) : null}
+                {toast ? (
+                  <View style={[styles.pill, styles.pillError, styles.askToast]}>
+                    <AppIcon name="alertCircle" size={16} color="#FFB4B4" />
+                    <Text style={styles.pillText} numberOfLines={2}>
+                      {toast}
+                    </Text>
+                  </View>
+                ) : null}
               </>
             ) : (
               <ActivityIndicator color={JADE} />
@@ -344,6 +393,7 @@ export function ScanQrCodeScreen() {
       </View>
 
       <View style={[styles.dock, { paddingBottom: insets.bottom + spacing.l }]}>
+        <DockButton icon="image" label="Gallery" onPress={() => void scanFromGallery()} styles={styles} />
         <DockButton icon="qr" label="My QR" onPress={openMyQr} styles={styles} />
         <DockButton icon="keypad" label="Enter code" onPress={openCode} styles={styles} />
       </View>
@@ -668,7 +718,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       bottom: 0,
       flexDirection: 'row',
       justifyContent: 'center',
-      gap: spacing.xxl + spacing.m,
+      gap: spacing.xl + spacing.s,
     },
     dockItem: {
       alignItems: 'center',
@@ -734,6 +784,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontSize: 16,
       fontFamily: fonts.bold,
       color: '#01332D',
+    },
+    askToast: {
+      marginTop: spacing.l,
     },
     askNote: {
       marginTop: spacing.m,

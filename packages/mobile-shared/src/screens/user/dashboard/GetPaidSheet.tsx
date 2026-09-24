@@ -17,6 +17,7 @@ type GetPaidSheetProps = {
   handle: string;
   onRequestAmount: () => void;
   onOpenFullQr: () => void;
+  onPaymentLink?: () => void;
 };
 
 /** Everything someone needs to pay you: your QR, your ZenTag, and one-tap sharing. */
@@ -28,6 +29,7 @@ export function GetPaidSheet({
   handle,
   onRequestAmount,
   onOpenFullQr,
+  onPaymentLink,
 }: GetPaidSheetProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -82,6 +84,9 @@ export function GetPaidSheet({
     { key: 'copy', icon: copied ? 'check' : 'copy', label: copied ? 'Copied' : 'Copy', onPress: () => void copy() },
     { key: 'share', icon: 'share', label: 'Share', onPress: share },
     { key: 'qr', icon: 'qr', label: 'Full QR', onPress: onOpenFullQr },
+    ...(onPaymentLink
+      ? [{ key: 'link', icon: 'external' as AppIconName, label: 'Pay link', onPress: onPaymentLink }]
+      : []),
   ];
 
   return (
@@ -132,7 +137,7 @@ export function GetPaidSheet({
                 key={action.key}
                 style={styles.action}
                 onPress={action.onPress}
-                disabled={action.key !== 'qr' && !handle}
+                disabled={(action.key === 'copy' || action.key === 'share') && !handle}
                 accessibilityRole="button"
                 accessibilityLabel={action.key === 'copy' ? `Copy ${handle}` : action.label}
               >

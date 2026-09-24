@@ -6,8 +6,8 @@ module.exports = () => {
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#FFFFFF',
-        image: './assets/splash-logo.png',
+        backgroundColor: '#021A17',
+        image: './assets/splash-wordmark.png',
         resizeMode: 'contain',
         imageWidth: 170,
       },
@@ -47,9 +47,9 @@ module.exports = () => {
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
     splash: {
-      image: './assets/splash-logo.png',
+      image: './assets/splash-wordmark.png',
       resizeMode: 'contain',
-      backgroundColor: '#FFFFFF',
+      backgroundColor: '#021A17',
     },
     ios: {
       supportsTablet: true,

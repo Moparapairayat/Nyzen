@@ -16,6 +16,7 @@ class UserNotificationSetting extends Model
         'login_alerts',
         'transaction_alerts',
         'promo_alerts',
+        'preferences',
     ];
 
     protected function casts(): array
@@ -28,6 +29,7 @@ class UserNotificationSetting extends Model
             'login_alerts' => 'boolean',
             'transaction_alerts' => 'boolean',
             'promo_alerts' => 'boolean',
+            'preferences' => 'array',
         ];
     }
 

@@ -1,605 +1,783 @@
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, EmptyState, TopBar, fonts, spacing } from '../../../components/ui';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { ActionButton, HeaderIconButton, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
+import { haptics } from '../../../services/haptics';
 import { useTheme } from '../../../hooks/useTheme';
+import {
+  type RequestStatus,
+  STATUS_LABELS,
+  expiresIn,
+  firstName,
+  formatDateTime,
+  requestStatus,
+  statusTone,
+  timeAgo,
+} from './requestKit';
 
-type RequestHistoryItem = {
+type Tab = 'sent' | 'received';
+type Filter = 'all' | RequestStatus;
+
+type Row = {
   id: string;
   reference: string;
   amount: number;
   currency: string;
-  status: string;
-  statusText: string;
-  details: string;
-  createdAt: string;
-  createdAtRaw?: string;
+  status: RequestStatus;
+  name: string;
+  identifier: string;
+  avatar?: string;
+  note: string;
+  createdAt?: string;
   expiresAt?: string;
-  note?: string;
-  pending: boolean;
-  counterpartyName?: string;
-  counterpartyIdentifier?: string;
-  request: Record<string, any>;
+  /** When the other person opened the request; set once the server tracks it. */
+  seenAt?: string;
+  actionable: boolean;
+  raw: Record<string, any>;
 };
 
-const formatDateText = (value?: string) => {
-  const text = String(value ?? '').trim();
-  if (!text) return '-';
-  const timestamp = Date.parse(text);
-  if (Number.isNaN(timestamp)) return text;
-  return new Date(timestamp).toLocaleString();
-};
+const FILTERS: Array<{ key: Filter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'declined', label: 'Declined' },
+  { key: 'expired', label: 'Expired' },
+];
 
-const statusTone = (status: string, colors: typeof import('../../../components/ui/theme').lightColors) => {
-  const normalized = status.toLowerCase();
-  if (normalized.includes('pending') || normalized.includes('process')) {
-    return {
-      bg: 'rgba(251,191,36,0.18)',
-      fg: colors.warning,
-      icon: 'time-outline',
-    } as const;
-  }
-  if (normalized.includes('approved') || normalized.includes('success') || normalized.includes('complete')) {
-    return {
-      bg: 'rgba(34,197,94,0.18)',
-      fg: colors.success,
-      icon: 'checkmark-circle-outline',
-    } as const;
-  }
-  return {
-    bg: 'rgba(248,113,113,0.18)',
-    fg: colors.danger,
-    icon: 'close-circle-outline',
-  } as const;
-};
-
+/** Every request in one place: what you asked for, and what others asked of you. */
 export function RequestMoneyHistoryScreen() {
   const navigation = useNavigation<any>();
-  const { colors, gradients, isDark, shadows } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark, shadows), [colors, isDark, shadows]);
+  const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const activeCurrency = getActiveCurrency();
-  const [tab, setTab] = useState<'sent' | 'received'>('sent');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const [tab, setTab] = useState<Tab>(route.params?.tab === 'received' ? 'received' : 'sent');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [open, setOpen] = useState<Row | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // Opened again from elsewhere with a tab in mind.
+  useEffect(() => {
+    if (route.params?.tab === 'received' || route.params?.tab === 'sent') setTab(route.params.tab);
+  }, [route.params?.tab, route.params?.at]);
 
   const sentQuery = useQuery({
     queryKey: ['request-money-history'],
     queryFn: () => userService.getRequestMoneyHistory(),
   });
-
   const receivedQuery = useQuery({
     queryKey: ['request-money-received-history'],
     queryFn: () => userService.getReceivedRequestHistory(),
   });
 
-  const mapRows = (rows: any[]): RequestHistoryItem[] =>
+  const mapRows = (rows: any[], direction: Tab): Row[] =>
     rows.map((row, index) => {
-      const requestId = String(row.id ?? `request-${index}`);
-      const reference = String(row.reference ?? row.trx ?? `REQ-${index}`);
-      const createdAtValue = row.created_at ?? row.created_at_diff ?? new Date().toISOString();
-      const createdAt =
-        typeof createdAtValue === 'string' && !Number.isNaN(Date.parse(createdAtValue))
-          ? new Date(createdAtValue).toLocaleString()
-          : String(createdAtValue);
-      const status = String(row.status ?? 'PENDING').toUpperCase();
-      const statusText = String(row.status_text ?? status);
-      const counterparty = row.counterparty && typeof row.counterparty === 'object' ? row.counterparty : {};
+      const party =
+        (direction === 'received' ? row?.requester : row?.recipient) ??
+        (row?.counterparty && typeof row.counterparty === 'object' ? row.counterparty : {});
+      const identifier = String(party?.identifier ?? party?.username ?? party?.mobile ?? '').trim();
+      const status = requestStatus(row?.status);
       return {
-        id: requestId,
-        reference,
-        amount: Number(row.final_amount ?? row.total_amount ?? row.amount ?? 0),
-        currency: String(row.currency ?? activeCurrency).toUpperCase(),
+        id: String(row?.id ?? `request-${index}`),
+        reference: String(row?.reference ?? row?.trx ?? '').trim(),
+        amount: Number(row?.amount ?? row?.final_amount ?? 0) || 0,
+        currency: String(row?.currency ?? activeCurrency).toUpperCase(),
         status,
-        statusText,
-        details: String(row.details ?? 'Money request'),
-        createdAt,
-        createdAtRaw: typeof row.created_at === 'string' ? row.created_at : undefined,
-        expiresAt: typeof row.expires_at === 'string' ? row.expires_at : undefined,
-        note: row.note ? String(row.note) : undefined,
-        pending: Boolean(row.is_actionable ?? status === 'PENDING'),
-        counterpartyName: String(counterparty.display_name ?? '').trim() || undefined,
-        counterpartyIdentifier: String(counterparty.identifier ?? '').trim() || undefined,
-        request: row && typeof row === 'object' ? row : {},
+        name: String(party?.display_name ?? '').trim() || identifier || String(row?.details ?? 'NyZen user'),
+        identifier,
+        avatar: String(party?.avatar_url ?? '').trim() || undefined,
+        note: String(row?.note ?? '').trim(),
+        createdAt: typeof row?.created_at === 'string' ? row.created_at : undefined,
+        expiresAt: typeof row?.expires_at === 'string' ? row.expires_at : undefined,
+        seenAt: typeof row?.seen_at === 'string' && row.seen_at ? row.seen_at : undefined,
+        actionable: direction === 'received' && Boolean(row?.is_actionable ?? status === 'pending'),
+        raw: row && typeof row === 'object' ? row : {},
       };
     });
 
-  const sentItems = useMemo(() => {
-    const rows = Array.isArray(sentQuery.data?.request_moneys) ? sentQuery.data.request_moneys : [];
-    return mapRows(rows);
-  }, [activeCurrency, sentQuery.data]);
-
-  const receivedItems = useMemo(() => {
-    const rows = Array.isArray(receivedQuery.data?.requested_moneys)
-      ? receivedQuery.data.requested_moneys
-      : [];
-    return mapRows(rows);
-  }, [activeCurrency, receivedQuery.data]);
-
-  const pendingReceivedCount = useMemo(
-    () => receivedItems.filter((item) => item.pending).length,
-    [receivedItems],
+  const sentRows = useMemo(
+    () => mapRows(Array.isArray(sentQuery.data?.request_moneys) ? sentQuery.data.request_moneys : [], 'sent'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sentQuery.data, activeCurrency],
+  );
+  const receivedRows = useMemo(
+    () =>
+      mapRows(
+        Array.isArray(receivedQuery.data?.requested_moneys) ? receivedQuery.data.requested_moneys : [],
+        'received',
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [receivedQuery.data, activeCurrency],
   );
 
-  const activeItems = tab === 'sent' ? sentItems : receivedItems;
-  const isLoading = tab === 'sent' ? sentQuery.isLoading : receivedQuery.isLoading;
+  const rows = tab === 'sent' ? sentRows : receivedRows;
+  const visible = filter === 'all' ? rows : rows.filter((row) => row.status === filter);
+  const query = tab === 'sent' ? sentQuery : receivedQuery;
+  const waitingOnYou = receivedRows.filter((row) => row.actionable);
+  const waitingOnOthers = sentRows.filter((row) => row.status === 'pending');
 
-  const sentTotal = useMemo(
-    () => sentItems.reduce((sum, item) => sum + item.amount, 0),
-    [sentItems],
-  );
-  const receivedTotal = useMemo(
-    () => receivedItems.reduce((sum, item) => sum + item.amount, 0),
-    [receivedItems],
-  );
+  // What is still open, per currency, e.g. "$40.00 · ৳1,500.00".
+  const openTotal = (list: Row[]) => {
+    const sums = new Map<string, number>();
+    list.forEach((row) => sums.set(row.currency, (sums.get(row.currency) ?? 0) + row.amount));
+    return [...sums.entries()].map(([code, sum]) => formatCurrencyAmount(sum, code as any)).join(' · ');
+  };
 
-  const handleCopy = async (value: string) => {
+  const openRow = (row: Row) => {
+    haptics.select();
+    if (tab === 'received') {
+      navigation.navigate('RequestMoneyApproveScreen', { request: row.raw });
+      return;
+    }
+    setCopied(false);
+    setOpen(row);
+  };
+
+  const copyReference = async (value: string) => {
     try {
       await Clipboard.setStringAsync(value);
-      setCopiedId(value);
-      setTimeout(() => setCopiedId(null), 1200);
+      haptics.select();
+      setCopied(true);
     } catch {
-      setCopiedId(null);
+      setCopied(false);
     }
   };
 
+  const renderEmpty = (icon: AppIconName, title: string, body: string) => (
+    <View style={styles.empty}>
+      <View style={styles.emptyIcon}>
+        <AppIcon name={icon} size={26} color={colors.primary} />
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.emptyBody}>{body}</Text>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Requests" subtitle="Sent and received activity" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-          <Text style={styles.heroEyebrow}>REQUEST CENTER</Text>
-          <Text style={styles.heroTitle}>Track every collection request from one place.</Text>
-          <Text style={styles.heroSubtitle}>Pending approvals, sent requests, and completed collections stay grouped by status.</Text>
+      <PageHeader
+        title="Requests"
+        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+        right={
+          <HeaderIconButton
+            icon="request"
+            label="New request"
+            onPress={() => navigation.navigate('RequestMoneyScreen')}
+          />
+        }
+      />
 
-          <View style={styles.statRow}>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>{sentItems.length}</Text>
-              <Text style={styles.statLabel}>Sent</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>{receivedItems.length}</Text>
-              <Text style={styles.statLabel}>Received</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>{pendingReceivedCount}</Text>
-              <Text style={styles.statLabel}>Pending</Text>
-            </View>
-          </View>
-        </LinearGradient>
-
-        <Card>
-          <Text style={styles.sectionTitle}>View</Text>
-          <View style={styles.segmentWrap}>
-            <Pressable
-              onPress={() => setTab('sent')}
-              style={[styles.segmentButton, tab === 'sent' && styles.segmentButtonActive]}
-            >
-              <Text style={[styles.segmentLabel, tab === 'sent' && styles.segmentLabelActive]}>Sent</Text>
-              <Text style={[styles.segmentMeta, tab === 'sent' && styles.segmentMetaActive]}>{sentItems.length} requests</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setTab('received')}
-              style={[styles.segmentButton, tab === 'received' && styles.segmentButtonActive]}
-            >
-              <Text style={[styles.segmentLabel, tab === 'received' && styles.segmentLabelActive]}>Received</Text>
-              <Text style={[styles.segmentMeta, tab === 'received' && styles.segmentMetaActive]}>{receivedItems.length} requests</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.summaryStrip}>
-            <View style={styles.summaryStripBlock}>
-              <Text style={styles.summaryStripLabel}>{tab === 'sent' ? 'Requested total' : 'Requested from you'}</Text>
-              <Text style={styles.summaryStripValue}>
-                {formatCurrencyAmount(tab === 'sent' ? sentTotal : receivedTotal, activeCurrency as any)}
-              </Text>
-            </View>
-            {tab === 'received' ? (
-              <View style={styles.summaryStripBlock}>
-                <Text style={styles.summaryStripLabel}>Awaiting review</Text>
-                <Text style={styles.summaryStripValue}>{pendingReceivedCount}</Text>
-              </View>
-            ) : null}
-          </View>
-        </Card>
-
-        <Card title={tab === 'sent' ? 'Sent Requests' : 'Received Requests'} subtitle={tab === 'sent' ? 'Requests waiting for payer action or already settled.' : 'Approve quickly after checking identity and amount.'}>
-          {isLoading ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator color={colors.primary} />
-              <Text style={styles.loadingText}>Loading requests...</Text>
-            </View>
-          ) : null}
-
-          {!isLoading && !activeItems.length ? (
-            <EmptyState
-              title={tab === 'sent' ? 'No sent requests yet' : 'No received requests yet'}
-              subtitle="Requests will appear here once created."
-            />
-          ) : null}
-
-          {activeItems.map((item) => {
-            const tone = statusTone(item.status, colors);
-            const primaryName = item.counterpartyName ?? item.details;
-            const secondaryText = item.counterpartyIdentifier ?? (item.note ? item.note : 'NyZen user');
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={query.isRefetching}
+            onRefresh={() => void Promise.all([sentQuery.refetch(), receivedQuery.refetch()])}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        <View style={styles.segment}>
+          {(['sent', 'received'] as Tab[]).map((key) => {
+            const active = tab === key;
+            const count = key === 'received' ? waitingOnYou.length : 0;
             return (
               <Pressable
-                key={item.id}
-                style={({ pressed }) => [styles.itemCard, pressed && styles.itemCardPressed]}
+                key={key}
+                style={[styles.segmentItem, active && styles.segmentItemActive]}
                 onPress={() => {
-                  if (tab === 'received' && item.pending) {
-                    navigation.navigate('RequestMoneyApproveScreen', { request: item.request });
-                  }
+                  haptics.select();
+                  setTab(key);
+                  setFilter('all');
                 }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
               >
-                <View style={styles.itemTopRow}>
-                  <View style={styles.itemIdentityWrap}>
-                    <View style={styles.itemAvatar}>
-                      <Text style={styles.itemAvatarText}>
-                        {primaryName
-                          .split(' ')
-                          .map((part) => part[0])
-                          .join('')
-                          .slice(0, 2)
-                          .toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={styles.itemIdentityBody}>
-                      <Text style={styles.itemName}>{primaryName}</Text>
-                      <Text style={styles.itemIdentifier}>{secondaryText}</Text>
-                    </View>
+                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                  {key === 'sent' ? 'You asked' : 'Asked of you'}
+                </Text>
+                {count > 0 ? (
+                  <View style={styles.segmentBadge}>
+                    <Text style={styles.segmentBadgeText}>{count}</Text>
                   </View>
-                  <Text style={styles.itemAmount}>{formatCurrencyAmount(item.amount, item.currency as any)}</Text>
-                </View>
-
-                <View style={styles.statusRow}>
-                  <View style={[styles.statusBadge, { backgroundColor: tone.bg }]}>
-                    <AppIcon ionicon={tone.icon} size={12} color={tone.fg} />
-                    <Text style={[styles.statusText, { color: tone.fg }]}>{item.statusText}</Text>
-                  </View>
-                  <Text style={styles.timeText}>{item.createdAt}</Text>
-                </View>
-
-                <View style={styles.metaGrid}>
-                  <View style={styles.metaPill}>
-                    <AppIcon ionicon="receipt-outline" size={12} color={colors.primary} />
-                    <Text style={styles.metaPillText}>{item.reference}</Text>
-                  </View>
-                  {item.expiresAt && item.pending ? (
-                    <View style={styles.metaPill}>
-                      <AppIcon ionicon="alarm-outline" size={12} color={colors.primary} />
-                      <Text style={styles.metaPillText}>{formatDateText(item.expiresAt)}</Text>
-                    </View>
-                  ) : null}
-                </View>
-
-                {item.note ? <Text style={styles.noteText}>{item.note}</Text> : null}
-
-                <View style={styles.footerRow}>
-                  <Pressable style={styles.copyBtn} onPress={() => handleCopy(item.reference)}>
-                    <AppIcon
-                      ionicon={copiedId === item.reference ? 'checkmark' : 'copy-outline'}
-                      size={14}
-                      color={copiedId === item.reference ? colors.success : colors.primary}
-                    />
-                    <Text style={styles.copyText}>{copiedId === item.reference ? 'Copied' : 'Copy Ref'}</Text>
-                  </Pressable>
-
-                  {tab === 'received' && item.pending ? (
-                    <View style={styles.reviewCta}>
-                      <Text style={styles.reviewCtaText}>Review now</Text>
-                      <AppIcon ionicon="chevron-forward" size={14} color={colors.primary} />
-                    </View>
-                  ) : (
-                    <Text style={styles.footerHint}>{item.pending ? 'Waiting for action' : 'Completed activity'}</Text>
-                  )}
-                </View>
+                ) : null}
               </Pressable>
             );
           })}
-        </Card>
+        </View>
 
-        {tab === 'sent' ? <Button label="New Request" onPress={() => navigation.navigate('RequestMoneyScreen')} /> : null}
+        {tab === 'received' && waitingOnYou.length > 0 ? (
+          <View style={[styles.summary, styles.summaryWarn]}>
+            <View style={styles.summaryDot} />
+            <Text style={styles.summaryText}>
+              <Text style={styles.summaryStrong}>{waitingOnYou.length} waiting on you</Text>
+              {`  ·  ${openTotal(waitingOnYou)}`}
+            </Text>
+          </View>
+        ) : null}
+        {tab === 'sent' && waitingOnOthers.length > 0 ? (
+          <View style={styles.summary}>
+            <AppIcon name="clock" size={15} color={colors.primary} weight="fill" />
+            <Text style={styles.summaryText}>
+              <Text style={styles.summaryStrong}>{openTotal(waitingOnOthers)}</Text>
+              {` still to come in from ${waitingOnOthers.length} ${waitingOnOthers.length === 1 ? 'person' : 'people'}`}
+            </Text>
+          </View>
+        ) : null}
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filters}
+          style={styles.filtersWrap}
+        >
+          {FILTERS.map((item) => {
+            const active = filter === item.key;
+            const count = item.key === 'all' ? rows.length : rows.filter((row) => row.status === item.key).length;
+            return (
+              <Pressable
+                key={item.key}
+                style={[styles.filterChip, active && styles.filterChipOn]}
+                onPress={() => {
+                  haptics.select();
+                  setFilter(item.key);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.filterText, active && styles.filterTextOn]}>
+                  {item.label}
+                  {count > 0 ? ` ${count}` : ''}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <View style={styles.listCard}>
+          {query.isLoading
+            ? [0, 1, 2].map((item) => (
+                <View key={item} style={[styles.row, item > 0 && styles.rowDivider]}>
+                  <View style={styles.skeletonAvatar} />
+                  <View style={styles.rowText}>
+                    <View style={[styles.skeletonBar, { width: '55%' }]} />
+                    <View style={[styles.skeletonBar, styles.skeletonThin, { width: '35%' }]} />
+                  </View>
+                </View>
+              ))
+            : visible.length === 0
+              ? filter !== 'all'
+                ? renderEmpty(
+                    'filter',
+                    `No ${STATUS_LABELS[filter as RequestStatus].toLowerCase()} requests`,
+                    'Try another filter.',
+                  )
+                : tab === 'sent'
+                  ? renderEmpty('request', 'No requests yet', 'Ask someone to pay you back and it will show up here.')
+                  : renderEmpty('bell', 'Nothing asked of you', 'When someone asks you to pay, it will show up here.')
+              : visible.map((row, index) => {
+                  const tone = statusTone(row.status, colors, isDark);
+                  const sub = row.note || row.identifier || 'NyZen user';
+                  return (
+                    <Pressable
+                      key={row.id}
+                      style={({ pressed }) => [
+                        styles.row,
+                        index > 0 && styles.rowDivider,
+                        pressed && styles.rowPressed,
+                      ]}
+                      onPress={() => openRow(row)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${row.name}, ${formatCurrencyAmount(row.amount, row.currency as any)}, ${STATUS_LABELS[row.status]}`}
+                    >
+                      <UserAvatar
+                        user={{ avatar: row.avatar }}
+                        name={row.name}
+                        size={46}
+                        imageSize={46}
+                        preferInitials
+                      />
+                      <View style={styles.rowText}>
+                        <Text style={styles.rowName} numberOfLines={1}>
+                          {row.name}
+                        </Text>
+                        <Text style={styles.rowMeta} numberOfLines={1}>
+                          {sub} · {timeAgo(row.createdAt)}
+                          {tab === 'sent' && row.status === 'pending' && row.seenAt ? ' · Seen' : ''}
+                        </Text>
+                      </View>
+                      <View style={styles.rowEnd}>
+                        <Text
+                          style={[
+                            styles.rowAmount,
+                            row.status === 'paid' && tab === 'sent' && { color: colors.success },
+                          ]}
+                        >
+                          {row.status === 'paid' ? (tab === 'sent' ? '+' : '−') : ''}
+                          {formatCurrencyAmount(row.amount, row.currency as any)}
+                        </Text>
+                        {row.actionable ? (
+                          <View style={styles.payPill}>
+                            <Text style={styles.payPillText}>Pay</Text>
+                          </View>
+                        ) : (
+                          <View style={[styles.statusPill, { backgroundColor: tone.soft }]}>
+                            <Text style={[styles.statusText, { color: tone.color }]}>{STATUS_LABELS[row.status]}</Text>
+                          </View>
+                        )}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+        </View>
+
+        {!query.isLoading && tab === 'sent' && rows.length === 0 ? (
+          <View style={styles.cta}>
+            <ActionButton label="Request money" onPress={() => navigation.navigate('RequestMoneyScreen')} />
+          </View>
+        ) : null}
       </ScrollView>
+
+      <Modal
+        visible={open !== null}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setOpen(null)}
+      >
+        <View style={styles.modalRoot}>
+          <Pressable style={styles.backdrop} onPress={() => setOpen(null)} accessibilityLabel="Close" />
+          {open ? (
+            <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.m }]}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.sheetHead}>
+                <UserAvatar user={{ avatar: open.avatar }} name={open.name} size={56} imageSize={56} preferInitials />
+                <Text style={styles.sheetLabel}>You asked {firstName(open.name)} for</Text>
+                <Text style={styles.sheetAmount}>{formatCurrencyAmount(open.amount, open.currency as any)}</Text>
+                <View style={[styles.statusPill, { backgroundColor: statusTone(open.status, colors, isDark).soft }]}>
+                  <Text style={[styles.statusText, { color: statusTone(open.status, colors, isDark).color }]}>
+                    {open.status === 'pending' && open.expiresAt
+                      ? expiresIn(open.expiresAt)
+                      : STATUS_LABELS[open.status]}
+                  </Text>
+                </View>
+                {open.status === 'pending' ? (
+                  <View style={styles.seenRow}>
+                    <AppIcon
+                      name={open.seenAt ? 'eye' : 'eyeOff'}
+                      size={14}
+                      color={open.seenAt ? colors.primary : colors.muted}
+                    />
+                    <Text style={[styles.seenText, open.seenAt && { color: colors.primary }]}>
+                      {open.seenAt
+                        ? `Seen by ${firstName(open.name)} ${timeAgo(open.seenAt).toLowerCase()}`
+                        : `${firstName(open.name)} hasn't opened it yet`}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <View style={styles.sheetCard}>
+                {open.identifier ? (
+                  <View style={[styles.detail, styles.detailFirst]}>
+                    <Text style={styles.detailLabel}>Asked</Text>
+                    <Text style={styles.detailValue}>{open.identifier}</Text>
+                  </View>
+                ) : null}
+                {open.note ? (
+                  <View style={[styles.detail, !open.identifier && styles.detailFirst]}>
+                    <Text style={styles.detailLabel}>Note</Text>
+                    <Text style={[styles.detailValue, styles.detailNote]} numberOfLines={2}>
+                      {open.note}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={[styles.detail, !open.identifier && !open.note && styles.detailFirst]}>
+                  <Text style={styles.detailLabel}>Sent</Text>
+                  <Text style={styles.detailValue}>{formatDateTime(open.createdAt)}</Text>
+                </View>
+                {open.reference ? (
+                  <View style={styles.detail}>
+                    <Text style={styles.detailLabel}>Reference</Text>
+                    <Pressable
+                      style={styles.copyRow}
+                      onPress={() => void copyReference(open.reference)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Copy reference"
+                      hitSlop={6}
+                    >
+                      <Text style={styles.detailValue} numberOfLines={1}>
+                        {open.reference}
+                      </Text>
+                      <AppIcon
+                        name={copied ? 'check' : 'copy'}
+                        size={15}
+                        color={copied ? colors.success : colors.primary}
+                      />
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+
+              {open.status === 'pending' ? (
+                <ActionButton
+                  label="Show as QR"
+                  onPress={() => {
+                    const row = open;
+                    setOpen(null);
+                    navigation.navigate('MyQrCodeScreen', {
+                      flow: 'request_money',
+                      amount: row.amount,
+                      note: row.note,
+                      contactName: row.name,
+                    });
+                  }}
+                />
+              ) : (
+                <ActionButton
+                  label="Ask again"
+                  onPress={() => {
+                    setOpen(null);
+                    navigation.navigate('RequestMoneyScreen');
+                  }}
+                />
+              )}
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-type ThemeShadows = typeof import('../../../components/ui/theme').lightShadows;
 
-const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadows) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
-    },
-    heroCard: {
-      borderRadius: 26,
-      padding: spacing.l,
-      marginBottom: spacing.m,
-      ...shadows.lift,
-    },
-    heroEyebrow: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      letterSpacing: 1.2,
-      color: 'rgba(255,255,255,0.74)',
-    },
-    heroTitle: {
-      marginTop: spacing.s,
-      fontFamily: fonts.bold,
-      fontSize: 22,
-      lineHeight: 28,
-      color: colors.white,
-    },
-    heroSubtitle: {
-      marginTop: spacing.s,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
-      color: 'rgba(255,255,255,0.9)',
-    },
-    statRow: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    statCard: {
-      flex: 1,
-      borderRadius: 18,
-      paddingVertical: spacing.m,
-      paddingHorizontal: spacing.s,
-      backgroundColor: 'rgba(255,255,255,0.14)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.16)',
-      alignItems: 'center',
-    },
-    statValue: {
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      color: colors.white,
-    },
-    statLabel: {
-      marginTop: 4,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: 'rgba(255,255,255,0.86)',
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    segmentWrap: {
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    segmentButton: {
-      flex: 1,
-      borderRadius: 18,
-      paddingVertical: spacing.m,
       paddingHorizontal: spacing.m,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surface,
+      paddingBottom: spacing.xl,
     },
-    segmentButtonActive: {
-      borderColor: colors.primary,
-      backgroundColor: isDark ? colors.surface : colors.primarySoft,
-    },
-    segmentLabel: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-    },
-    segmentLabelActive: {
-      color: colors.primary,
-    },
-    segmentMeta: {
-      marginTop: 4,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.body,
-    },
-    segmentMetaActive: {
-      color: colors.primary,
-    },
-    summaryStrip: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    summaryStripBlock: {
-      flex: 1,
-      borderRadius: 16,
-      padding: spacing.m,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surface,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-    },
-    summaryStripLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.body,
-    },
-    summaryStripValue: {
+    segment: {
       marginTop: spacing.xs,
-      fontFamily: fonts.bold,
-      fontSize: 15,
-      color: colors.text,
-    },
-    loadingRow: {
       flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingVertical: spacing.s,
+      padding: 4,
+      borderRadius: radius.l,
+      backgroundColor: colors.surfaceAlt,
     },
-    loadingText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    itemCard: {
-      borderRadius: 20,
-      padding: spacing.m,
-      marginBottom: spacing.s,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.surface,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      ...shadows.soft,
-    },
-    itemCardPressed: {
-      opacity: 0.96,
-    },
-    itemTopRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.s,
-    },
-    itemIdentityWrap: {
+    segmentItem: {
       flex: 1,
+      height: 40,
       flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    itemAvatar: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: isDark ? colors.surface : colors.card,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
+      gap: 6,
+      borderRadius: radius.m,
     },
-    itemAvatarText: {
+    segmentItemActive: {
+      backgroundColor: colors.surface,
+      shadowColor: '#000000',
+      shadowOpacity: isDark ? 0 : 0.06,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: isDark ? 0 : 2,
+    },
+    segmentText: {
+      fontSize: 14,
       fontFamily: fonts.bold,
-      fontSize: 13,
+      color: colors.muted,
+    },
+    segmentTextActive: {
       color: colors.text,
     },
-    itemIdentityBody: {
-      flex: 1,
+    segmentBadge: {
+      minWidth: 20,
+      height: 20,
+      paddingHorizontal: 5,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.danger,
     },
-    itemName: {
-      fontFamily: fonts.bold,
-      fontSize: 13,
-      color: colors.text,
-    },
-    itemIdentifier: {
-      marginTop: 3,
-      fontFamily: fonts.regular,
+    segmentBadgeText: {
       fontSize: 11,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    summary: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m - 2,
+      paddingVertical: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: colors.primarySoft,
+    },
+    summaryWarn: {
+      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FEF3C7',
+    },
+    summaryDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.warning,
+    },
+    summaryText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    summaryStrong: {
+      fontFamily: fonts.bold,
+    },
+    filtersWrap: {
+      marginTop: spacing.m,
+      marginHorizontal: -spacing.m,
+      flexGrow: 0,
+    },
+    filters: {
+      gap: spacing.s,
+      paddingHorizontal: spacing.m,
+    },
+    filterChip: {
+      height: 34,
+      paddingHorizontal: spacing.m - 2,
+      borderRadius: radius.max,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    filterChipOn: {
+      backgroundColor: colors.text,
+      borderColor: colors.text,
+    },
+    filterText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
       color: colors.body,
     },
-    itemAmount: {
+    filterTextOn: {
+      color: colors.background,
+    },
+    listCard: {
+      marginTop: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      overflow: 'hidden',
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      paddingHorizontal: spacing.s + 6,
+      paddingVertical: spacing.s + 4,
+    },
+    rowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    rowPressed: {
+      opacity: 0.7,
+    },
+    rowText: {
+      flex: 1,
+      minWidth: 0,
+    },
+    rowName: {
+      fontSize: 15,
       fontFamily: fonts.bold,
-      fontSize: 14,
       color: colors.text,
-      textAlign: 'right',
     },
-    statusRow: {
-      marginTop: spacing.s,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.s,
+    rowMeta: {
+      marginTop: 2,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
-    statusBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      borderRadius: 999,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 5,
+    rowEnd: {
+      alignItems: 'flex-end',
+      gap: 4,
+    },
+    rowAmount: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    statusPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: radius.max,
     },
     statusText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-    },
-    timeText: {
-      flex: 1,
-      textAlign: 'right',
-      fontFamily: fonts.regular,
       fontSize: 11,
+      fontFamily: fonts.bold,
+    },
+    payPill: {
+      paddingHorizontal: 12,
+      paddingVertical: 3,
+      borderRadius: radius.max,
+      backgroundColor: colors.primary,
+    },
+    payPillText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    skeletonAvatar: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      backgroundColor: colors.surfaceAlt,
+    },
+    skeletonBar: {
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: colors.surfaceAlt,
+    },
+    skeletonThin: {
+      marginTop: 8,
+      height: 10,
+    },
+    empty: {
+      alignItems: 'center',
+      paddingVertical: spacing.xl,
+      paddingHorizontal: spacing.l,
+    },
+    emptyIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    emptyTitle: {
+      marginTop: spacing.s + 4,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    emptyBody: {
+      marginTop: 4,
+      fontSize: 13,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+      textAlign: 'center',
+    },
+    cta: {
+      marginTop: spacing.l,
+    },
+    modalRoot: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: colors.backdrop,
+    },
+    sheet: {
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.m + 4,
+      paddingTop: spacing.s + 2,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      width: 44,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      marginBottom: spacing.m,
+    },
+    sheetHead: {
+      alignItems: 'center',
+    },
+    sheetLabel: {
+      marginTop: spacing.s + 4,
+      fontSize: 14,
+      fontFamily: fonts.regular,
       color: colors.body,
     },
-    metaGrid: {
-      marginTop: spacing.s,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s,
+    sheetAmount: {
+      marginTop: 2,
+      marginBottom: spacing.s,
+      fontSize: 34,
+      lineHeight: 42,
+      fontFamily: fonts.bold,
+      color: colors.text,
     },
-    metaPill: {
+    seenRow: {
+      marginTop: spacing.s,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      borderRadius: 999,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 6,
-      backgroundColor: isDark ? colors.surface : colors.card,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
     },
-    metaPillText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      color: colors.text,
-    },
-    noteText: {
-      marginTop: spacing.s,
+    seenText: {
+      fontSize: 13,
       fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.body,
+      color: colors.muted,
     },
-    footerRow: {
+    sheetCard: {
       marginTop: spacing.m,
+      marginBottom: spacing.l,
+      paddingHorizontal: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: isDark ? colors.surfaceAlt : colors.background,
+    },
+    detail: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: spacing.s,
+      gap: spacing.m,
+      paddingVertical: spacing.s + 4,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
     },
-    copyBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.borderLight,
-      borderRadius: 999,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 6,
-      backgroundColor: isDark ? colors.surface : colors.white,
+    detailFirst: {
+      borderTopWidth: 0,
     },
-    copyText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      color: colors.primary,
-    },
-    reviewCta: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-    reviewCtaText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.primary,
-    },
-    footerHint: {
+    detailLabel: {
+      fontSize: 14,
       fontFamily: fonts.regular,
-      fontSize: 11,
       color: colors.body,
+    },
+    detailValue: {
+      flexShrink: 1,
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+      textAlign: 'right',
+    },
+    detailNote: {
+      fontFamily: fonts.italic,
+    },
+    copyRow: {
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
     },
   });

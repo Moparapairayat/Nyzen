@@ -4,12 +4,7 @@ import { UI_ROUTES } from './routes';
 import { getAuthToken } from './sessionHolder';
 import { apiFetch } from '../demo/demoFetch';
 import { ensureSuccess } from './helpers';
-import type {
-  ApiResponse,
-  DashboardData,
-  StatementPreferences,
-  StatementResponse,
-} from './types';
+import type { ApiResponse, DashboardData, StatementPreferences, StatementResponse } from './types';
 
 async function get<T>(url: string, params?: Record<string, any>, client = api) {
   const { data } = await client.get<ApiResponse<T>>(url, params ? { params } : undefined);
@@ -22,8 +17,7 @@ async function post<T>(url: string, payload?: Record<string, any>, client = api)
 }
 
 function getBackendDataBaseUrl() {
-  const envBase =
-    String(process.env.EXPO_PUBLIC_API_BASE_URL ?? process.env.EXPO_PUBLIC_API_URL ?? '').trim();
+  const envBase = String(process.env.EXPO_PUBLIC_API_BASE_URL ?? process.env.EXPO_PUBLIC_API_URL ?? '').trim();
   if (envBase) return envBase.replace(/\/+$/, '');
 
   const host = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
@@ -45,9 +39,7 @@ type AppPreferencesPayload = {
 function throwBackendError(statusCode: number, payload: any): never {
   const message =
     (typeof payload?.message === 'string' && payload.message.trim()) ||
-    (Array.isArray(payload?.message) && typeof payload.message[0] === 'string'
-      ? payload.message[0]
-      : '') ||
+    (Array.isArray(payload?.message) && typeof payload.message[0] === 'string' ? payload.message[0] : '') ||
     (payload?.errors && typeof payload.errors === 'object'
       ? String(Object.values(payload.errors).flat()[0] ?? '').trim()
       : '') ||
@@ -83,9 +75,7 @@ async function backendGet<T>(
   options?: { params?: Record<string, any>; requiresAuth?: boolean },
   mapResponse?: (payload: any) => T,
 ): Promise<T> {
-  const endpoint = `${backendDataBaseUrl}${path.startsWith('/') ? path : `/${path}`}${queryString(
-    options?.params,
-  )}`;
+  const endpoint = `${backendDataBaseUrl}${path.startsWith('/') ? path : `/${path}`}${queryString(options?.params)}`;
   const headers: Record<string, string> = {
     Accept: 'application/json',
   };
@@ -237,51 +227,38 @@ export const userService = {
     return get<{ module_setting: any }>(UI_ROUTES.app.moduleSetting, undefined, apiV2);
   },
   getDashboard() {
-    return backendGet<DashboardData>(
-      UI_ROUTES.user.dashboard,
-      { requiresAuth: true },
-      (payload) => {
-        const safe = payload && typeof payload === 'object' ? payload : {};
-        const user = safe?.user && typeof safe.user === 'object' ? safe.user : {};
+    return backendGet<DashboardData>(UI_ROUTES.user.dashboard, { requiresAuth: true }, (payload) => {
+      const safe = payload && typeof payload === 'object' ? payload : {};
+      const user = safe?.user && typeof safe.user === 'object' ? safe.user : {};
 
-        return {
-          user,
-          kyc_data: safe?.kyc_data,
-          home: safe?.home && typeof safe.home === 'object' ? safe.home : undefined,
-          wallet:
-            safe?.wallet && typeof safe.wallet === 'object'
-              ? safe.wallet
-              : undefined,
-          wallets: Array.isArray(safe?.wallets) ? safe.wallets : [],
-          supported_currencies: Array.isArray(safe?.supported_currencies)
-            ? safe.supported_currencies
-            : [],
-          active_currency:
-            typeof safe?.active_currency === 'string' ? safe.active_currency : undefined,
-        } as DashboardData;
-      },
-    );
+      return {
+        user,
+        kyc_data: safe?.kyc_data,
+        home: safe?.home && typeof safe.home === 'object' ? safe.home : undefined,
+        wallet: safe?.wallet && typeof safe.wallet === 'object' ? safe.wallet : undefined,
+        wallets: Array.isArray(safe?.wallets) ? safe.wallets : [],
+        supported_currencies: Array.isArray(safe?.supported_currencies) ? safe.supported_currencies : [],
+        active_currency: typeof safe?.active_currency === 'string' ? safe.active_currency : undefined,
+      } as DashboardData;
+    });
   },
   startDiditKycSession(payload?: { force_new?: boolean }) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.kycDiditSession,
-      {
-        requiresAuth: true,
-        body: payload ?? {},
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.kycDiditSession, {
+      requiresAuth: true,
+      body: payload ?? {},
+    });
   },
   getDiditKycSessionStatus(params?: { refresh?: boolean }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.kycDiditSession,
-      {
-        requiresAuth: true,
-        params: params?.refresh ? { refresh: 1 } : undefined,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.kycDiditSession, {
+      requiresAuth: true,
+      params: params?.refresh ? { refresh: 1 } : undefined,
+    });
   },
-  getMyQrCode(params?: { amount?: number | string; note?: string }) {
+  getMyQrCode(params?: { amount?: number | string; note?: string; currency?: string }) {
     const query: Record<string, any> = {};
+    if (params?.currency) {
+      query.currency = String(params.currency).trim().toUpperCase();
+    }
     if (params?.amount !== undefined && params?.amount !== null && String(params.amount).trim() !== '') {
       query.amount = params.amount;
     }
@@ -363,10 +340,7 @@ export const userService = {
             options.onProgress(0);
             return;
           }
-          const percent = Math.max(
-            0,
-            Math.min(100, Math.round((event.loaded * 100) / event.total)),
-          );
+          const percent = Math.max(0, Math.min(100, Math.round((event.loaded * 100) / event.total)));
           options.onProgress(percent);
         },
         signal: options?.signal,
@@ -374,11 +348,7 @@ export const userService = {
       .then(({ data }) => ensureSuccess(data).data as Record<string, any>);
   },
   getActiveDevices() {
-    return get<{ devices: any[]; current_device_id?: number | null }>(
-      UI_ROUTES.user.activeDevices,
-      undefined,
-      apiV2,
-    );
+    return get<{ devices: any[]; current_device_id?: number | null }>(UI_ROUTES.user.activeDevices, undefined, apiV2);
   },
   revokeActiveDevice(id: string | number) {
     return post<Record<string, any>>(UI_ROUTES.user.revokeDevice(id), undefined, apiV2);
@@ -387,27 +357,14 @@ export const userService = {
     return post<Record<string, any>>(UI_ROUTES.user.revokeAllDevices, undefined, apiV2);
   },
   getAppPreferences(): Promise<AppPreferencesPayload> {
-    return backendGet<AppPreferencesPayload>(
-      UI_ROUTES.user.appPreferences,
-      { requiresAuth: true },
-      (payload) => ({
-        preferences:
-          payload?.preferences && typeof payload.preferences === 'object'
-            ? payload.preferences
-            : {},
-        wallet:
-          payload?.wallet && typeof payload.wallet === 'object'
-            ? payload.wallet
-            : undefined,
-        wallets: Array.isArray(payload?.wallets) ? payload.wallets : [],
-        supported_currencies: Array.isArray(payload?.supported_currencies)
-          ? payload.supported_currencies
-          : [],
-        active_currency:
-          typeof payload?.active_currency === 'string' ? payload.active_currency : undefined,
-        total_balance: Number(payload?.total_balance ?? 0),
-      }),
-    ).then((data) => data ?? {});
+    return backendGet<AppPreferencesPayload>(UI_ROUTES.user.appPreferences, { requiresAuth: true }, (payload) => ({
+      preferences: payload?.preferences && typeof payload.preferences === 'object' ? payload.preferences : {},
+      wallet: payload?.wallet && typeof payload.wallet === 'object' ? payload.wallet : undefined,
+      wallets: Array.isArray(payload?.wallets) ? payload.wallets : [],
+      supported_currencies: Array.isArray(payload?.supported_currencies) ? payload.supported_currencies : [],
+      active_currency: typeof payload?.active_currency === 'string' ? payload.active_currency : undefined,
+      total_balance: Number(payload?.total_balance ?? 0),
+    })).then((data) => data ?? {});
   },
   updateAppPreferences(payload: {
     currency?: string;
@@ -423,20 +380,11 @@ export const userService = {
         body: payload,
       },
       (response) => ({
-        preferences:
-          response?.preferences && typeof response.preferences === 'object'
-            ? response.preferences
-            : {},
-        wallet:
-          response?.wallet && typeof response.wallet === 'object'
-            ? response.wallet
-            : undefined,
+        preferences: response?.preferences && typeof response.preferences === 'object' ? response.preferences : {},
+        wallet: response?.wallet && typeof response.wallet === 'object' ? response.wallet : undefined,
         wallets: Array.isArray(response?.wallets) ? response.wallets : [],
-        supported_currencies: Array.isArray(response?.supported_currencies)
-          ? response.supported_currencies
-          : [],
-        active_currency:
-          typeof response?.active_currency === 'string' ? response.active_currency : undefined,
+        supported_currencies: Array.isArray(response?.supported_currencies) ? response.supported_currencies : [],
+        active_currency: typeof response?.active_currency === 'string' ? response.active_currency : undefined,
         total_balance: Number(response?.total_balance ?? 0),
       }),
     ).then((data) => data ?? {});
@@ -479,37 +427,25 @@ export const userService = {
     );
   },
   getBenefitCouponDetails(id: string | number) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.benefits.couponDetails(id),
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.benefits.couponDetails(id), { requiresAuth: true });
   },
   saveBenefitCoupon(id: string | number) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.benefits.couponSave(id),
-      {
-        requiresAuth: true,
-        body: {},
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.benefits.couponSave(id), {
+      requiresAuth: true,
+      body: {},
+    });
   },
   unsaveBenefitCoupon(id: string | number) {
-    return backendDelete<Record<string, any>>(
-      UI_ROUTES.benefits.couponSave(id),
-      { requiresAuth: true },
-    );
+    return backendDelete<Record<string, any>>(UI_ROUTES.benefits.couponSave(id), { requiresAuth: true });
   },
   applyBenefitCoupon(
     couponId: string,
     payload?: { amount?: number; merchant?: string; note?: string; preview?: boolean },
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.benefits.couponApply(couponId),
-      {
-        requiresAuth: true,
-        body: payload ?? {},
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.benefits.couponApply(couponId), {
+      requiresAuth: true,
+      body: payload ?? {},
+    });
   },
   getRewardsOverview() {
     return get<Record<string, any>>(UI_ROUTES.benefits.rewardsOverview, undefined, apiV2);
@@ -525,13 +461,9 @@ export const userService = {
     idempotencyKey?: string,
   ) {
     return apiV2
-      .post<ApiResponse<Record<string, any>>>(
-        UI_ROUTES.benefits.rewardsRedeemSubmit,
-        payload,
-        {
-          headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-        },
-      )
+      .post<ApiResponse<Record<string, any>>>(UI_ROUTES.benefits.rewardsRedeemSubmit, payload, {
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      })
       .then(({ data }) => ensureSuccess(data).data as Record<string, any>);
   },
   getRewardsEarnData() {
@@ -551,11 +483,7 @@ export const userService = {
     category?: 'all' | 'transactions' | 'security' | 'offers' | 'system';
     limit?: number;
   }) {
-    return get<{ notifications: any; meta?: Record<string, any> }>(
-      UI_ROUTES.user.notifications,
-      params,
-      apiV2,
-    );
+    return get<{ notifications: any; meta?: Record<string, any> }>(UI_ROUTES.user.notifications, params, apiV2);
   },
   markNotificationRead(id: string | number) {
     return post<Record<string, any>>(UI_ROUTES.user.notificationsRead(id), undefined, apiV2);
@@ -565,9 +493,7 @@ export const userService = {
   },
   getTransactions(params?: { search?: string; type?: string; remark?: string }) {
     const queryType =
-      params?.type?.toUpperCase() === 'DEBIT' || params?.type?.toUpperCase() === 'CREDIT'
-        ? undefined
-        : params?.type;
+      params?.type?.toUpperCase() === 'DEBIT' || params?.type?.toUpperCase() === 'CREDIT' ? undefined : params?.type;
     return userService
       .getWalletTransactions({
         page: 1,
@@ -576,7 +502,9 @@ export const userService = {
       })
       .then((data) => {
         const rows = Array.isArray(data?.transactions) ? data.transactions : [];
-        const term = String(params?.search ?? '').trim().toLowerCase();
+        const term = String(params?.search ?? '')
+          .trim()
+          .toLowerCase();
         const mapped = rows
           .map((row: any) => {
             const amount = Number(row.amount ?? row.net_amount ?? 0);
@@ -606,8 +534,7 @@ export const userService = {
               trx_type: isDebit ? '-' : '+',
               amount: Math.abs(amount),
               charge: row.fee ?? 0,
-              total_amount:
-                row?.coupon?.original_amount ?? metadata.original_amount ?? row.original_amount ?? amount,
+              total_amount: row?.coupon?.original_amount ?? metadata.original_amount ?? row.original_amount ?? amount,
               final_amount: row.net_amount ?? amount,
               remark,
               details:
@@ -621,17 +548,13 @@ export const userService = {
               status_text: row.status ?? undefined,
               created_at: row.created_at ?? row.posted_at ?? undefined,
               note:
-                couponSummary && row.note
-                  ? `${row.note} | ${couponSummary}`
-                  : couponSummary || row.note || undefined,
+                couponSummary && row.note ? `${row.note} | ${couponSummary}` : couponSummary || row.note || undefined,
               reference: row.reference ?? undefined,
               other_data: {
                 title: row.type ?? 'Transaction',
                 subtitle: row.note ?? row.status ?? undefined,
                 note:
-                  couponSummary && row.note
-                    ? `${row.note} | ${couponSummary}`
-                    : couponSummary || row.note || undefined,
+                  couponSummary && row.note ? `${row.note} | ${couponSummary}` : couponSummary || row.note || undefined,
                 message: couponSummary || undefined,
               },
             };
@@ -641,13 +564,7 @@ export const userService = {
             if (params?.type?.toUpperCase() === 'CREDIT' && item.trx_type !== '+') return false;
             if (params?.remark && item.remark !== params.remark) return false;
             if (!term) return true;
-            const haystack = [
-              item.trx,
-              item.remark,
-              item.details,
-              item.reference,
-              item.status_text,
-            ]
+            const haystack = [item.trx, item.remark, item.details, item.reference, item.status_text]
               .filter(Boolean)
               .join(' ')
               .toLowerCase();
@@ -661,38 +578,32 @@ export const userService = {
       });
   },
   getWalletSummary() {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletSummary,
-      { requiresAuth: true },
-      (payload) => {
-        const wallet = payload?.wallet && typeof payload.wallet === 'object' ? payload.wallet : {};
-        const balance = Number(wallet.available_balance ?? wallet.balance ?? 0);
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletSummary, { requiresAuth: true }, (payload) => {
+      const wallet = payload?.wallet && typeof payload.wallet === 'object' ? payload.wallet : {};
+      const balance = Number(wallet.available_balance ?? wallet.balance ?? 0);
 
-        return {
-          wallet: {
-            available_balance: Number.isFinite(balance) ? balance : 0,
-            current_balance: Number.isFinite(Number(wallet.current_balance))
-              ? Number(wallet.current_balance)
-              : Number.isFinite(balance)
-                ? balance
-                : 0,
-            ledger_balance: Number.isFinite(Number(wallet.ledger_balance))
-              ? Number(wallet.ledger_balance)
-              : Number.isFinite(balance)
-                ? balance
-                : 0,
-            currency: String(wallet.currency ?? 'USD').toUpperCase(),
-            status: String(wallet.status ?? 'active'),
-          },
-          wallets: Array.isArray(payload?.wallets) ? payload.wallets : [],
-          supported_currencies: Array.isArray(payload?.supported_currencies)
-            ? payload.supported_currencies
-            : [],
-          active_currency: String(payload?.active_currency ?? wallet.currency ?? 'USD').toUpperCase(),
-          total_balance: Number(payload?.total_balance ?? balance ?? 0),
-        };
-      },
-    );
+      return {
+        wallet: {
+          available_balance: Number.isFinite(balance) ? balance : 0,
+          current_balance: Number.isFinite(Number(wallet.current_balance))
+            ? Number(wallet.current_balance)
+            : Number.isFinite(balance)
+              ? balance
+              : 0,
+          ledger_balance: Number.isFinite(Number(wallet.ledger_balance))
+            ? Number(wallet.ledger_balance)
+            : Number.isFinite(balance)
+              ? balance
+              : 0,
+          currency: String(wallet.currency ?? 'USD').toUpperCase(),
+          status: String(wallet.status ?? 'active'),
+        },
+        wallets: Array.isArray(payload?.wallets) ? payload.wallets : [],
+        supported_currencies: Array.isArray(payload?.supported_currencies) ? payload.supported_currencies : [],
+        active_currency: String(payload?.active_currency ?? wallet.currency ?? 'USD').toUpperCase(),
+        total_balance: Number(payload?.total_balance ?? balance ?? 0),
+      };
+    });
   },
   getWalletTransactions(params?: {
     page?: number;
@@ -705,100 +616,59 @@ export const userService = {
     display_currency?: string;
     order?: string;
     search?: string;
+    /** Inclusive dates, YYYY-MM-DD. */
+    from?: string;
+    to?: string;
   }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletTransactions,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletTransactions, {
+      requiresAuth: true,
+      params,
+    });
   },
   getWalletTransactionDetails(reference: string) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletTransactionDetails(reference),
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletTransactionDetails(reference), { requiresAuth: true });
   },
   getWalletTransactionStatus(reference: string) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletTransactionStatus(reference),
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletTransactionStatus(reference), { requiresAuth: true });
   },
   getWalletTransactionReceipt(reference: string) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletTransactionReceipt(reference),
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletTransactionReceipt(reference), { requiresAuth: true });
   },
   resolveWalletRecipient(identifier: string) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletRecipientResolve,
-      {
-        requiresAuth: true,
-        params: { identifier },
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletRecipientResolve, {
+      requiresAuth: true,
+      params: { identifier },
+    });
   },
   getWalletRecentRecipients(params?: { limit?: number }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletRecipientRecent,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletRecipientRecent, {
+      requiresAuth: true,
+      params,
+    });
   },
   getWalletFavoriteRecipients(params?: { limit?: number }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletRecipientFavorites,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletRecipientFavorites, {
+      requiresAuth: true,
+      params,
+    });
   },
-  setWalletRecipientFavorite(payload: {
-    recipient: string;
-    favorite: boolean;
-    alias?: string;
-    is_trusted?: boolean;
-  }) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletRecipientFavorite,
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+  setWalletRecipientFavorite(payload: { recipient: string; favorite: boolean; alias?: string; is_trusted?: boolean }) {
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletRecipientFavorite, {
+      requiresAuth: true,
+      body: payload,
+    });
   },
-  getWalletTransferPreview(params: {
-    recipient: string;
-    amount: number;
-    currency?: string;
-  }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletTransferPreview,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+  getWalletTransferPreview(params: { recipient: string; amount: number; currency?: string }) {
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletTransferPreview, {
+      requiresAuth: true,
+      params,
+    });
   },
-  getWalletTransferHistory(params?: {
-    page?: number;
-    limit?: number;
-    status?: string;
-    currency?: string;
-  }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletTransferHistory,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+  getWalletTransferHistory(params?: { page?: number; limit?: number; status?: string; currency?: string }) {
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletTransferHistory, {
+      requiresAuth: true,
+      params,
+    });
   },
   walletTransfer(
     payload: {
@@ -812,14 +682,66 @@ export const userService = {
     },
     idempotencyKey?: string,
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletTransfer,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletTransfer, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  },
+  /** The payment links you have made, newest first. */
+  getPaymentLinks(params?: { status?: string; page?: number }) {
+    return backendGet<Record<string, any>>(UI_ROUTES.user.paymentLinks, { requiresAuth: true, params });
+  },
+  /** One payment link with the payments made through it. */
+  getPaymentLink(id: string) {
+    return backendGet<Record<string, any>>(`${UI_ROUTES.user.paymentLinks}/${encodeURIComponent(id)}`, {
+      requiresAuth: true,
+    });
+  },
+  /** A shareable link anyone can pay through, in the app or on the web. */
+  createPaymentLink(body: {
+    amount?: number;
+    currency: string;
+    note: string;
+    reusable: boolean;
+    expires_in_days?: number;
+  }) {
+    return backendPost<Record<string, any>>(UI_ROUTES.user.paymentLinks, { requiresAuth: true, body });
+  },
+  /** What a payment link asks for, seen by the person paying it. */
+  getPayLink(slug: string) {
+    return backendGet<Record<string, any>>(`${UI_ROUTES.user.payLinks}/${encodeURIComponent(slug)}`, {
+      requiresAuth: true,
+    });
+  },
+  /** Pays a payment link from your wallet. */
+  payPayLink(slug: string, body: { amount?: number; pin: string }) {
+    return backendPost<Record<string, any>>(`${UI_ROUTES.user.payLinks}/${encodeURIComponent(slug)}/pay`, {
+      requiresAuth: true,
+      body,
+    });
+  },
+  /** Stops a payment link from taking any more payments. */
+  deactivatePaymentLink(id: string) {
+    return backendPost<Record<string, any>>(`${UI_ROUTES.user.paymentLinks}/${encodeURIComponent(id)}/deactivate`, {
+      requiresAuth: true,
+      body: {},
+    });
+  },
+  /** Everyone who has paid into a currency's account details, with their totals and latest payments. */
+  getAccountPayers(currency: string) {
+    return backendGet<Record<string, any>>(UI_ROUTES.user.accountPayers, { requiresAuth: true, params: { currency } });
+  },
+  /** The bank details that let others pay into a currency balance, when they have been issued. */
+  getAccountDetails(currency: string) {
+    return backendGet<Record<string, any>>(UI_ROUTES.user.accountDetails, { requiresAuth: true, params: { currency } });
+  },
+  /** Ask for account details in a currency to be issued. */
+  requestAccountDetails(currency: string, extra?: { purpose?: string; monthly_volume?: string; confirmed?: boolean }) {
+    return backendPost<Record<string, any>>(UI_ROUTES.user.accountDetailsRequest, {
+      requiresAuth: true,
+      body: { currency, ...extra },
+    });
   },
   /** Indicative rates from one currency to the others, spread included. */
   getFxRates(params?: { base?: string }) {
@@ -841,64 +763,46 @@ export const userService = {
     });
   },
   walletDevFund(payload: { amount: number; note?: string }, idempotencyKey?: string) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletDevFund,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletDevFund, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
   getWalletAddMoneyMethods(params?: { currency?: string }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletAddMoneyMethods,
-      { requiresAuth: true, params },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletAddMoneyMethods, { requiresAuth: true, params });
   },
   createWalletAddMoneyIntent(
     payload: { method_code: string; amount: number; currency?: string; note?: string },
     idempotencyKey?: string,
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletAddMoneyIntent,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletAddMoneyIntent, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
   confirmWalletAddMoneyIntent(
     intentId: string,
     payload?: { provider_reference?: string; note?: string },
     idempotencyKey?: string,
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletAddMoneyConfirm(intentId),
-      {
-        requiresAuth: true,
-        body: payload ?? {},
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletAddMoneyConfirm(intentId), {
+      requiresAuth: true,
+      body: payload ?? {},
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
   getWalletAddMoneyIntentStatus(intentId: string) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletAddMoneyIntentStatus(intentId),
-      {
-        requiresAuth: true,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletAddMoneyIntentStatus(intentId), {
+      requiresAuth: true,
+    });
   },
   getWalletAddMoneyHistory(params?: { page?: number; limit?: number; status?: string }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletAddMoneyHistory,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletAddMoneyHistory, {
+      requiresAuth: true,
+      params,
+    });
   },
   createWalletPayment(
     payload: {
@@ -914,23 +818,17 @@ export const userService = {
     },
     idempotencyKey?: string,
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletPaymentCreate,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletPaymentCreate, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
   getWalletPaymentHistory(params?: { page?: number; limit?: number; status?: string }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletPaymentHistory,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletPaymentHistory, {
+      requiresAuth: true,
+      params,
+    });
   },
   createWalletBillPay(
     payload: {
@@ -947,14 +845,11 @@ export const userService = {
     },
     idempotencyKey?: string,
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletBillPayCreate,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletBillPayCreate, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
   /** Removes saved billers; answers with the ones left. */
   deleteSavedBillers(ids: number[]) {
@@ -964,12 +859,9 @@ export const userService = {
     });
   },
   getWalletBillPayCreate() {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletBillPayCreate,
-      {
-        requiresAuth: true,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletBillPayCreate, {
+      requiresAuth: true,
+    });
   },
   getWalletBillPayPreview(params: {
     category: string;
@@ -981,50 +873,28 @@ export const userService = {
     customer_name?: string;
     currency?: string;
   }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletBillPayPreview,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletBillPayPreview, {
+      requiresAuth: true,
+      params,
+    });
   },
   getWalletBillPayHistory(params?: { page?: number; limit?: number; status?: string }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletBillPayHistory,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletBillPayHistory, {
+      requiresAuth: true,
+      params,
+    });
   },
   getAirtimeCountries() {
     return get<Record<string, any>>(UI_ROUTES.airtime.countries, undefined, apiV2);
   },
   getAirtimeOperatorsByCountry(countryCode: string) {
-    return get<Record<string, any>>(
-      UI_ROUTES.airtime.operatorsByCountry(countryCode),
-      undefined,
-      apiV2,
-    );
+    return get<Record<string, any>>(UI_ROUTES.airtime.operatorsByCountry(countryCode), undefined, apiV2);
   },
-  detectAirtimeOperator(payload: {
-    country_code: string;
-    phone_number: string;
-    calling_code?: string;
-  }) {
-    return get<Record<string, any>>(
-      UI_ROUTES.airtime.detectOperator,
-      payload,
-      apiV2,
-    );
+  detectAirtimeOperator(payload: { country_code: string; phone_number: string; calling_code?: string }) {
+    return get<Record<string, any>>(UI_ROUTES.airtime.detectOperator, payload, apiV2);
   },
   verifyAirtimeReceipt(tx: string, verificationHash: string) {
-    return get<Record<string, any>>(
-      UI_ROUTES.airtime.verifyReceipt(tx, verificationHash),
-      undefined,
-      apiV2,
-    );
+    return get<Record<string, any>>(UI_ROUTES.airtime.verifyReceipt(tx, verificationHash), undefined, apiV2);
   },
   createAirtimeTopup(
     payload: {
@@ -1049,50 +919,34 @@ export const userService = {
     payload: { recipient: string; amount: number; note?: string; expiry_minutes?: number; currency?: string },
     idempotencyKey?: string,
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletRequestMoneyCreate,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletRequestMoneyCreate, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
   getWalletRequestMoneyHistory(params?: { page?: number; limit?: number; status?: string }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletRequestMoneyHistory,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletRequestMoneyHistory, {
+      requiresAuth: true,
+      params,
+    });
   },
-  getWalletRequestMoneyReceivedHistory(params?: {
-    page?: number;
-    limit?: number;
-    status?: string;
-  }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.user.walletRequestMoneyReceivedHistory,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+  getWalletRequestMoneyReceivedHistory(params?: { page?: number; limit?: number; status?: string }) {
+    return backendGet<Record<string, any>>(UI_ROUTES.user.walletRequestMoneyReceivedHistory, {
+      requiresAuth: true,
+      params,
+    });
   },
   respondWalletRequestMoney(
     requestId: string,
     payload: { action: 'approve' | 'reject'; pin?: string; note?: string },
     idempotencyKey?: string,
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.user.walletRequestMoneyRespond(requestId),
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.user.walletRequestMoneyRespond(requestId), {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
   getStatements(params: {
     period?: 'monthly' | 'custom';
@@ -1125,17 +979,11 @@ export const userService = {
         requiresAuth: true,
       },
       (payload) => ({
-        preferences:
-          payload?.preferences && typeof payload.preferences === 'object'
-            ? payload.preferences
-            : {},
+        preferences: payload?.preferences && typeof payload.preferences === 'object' ? payload.preferences : {},
       }),
     );
   },
-  updateStatementPreferences(payload: {
-    statement_email?: string;
-    statement_auto_send?: boolean;
-  }) {
+  updateStatementPreferences(payload: { statement_email?: string; statement_auto_send?: boolean }) {
     return backendPost<{ preferences?: StatementPreferences }>(
       UI_ROUTES.user.statementPreferences,
       {
@@ -1143,10 +991,7 @@ export const userService = {
         body: payload,
       },
       (response) => ({
-        preferences:
-          response?.preferences && typeof response.preferences === 'object'
-            ? response.preferences
-            : {},
+        preferences: response?.preferences && typeof response.preferences === 'object' ? response.preferences : {},
       }),
     );
   },
@@ -1176,8 +1021,7 @@ export const userService = {
   getAddMoneyMethods(params?: { currency?: string }) {
     return userService.getWalletAddMoneyMethods(params).then((data) => ({
       methods: Array.isArray(data?.methods)
-        ? data.methods
-          .map((method: any) => ({
+        ? data.methods.map((method: any) => ({
             method_code: method?.method_code,
             currency: method?.currency,
             entry_currency: method?.entry_currency,
@@ -1208,11 +1052,8 @@ export const userService = {
   ) {
     const amount = Number(payload.amount);
     const randomSuffix = Math.random().toString(36).slice(2, 8);
-    const intentKey =
-      options?.intentIdempotencyKey ??
-      `add-money-intent:${Date.now()}:${randomSuffix}`;
-    const providerReference =
-      options?.providerReference ?? `MOCK-${Date.now()}-${randomSuffix}`;
+    const intentKey = options?.intentIdempotencyKey ?? `add-money-intent:${Date.now()}:${randomSuffix}`;
+    const providerReference = options?.providerReference ?? `MOCK-${Date.now()}-${randomSuffix}`;
     return userService
       .createWalletAddMoneyIntent(
         {
@@ -1234,8 +1075,7 @@ export const userService = {
         if (!intentId) {
           throw new Error('Failed to create add money intent.');
         }
-        const confirmKey =
-          options?.confirmIdempotencyKey ?? `add-money-confirm:${intentId}`;
+        const confirmKey = options?.confirmIdempotencyKey ?? `add-money-confirm:${intentId}`;
         return userService.confirmWalletAddMoneyIntent(
           intentId,
           {
@@ -1299,9 +1139,7 @@ export const userService = {
     return get<Record<string, any>>(UI_ROUTES.microfinance.preview, params, apiV2);
   },
   createMicrofinance(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `microfinance:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `microfinance:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.microfinance.store, payload, {
         headers: { 'Idempotency-Key': key },
@@ -1328,9 +1166,7 @@ export const userService = {
     return get<Record<string, any>>(UI_ROUTES.mfs.preview, params, apiV2);
   },
   createMfs(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `mfs:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `mfs:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.mfs.store, payload, {
         headers: { 'Idempotency-Key': key },
@@ -1367,9 +1203,7 @@ export const userService = {
     return get<Record<string, any>>(UI_ROUTES.education.preview, params, apiV2);
   },
   createEducationFee(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `education-fee:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `education-fee:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.education.store, payload, {
         headers: { 'Idempotency-Key': key },
@@ -1398,9 +1232,7 @@ export const userService = {
     return get<Record<string, any>>(UI_ROUTES.donation.preview, params, apiV2);
   },
   createDonation(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `donation:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `donation:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.donation.store, payload, {
         headers: { 'Idempotency-Key': key },
@@ -1414,10 +1246,8 @@ export const userService = {
     return get<Record<string, any>>(UI_ROUTES.donation.details(id), undefined, apiV2);
   },
   getRemittanceCatalog() {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.remittance.create,
-      { requiresAuth: true },
-      (payload) => (payload && typeof payload === 'object' ? payload : {}),
+    return backendGet<Record<string, any>>(UI_ROUTES.remittance.create, { requiresAuth: true }, (payload) =>
+      payload && typeof payload === 'object' ? payload : {},
     );
   },
   getRemittancePreview(params: Record<string, any>) {
@@ -1431,9 +1261,7 @@ export const userService = {
     );
   },
   createRemittance(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `remittance:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `remittance:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return backendPost<Record<string, any>>(
       UI_ROUTES.remittance.store,
       {
@@ -1445,17 +1273,13 @@ export const userService = {
     );
   },
   getRemittanceHistory() {
-    return backendGet<{ remittances: any }>(
-      UI_ROUTES.remittance.history,
-      { requiresAuth: true },
-      (payload) => (payload && typeof payload === 'object' ? payload : { remittances: [] }),
+    return backendGet<{ remittances: any }>(UI_ROUTES.remittance.history, { requiresAuth: true }, (payload) =>
+      payload && typeof payload === 'object' ? payload : { remittances: [] },
     );
   },
   getRemittanceDetails(id: string | number) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.remittance.details(id),
-      { requiresAuth: true },
-      (payload) => (payload && typeof payload === 'object' ? payload : {}),
+    return backendGet<Record<string, any>>(UI_ROUTES.remittance.details(id), { requiresAuth: true }, (payload) =>
+      payload && typeof payload === 'object' ? payload : {},
     );
   },
   getRemittanceBeneficiaries(params?: { q?: string; limit?: number }) {
@@ -1504,9 +1328,7 @@ export const userService = {
     return get<Record<string, any>>(UI_ROUTES.loan.offers, undefined, apiV2);
   },
   applyLoan(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `loan:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `loan:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.loan.apply, payload, {
         headers: { 'Idempotency-Key': key },
@@ -1514,9 +1336,7 @@ export const userService = {
       .then(({ data }) => ensureSuccess(data).data as Record<string, any>);
   },
   repayLoan(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `loan-repayment:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `loan-repayment:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.loan.repay, payload, {
         headers: { 'Idempotency-Key': key },
@@ -1543,14 +1363,12 @@ export const userService = {
       .then(({ data }) => ensureSuccess(data).data as Record<string, any>);
   },
   createSavingsPlan(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `savings:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `savings:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.savings.store, payload, {
         headers: { 'Idempotency-Key': key },
-        })
-        .then(({ data }) => ensureSuccess(data).data as Record<string, any>);
+      })
+      .then(({ data }) => ensureSuccess(data).data as Record<string, any>);
   },
   getSavingsDuePreview(payload: Record<string, any>) {
     return apiV2
@@ -1558,9 +1376,7 @@ export const userService = {
       .then(({ data }) => ensureSuccess(data).data as Record<string, any>);
   },
   paySavingsDue(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `savings-due:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const key = idempotencyKey ?? `savings-due:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
     return apiV2
       .post<ApiResponse<Record<string, any>>>(UI_ROUTES.savings.payDue, payload, {
         headers: { 'Idempotency-Key': key },
@@ -1574,124 +1390,75 @@ export const userService = {
     return get<Record<string, any>>(UI_ROUTES.savings.details(id), undefined, apiV2);
   },
   getBankTransferCreate() {
-      return backendGet<Record<string, any>>(
-        UI_ROUTES.bankTransfer.create,
-        { requiresAuth: true },
-      );
-    },
-  getBankTransferPreview(params: Record<string, any>) {
-      return backendGet<Record<string, any>>(
-        UI_ROUTES.bankTransfer.preview,
-        {
-          requiresAuth: true,
-          params,
-        },
-      );
-    },
-  createBankTransfer(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `bank-transfer:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.bankTransfer.store,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: { 'Idempotency-Key': key },
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.bankTransfer.create, { requiresAuth: true });
   },
-  getBankTransferHistory(params?: {
-    page?: number;
-    limit?: number;
-    status?: string;
-    search?: string;
-  }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.bankTransfer.history,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+  getBankTransferPreview(params: Record<string, any>) {
+    return backendGet<Record<string, any>>(UI_ROUTES.bankTransfer.preview, {
+      requiresAuth: true,
+      params,
+    });
+  },
+  createBankTransfer(payload: Record<string, any>, idempotencyKey?: string) {
+    const key = idempotencyKey ?? `bank-transfer:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    return backendPost<Record<string, any>>(UI_ROUTES.bankTransfer.store, {
+      requiresAuth: true,
+      body: payload,
+      headers: { 'Idempotency-Key': key },
+    });
+  },
+  getBankTransferHistory(params?: { page?: number; limit?: number; status?: string; search?: string }) {
+    return backendGet<Record<string, any>>(UI_ROUTES.bankTransfer.history, {
+      requiresAuth: true,
+      params,
+    });
   },
   getBankTransferDetails(id: string | number) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.bankTransfer.details(id),
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.bankTransfer.details(id), { requiresAuth: true });
   },
   getBankAccounts() {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.bankTransfer.account,
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.bankTransfer.account, { requiresAuth: true });
   },
   getBankAccountDetails(id: string | number) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.bankTransfer.accountDetails(id),
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.bankTransfer.accountDetails(id), { requiresAuth: true });
   },
   openBankAccount(payload: Record<string, any>) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.bankTransfer.account,
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.bankTransfer.account, {
+      requiresAuth: true,
+      body: payload,
+    });
   },
   setDefaultBankAccount(id: string | number) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.bankTransfer.defaultAccount(id),
-      {
-        requiresAuth: true,
-        body: {},
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.bankTransfer.defaultAccount(id), {
+      requiresAuth: true,
+      body: {},
+    });
   },
   payDueBankAccount(id: string | number) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.bankTransfer.payDueAccount(id),
-      {
-        requiresAuth: true,
-        body: {},
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.bankTransfer.payDueAccount(id), {
+      requiresAuth: true,
+      body: {},
+    });
   },
   getBankTransferBeneficiaries(params?: { search?: string; limit?: number }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.bankTransfer.beneficiaries,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.bankTransfer.beneficiaries, {
+      requiresAuth: true,
+      params,
+    });
   },
   createBankTransferBeneficiary(payload: Record<string, any>) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.bankTransfer.beneficiaries,
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.bankTransfer.beneficiaries, {
+      requiresAuth: true,
+      body: payload,
+    });
   },
   deleteBankTransferBeneficiary(id: string | number) {
-    return backendDelete<Record<string, any>>(
-      UI_ROUTES.bankTransfer.beneficiaryDetails(id),
-      { requiresAuth: true },
-    );
+    return backendDelete<Record<string, any>>(UI_ROUTES.bankTransfer.beneficiaryDetails(id), { requiresAuth: true });
   },
   getGiftCardHistory(params?: { page?: number; limit?: number; status?: string; search?: string }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.giftCard.history,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.giftCard.history, {
+      requiresAuth: true,
+      params,
+    });
   },
   getSupportTickets() {
     return get<{ tickets: any[]; pagination?: any }>(UI_ROUTES.tickets.list, undefined, apiV2);
@@ -1724,10 +1491,7 @@ export const userService = {
             options.onProgress(0);
             return;
           }
-          const percent = Math.max(
-            0,
-            Math.min(100, Math.round((event.loaded * 100) / event.total)),
-          );
+          const percent = Math.max(0, Math.min(100, Math.round((event.loaded * 100) / event.total)));
           options.onProgress(percent);
         },
         signal: options?.signal,
@@ -1753,10 +1517,7 @@ export const userService = {
       }),
     );
   },
-  getVirtualCardDetails(
-    id: string | number,
-    params?: { sync?: boolean; sync_transactions?: boolean },
-  ) {
+  getVirtualCardDetails(id: string | number, params?: { sync?: boolean; sync_transactions?: boolean }) {
     return backendGet<Record<string, any>>(
       UI_ROUTES.virtualCard.view(id),
       {
@@ -1767,13 +1528,10 @@ export const userService = {
     );
   },
   getVirtualCardConfidential(id: string | number, payload: { pin: string }) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.confidential(id),
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.confidential(id), {
+      requiresAuth: true,
+      body: payload,
+    });
   },
   getVirtualCardTransactions(params?: {
     card_id?: string;
@@ -1795,10 +1553,7 @@ export const userService = {
       },
       (payload) => ({
         transactions: Array.isArray(payload?.transactions) ? payload.transactions : [],
-        pagination:
-          payload?.pagination && typeof payload.pagination === 'object'
-            ? payload.pagination
-            : undefined,
+        pagination: payload?.pagination && typeof payload.pagination === 'object' ? payload.pagination : undefined,
       }),
     );
   },
@@ -1838,129 +1593,75 @@ export const userService = {
     );
   },
   createVirtualCard(payload: Record<string, any>) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.store,
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.store, {
+      requiresAuth: true,
+      body: payload,
+    });
   },
-  addVirtualCardFund(
-    id: string | number,
-    payload: Record<string, any>,
-    idempotencyKey?: string,
-  ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.addFund(id),
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+  addVirtualCardFund(id: string | number, payload: Record<string, any>, idempotencyKey?: string) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.addFund(id), {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
-  withdrawVirtualCardFund(
-    id: string | number,
-    payload: Record<string, any>,
-    idempotencyKey?: string,
-  ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.withdraw(id),
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+  withdrawVirtualCardFund(id: string | number, payload: Record<string, any>, idempotencyKey?: string) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.withdraw(id), {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
-  upgradeVirtualCardLimit(
-    id: string | number,
-    payload: { pin: string },
-    idempotencyKey?: string,
-  ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.upgradeLimit(id),
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-      },
-    );
+  upgradeVirtualCardLimit(id: string | number, payload: { pin: string }, idempotencyKey?: string) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.upgradeLimit(id), {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
   },
-  refreshVirtualCard(
-    id: string | number,
-    payload?: { sync_transactions?: boolean },
-  ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.refresh(id),
-      {
-        requiresAuth: true,
-        body: payload ?? {},
-      },
-    );
+  refreshVirtualCard(id: string | number, payload?: { sync_transactions?: boolean }) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.refresh(id), {
+      requiresAuth: true,
+      body: payload ?? {},
+    });
   },
   updateVirtualCardControls(
     id: string | number,
     payload: { freeze?: boolean; online_enabled?: boolean; atm_enabled?: boolean },
   ) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.controls(id),
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.controls(id), {
+      requiresAuth: true,
+      body: payload,
+    });
   },
   cancelVirtualCard(id: string | number) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.virtualCard.cancel(id),
-      {
-        requiresAuth: true,
-        body: {},
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.cancel(id), {
+      requiresAuth: true,
+      body: {},
+    });
   },
   getGiftCardCatalog(params?: { country_code?: string; search?: string; limit?: number; currency?: string }) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.giftCard.create,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.giftCard.create, {
+      requiresAuth: true,
+      params,
+    });
   },
   getGiftCardPreview(params: Record<string, any>) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.giftCard.preview,
-      {
-        requiresAuth: true,
-        params,
-      },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.giftCard.preview, {
+      requiresAuth: true,
+      params,
+    });
   },
-  purchaseGiftCard(
-    id: string | number,
-    payload: Record<string, any>,
-    idempotencyKey?: string,
-  ) {
-    const key =
-      idempotencyKey ??
-      `gift-card:${String(id)}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.giftCard.purchase(id),
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: { 'Idempotency-Key': key },
-      },
-    );
+  purchaseGiftCard(id: string | number, payload: Record<string, any>, idempotencyKey?: string) {
+    const key = idempotencyKey ?? `gift-card:${String(id)}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    return backendPost<Record<string, any>>(UI_ROUTES.giftCard.purchase(id), {
+      requiresAuth: true,
+      body: payload,
+      headers: { 'Idempotency-Key': key },
+    });
   },
   getGiftCardDetails(id: string | number) {
-    return backendGet<Record<string, any>>(
-      UI_ROUTES.giftCard.details(id),
-      { requiresAuth: true },
-    );
+    return backendGet<Record<string, any>>(UI_ROUTES.giftCard.details(id), { requiresAuth: true });
   },
   getInvestmentPlans() {
     return backendGet<Record<string, any>>(UI_ROUTES.investment.plan, { requiresAuth: true });
@@ -1969,26 +1670,18 @@ export const userService = {
     return backendGet<Record<string, any>>(UI_ROUTES.investment.overview, { requiresAuth: true });
   },
   getInvestmentPreview(payload: Record<string, any>) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.investment.preview,
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.investment.preview, {
+      requiresAuth: true,
+      body: payload,
+    });
   },
   createInvestment(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `investment:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.investment.store,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: { 'Idempotency-Key': key },
-      },
-    );
+    const key = idempotencyKey ?? `investment:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    return backendPost<Record<string, any>>(UI_ROUTES.investment.store, {
+      requiresAuth: true,
+      body: payload,
+      headers: { 'Idempotency-Key': key },
+    });
   },
   getInvestmentHistory() {
     return backendGet<Record<string, any>>(UI_ROUTES.investment.history, { requiresAuth: true });
@@ -1997,51 +1690,34 @@ export const userService = {
     return backendGet<Record<string, any>>(UI_ROUTES.investment.details(id), { requiresAuth: true });
   },
   getInvestmentRedeemPreview(payload: Record<string, any>) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.investment.redeemPreview,
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.investment.redeemPreview, {
+      requiresAuth: true,
+      body: payload,
+    });
   },
   redeemInvestment(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `investment:redeem:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.investment.redeem,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: { 'Idempotency-Key': key },
-      },
-    );
+    const key = idempotencyKey ?? `investment:redeem:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    return backendPost<Record<string, any>>(UI_ROUTES.investment.redeem, {
+      requiresAuth: true,
+      body: payload,
+      headers: { 'Idempotency-Key': key },
+    });
   },
   getInvestmentCancelPreview(payload: Record<string, any>) {
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.investment.cancelPreview,
-      {
-        requiresAuth: true,
-        body: payload,
-      },
-    );
+    return backendPost<Record<string, any>>(UI_ROUTES.investment.cancelPreview, {
+      requiresAuth: true,
+      body: payload,
+    });
   },
   cancelInvestment(payload: Record<string, any>, idempotencyKey?: string) {
-    const key =
-      idempotencyKey ??
-      `investment:cancel:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    return backendPost<Record<string, any>>(
-      UI_ROUTES.investment.cancel,
-      {
-        requiresAuth: true,
-        body: payload,
-        headers: { 'Idempotency-Key': key },
-      },
-    );
+    const key = idempotencyKey ?? `investment:cancel:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    return backendPost<Record<string, any>>(UI_ROUTES.investment.cancel, {
+      requiresAuth: true,
+      body: payload,
+      headers: { 'Idempotency-Key': key },
+    });
   },
   logout() {
     return post<Record<string, any>>(UI_ROUTES.v2Auth.logout, undefined, apiV2);
   },
 };
-

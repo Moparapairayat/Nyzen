@@ -34,7 +34,25 @@ type CardTransaction = {
   icon: string;
   status?: string;
   note?: string;
+  /** Why the card said no, when it did. */
+  declineReason?: string;
 };
+
+const isDeclined = (status?: string) => /declin|fail|reject|error|revers/i.test(String(status ?? ''));
+
+/** Plain words for the reasons a card payment is refused. */
+function declineWords(reason?: string) {
+  const text = String(reason ?? '').toLowerCase();
+  if (!text) return 'The card did not approve this payment.';
+  if (/insufficient|balance|fund/.test(text)) return 'Not enough money on the card.';
+  if (/frozen|freeze|block|locked/.test(text)) return 'The card was frozen at the time.';
+  if (/limit/.test(text)) return 'It went over a card limit.';
+  if (/cvv|expir|invalid card|incorrect/.test(text)) return 'The card details entered were wrong.';
+  if (/merchant|mcc|not allowed|restricted/.test(text)) return 'This kind of shop is not allowed on the card.';
+  return String(reason)
+    .replace(/[_-]+/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase());
+}
 
 type DirectionFilter = 'all' | 'debit' | 'credit';
 type DateFilter = 'all' | 'this' | 'last';
@@ -148,6 +166,10 @@ export function CardTransactionHistoryScreen() {
             icon: getTransactionIcon(String(row?.type ?? 'transaction'), merchant),
             status: row?.status ? String(row.status) : undefined,
             note: row?.note ? String(row.note) : undefined,
+            declineReason:
+              String(
+                row?.decline_reason ?? row?.failure_reason ?? row?.reason ?? row?.meta?.decline_reason ?? '',
+              ).trim() || undefined,
           };
         });
         const pagination = response?.pagination ?? {};
@@ -333,6 +355,18 @@ export function CardTransactionHistoryScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={200}
+        onScroll={(event) => {
+          const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+          if (
+            layoutMeasurement.height + contentOffset.y >= contentSize.height - 480 &&
+            page < totalPages &&
+            !isLoadingMore &&
+            !isLoading
+          ) {
+            void loadTransactions(page + 1, true);
+          }
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -508,6 +542,30 @@ export function CardTransactionHistoryScreen() {
                       })
                     }
                   />
+                  {item.type === 'debit' && isDeclined(item.status) ? (
+                    <View style={styles.declined}>
+                      <AppIcon name="alertCircle" size={14} color={colors.danger} weight="fill" />
+                      <Text style={styles.declinedText} numberOfLines={2}>
+                        {declineWords(item.declineReason)}
+                      </Text>
+                      {!item.declineReason || /insufficient|balance|fund/i.test(item.declineReason) ? (
+                        item.cardId || selectedCardId ? (
+                          <Pressable
+                            style={({ pressed }) => [styles.topUp, pressed && { opacity: 0.8 }]}
+                            onPress={() =>
+                              navigation.navigate('SingleCardsScreen', {
+                                cardId: item.cardId || selectedCardId,
+                                action: 'fund',
+                              })
+                            }
+                            accessibilityRole="button"
+                          >
+                            <Text style={styles.topUpText}>Top up card</Text>
+                          </Pressable>
+                        ) : null
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
               ))}
             </View>
@@ -537,6 +595,35 @@ type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
+    declined: {
+      marginBottom: spacing.s + 2,
+      marginLeft: 44 + spacing.s + 4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: spacing.s + 2,
+      paddingVertical: 7,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
+    },
+    declinedText: {
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 16,
+      fontFamily: fonts.regular,
+      color: colors.danger,
+    },
+    topUp: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: radius.max,
+      backgroundColor: colors.primary,
+    },
+    topUpText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
     safe: {
       flex: 1,
       backgroundColor: colors.background,

@@ -1,23 +1,47 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { AppIcon, AppIconName } from '../../../components/ui/AppIcon';
 import { fonts, radius, spacing } from '../../../components/ui';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useTheme } from '../../../hooks/useTheme';
 import {
   CurrencyCode,
-  applyCurrency,
   formatCurrencyAmount,
   getCurrencySnapshot,
   subscribeCurrency,
 } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
 import { useTabBarSpace } from '../dashboard/tabBarSpace';
+import { useBalancesHidden } from '../../../services/balancePrivacy';
+import { haptics } from '../../../services/haptics';
+import {
+  type HistoryTransaction,
+  buildTransactionRouteParams,
+  mapHistoryTransaction,
+} from '../transactions/TransactionHistoryScreen';
+import { TransactionRow } from '../transactions/TransactionRow';
+import { AccountCards } from './AccountCards';
+import { type AccountDetailsState, accountDetailsState } from './accountKit';
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
+
+const DETAIL_BADGES: Partial<
+  Record<AccountDetailsState, { label: string; icon: AppIconName; tone: 'ok' | 'wait' | 'bad' }>
+> = {
+  ready: { label: 'Ready', icon: 'checkCircle', tone: 'ok' },
+  requested: { label: 'Requested', icon: 'clock', tone: 'wait' },
+  review: { label: 'In review', icon: 'clock', tone: 'wait' },
+  declined: { label: 'Declined', icon: 'alertCircle', tone: 'bad' },
+};
+
+const detailTone = (colors: ThemeColors, isDark: boolean, tone: 'ok' | 'wait' | 'bad') =>
+  tone === 'ok'
+    ? { bg: colors.primarySoft, fg: colors.primary }
+    : tone === 'wait'
+      ? { bg: isDark ? 'rgba(251,191,36,0.16)' : '#FEF3C7', fg: isDark ? colors.warning : '#B45309' }
+      : { bg: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC', fg: colors.danger };
 
 type CurrencyBalance = {
   code: CurrencyCode;
@@ -27,13 +51,6 @@ type CurrencyBalance = {
 };
 
 const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
-
-const CURRENCY_NAMES: Record<string, string> = {
-  USD: 'US Dollar',
-  EUR: 'Euro',
-  GBP: 'British Pound',
-  BDT: 'Bangladeshi Taka',
-};
 
 /** Flag emoji for an ISO country code ("US") — regional indicator letters. */
 function flagEmoji(countryCode?: string): string {
@@ -55,7 +72,7 @@ export function AccountsTabScreen() {
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const sessionUserId = String(session?.user?.id ?? 'guest');
   const activeCurrency = useSyncExternalStore(subscribeCurrency, getCurrencySnapshot, getCurrencySnapshot);
-  const [showBalance, setShowBalance] = useState(true);
+  const [hidden, setHidden] = useBalancesHidden();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const summaryQuery = useQuery({
@@ -80,17 +97,44 @@ export function AccountsTabScreen() {
     balances.find((item) => item.code === activeCurrency)?.balance ??
     (Number(summary?.wallet?.available_balance ?? 0) || 0);
   const totalBalance = Number(summary?.total_balance ?? activeBalance) || 0;
-  const heldCount = balances.filter((item) => item.balance > 0).length;
 
   const user = session?.user;
   const username = String(user?.username ?? '')
     .trim()
     .replace(/^@+/, '');
 
+  // The last few movements, so the tab answers "what happened lately" without another tap.
+  const recentQuery = useQuery({
+    queryKey: ['wallet-transactions-history', { page: 1, limit: 3, display_currency: activeCurrency, recent: true }],
+    queryFn: () => userService.getWalletTransactions({ page: 1, limit: 3, display_currency: activeCurrency }),
+  });
+  const recent: HistoryTransaction[] = (
+    Array.isArray(recentQuery.data?.transactions) ? recentQuery.data.transactions : []
+  )
+    .slice(0, 3)
+    .map(mapHistoryTransaction);
+
+  // Where each currency's account details stand, shared with the details screen's cache.
+  const detailCodes = ['USD', 'EUR', 'GBP'];
+  const detailQueries = useQueries({
+    queries: detailCodes.map((code) => ({
+      queryKey: ['account-details', code],
+      queryFn: () => userService.getAccountDetails(code),
+      retry: false,
+      staleTime: 60_000,
+    })),
+  });
+  const detailStates = detailCodes.map((code, index) => ({
+    code,
+    state: accountDetailsState(code, detailQueries[index]?.data),
+  }));
+  const readyCount = detailStates.filter((item) => item.state === 'ready').length;
+  const waitingCount = detailStates.filter((item) => item.state === 'requested' || item.state === 'review').length;
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await summaryQuery.refetch();
+      await Promise.all([summaryQuery.refetch(), recentQuery.refetch()]);
     } finally {
       setIsRefreshing(false);
     }
@@ -135,13 +179,6 @@ export function AccountsTabScreen() {
       screen: 'StatementScreen',
     },
     {
-      key: 'receive',
-      title: 'Receive money',
-      subtitle: 'Your ZenTag and QR code',
-      icon: 'qr',
-      screen: 'MyQrCodeScreen',
-    },
-    {
       key: 'banks',
       title: 'Bank accounts',
       subtitle: 'Accounts you opened with NyZen',
@@ -167,54 +204,25 @@ export function AccountsTabScreen() {
         <Text style={styles.title}>Accounts</Text>
         <Text style={styles.subtitle}>Your money, in every currency</Text>
 
-        <LinearGradient
-          colors={['#062B27', '#00695D', '#14A58E']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.accountCard}
-        >
-          <View style={styles.accountTop}>
-            <View style={styles.currencyTag}>
-              <Text style={styles.currencyTagFlag}>{flagForCurrency(activeCurrency)}</Text>
-              <Text style={styles.currencyTagText}>{CURRENCY_NAMES[activeCurrency] ?? activeCurrency}</Text>
-            </View>
-            <View style={styles.mainPill}>
-              <Text style={styles.mainPillText}>{activeCurrency} account</Text>
-            </View>
-          </View>
-
-          <Text style={styles.accountLabel}>Your balance</Text>
-          <View style={styles.accountBalanceRow}>
-            {summaryQuery.isLoading ? (
-              <View style={styles.balanceSkeleton} />
-            ) : (
-              <Text style={styles.accountBalance} numberOfLines={1} adjustsFontSizeToFit>
-                {showBalance ? formatCurrencyAmount(activeBalance, activeCurrency) : '••••••••'}
-              </Text>
-            )}
-            <Pressable
-              onPress={() => setShowBalance((prev) => !prev)}
-              accessibilityRole="button"
-              accessibilityLabel={showBalance ? 'Hide balance' : 'Show balance'}
-              hitSlop={10}
-            >
-              <AppIcon name={showBalance ? 'eye' : 'eyeOff'} size={22} color={colors.white} weight="regular" />
-            </Pressable>
-          </View>
-
-          <View style={styles.accountFooter}>
-            <View>
-              <Text style={styles.footerLabel}>ZenTag</Text>
-              <Text style={styles.footerValue}>{username ? `@${username}` : '—'}</Text>
-            </View>
-            <View style={styles.footerRight}>
-              <Text style={styles.footerLabel}>All currencies</Text>
-              <Text style={styles.footerValue}>
-                {showBalance ? `≈ ${formatCurrencyAmount(totalBalance, activeCurrency)}` : '••••'}
-              </Text>
-            </View>
-          </View>
-        </LinearGradient>
+        <AccountCards
+          balances={balances.map((item) => {
+            const row = rowFor(item.code);
+            const hint = String(row?.account_number ?? row?.wallet_number ?? '').replace(/\s+/g, '');
+            return {
+              code: item.code,
+              balance: item.balance,
+              valueInMain: item.code === activeCurrency ? item.balance : item.valueInActive,
+              accountHint: hint.length >= 4 ? hint.slice(-4) : undefined,
+            };
+          })}
+          mainCurrency={activeCurrency}
+          total={totalBalance}
+          hidden={hidden}
+          onToggleHidden={() => setHidden(!hidden)}
+          zenTag={username ? `@${username}` : undefined}
+          loading={summaryQuery.isLoading}
+          onOpen={(code) => navigation.navigate('CurrencyBalanceScreen', { code })}
+        />
 
         <View style={styles.actionsRow}>
           {accountActions.map((action) => (
@@ -235,65 +243,88 @@ export function AccountsTabScreen() {
           ))}
         </View>
 
-        <Text style={styles.sectionTitle}>Your balances</Text>
-        <Text style={styles.sectionHint}>
-          {heldCount > 1
-            ? `You hold ${heldCount} currencies. Tap one to use it across the app.`
-            : 'Each currency is its own balance. Convert to start holding another.'}
-        </Text>
-        <View style={styles.listCard}>
-          {balances.map((item, index) => {
-            const selected = item.code === activeCurrency;
-            return (
-              <Pressable
-                key={item.code}
-                style={({ pressed }) => [
-                  styles.currencyRow,
-                  index > 0 && styles.rowDivider,
-                  pressed && styles.pressedRow,
-                ]}
-                onPress={() => {
-                  if (!selected) void applyCurrency(item.code);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`${CURRENCY_NAMES[item.code]}, ${formatCurrencyAmount(item.balance, item.code)}`}
-              >
-                <View style={styles.flagCircle}>
-                  <Text style={styles.flagText}>{flagForCurrency(item.code)}</Text>
-                </View>
-                <View style={styles.currencyText}>
-                  <Text style={styles.currencyName}>{CURRENCY_NAMES[item.code] ?? item.code}</Text>
-                  <Text style={styles.currencyRate}>
-                    {item.balance <= 0
-                      ? 'No balance yet'
-                      : selected || !showBalance
-                        ? item.code
-                        : `≈ ${formatCurrencyAmount(item.valueInActive, activeCurrency)}`}
-                  </Text>
-                </View>
-                <Text style={styles.currencyAmount}>
-                  {showBalance ? formatCurrencyAmount(item.balance, item.code) : '••••'}
-                </Text>
-                {selected ? <AppIcon name="checkCircle" size={18} color={colors.primary} weight="fill" /> : null}
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={styles.soonCard}>
+        <Pressable
+          style={({ pressed }) => [styles.soonCard, pressed && styles.pressed]}
+          onPress={() =>
+            navigation.navigate('AccountDetailsScreen', {
+              code: ['USD', 'EUR', 'GBP'].includes(activeCurrency) ? activeCurrency : 'USD',
+            })
+          }
+          accessibilityRole="button"
+        >
           <View style={styles.soonIcon}>
-            <AppIcon name="remittance" size={26} color={colors.primary} />
+            <AppIcon name="bankAccount" size={26} color={colors.primary} />
           </View>
           <View style={styles.soonText}>
-            <View style={styles.soonPill}>
-              <Text style={styles.soonPillText}>Coming soon</Text>
-            </View>
             <Text style={styles.soonTitle}>Account details to get paid</Text>
             <Text style={styles.soonSubtitle}>
-              Your own USD, EUR and GBP account details, so employers and clients abroad can pay you directly.
+              {readyCount
+                ? 'Tap a currency to see, copy or share your details.'
+                : waitingCount
+                  ? "Your request is being reviewed. We'll notify you when your details are ready."
+                  : 'Your own USD, EUR and GBP details, so employers and clients abroad can pay you by bank transfer.'}
             </Text>
+            <View style={styles.detailFlags}>
+              {detailStates.map(({ code, state }) => {
+                const badge = DETAIL_BADGES[state];
+                const tone = badge ? detailTone(colors, isDark, badge.tone) : null;
+                return (
+                  <Pressable
+                    key={code}
+                    style={[styles.detailFlag, tone && { backgroundColor: tone.bg }]}
+                    onPress={() => navigation.navigate('AccountDetailsScreen', { code })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${code} account details${badge ? `, ${badge.label}` : ''}`}
+                    hitSlop={4}
+                  >
+                    <Text style={styles.detailFlagEmoji}>{flagForCurrency(code)}</Text>
+                    <Text style={[styles.detailFlagText, tone && { color: tone.fg }]}>{code}</Text>
+                    {badge && tone ? (
+                      <>
+                        <AppIcon name={badge.icon} size={11} color={tone.fg} weight="fill" />
+                        <Text style={[styles.detailFlagState, { color: tone.fg }]}>{badge.label}</Text>
+                      </>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
+          <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+        </Pressable>
+
+        <View style={styles.recentHead}>
+          <Text style={[styles.sectionTitle, styles.recentTitle]}>Recent activity</Text>
+          {recent.length ? (
+            <Pressable
+              onPress={() => navigation.navigate('TransactionHistoryScreen')}
+              hitSlop={8}
+              accessibilityRole="button"
+            >
+              <Text style={styles.seeAll}>See all</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={[styles.listCard, styles.recentCard]}>
+          {recentQuery.isLoading ? (
+            <View style={styles.recentEmpty}>
+              <Text style={styles.manageSubtitle}>Loading…</Text>
+            </View>
+          ) : recent.length === 0 ? (
+            <View style={styles.recentEmpty}>
+              <Text style={styles.manageSubtitle}>Money you add, send or spend will show up here.</Text>
+            </View>
+          ) : (
+            recent.map((item, index) => (
+              <View key={`${item.reference}-${item.id}`}>
+                {index > 0 ? <View style={styles.recentDivider} /> : null}
+                <TransactionRow
+                  tx={item}
+                  onPress={() => navigation.navigate(item.detailScreen, buildTransactionRouteParams(item))}
+                />
+              </View>
+            ))
+          )}
         </View>
 
         <Text style={styles.sectionTitle}>Manage</Text>
@@ -525,8 +556,61 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontFamily: fonts.bold,
       color: colors.text,
     },
+    detailFlags: {
+      marginTop: spacing.s + 2,
+      flexDirection: 'row',
+      gap: spacing.s,
+    },
+    detailFlag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: radius.max,
+      backgroundColor: colors.surface,
+    },
+    detailFlagEmoji: {
+      fontSize: 13,
+    },
+    detailFlagText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    detailFlagState: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+    },
+    recentHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: spacing.l,
+    },
+    recentTitle: {
+      marginTop: 0,
+    },
+    seeAll: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    recentCard: {
+      paddingVertical: spacing.xs,
+    },
+    recentDivider: {
+      height: 1,
+      marginLeft: 44 + spacing.s + 4,
+      backgroundColor: colors.borderLight,
+    },
+    recentEmpty: {
+      paddingVertical: spacing.m,
+      alignItems: 'center',
+    },
     soonCard: {
       marginTop: spacing.m + 4,
+      alignItems: 'center',
       flexDirection: 'row',
       gap: spacing.m - 4,
       padding: spacing.m,

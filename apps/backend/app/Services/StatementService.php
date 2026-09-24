@@ -201,6 +201,75 @@ class StatementService
     /**
      * @return array<string, int>
      */
+    /**
+     * Tells everyone who used their wallet last month that the month's statement is ready,
+     * with a tap that opens it in the app. Each person hears once per month.
+     *
+     * @return array{processed:int,notified:int,skipped:int}
+     */
+    public function notifyStatementsReady(int $limit = 2000): array
+    {
+        $targetMonth = now()->subMonthNoOverflow()->startOfMonth();
+        $periodKey = $targetMonth->format('Y-m');
+        $monthName = $targetMonth->format('F');
+
+        $userIds = Transaction::query()
+            ->whereBetween('created_at', [$targetMonth, $targetMonth->copy()->endOfMonth()])
+            ->distinct()
+            ->limit(max($limit, 1))
+            ->pluck('user_id');
+
+        $stats = ['processed' => 0, 'notified' => 0, 'skipped' => 0];
+
+        User::query()
+            ->whereIn('id', $userIds)
+            ->chunkById(200, function ($users) use (&$stats, $periodKey, $monthName, $targetMonth): void {
+                foreach ($users as $user) {
+                    $stats['processed']++;
+                    if (! Cache::add(sprintf('statement-ready:%d:%s', $user->id, $periodKey), true, now()->addDays(40))) {
+                        $stats['skipped']++;
+
+                        continue;
+                    }
+
+                    $this->notifications->notify(
+                        $user,
+                        "Your {$monthName} statement is ready",
+                        'See where your money went and download it as a PDF.',
+                        $this->statementLinkMeta($targetMonth, 'statement_ready'),
+                        [
+                            'category' => 'system',
+                            'type' => 'statement_ready',
+                            'send_push' => true,
+                            'send_email' => false,
+                        ],
+                    );
+                    $stats['notified']++;
+                }
+            });
+
+        return $stats;
+    }
+
+    /**
+     * What the app needs to open a month's statement from a notification.
+     *
+     * @return array<string, mixed>
+     */
+    private function statementLinkMeta(Carbon $month, string $type): array
+    {
+        return [
+            'category' => 'system',
+            'type' => $type,
+            'period' => $month->format('Y-m'),
+            'screen' => 'StatementScreen',
+            'params' => [
+                'month' => (int) $month->month,
+                'year' => (int) $month->year,
+            ],
+        ];
+    }
+
     public function sendScheduledMonthlyStatements(int $limit = 500): array
     {
         $targetMonth = now()->subMonthNoOverflow()->startOfMonth();
@@ -273,12 +342,10 @@ class StatementService
                     $user,
                     'Monthly statement sent',
                     "{$periodLabel} was emailed to {$email}.",
-                    [
-                        'category' => 'system',
-                        'type' => 'statement_email',
+                    array_merge($this->statementLinkMeta($targetMonth, 'statement_email'), [
                         'email' => strtolower($email),
                         'period_label' => $periodLabel,
-                    ],
+                    ]),
                     [
                         'category' => 'system',
                         'type' => 'statement_email',

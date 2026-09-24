@@ -1,17 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '../../../components/ui/AppIcon';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { getApiMessage } from '../../../services/ui/helpers';
@@ -49,33 +40,41 @@ const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const ALLOWED_ATTACHMENT_MIME_TYPES = new Set(['application/pdf', 'text/plain']);
 
 function isAllowedAttachmentType(mimeType?: string | null) {
-  const normalized = String(mimeType ?? '').trim().toLowerCase();
+  const normalized = String(mimeType ?? '')
+    .trim()
+    .toLowerCase();
   if (!normalized) return false;
   if (normalized.startsWith('image/')) return true;
   return ALLOWED_ATTACHMENT_MIME_TYPES.has(normalized);
 }
 
 function isImageAttachment(item: { name?: string; content_type?: string; url?: string | null }) {
-  const mime = String(item.content_type ?? '').trim().toLowerCase();
+  const mime = String(item.content_type ?? '')
+    .trim()
+    .toLowerCase();
   if (mime.startsWith('image/')) return true;
   const source = `${item.name ?? ''} ${item.url ?? ''}`.toLowerCase();
   return /\.(png|jpe?g|webp|gif|heic|bmp)(\?|$)/.test(source);
 }
 
 function isImageFile(mimeType?: string | null, fileName?: string | null) {
-  const mime = String(mimeType ?? '').trim().toLowerCase();
+  const mime = String(mimeType ?? '')
+    .trim()
+    .toLowerCase();
   if (mime.startsWith('image/')) return true;
   return /\.(png|jpe?g|webp|gif|heic|bmp)$/i.test(String(fileName ?? '').trim());
 }
 
 export function NewTicketScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
+  // A screen can open this with the subject and message already written, e.g. about a transaction.
+  const [subject, setSubject] = useState(() => String(route.params?.subject ?? ''));
+  const [message, setMessage] = useState(() => String(route.params?.message ?? ''));
   const [priority, setPriority] = useState<Priority>('MEDIUM');
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
@@ -123,9 +122,7 @@ export function NewTicketScreen() {
 
   const updateQueueItem = useCallback(
     (id: string, patch: Partial<UploadQueueItem>) => {
-      setQueueState((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
-      );
+      setQueueState((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
     },
     [setQueueState],
   );
@@ -299,9 +296,7 @@ export function NewTicketScreen() {
     void processQueue();
   };
 
-  const hasActiveUploads = uploadQueue.some(
-    (item) => item.status === 'queued' || item.status === 'uploading',
-  );
+  const hasActiveUploads = uploadQueue.some((item) => item.status === 'queued' || item.status === 'uploading');
   const usedAttachmentSlots = attachments.length + uploadQueue.length;
 
   return (
@@ -340,9 +335,7 @@ export function NewTicketScreen() {
                   style={[styles.priorityChip, selected && styles.priorityChipActive]}
                   onPress={() => setPriority(item)}
                 >
-                  <Text style={[styles.priorityChipText, selected && styles.priorityChipTextActive]}>
-                    {item}
-                  </Text>
+                  <Text style={[styles.priorityChipText, selected && styles.priorityChipTextActive]}>{item}</Text>
                 </Pressable>
               );
             })}
@@ -353,10 +346,7 @@ export function NewTicketScreen() {
               Attachments ({usedAttachmentSlots}/{MAX_ATTACHMENT_COUNT})
             </Text>
             <Pressable
-              style={[
-                styles.attachButton,
-                usedAttachmentSlots >= MAX_ATTACHMENT_COUNT && styles.attachButtonDisabled,
-              ]}
+              style={[styles.attachButton, usedAttachmentSlots >= MAX_ATTACHMENT_COUNT && styles.attachButtonDisabled]}
               onPress={handleAddAttachment}
               disabled={usedAttachmentSlots >= MAX_ATTACHMENT_COUNT}
             >
@@ -411,7 +401,7 @@ export function NewTicketScreen() {
                       {item.status === 'uploading'
                         ? `Uploading ${item.progress}%`
                         : item.status === 'failed'
-                          ? item.error ?? 'Upload failed'
+                          ? (item.error ?? 'Upload failed')
                           : 'Waiting in queue'}
                     </Text>
                     {item.status === 'uploading' ? (
@@ -423,18 +413,13 @@ export function NewTicketScreen() {
 
                   <View style={styles.queueItemActions}>
                     {item.status === 'failed' ? (
-                      <Pressable
-                        onPress={() => handleRetryQueuedAttachment(item.id)}
-                        style={styles.queueActionButton}
-                      >
+                      <Pressable onPress={() => handleRetryQueuedAttachment(item.id)} style={styles.queueActionButton}>
                         <AppIcon ionicon="refresh-outline" size={14} color={colors.primary} />
                       </Pressable>
                     ) : null}
                     <Pressable
                       onPress={() =>
-                        item.status === 'uploading'
-                          ? cancelQueueItem(item.id)
-                          : removeQueueItem(item.id)
+                        item.status === 'uploading' ? cancelQueueItem(item.id) : removeQueueItem(item.id)
                       }
                       style={styles.queueActionButton}
                     >
@@ -465,19 +450,12 @@ export function NewTicketScreen() {
         {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
       </ScrollView>
 
-      <Modal
-        visible={Boolean(previewUri)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPreviewUri(null)}
-      >
+      <Modal visible={Boolean(previewUri)} transparent animationType="fade" onRequestClose={() => setPreviewUri(null)}>
         <View style={styles.previewBackdrop}>
           <Pressable style={styles.previewCloseButton} onPress={() => setPreviewUri(null)}>
             <AppIcon ionicon="close" size={22} color={colors.text} />
           </Pressable>
-          {previewUri ? (
-            <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="contain" />
-          ) : null}
+          {previewUri ? <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="contain" /> : null}
         </View>
       </Modal>
     </SafeAreaView>

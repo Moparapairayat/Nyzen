@@ -1,868 +1,689 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { HeaderIconButton, PageHeader, fonts, radius, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
 import { extractApiErrorMessage, extractList } from '../../../services/ui/helpers';
 import type { NotificationItem } from '../../../services/ui/types';
-import { Card, EmptyState, TopBar, fonts, radius, spacing } from '../../../components/ui';
+import { formatCurrencyAmount } from '../../../services/currencyStore';
+import { haptics } from '../../../services/haptics';
+import { linkFromMeta } from '../../../navigation/notificationLinks';
 import { useTheme } from '../../../hooks/useTheme';
+import { parseTxDate, txClock, txDayLabel } from '../transactions/TransactionRow';
+import { railLabel } from '../accounts/accountKit';
 
-type FilterKey = 'all' | 'unread' | 'transactions' | 'security' | 'offers' | 'updates';
-type NotificationCategory = 'transactions' | 'security' | 'offers' | 'updates';
+type FilterKey = 'all' | 'unread' | 'money' | 'security' | 'offers' | 'updates';
+type Group = 'money' | 'security' | 'offers' | 'updates';
+type Kind = 'in' | 'out' | 'request' | 'statement' | 'card' | 'security' | 'offer' | 'update';
 
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'all', label: 'All' },
   { key: 'unread', label: 'Unread' },
-  { key: 'transactions', label: 'Transactions' },
+  { key: 'money', label: 'Money' },
   { key: 'security', label: 'Security' },
   { key: 'offers', label: 'Offers' },
   { key: 'updates', label: 'Updates' },
 ];
 
-function getMeta(item: NotificationItem): Record<string, any> {
-  return item.meta && typeof item.meta === 'object' && !Array.isArray(item.meta) ? item.meta : {};
-}
+const metaOf = (item: NotificationItem): Record<string, any> =>
+  item.meta && typeof item.meta === 'object' && !Array.isArray(item.meta) ? item.meta : {};
 
-function getCategory(item: NotificationItem): NotificationCategory {
-  const meta = getMeta(item);
-  const explicit = String(item.category ?? meta.category ?? '')
-    .trim()
-    .toLowerCase();
-  const type = String(item.type ?? meta.type ?? '')
-    .trim()
-    .toLowerCase();
-  const text = `${item.title ?? ''} ${item.message ?? ''} ${item.details ?? ''} ${type}`.toLowerCase();
+/** What a notification is about, from its type, meta and words. */
+function kindOf(item: NotificationItem): Kind {
+  const meta = metaOf(item);
+  const type = String(item.type ?? meta.type ?? '').toLowerCase();
+  const category = String(item.category ?? meta.category ?? '').toLowerCase();
+  const text = `${item.title ?? ''} ${item.message ?? ''}`.toLowerCase();
+  const direction = String(meta.direction ?? '').toLowerCase();
 
+  if (type.startsWith('statement')) return 'statement';
+  if (type.startsWith('account_details')) return 'update';
+  if (type.startsWith('request_')) return type === 'request_paid' ? 'in' : 'request';
   if (
-    explicit === 'transactions' ||
-    /(send_money|receive_money|request_money|add_money|bill_pay|wallet|top_up|airtime|payment)/.test(
+    /(login|password|pin|security|two_factor|biometric|device|kyc|verification)/.test(type) ||
+    category === 'security'
+  )
+    return 'security';
+  if (/sign.?in|password|pin|security|new device|biometric/.test(text)) return 'security';
+  if (/(offer|reward|coupon|promo|cashback|discount)/.test(type) || ['offers', 'promo', 'marketing'].includes(category))
+    return 'offer';
+  if (meta.card_id || /card/.test(type)) return 'card';
+  if (direction === 'credit' || /(receive|received|add_money|top_up|deposit|credited|refund|redeemed)/.test(type))
+    return 'in';
+  if (
+    direction === 'debit' ||
+    /(send|bill|airtime|payment|withdraw|transfer|remittance|mfs|microfinance|donation|education|gift|loan)/.test(
       type,
     ) ||
-    /payment|pay|transfer|send|receive|cash|add money|bill|top\s?up|airtime|withdraw/.test(text)
-  ) {
-    return 'transactions';
-  }
-
-  if (
-    explicit === 'security' ||
-    /(login|password|pin|security|two_factor|two-factor|biometric|device)/.test(type) ||
-    /login|sign-in|sign in|password|pin|security|device|biometric/.test(text)
-  ) {
-    return 'security';
-  }
-
-  if (
-    explicit === 'offers' ||
-    explicit === 'promo' ||
-    explicit === 'marketing' ||
-    /(offer|reward|coupon|promo|cashback|discount)/.test(type) ||
-    /offer|reward|coupon|promo|cashback|discount/.test(text)
-  ) {
-    return 'offers';
-  }
-
-  return 'updates';
+    category === 'transactions'
+  )
+    return 'out';
+  if (/received|added to your wallet|credited/.test(text)) return 'in';
+  if (/sent|paid|payment|transfer|bill|recharge/.test(text)) return 'out';
+  return 'update';
 }
 
-function getCategoryLabel(category: NotificationCategory): string {
-  switch (category) {
-    case 'transactions':
-      return 'Transactions';
-    case 'security':
-      return 'Security';
-    case 'offers':
-      return 'Offers';
-    default:
-      return 'Updates';
-  }
+const groupOf = (kind: Kind): Group =>
+  kind === 'security'
+    ? 'security'
+    : kind === 'offer'
+      ? 'offers'
+      : kind === 'update' || kind === 'statement'
+        ? 'updates'
+        : 'money';
+
+const ICONS: Record<Kind, AppIconName> = {
+  in: 'incoming',
+  out: 'outgoing',
+  request: 'request',
+  statement: 'statement',
+  card: 'card',
+  security: 'shieldCheck',
+  offer: 'giftCard',
+  update: 'bell',
+};
+
+/** A short action shown on notifications that ask for something. */
+function actionOf(item: NotificationItem, kind: Kind): string | null {
+  const type = String(item.type ?? metaOf(item).type ?? '').toLowerCase();
+  if (type === 'request_received' && !item.read_at) return 'Review';
+  if (type === 'account_details_ready') return 'Share';
+  if (type === 'account_details_declined' && !item.read_at) return 'View';
+  if (kind === 'statement') return 'View';
+  if (kind === 'security' && !item.read_at) return 'Check';
+  return null;
 }
 
-function getCategoryIcon(category: NotificationCategory) {
-  switch (category) {
-    case 'transactions':
-      return 'swap-horizontal-outline';
-    case 'security':
-      return 'shield-checkmark-outline';
-    case 'offers':
-      return 'gift-outline';
-    default:
-      return 'notifications-outline';
-  }
-}
-
-function formatAmountChip(item: NotificationItem): string | null {
-  const meta = getMeta(item);
-  const rawAmount = meta.amount ?? meta.net_amount ?? meta.total_amount;
-  const rawCurrency = meta.currency ?? meta.balance_currency;
-  const amount = Number(rawAmount);
-  const currency = String(rawCurrency ?? '')
+function amountOf(item: NotificationItem): { amount: number; currency: string } | null {
+  const meta = metaOf(item);
+  const amount = Number(meta.amount ?? meta.net_amount ?? meta.total_amount);
+  const currency = String(meta.currency ?? meta.balance_currency ?? '')
     .trim()
     .toUpperCase();
-
-  if (!Number.isFinite(amount) || currency === '') {
-    return null;
-  }
-
-  const decimals = Number.isInteger(amount) ? 0 : 2;
-  return `${currency} ${amount.toFixed(decimals)}`;
+  return Number.isFinite(amount) && amount > 0 && currency ? { amount, currency } : null;
 }
 
-function formatReferenceChip(item: NotificationItem): string | null {
-  const meta = getMeta(item);
-  const reference = String(
-    meta.reference ?? meta.tx_ref ?? meta.provider_reference ?? meta.intent_id ?? '',
-  ).trim();
-
-  if (reference === '') {
-    return null;
-  }
-
-  if (reference.length <= 14) {
-    return `Ref ${reference}`;
-  }
-
-  return `Ref ${reference.slice(0, 6)}...${reference.slice(-4)}`;
-}
-
-function formatStatusChip(item: NotificationItem): string | null {
-  const meta = getMeta(item);
-  const status = String(meta.status ?? '')
+function statusOf(item: NotificationItem): { label: string; tone: 'ok' | 'wait' | 'bad' } | null {
+  const status = String(metaOf(item).status ?? '')
     .trim()
     .toLowerCase();
-
-  if (status === '') {
-    return null;
-  }
-
-  switch (status) {
-    case 'success':
-      return 'Success';
-    case 'approved':
-      return 'Approved';
-    case 'pending':
-      return 'Pending';
-    case 'failed':
-      return 'Failed';
-    case 'rejected':
-      return 'Rejected';
-    case 'frozen':
-      return 'Frozen';
-    case 'in_review':
-      return 'In Review';
-    default:
-      return status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
-  }
+  if (!status) return null;
+  if (/fail|reject|declin|cancel|error|expired/.test(status))
+    return { label: status.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()), tone: 'bad' };
+  if (/pend|process|review|initiat|hold/.test(status)) return { label: 'Pending', tone: 'wait' };
+  return null;
 }
 
-function getEmptyState(filter: FilterKey): { title: string; subtitle: string } {
-  switch (filter) {
-    case 'unread':
-      return {
-        title: 'No unread notifications',
-        subtitle: "Everything important has already been reviewed.",
-      };
-    case 'transactions':
-      return {
-        title: 'No transaction alerts',
-        subtitle: 'Payments, transfers, and wallet activity will appear here.',
-      };
-    case 'security':
-      return {
-        title: 'No security alerts',
-        subtitle: 'Sign-ins, PIN updates, and protection alerts will appear here.',
-      };
-    case 'offers':
-      return {
-        title: 'No offers available',
-        subtitle: 'Promotional offers and rewards updates will appear here.',
-      };
-    default:
-      return {
-        title: 'No notifications',
-        subtitle: "You're all caught up.",
-      };
-  }
-}
-
+/** Everything the app has told you, grouped by day, each one opening what it is about. */
 export function NotificationScreen() {
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [filter, setFilter] = useState<FilterKey>('all');
+  const [error, setError] = useState<string | null>(null);
 
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['notifications', 'feed'],
-    queryFn: () =>
-      userService.getNotifications({
-        filter: 'all',
-        category: 'all',
-        limit: 120,
-      }),
+    queryFn: () => userService.getNotifications({ filter: 'all', category: 'all', limit: 120 }),
   });
 
   const notifications = useMemo(() => extractList<NotificationItem>(data, 'notifications'), [data]);
-  const backendMeta =
-    data && typeof data === 'object' && data.meta && typeof data.meta === 'object'
-      ? (data.meta as Record<string, any>)
-      : null;
+  const unread = notifications.filter((item) => !item.read_at).length;
 
-  const categoryCounts = useMemo(() => {
-    return notifications.reduce(
-      (counts, item) => {
-        counts[getCategory(item)] += 1;
-        return counts;
-      },
-      {
-        transactions: 0,
-        security: 0,
-        offers: 0,
-        updates: 0,
-      } as Record<NotificationCategory, number>,
-    );
-  }, [notifications]);
-
-  const unreadCount = Number.isFinite(Number(backendMeta?.unread))
-    ? Number(backendMeta?.unread)
-    : notifications.filter((item) => !item.read_at).length;
-
-  const totalCount = Number.isFinite(Number(backendMeta?.total))
-    ? Number(backendMeta?.total)
-    : notifications.length;
-
-  const filteredNotifications = useMemo(() => {
-    return notifications.filter((item) => {
-      if (filter === 'all') return true;
-      if (filter === 'unread') return !item.read_at;
-      return getCategory(item) === filter;
+  const kinds = useMemo(() => new Map(notifications.map((item) => [item.id, kindOf(item)])), [notifications]);
+  const counts = useMemo(() => {
+    const out: Record<FilterKey, number> = {
+      all: notifications.length,
+      unread,
+      money: 0,
+      security: 0,
+      offers: 0,
+      updates: 0,
+    };
+    notifications.forEach((item) => {
+      out[groupOf(kinds.get(item.id) ?? 'update')] += 1;
     });
-  }, [filter, notifications]);
+    return out;
+  }, [kinds, notifications, unread]);
 
-  const grouped = useMemo(() => {
-    const unread = filteredNotifications.filter((item) => !item.read_at);
-    const read = filteredNotifications.filter((item) => item.read_at);
-    return { unread, read };
-  }, [filteredNotifications]);
+  const visible = notifications.filter((item) => {
+    if (filter === 'all') return true;
+    if (filter === 'unread') return !item.read_at;
+    return groupOf(kinds.get(item.id) ?? 'update') === filter;
+  });
 
-  const markReadMutation = useMutation({
+  const days = useMemo(() => {
+    const out: Array<{ title: string; items: NotificationItem[] }> = [];
+    visible.forEach((item) => {
+      const title = item.created_at ? txDayLabel(parseTxDate(item.created_at)) : 'Earlier';
+      const last = out[out.length - 1];
+      if (last && last.title === title) last.items.push(item);
+      else out.push({ title, items: [item] });
+    });
+    return out;
+  }, [visible]);
+
+  const markRead = useMutation({
     mutationFn: (id: string | number) => userService.markNotificationRead(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    },
-    onError: (error) => {
-      Alert.alert('Update failed', extractApiErrorMessage(error, 'Could not mark notification as read.'));
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
-
-  const markAllMutation = useMutation({
+  const markAll = useMutation({
     mutationFn: () => userService.markAllNotificationsRead(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    onSuccess: () => {
+      haptics.success();
+      return queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
-    onError: (error) => {
-      Alert.alert('Update failed', extractApiErrorMessage(error, 'Could not mark all notifications as read.'));
-    },
+    onError: (failure) => setError(extractApiErrorMessage(failure, 'Could not mark them as read.')),
   });
 
-  const handleMarkRead = async (item: NotificationItem) => {
-    if (item.read_at || markReadMutation.isPending) return;
-    await markReadMutation.mutateAsync(item.id);
+  const open = (item: NotificationItem) => {
+    haptics.select();
+    const link = linkFromMeta(metaOf(item));
+    if (link) navigation.navigate(link.screen, { ...(link.params ?? {}), at: Date.now() });
+    if (!item.read_at && !markRead.isPending) markRead.mutate(item.id);
   };
 
-  const handleMarkAll = async () => {
-    if (unreadCount === 0 || markAllMutation.isPending) return;
-    Alert.alert('Mark all as read?', 'This will mark all unread notifications as read.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Mark all',
-        onPress: async () => {
-          await markAllMutation.mutateAsync();
-        },
-      },
-    ]);
+  const tones: Record<Kind, { fg: string; bg: string }> = {
+    in: { fg: colors.success, bg: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8' },
+    out: { fg: colors.text, bg: colors.surfaceAlt },
+    request: { fg: colors.primary, bg: colors.primarySoft },
+    statement: { fg: colors.primary, bg: colors.primarySoft },
+    card: { fg: isDark ? '#A5B4FC' : '#4F46E5', bg: isDark ? 'rgba(129,140,248,0.16)' : '#EEF0FF' },
+    security: { fg: isDark ? colors.warning : '#B45309', bg: isDark ? 'rgba(251,191,36,0.14)' : '#FEF3C7' },
+    offer: { fg: isDark ? '#F9A8D4' : '#BE185D', bg: isDark ? 'rgba(244,114,182,0.14)' : '#FCE7F3' },
+    update: { fg: colors.body, bg: colors.surfaceAlt },
   };
 
-  const filterCounts: Record<FilterKey, number> = useMemo(
-    () => ({
-      all: totalCount,
-      unread: unreadCount,
-      transactions: categoryCounts.transactions,
-      security: categoryCounts.security,
-      offers: categoryCounts.offers,
-      updates: categoryCounts.updates,
-    }),
-    [categoryCounts, totalCount, unreadCount],
-  );
-
-  const renderMetaPill = (
-    value: string,
-    variant: 'category' | 'status' | 'amount' | 'reference',
-    tone?: NotificationCategory,
-  ) => {
-    const toneCategory = tone ?? 'updates';
-    return (
-      <View
-        key={`${variant}-${value}`}
-        style={[
-          styles.metaPill,
-          variant === 'category' && styles.metaPillCategory,
-          variant === 'status' && styles.metaPillStatus,
-          variant === 'amount' && styles.metaPillAmount,
-          toneCategory === 'transactions' && styles.metaPillTransactions,
-          toneCategory === 'security' && styles.metaPillSecurity,
-          toneCategory === 'offers' && styles.metaPillOffers,
-        ]}
-      >
-        <Text
-          style={[
-            styles.metaPillText,
-            variant === 'category' && styles.metaPillTextStrong,
-            toneCategory === 'transactions' && styles.metaPillTextTransactions,
-            toneCategory === 'security' && styles.metaPillTextSecurity,
-            toneCategory === 'offers' && styles.metaPillTextOffers,
-          ]}
-        >
-          {value}
-        </Text>
-      </View>
-    );
-  };
-
-  const renderNotification = (item: NotificationItem, isUnread: boolean) => {
-    const category = getCategory(item);
-    const amountChip = formatAmountChip(item);
-    const referenceChip = formatReferenceChip(item);
-    const statusChip = formatStatusChip(item);
-    const timeText = item.created_at_diff ?? item.created_at ?? '';
+  const renderRow = (item: NotificationItem, index: number) => {
+    const kind = kinds.get(item.id) ?? 'update';
+    const tone = tones[kind];
+    const isUnread = !item.read_at;
+    const date = parseTxDate(item.created_at ?? undefined);
+    const when = date ? txClock(date) : (item.created_at_diff ?? '');
+    const money = amountOf(item);
+    const status = statusOf(item);
+    const action = actionOf(item, kind);
+    const linked = Boolean(linkFromMeta(metaOf(item)));
+    // A bank transfer into issued account details shows the rail it came over.
+    const rail = kind === 'in' ? railLabel(metaOf(item).rail ?? metaOf(item).payment_rail) : '';
+    const type = String(item.type ?? metaOf(item).type ?? '').toLowerCase();
+    const icon: AppIconName =
+      rail || type === 'bank_transfer_received' || type.startsWith('account_details') ? 'bankAccount' : ICONS[kind];
 
     return (
       <Pressable
         key={item.id}
-        style={[styles.notificationRow, isUnread && styles.notificationRowUnread]}
-        onPress={() => void handleMarkRead(item)}
+        style={({ pressed }) => [styles.row, index > 0 && styles.rowDivider, pressed && styles.pressed]}
+        onPress={() => open(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`${isUnread ? 'Unread. ' : ''}${item.title ?? ''}. ${item.message ?? ''}`}
       >
-        {isUnread ? <View style={styles.notificationAccent} /> : null}
-        <View style={[styles.notificationIcon, styles[`notificationIcon${capitalize(category)}` as keyof typeof styles]]}>
-          <AppIcon
-            ionicon={getCategoryIcon(category) as any}
-            size={18}
-            color={
-              category === 'transactions'
-                ? colors.primary
-                : category === 'security'
-                  ? colors.info
-                  : category === 'offers'
-                    ? colors.warning
-                    : colors.muted
-            }
-          />
+        <View style={[styles.icon, { backgroundColor: tone.bg }]}>
+          <AppIcon name={icon} size={20} color={tone.fg} weight={kind === 'security' ? 'fill' : 'regular'} />
+          {isUnread ? <View style={styles.unreadDot} /> : null}
         </View>
-        <View style={styles.notificationText}>
-          <View style={styles.notificationHeader}>
-            <Text style={styles.notificationTitle} numberOfLines={1}>
-              {item.title ?? getCategoryLabel(category)}
+        <View style={styles.body}>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, isUnread && styles.titleUnread]} numberOfLines={1}>
+              {item.title ?? 'NyZen'}
             </Text>
-            <View style={styles.notificationHeaderRight}>
-              {isUnread ? <Text style={styles.newBadge}>New</Text> : null}
-              {timeText ? (
-                <Text style={styles.notificationTime} numberOfLines={1}>
-                  {timeText}
+            <Text style={styles.time}>{when}</Text>
+          </View>
+          <Text style={[styles.message, isUnread && styles.messageUnread]} numberOfLines={2}>
+            {item.message ?? item.details ?? ''}
+          </Text>
+          {money || status || action || rail ? (
+            <View style={styles.footRow}>
+              {money ? (
+                <Text style={[styles.amount, kind === 'in' && { color: colors.success }]}>
+                  {kind === 'in' ? '+' : kind === 'out' ? '−' : ''}
+                  {formatCurrencyAmount(money.amount, money.currency as any)}
                 </Text>
               ) : null}
+              {rail ? (
+                <View style={styles.rail}>
+                  <Text style={styles.railText}>via {rail}</Text>
+                </View>
+              ) : null}
+              {status ? (
+                <View style={[styles.status, status.tone === 'bad' ? styles.statusBad : styles.statusWait]}>
+                  <Text style={[styles.statusText, { color: status.tone === 'bad' ? colors.danger : '#B45309' }]}>
+                    {status.label}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.spacer} />
+              {action ? (
+                <View style={styles.action}>
+                  <Text style={styles.actionText}>{action}</Text>
+                </View>
+              ) : linked ? (
+                <AppIcon name="chevronRight" size={14} color={colors.muted} weight="bold" />
+              ) : null}
             </View>
-          </View>
-          <Text style={styles.notificationMessage} numberOfLines={2}>
-            {item.message ?? item.details ?? 'New alert'}
-          </Text>
-          <View style={styles.notificationMeta}>
-            {renderMetaPill(getCategoryLabel(category), 'category', category)}
-            {statusChip ? renderMetaPill(statusChip, 'status', category) : null}
-            {amountChip ? renderMetaPill(amountChip, 'amount', category) : null}
-            {referenceChip ? renderMetaPill(referenceChip, 'reference', category) : null}
-          </View>
+          ) : null}
         </View>
       </Pressable>
     );
   };
 
-  const emptyState = getEmptyState(filter);
-
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
+      <PageHeader
         title="Notifications"
-        subtitle={`${unreadCount} unread`}
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
         right={
-          <Pressable style={styles.settingsButton} onPress={() => navigation.navigate('NotificationSettingsScreen')}>
-            <AppIcon ionicon="settings-outline" size={18} color={colors.text} />
-          </Pressable>
+          <HeaderIconButton
+            icon="settings"
+            label="Notification settings"
+            onPress={() => navigation.navigate('NotificationSettingsScreen')}
+          />
         }
       />
+
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={isFetching} onRefresh={refetch} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => void refetch()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
         }
       >
-        <Card style={styles.summaryCard}>
-          <View style={styles.summaryHeader}>
-            <View style={styles.summaryIcon}>
-              <AppIcon ionicon="notifications" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.summaryText}>
-              <Text style={styles.summaryTitle}>Inbox</Text>
-              <Text style={styles.summarySubtitle}>
-                Payments, security, account updates, and offers in one live feed.
-              </Text>
-            </View>
+        <View style={styles.summary}>
+          <Text style={styles.summaryText}>
+            {unread > 0 ? (
+              <>
+                <Text style={styles.summaryStrong}>{unread} unread</Text> of {notifications.length}
+              </>
+            ) : notifications.length ? (
+              "You're all caught up"
+            ) : (
+              ' '
+            )}
+          </Text>
+          {unread > 0 ? (
             <Pressable
-              style={[styles.markAllButton, unreadCount === 0 && styles.markAllButtonDisabled]}
-              onPress={() => void handleMarkAll()}
-              disabled={unreadCount === 0 || markAllMutation.isPending}
+              onPress={() => markAll.mutate()}
+              disabled={markAll.isPending}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={styles.markAll}
             >
-              <Text style={[styles.markAllText, unreadCount === 0 && styles.markAllTextDisabled]}>
-                {unreadCount > 0 ? 'Mark all' : 'All read'}
-              </Text>
+              {markAll.isPending ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <>
+                  <AppIcon name="checkDouble" size={16} color={colors.primary} />
+                  <Text style={styles.markAllText}>Mark all read</Text>
+                </>
+              )}
             </Pressable>
-          </View>
+          ) : null}
+        </View>
 
-          <View style={styles.summaryStats}>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Total</Text>
-              <Text style={styles.statValue}>{totalCount}</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Unread</Text>
-              <Text style={styles.statValue}>{unreadCount}</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Security</Text>
-              <Text style={styles.statValue}>{categoryCounts.security}</Text>
-            </View>
-          </View>
-
-          <View style={styles.summaryActions}>
-            <Pressable style={styles.actionPill} onPress={() => refetch()}>
-              <AppIcon ionicon="refresh" size={14} color={colors.primary} />
-              <Text style={styles.actionText}>Refresh</Text>
-            </Pressable>
-            <Pressable
-              style={styles.actionPill}
-              onPress={() => navigation.navigate('NotificationSettingsScreen')}
-            >
-              <AppIcon ionicon="settings-outline" size={14} color={colors.primary} />
-              <Text style={styles.actionText}>Preferences</Text>
-            </Pressable>
-          </View>
-        </Card>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
+          style={styles.filtersWrap}
+          contentContainerStyle={styles.filters}
         >
           {FILTERS.map((item) => {
-            const selected = filter === item.key;
+            const active = filter === item.key;
+            const count = counts[item.key];
+            if (item.key !== 'all' && item.key !== 'unread' && count === 0) return null;
             return (
               <Pressable
                 key={item.key}
-                style={[styles.filterPill, selected && styles.filterPillSelected]}
-                onPress={() => setFilter(item.key)}
+                style={[styles.chip, active && styles.chipOn]}
+                onPress={() => {
+                  haptics.select();
+                  setFilter(item.key);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.filterLabel, selected && styles.filterLabelSelected]}>{item.label}</Text>
-                <View style={[styles.filterCount, selected && styles.filterCountSelected]}>
-                  <Text style={[styles.filterCountText, selected && styles.filterCountTextSelected]}>
-                    {filterCounts[item.key]}
-                  </Text>
-                </View>
+                <Text style={[styles.chipText, active && styles.chipTextOn]}>{item.label}</Text>
+                {count > 0 ? (
+                  <View
+                    style={[
+                      styles.chipCount,
+                      active && styles.chipCountOn,
+                      item.key === 'unread' && styles.chipCountHot,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipCountText,
+                        active && styles.chipCountTextOn,
+                        item.key === 'unread' && styles.chipCountTextHot,
+                      ]}
+                    >
+                      {count}
+                    </Text>
+                  </View>
+                ) : null}
               </Pressable>
             );
           })}
         </ScrollView>
 
         {isLoading ? (
-          <Card>
-            <Text style={styles.loadingText}>Loading notifications...</Text>
-          </Card>
-        ) : filteredNotifications.length === 0 ? (
-          <EmptyState title={emptyState.title} subtitle={emptyState.subtitle} />
+          <View style={styles.card}>
+            {[0, 1, 2, 3].map((item) => (
+              <View key={item} style={[styles.row, item > 0 && styles.rowDivider]}>
+                <View style={[styles.icon, { backgroundColor: colors.surfaceAlt }]} />
+                <View style={styles.body}>
+                  <View style={[styles.skeleton, { width: '60%' }]} />
+                  <View style={[styles.skeleton, styles.skeletonThin, { width: '85%' }]} />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : visible.length === 0 ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIcon}>
+              <AppIcon name={filter === 'unread' ? 'checkDouble' : 'bell'} size={28} color={colors.primary} />
+            </View>
+            <Text style={styles.emptyTitle}>
+              {filter === 'unread' ? 'Nothing unread' : filter === 'all' ? 'No notifications yet' : 'Nothing here'}
+            </Text>
+            <Text style={styles.emptyBody}>
+              {filter === 'all'
+                ? 'Payments, requests, security alerts and statements will show up here.'
+                : filter === 'unread'
+                  ? "You've read everything. Nice."
+                  : 'Try All to see everything.'}
+            </Text>
+          </View>
         ) : (
-          <>
-            {grouped.unread.length > 0 ? (
-              <Card style={styles.listCard}>
-                <View style={styles.sectionHeader}>
-                  <Text style={styles.sectionTitle}>{filter === 'unread' ? 'Unread alerts' : 'Needs attention'}</Text>
-                  <View style={styles.sectionCount}>
-                    <Text style={styles.sectionCountText}>{grouped.unread.length}</Text>
-                  </View>
-                </View>
-                {grouped.unread.map((item) => renderNotification(item, true))}
-              </Card>
-            ) : null}
-
-            {grouped.read.length > 0 ? (
-              <Card style={styles.listCard}>
-                <View style={styles.sectionHeader}>
-                  <Text style={styles.sectionTitle}>{filter === 'all' ? 'Activity log' : 'Earlier results'}</Text>
-                  <Text style={styles.sectionSubtitle}>Already reviewed</Text>
-                </View>
-                {grouped.read.map((item) => renderNotification(item, false))}
-              </Card>
-            ) : null}
-          </>
+          days.map((day) => (
+            <View key={day.title}>
+              <Text style={styles.dayTitle}>{day.title}</Text>
+              <View style={styles.card}>{day.items.map(renderRow)}</View>
+            </View>
+          ))
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
+type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
-const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.xl,
     },
-    settingsButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
+    pressed: {
+      opacity: 0.7,
     },
-    summaryCard: {
-      marginBottom: spacing.m,
-    },
-    summaryHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    summaryIcon: {
-      width: 42,
-      height: 42,
-      borderRadius: 15,
-      backgroundColor: colors.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    summaryText: {
-      flex: 1,
-    },
-    summaryTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 16,
-      color: colors.text,
-    },
-    summarySubtitle: {
+    summary: {
       marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.body,
-    },
-    markAllButton: {
-      paddingHorizontal: spacing.s,
-      paddingVertical: 6,
-      borderRadius: radius.max,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.surface,
-    },
-    markAllButtonDisabled: {
-      opacity: 0.55,
-    },
-    markAllText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.primary,
-    },
-    markAllTextDisabled: {
-      color: colors.muted,
-    },
-    summaryStats: {
-      flexDirection: 'row',
-      gap: spacing.s,
-      marginTop: spacing.m,
-    },
-    statCard: {
-      flex: 1,
-      borderRadius: radius.l,
-      paddingVertical: spacing.s,
-      paddingHorizontal: spacing.s,
-      backgroundColor: colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    statLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.muted,
-    },
-    statValue: {
-      marginTop: 6,
-      fontFamily: fonts.bold,
-      fontSize: 15,
-      color: colors.text,
-    },
-    summaryActions: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    actionPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      borderRadius: radius.max,
-      paddingHorizontal: spacing.m,
-      paddingVertical: 8,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.surface,
-    },
-    actionText: {
-      fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.primary,
-    },
-    filterRow: {
-      paddingBottom: spacing.s,
-      marginBottom: spacing.m,
-    },
-    filterPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.m,
-      paddingVertical: 10,
-      borderRadius: radius.max,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.surfaceAlt,
-      marginRight: spacing.s,
-    },
-    filterPillSelected: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primarySoft,
-    },
-    filterLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    filterLabelSelected: {
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    filterCount: {
-      minWidth: 24,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      borderRadius: radius.max,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    filterCountSelected: {
-      backgroundColor: colors.white,
-    },
-    filterCountText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.text,
-    },
-    filterCountTextSelected: {
-      color: colors.primary,
-    },
-    listCard: {
-      paddingTop: spacing.m,
-    },
-    sectionHeader: {
+      minHeight: 32,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: spacing.s,
     },
-    sectionTitle: {
-      fontFamily: fonts.bold,
+    summaryText: {
       fontSize: 14,
-      color: colors.text,
-    },
-    sectionSubtitle: {
       fontFamily: fonts.regular,
-      fontSize: 11,
       color: colors.muted,
     },
-    sectionCount: {
-      paddingHorizontal: spacing.s,
-      paddingVertical: 4,
-      borderRadius: radius.max,
-      backgroundColor: colors.primarySoft,
-    },
-    sectionCountText: {
+    summaryStrong: {
       fontFamily: fonts.bold,
-      fontSize: 11,
+      color: colors.text,
+    },
+    markAll: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      minHeight: 28,
+    },
+    markAllText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
       color: colors.primary,
     },
-    notificationRow: {
-      position: 'relative',
-      flexDirection: 'row',
-      alignItems: 'flex-start',
+    error: {
+      marginTop: spacing.s,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.danger,
+    },
+    filtersWrap: {
+      marginTop: spacing.s + 4,
+      marginHorizontal: -spacing.m,
+      flexGrow: 0,
+    },
+    filters: {
       gap: spacing.s,
-      paddingVertical: spacing.s + 2,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
+      paddingHorizontal: spacing.m,
     },
-    notificationRowUnread: {
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: radius.l,
-      paddingHorizontal: spacing.s,
-      marginBottom: spacing.xs,
-      borderBottomWidth: 0,
-    },
-    notificationAccent: {
-      position: 'absolute',
-      left: 0,
-      top: 10,
-      bottom: 10,
-      width: 3,
+    chip: {
+      height: 36,
+      paddingHorizontal: spacing.m - 2,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
       borderRadius: radius.max,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    notificationIcon: {
-      width: 40,
-      height: 40,
+    chipOn: {
+      backgroundColor: colors.text,
+      borderColor: colors.text,
+    },
+    chipText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.body,
+    },
+    chipTextOn: {
+      color: colors.background,
+    },
+    chipCount: {
+      minWidth: 20,
+      height: 20,
+      paddingHorizontal: 5,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+    },
+    chipCountOn: {
+      backgroundColor: isDark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.2)',
+    },
+    chipCountHot: {
+      backgroundColor: colors.danger,
+    },
+    chipCountText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    chipCountTextOn: {
+      color: colors.background,
+    },
+    chipCountTextHot: {
+      color: colors.white,
+    },
+    dayTitle: {
+      marginTop: spacing.l,
+      marginBottom: spacing.s,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    card: {
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      overflow: 'hidden',
+    },
+    row: {
+      flexDirection: 'row',
+      gap: spacing.s + 4,
+      paddingHorizontal: spacing.s + 6,
+      paddingVertical: spacing.s + 6,
+    },
+    rowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    icon: {
+      width: 44,
+      height: 44,
       borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-      marginTop: 2,
     },
-    notificationIconTransactions: {
-      backgroundColor: colors.primarySoft,
+    unreadDot: {
+      position: 'absolute',
+      top: -2,
+      right: -2,
+      width: 12,
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: colors.primary,
+      borderWidth: 2,
+      borderColor: colors.surface,
     },
-    notificationIconSecurity: {
-      backgroundColor: `${colors.info}20`,
-    },
-    notificationIconOffers: {
-      backgroundColor: `${colors.warning}20`,
-    },
-    notificationIconUpdates: {
-      backgroundColor: colors.surface,
-    },
-    notificationText: {
+    body: {
       flex: 1,
+      minWidth: 0,
     },
-    notificationHeader: {
+    titleRow: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
+      alignItems: 'center',
       gap: spacing.s,
     },
-    notificationHeaderRight: {
-      alignItems: 'flex-end',
-      gap: spacing.xs,
-      flexShrink: 0,
-    },
-    notificationTitle: {
+    title: {
       flex: 1,
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      lineHeight: 20,
+      fontSize: 15,
+      fontFamily: fonts.regular,
       color: colors.text,
     },
-    newBadge: {
+    titleUnread: {
       fontFamily: fonts.bold,
-      fontSize: 10,
-      color: colors.primary,
-      backgroundColor: colors.primarySoft,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: radius.max,
-      overflow: 'hidden',
     },
-    notificationMessage: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
+    time: {
       fontSize: 12,
-      lineHeight: 18,
-      color: colors.body,
-    },
-    notificationTime: {
       fontFamily: fonts.regular,
-      fontSize: 11,
       color: colors.muted,
     },
-    notificationMeta: {
+    message: {
+      marginTop: 3,
+      fontSize: 13,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    messageUnread: {
+      color: colors.body,
+    },
+    footRow: {
       marginTop: spacing.s,
       flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.xs,
+      alignItems: 'center',
+      gap: spacing.s,
     },
-    metaPill: {
-      paddingHorizontal: spacing.s,
-      paddingVertical: 5,
+    amount: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    rail: {
+      paddingHorizontal: 7,
+      paddingVertical: 2,
       borderRadius: radius.max,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.surface,
-    },
-    metaPillCategory: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    metaPillStatus: {
-      backgroundColor: colors.surface,
-    },
-    metaPillAmount: {
-      backgroundColor: colors.surface,
-    },
-    metaPillTransactions: {
-      borderColor: colors.primarySoft,
       backgroundColor: colors.primarySoft,
     },
-    metaPillSecurity: {
-      borderColor: `${colors.info}24`,
-      backgroundColor: `${colors.info}16`,
-    },
-    metaPillOffers: {
-      borderColor: `${colors.warning}25`,
-      backgroundColor: `${colors.warning}14`,
-    },
-    metaPillText: {
-      fontFamily: fonts.regular,
+    railText: {
       fontSize: 11,
-      color: colors.body,
-    },
-    metaPillTextStrong: {
       fontFamily: fonts.bold,
-    },
-    metaPillTextTransactions: {
       color: colors.primary,
     },
-    metaPillTextSecurity: {
-      color: colors.info,
+    status: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: radius.max,
     },
-    metaPillTextOffers: {
-      color: colors.warning,
+    statusWait: {
+      backgroundColor: isDark ? 'rgba(251,191,36,0.16)' : '#FEF3C7',
     },
-    loadingText: {
+    statusBad: {
+      backgroundColor: isDark ? 'rgba(248,113,113,0.16)' : '#FDECEC',
+    },
+    statusText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+    },
+    spacer: {
+      flex: 1,
+    },
+    action: {
+      paddingHorizontal: 12,
+      paddingVertical: 4,
+      borderRadius: radius.max,
+      backgroundColor: colors.primary,
+    },
+    actionText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    skeleton: {
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: colors.surfaceAlt,
+    },
+    skeletonThin: {
+      marginTop: 8,
+      height: 10,
+    },
+    empty: {
+      marginTop: spacing.xl,
+      alignItems: 'center',
+      paddingHorizontal: spacing.l,
+    },
+    emptyIcon: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    emptyTitle: {
+      marginTop: spacing.m,
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    emptyBody: {
+      marginTop: 4,
+      fontSize: 13,
+      lineHeight: 19,
       fontFamily: fonts.regular,
-      color: colors.body,
+      color: colors.muted,
+      textAlign: 'center',
     },
   });

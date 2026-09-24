@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\UserNotificationSetting;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -35,6 +36,19 @@ class UserNotificationService
         }
 
         $policy = $this->channelPolicy($category, $type);
+        $topic = $this->topicFor($category, $type, $meta);
+        $channel = $this->topicChannel($settings, $topic);
+        $wantsPush = ($options['send_push'] ?? $policy['push']) === true;
+        $wantsEmail = ($options['send_email'] ?? $policy['email']) === true;
+        if ($channel !== null) {
+            // The person's own choice for this topic decides, within the global switches.
+            $wantsPush = $wantsPush && $channel['push'];
+            $wantsEmail = $channel['email'];
+        }
+        if ($wantsPush && $topic !== 'security' && $this->inQuietHours($settings)) {
+            // It still lands in the in-app list; the phone just stays quiet.
+            $wantsPush = false;
+        }
 
         $payloadMeta = array_merge($meta, [
             'category' => $category,
@@ -51,7 +65,7 @@ class UserNotificationService
             ]);
         }
 
-        if (($options['send_push'] ?? $policy['push']) === true && (bool) $settings->push_enabled) {
+        if ($wantsPush && (bool) $settings->push_enabled) {
             try {
                 $this->oneSignal->sendToUser($user, $title, $message, $payloadMeta);
             } catch (Throwable $exception) {
@@ -64,7 +78,7 @@ class UserNotificationService
         }
 
         if (
-            ($options['send_email'] ?? $policy['email']) === true
+            $wantsEmail
             && (bool) $settings->email_enabled
             && trim((string) $user->email) !== ''
         ) {
@@ -119,6 +133,83 @@ class UserNotificationService
         }
 
         return true;
+    }
+
+    /**
+     * Which of the settings topics a notification belongs to, or null for general updates.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    public function topicFor(string $category, string $type, array $meta = []): ?string
+    {
+        if ($category === 'security' || in_array($type, ['login', 'password_updated', 'pin_updated'], true)) {
+            return 'security';
+        }
+        if (str_starts_with($type, 'statement')) {
+            return 'statements';
+        }
+        if (str_starts_with($type, 'request_')) {
+            return 'requests';
+        }
+        if (str_contains($type, 'card') || isset($meta['card_id'])) {
+            return 'cards';
+        }
+        if (in_array($category, ['offers', 'marketing', 'promo'], true)) {
+            return 'offers';
+        }
+        if ($category === 'transactions') {
+            return 'money';
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{push:bool,email:bool}|null Null when the person has not chosen for this topic.
+     */
+    private function topicChannel(UserNotificationSetting $settings, ?string $topic): ?array
+    {
+        if ($topic === null) {
+            return null;
+        }
+        $preferences = is_array($settings->preferences) ? $settings->preferences : [];
+        $channel = $preferences['channels'][$topic] ?? null;
+        if (! is_array($channel)) {
+            return null;
+        }
+
+        return [
+            'push' => $topic === 'security' ? true : (bool) ($channel['push'] ?? true),
+            'email' => (bool) ($channel['email'] ?? false),
+        ];
+    }
+
+    /** True when now falls inside the person's quiet hours, in their own time zone. */
+    public function inQuietHours(UserNotificationSetting $settings, ?Carbon $at = null): bool
+    {
+        $preferences = is_array($settings->preferences) ? $settings->preferences : [];
+        $quiet = $preferences['quiet_hours'] ?? null;
+        if (! is_array($quiet) || ! ($quiet['enabled'] ?? false)) {
+            return false;
+        }
+
+        try {
+            $local = ($at ?? now())->copy()->setTimezone((string) ($quiet['tz'] ?? config('app.timezone', 'UTC')));
+        } catch (Throwable) {
+            $local = ($at ?? now())->copy();
+        }
+
+        $minutes = fn (string $value): int => ((int) substr($value, 0, 2)) * 60 + (int) substr($value, 3, 2);
+        $now = $local->hour * 60 + $local->minute;
+        $from = $minutes((string) ($quiet['from'] ?? '22:00'));
+        $to = $minutes((string) ($quiet['to'] ?? '07:00'));
+
+        if ($from === $to) {
+            return false;
+        }
+
+        // A window like 22:00–07:00 wraps past midnight.
+        return $from < $to ? ($now >= $from && $now < $to) : ($now >= $from || $now < $to);
     }
 
     /**
