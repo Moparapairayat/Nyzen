@@ -1,16 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { AppIcon } from '../../../components/ui/AppIcon';
 import { UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
-import { authService } from '../../../services/ui/auth';
 import { useAuth } from '../../../auth/AuthProvider';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
-import { canUseBiometrics, promptBiometric } from '../../../services/biometrics';
 import { launchTransactionProcessing } from '../system/transactionProcessing';
+import { PinSheet } from '../../../components/ui/PinSheet';
+import { useVaultPreference } from '../../../services/pinVault';
 
 type Recipient = {
   name: string;
@@ -27,14 +27,6 @@ type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 const KNOB = 52;
 const TRACK_PAD = 4;
-const PIN_ROWS = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-  ['bio', '0', 'back'],
-] as const;
-type PinKey = (typeof PIN_ROWS)[number][number];
-
 type SlideToConfirmProps = {
   label: string;
   disabled?: boolean;
@@ -42,7 +34,7 @@ type SlideToConfirmProps = {
   colors: ThemeColors;
 };
 
-function SlideToConfirm({ label, disabled, onComplete, colors }: SlideToConfirmProps) {
+export function SlideToConfirm({ label, disabled, onComplete, colors }: SlideToConfirmProps) {
   const [trackWidth, setTrackWidth] = useState(0);
   const knobX = useRef(new Animated.Value(0)).current;
   const maxTranslate = Math.max(trackWidth - KNOB - TRACK_PAD * 2, 0);
@@ -125,7 +117,13 @@ function SlideToConfirm({ label, disabled, onComplete, colors }: SlideToConfirmP
           {label}
         </Text>
         <AppIcon name="chevronRight" size={14} color={colors.primary} weight="bold" style={{ opacity: 0.35 }} />
-        <AppIcon name="chevronRight" size={14} color={colors.primary} weight="bold" style={{ opacity: 0.6, marginLeft: -8 }} />
+        <AppIcon
+          name="chevronRight"
+          size={14}
+          color={colors.primary}
+          weight="bold"
+          style={{ opacity: 0.6, marginLeft: -8 }}
+        />
       </AnimatedView>
       <AnimatedView
         style={[slideStyles.knob, { backgroundColor: colors.primary, transform: [{ translateX: knobX }] }]}
@@ -161,9 +159,15 @@ export function SendMoneyReviewScreen() {
   const requiresSafetyConfirmation = Boolean(safety?.requires_confirmation);
 
   const activeCurrency = getActiveCurrency();
-  const quoteCurrency = String(quote.currency ?? activeCurrency).trim().toUpperCase() || activeCurrency;
+  const quoteCurrency =
+    String(quote.currency ?? activeCurrency)
+      .trim()
+      .toUpperCase() || activeCurrency;
   const quoteCurrencyCode = quoteCurrency as any;
-  const receiverCurrency = String(quote.receiver_currency ?? quoteCurrency).trim().toUpperCase() || quoteCurrency;
+  const receiverCurrency =
+    String(quote.receiver_currency ?? quoteCurrency)
+      .trim()
+      .toUpperCase() || quoteCurrency;
   const fxLabel = String(quote.fx_rate_label ?? '').trim();
   const showFx = receiverCurrency !== quoteCurrency || (fxLabel !== '' && !/^1 (\w+) = 1 \1$/.test(fxLabel));
 
@@ -180,43 +184,17 @@ export function SendMoneyReviewScreen() {
   const formattedAmount = formatCurrencyAmount(amount, quoteCurrencyCode);
   const recipientFirstName = recipient.name.trim().split(/\s+/)[0] || recipient.name;
 
-  const [pin, setPin] = useState('');
-  const [pinPolicy, setPinPolicy] = useState({ minLength: 6, maxLength: 6 });
   const [pinError, setPinError] = useState<string | null>(null);
   const [safetyConfirmed, setSafetyConfirmed] = useState(!requiresSafetyConfirmation);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [showAuthSheet, setShowAuthSheet] = useState(false);
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
-  const [biometricBusy, setBiometricBusy] = useState(false);
+  const vaultPreference = useVaultPreference();
 
   const sendMoneyIdempotencyKeyRef = useRef(`sm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
-  useEffect(() => {
-    let mounted = true;
-    void canUseBiometrics()
-      .then((available) => {
-        if (mounted) setBiometricAvailable(available);
-      })
-      .catch(() => undefined);
-    authService
-      .getPinPolicy()
-      .then((response) => {
-        if (!mounted) return;
-        const minLength = Number(response.data?.min_length ?? 6);
-        const maxLength = Number(response.data?.max_length ?? minLength);
-        if (Number.isFinite(minLength) && Number.isFinite(maxLength)) {
-          setPinPolicy({ minLength, maxLength: Math.max(minLength, maxLength) });
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const startTransferProcessing = (authMethod: 'pin' | 'biometric', pinValue: string) => {
+  const startTransferProcessing = (pinValue: string) => {
     setShowAuthSheet(false);
     setIsSubmitting(false);
 
@@ -238,11 +216,10 @@ export function SendMoneyReviewScreen() {
           {
             recipient: recipientIdentifier,
             amount: Number(amount),
-            pin: authMethod === 'pin' ? pinValue.trim() : '',
+            pin: pinValue.trim(),
             note: note || undefined,
             currency: quoteCurrency,
             safety_confirmed: safetyConfirmed,
-            biometric_confirmed: authMethod === 'biometric',
           },
           idempotencyKey,
         );
@@ -281,7 +258,7 @@ export function SendMoneyReviewScreen() {
     });
   };
 
-  const submitTransfer = (authMethod: 'pin' | 'biometric', pinValue = pin) => {
+  const submitTransfer = (pinValue: string) => {
     if (!recipientIdentifier) {
       setSubmitError('Recipient is required.');
       setShowAuthSheet(false);
@@ -297,29 +274,11 @@ export function SendMoneyReviewScreen() {
       setShowAuthSheet(false);
       return;
     }
-    if (authMethod === 'pin' && pinValue.trim().length < pinPolicy.minLength) {
-      setPinError(`Enter your ${pinPolicy.minLength}-digit PIN.`);
-      return;
-    }
 
     setSubmitError(null);
     setPinError(null);
     setIsSubmitting(true);
-    startTransferProcessing(authMethod, pinValue);
-  };
-
-  const handleBiometricSubmit = async () => {
-    try {
-      setBiometricBusy(true);
-      const result = await promptBiometric('Authorize send money');
-      if (!result.success) {
-        setPinError('Biometric check was cancelled. Use your PIN instead.');
-        return;
-      }
-      submitTransfer('biometric');
-    } finally {
-      setBiometricBusy(false);
-    }
+    startTransferProcessing(pinValue);
   };
 
   const openAuthSheet = () => {
@@ -328,32 +287,9 @@ export function SendMoneyReviewScreen() {
       return;
     }
     setSubmitError(null);
-    setPin('');
     setPinError(null);
     setShowAuthSheet(true);
   };
-
-  const pressPinKey = (key: PinKey) => {
-    if (isSubmitting) return;
-    if (key === 'bio') {
-      if (biometricAvailable && !biometricBusy) void handleBiometricSubmit();
-      return;
-    }
-    setPinError(null);
-    if (key === 'back') {
-      setPin((previous) => previous.slice(0, -1));
-      return;
-    }
-    if (pin.length >= pinPolicy.maxLength) return;
-    const next = pin + key;
-    setPin(next);
-    // A fixed-length PIN sends itself once the last digit is in.
-    if (pinPolicy.minLength === pinPolicy.maxLength && next.length === pinPolicy.maxLength) {
-      setTimeout(() => submitTransfer('pin', next), 140);
-    }
-  };
-
-  const pinSlots = pinPolicy.minLength === pinPolicy.maxLength ? pinPolicy.maxLength : Math.max(pinPolicy.minLength, pin.length);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -525,101 +461,22 @@ export function SendMoneyReviewScreen() {
         />
         <View style={styles.secureRow}>
           <AppIcon name="lock" size={13} color={colors.muted} weight="fill" />
-          <Text style={styles.secureText}>Protected by your PIN{biometricAvailable ? ' or fingerprint' : ''}</Text>
+          <Text style={styles.secureText}>
+            Protected by your PIN{vaultPreference === 'on' ? ' or fingerprint' : ''}
+          </Text>
         </View>
       </View>
 
-      <Modal
+      <PinSheet
         visible={showAuthSheet}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setShowAuthSheet(false)}
-      >
-        <View style={styles.modalRoot}>
-          <Pressable style={styles.backdrop} onPress={() => setShowAuthSheet(false)} accessibilityLabel="Close" />
-          <View style={styles.sheet}>
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetTop}>
-              <View style={styles.sheetLock}>
-                <AppIcon name="lock" size={22} color={colors.primary} />
-              </View>
-              <Pressable
-                style={styles.sheetClose}
-                onPress={() => setShowAuthSheet(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Cancel"
-                hitSlop={8}
-              >
-                <AppIcon name="close" size={18} color={colors.text} weight="bold" />
-              </Pressable>
-            </View>
-            <Text style={styles.sheetTitle}>Enter your PIN</Text>
-            <Text style={styles.sheetSubtitle}>
-              To send {formattedAmount} to {recipientFirstName}
-            </Text>
-
-            <View style={styles.pinDots}>
-              {Array.from({ length: pinSlots }).map((_, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.pinDot,
-                    index < pin.length && styles.pinDotFilled,
-                    pinError ? styles.pinDotError : null,
-                  ]}
-                />
-              ))}
-            </View>
-            <Text style={[styles.pinHint, pinError ? { color: colors.danger } : null]}>
-              {pinError ?? (biometricBusy ? 'Waiting for fingerprint…' : ' ')}
-            </Text>
-
-            <View style={styles.keypad}>
-              {PIN_ROWS.map((row) => (
-                <View key={row.join('')} style={styles.keyRow}>
-                  {row.map((key) => {
-                    const hidden = key === 'bio' && !biometricAvailable;
-                    const digit = key !== 'bio' && key !== 'back';
-                    return (
-                      <View key={key} style={styles.keyCell}>
-                        {hidden ? null : (
-                          <Pressable
-                            style={({ pressed }) => [styles.key, digit && styles.keyDigit, pressed && styles.keyPressed]}
-                            onPress={() => pressPinKey(key)}
-                            disabled={isSubmitting}
-                            accessibilityRole="button"
-                            accessibilityLabel={key === 'back' ? 'Delete' : key === 'bio' ? 'Use fingerprint' : key}
-                          >
-                            {key === 'back' ? (
-                              <AppIcon name="backspace" size={26} color={colors.text} weight="regular" />
-                            ) : key === 'bio' ? (
-                              <AppIcon name="fingerprint" size={30} color={colors.primary} weight="regular" />
-                            ) : (
-                              <Text style={styles.keyText}>{key}</Text>
-                            )}
-                          </Pressable>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-
-            {pinPolicy.minLength !== pinPolicy.maxLength ? (
-              <Pressable
-                style={[styles.confirmButton, pin.length < pinPolicy.minLength && styles.confirmButtonDisabled]}
-                disabled={pin.length < pinPolicy.minLength || isSubmitting}
-                onPress={() => submitTransfer('pin')}
-                accessibilityRole="button"
-              >
-                <Text style={styles.confirmButtonText}>Confirm</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
+        title="Confirm transfer"
+        summary={`${formattedAmount} → ${recipientFirstName}`}
+        icon="send"
+        busy={isSubmitting}
+        error={pinError}
+        onClose={() => setShowAuthSheet(false)}
+        onSubmit={(value) => submitTransfer(value)}
+      />
     </SafeAreaView>
   );
 }
@@ -950,138 +807,5 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontFamily: fonts.regular,
       color: colors.muted,
     },
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.backdrop,
-    },
-    sheet: {
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
-      backgroundColor: colors.surface,
-      paddingHorizontal: spacing.m + 4,
-      paddingTop: spacing.s + 2,
-      paddingBottom: spacing.xl,
-    },
-    sheetHandle: {
-      alignSelf: 'center',
-      width: 44,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.border,
-    },
-    sheetTop: {
-      marginTop: spacing.s,
-      alignItems: 'center',
-    },
-    sheetLock: {
-      width: 52,
-      height: 52,
-      borderRadius: 26,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-    },
-    sheetClose: {
-      position: 'absolute',
-      right: 0,
-      top: 0,
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
-    sheetTitle: {
-      marginTop: spacing.s + 4,
-      textAlign: 'center',
-      fontSize: 19,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    sheetSubtitle: {
-      marginTop: 4,
-      textAlign: 'center',
-      fontSize: 14,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    pinDots: {
-      marginTop: spacing.l,
-      flexDirection: 'row',
-      justifyContent: 'center',
-      gap: 14,
-    },
-    pinDot: {
-      width: 14,
-      height: 14,
-      borderRadius: 7,
-      borderWidth: 1.5,
-      borderColor: colors.border,
-    },
-    pinDotFilled: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primary,
-    },
-    pinDotError: {
-      borderColor: colors.danger,
-    },
-    pinHint: {
-      marginTop: spacing.s + 4,
-      minHeight: 18,
-      textAlign: 'center',
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
     // Fixed rows of three, each key centred in its third.
-    keypad: {
-      marginTop: spacing.s,
-      gap: spacing.s + 2,
-    },
-    keyRow: {
-      flexDirection: 'row',
-    },
-    keyCell: {
-      flex: 1,
-      alignItems: 'center',
-    },
-    key: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    keyDigit: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    keyPressed: {
-      backgroundColor: colors.primarySoft,
-    },
-    keyText: {
-      fontSize: 28,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    confirmButton: {
-      marginTop: spacing.m,
-      height: 54,
-      borderRadius: radius.max,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
-    },
-    confirmButtonDisabled: {
-      opacity: 0.45,
-    },
-    confirmButtonText: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
   });

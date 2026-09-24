@@ -6,6 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../components/ui';
 import { canUseBiometrics, promptBiometric } from '../../../services/biometrics';
 import { biometricStore } from '../../../services/biometricStore';
+import { pinVault, useVaultPreference } from '../../../services/pinVault';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useTheme } from '../../../hooks/useTheme';
 import { authService } from '../../../services/ui/auth';
@@ -27,6 +28,14 @@ export function SecurityScreen() {
   const [loginAlerts, setLoginAlerts] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const vaultPreference = useVaultPreference();
+  const [payFingerprintSupported, setPayFingerprintSupported] = useState(false);
+  useEffect(() => {
+    pinVault
+      .isSupported()
+      .then(setPayFingerprintSupported)
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -128,25 +137,32 @@ export function SecurityScreen() {
 
   const handleSignOutAllDevices = () => {
     if (signingOut) return;
-    Alert.alert('Sign out other devices?', 'Every other phone or browser signed in to your account will need to log in again.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign out',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            setSigningOut(true);
-            const response = await userService.revokeAllActiveDevices();
-            const revokedCount = Number((response as any)?.revoked_count ?? 0);
-            Alert.alert('Done', revokedCount > 0 ? `${revokedCount} devices signed out.` : 'No other active devices found.');
-          } catch (error) {
-            Alert.alert('Failed', extractApiErrorMessage(error, 'Could not sign out devices.'));
-          } finally {
-            setSigningOut(false);
-          }
+    Alert.alert(
+      'Sign out other devices?',
+      'Every other phone or browser signed in to your account will need to log in again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign out',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setSigningOut(true);
+              const response = await userService.revokeAllActiveDevices();
+              const revokedCount = Number((response as any)?.revoked_count ?? 0);
+              Alert.alert(
+                'Done',
+                revokedCount > 0 ? `${revokedCount} devices signed out.` : 'No other active devices found.',
+              );
+            } catch (error) {
+              Alert.alert('Failed', extractApiErrorMessage(error, 'Could not sign out devices.'));
+            } finally {
+              setSigningOut(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const score = Math.min(100, (biometricEnabled ? 30 : 0) + (twoFactorEnabled ? 40 : 0) + (loginAlerts ? 30 : 0));
@@ -165,7 +181,14 @@ export function SecurityScreen() {
         <View style={styles.scoreCard}>
           <View style={styles.ring}>
             <Svg width={RING} height={RING} style={{ transform: [{ rotate: '-90deg' }] }}>
-              <Circle cx={RING / 2} cy={RING / 2} r={RING_RADIUS} stroke={colors.surfaceAlt} strokeWidth={RING_STROKE} fill="none" />
+              <Circle
+                cx={RING / 2}
+                cy={RING / 2}
+                r={RING_RADIUS}
+                stroke={colors.surfaceAlt}
+                strokeWidth={RING_STROKE}
+                fill="none"
+              />
               <Circle
                 cx={RING / 2}
                 cy={RING / 2}
@@ -202,6 +225,34 @@ export function SecurityScreen() {
             toggle={{ value: biometricEnabled, onChange: () => void handleBiometricToggle(), disabled: isUpdating }}
           />
           <SettingsRow
+            icon="fingerprint"
+            title="Approve payments with fingerprint"
+            subtitle={
+              !payFingerprintSupported
+                ? 'Set up a fingerprint on this phone first'
+                : vaultPreference === 'on'
+                  ? 'Touch the sensor instead of typing your PIN'
+                  : vaultPreference === 'ask'
+                    ? 'Turns on after your next PIN approval'
+                    : 'Type your PIN for every payment'
+            }
+            toggle={{
+              value: vaultPreference !== 'off',
+              onChange: (next) => {
+                if (next) {
+                  pinVault.allow();
+                  Alert.alert(
+                    'Almost there',
+                    "Approve your next payment with your PIN once, and we'll offer to use your fingerprint from then on.",
+                  );
+                } else {
+                  void pinVault.forget(false);
+                }
+              },
+              disabled: !payFingerprintSupported,
+            }}
+          />
+          <SettingsRow
             icon="shieldCheck"
             title="Two-step login"
             subtitle="Ask for a code when you sign in"
@@ -225,7 +276,13 @@ export function SecurityScreen() {
             subtitle="Phones and browsers signed in to your account"
             onPress={() => navigation.navigate('ActiveDevicesScreen')}
           />
-          <SettingsRow icon="logOut" title="Sign out other devices" danger busy={signingOut} onPress={handleSignOutAllDevices} />
+          <SettingsRow
+            icon="logOut"
+            title="Sign out other devices"
+            danger
+            busy={signingOut}
+            onPress={handleSignOutAllDevices}
+          />
         </SettingsGroup>
       </ScrollView>
     </SafeAreaView>

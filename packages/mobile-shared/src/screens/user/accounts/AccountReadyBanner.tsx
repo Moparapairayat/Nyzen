@@ -8,13 +8,13 @@ import { AppIcon } from '../../../components/ui/AppIcon';
 import { fonts, radius, spacing } from '../../../components/ui';
 import { haptics } from '../../../services/haptics';
 import { userService } from '../../../services/ui/user';
-import { CURRENCY_NAMES, accountDetailsState, flagForCurrency } from './accountKit';
+import { CURRENCY_NAMES, DETAIL_CURRENCIES, accountDetailsState, flagForCurrency } from './accountKit';
 
-const CODES = ['USD', 'EUR', 'GBP'];
+const CODES = DETAIL_CURRENCIES;
 const SEEN_KEY = 'account_ready_seen_v1';
 
 /**
- * A one-time Home card for account details that were just issued, so a new USD, EUR or GBP account
+ * A one-time Home card for account details that were just issued, so a new USD, GBP or BDT account
  * gets noticed and shared. Closing it, or opening the details, hides it for that currency.
  */
 export function AccountReadyBanner() {

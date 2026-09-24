@@ -17,6 +17,8 @@ import {
   mapThemeFromApi,
   networkFromApi,
 } from './components/cardTheme';
+import { useQueryClient } from '@tanstack/react-query';
+import { refreshCardData } from './cardData';
 
 type RouteParams = {
   cardType?: 'virtual' | 'physical';
@@ -30,6 +32,7 @@ type RouteParams = {
   prefundAmount?: number;
   dailyLimit?: number;
   monthlyLimit?: number;
+  steps?: number;
 };
 
 export function VirtualCardReviewScreen() {
@@ -39,6 +42,8 @@ export function VirtualCardReviewScreen() {
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { width } = useWindowDimensions();
   const params = (route.params ?? {}) as RouteParams;
+  const totalSteps = params.steps === 4 ? 4 : 3;
+  const queryClient = useQueryClient();
 
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -73,6 +78,7 @@ export function VirtualCardReviewScreen() {
         network,
       });
 
+      refreshCardData(queryClient);
       const createdCard = response?.card ?? {};
       navigation.replace('VirtualCardSuccessScreen', {
         cardId: String(createdCard?.card_id ?? createdCard?.id ?? ''),
@@ -107,7 +113,7 @@ export function VirtualCardReviewScreen() {
       <View style={styles.headerWrap}>
         <ApplyFlowHeader
           onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-          step={2}
+          step={totalSteps}
           title="Review"
           totalSteps={3}
         />

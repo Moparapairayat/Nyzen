@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\SupportTicketController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\UserProfileController;
 use App\Http\Controllers\Api\VirtualCardController;
+use App\Http\Controllers\Api\WaitlistController;
 use App\Http\Controllers\Api\WalletController;
 use App\Http\Controllers\Api\WalletFeatureController;
 use App\Http\Controllers\Api\WalletFundingController;
@@ -41,6 +42,13 @@ Route::get('/health', function () {
 });
 
 Route::prefix('v1')->group(function (): void {
+    // The landing page's launch waitlist; public, and throttled against spam.
+    Route::post('/waitlist', [WaitlistController::class, 'join'])->middleware('throttle:10,1');
+    Route::get('/waitlist/stats', [WaitlistController::class, 'stats'])->middleware('throttle:60,1');
+    Route::get('/waitlist/{code}', [WaitlistController::class, 'show'])
+        ->where('code', '[A-Za-z0-9]{4,16}')
+        ->middleware('throttle:30,1');
+
     Route::get('/general-setting', [AppConfigController::class, 'generalSetting']);
     Route::get('/policies', [AppConfigController::class, 'policies']);
     Route::get('/faq', [AppConfigController::class, 'faq']);

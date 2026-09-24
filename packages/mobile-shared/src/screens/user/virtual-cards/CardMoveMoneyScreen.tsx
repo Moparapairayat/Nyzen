@@ -17,6 +17,8 @@ import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
 import { useTheme } from '../../../hooks/useTheme';
+import { useQueryClient } from '@tanstack/react-query';
+import { refreshCardData } from './cardData';
 
 const TOP_UPS = [10, 25, 50, 100];
 
@@ -25,6 +27,7 @@ export function CardMoveMoneyScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const params = route.params ?? {};
+  const queryClient = useQueryClient();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -36,7 +39,7 @@ export function CardMoveMoneyScreen() {
   const cardBalance = Number(params.cardBalance ?? 0) || 0;
   const walletBalance = params.walletBalance === null ? null : Number(params.walletBalance ?? 0);
 
-  const [amountText, setAmountText] = useState('');
+  const [amountText, setAmountText] = useState(params.amount ? String(params.amount) : '');
   const [pinOpen, setPinOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -55,11 +58,12 @@ export function CardMoveMoneyScreen() {
       if (funding) await userService.addVirtualCardFund(cardId, payload);
       else await userService.withdrawVirtualCardFund(cardId, payload);
 
+      refreshCardData(queryClient);
       const moved = formatCurrencyAmount(amount, currency);
       setPinOpen(false);
       // The card's own screen reloads whenever it comes back into view.
       navigation.navigate({
-        name: 'SingleCardsScreen',
+        name: String(params.returnTo ?? 'SingleCardsScreen'),
         params: {
           cardId,
           flash: funding ? `${moved} added to your card.` : `${moved} moved to your ${String(currency)} balance.`,
@@ -141,8 +145,8 @@ export function CardMoveMoneyScreen() {
 
       <PinSheet
         visible={pinOpen}
-        title={`${funding ? 'Add' : 'Withdraw'} ${formatCurrencyAmount(amount, currency)}`}
-        subtitle={funding ? 'From your balance to this card.' : 'From this card to your balance.'}
+        title={funding ? 'Add money to card' : 'Move money to wallet'}
+        summary={`${formatCurrencyAmount(amount, currency)} ${funding ? '→' : '←'} card${last4 ? ` •••• ${last4}` : ''}`}
         icon={funding ? 'addMoney' : 'incoming'}
         busy={busy}
         error={pinError}

@@ -275,8 +275,8 @@ export function RequestMoneyApproveScreen() {
 
       <PinSheet
         visible={pinOpen}
-        title={`Pay ${formattedAmount} to ${who}`}
-        subtitle="Enter your PIN to send the money."
+        title="Pay this request"
+        summary={`${formattedAmount} → ${who}`}
         icon="send"
         busy={pinBusy}
         error={pinError}

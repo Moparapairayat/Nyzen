@@ -6,7 +6,6 @@ import { ActionButton, ServicePage, fonts, radius, spacing } from '../../../comp
 import { CardFace } from '../../../components/ui/CardFace';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useTheme } from '../../../hooks/useTheme';
-import { userService } from '../../../services/ui/user';
 import { VirtualCardView } from './components/VirtualCardView';
 import {
   type CardNetwork,
@@ -16,14 +15,10 @@ import {
   mapThemeFromApi,
   networkFromApi,
 } from './components/cardTheme';
+import { useQueryClient } from '@tanstack/react-query';
+import { FlowSteps } from './components/ApplyFlowHeader';
+import { cardHolderName, cardsQueryOptions } from './cardData';
 
-function resolveProfileHolderName(user: any) {
-  const full = [user?.firstname, user?.lastname].filter(Boolean).join(' ').trim();
-  const name = full || String(user?.name ?? '').trim() || String(user?.username ?? '').trim();
-  return (name || 'NYZEN USER').toUpperCase();
-}
-
-/** Choosing how the card looks, big enough to actually see each one. */
 export function CardDesignScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -33,8 +28,9 @@ export function CardDesignScreen() {
   const params = route.params ?? {};
 
   const { session } = useAuth();
+  const queryClient = useQueryClient();
   const holderName = useMemo(
-    () => String(params.holderName ?? '').trim() || resolveProfileHolderName(session?.user),
+    () => String(params.holderName ?? '').trim() || cardHolderName(session?.user),
     [params.holderName, session?.user],
   );
   const [networks, setNetworks] = useState<CardNetwork[]>(['visa']);
@@ -44,12 +40,12 @@ export function CardDesignScreen() {
   // Which networks are on offer decides whether the next step is shown at all.
   const loadNetworks = useCallback(async () => {
     try {
-      const response = await userService.getVirtualCards();
+      const response = await queryClient.fetchQuery(cardsQueryOptions(String(session?.user?.id ?? 'guest')));
       setNetworks(availableNetworksFromApi(response?.available_networks));
     } catch {
       setNetworks(['visa']);
     }
-  }, []);
+  }, [queryClient, session?.user?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,7 +58,7 @@ export function CardDesignScreen() {
   const goOn = () => {
     // One network on offer is not a choice, so that step is skipped.
     if (networks.length > 1) {
-      navigation.navigate('CardNetworkScreen', { theme, networks, holderName, network, cardName });
+      navigation.navigate('CardNetworkScreen', { theme, networks, holderName, network, cardName, steps: 4 });
       return;
     }
     navigation.navigate('CreateVCCardScreen', {
@@ -72,6 +68,7 @@ export function CardDesignScreen() {
       theme,
       network: networks[0],
       chipStyle: 'gold',
+      steps: 3,
     });
   };
 
@@ -86,6 +83,7 @@ export function CardDesignScreen() {
       onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
       footer={<ActionButton label="Continue" onPress={goOn} />}
     >
+      <FlowSteps step={1} totalSteps={networks.length > 1 ? 4 : 3} />
       <View style={styles.stage}>
         <VirtualCardView
           holderName={holderName}

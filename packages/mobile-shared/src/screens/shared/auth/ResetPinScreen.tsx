@@ -9,6 +9,7 @@ import { AuthError } from './AuthBits';
 import { useTheme } from '../../../hooks/useTheme';
 import { authService } from '../../../services/ui/auth';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
+import { pinVault } from '../../../services/pinVault';
 
 type Params = {
   resetToken: string;
@@ -74,6 +75,8 @@ export function ResetPinScreen() {
         reset_token: resetToken,
         pin: pin.trim(),
       });
+      // The saved PIN behind the fingerprint is now wrong.
+      void pinVault.forget();
       navigation.navigate('ResetPinSuccessScreen');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -86,7 +89,10 @@ export function ResetPinScreen() {
 
   return (
     <Screen scroll contentStyle={styles.content}>
-      <AuthHeader title="Set a new PIN" subtitle={`${pinDigits} digits. You'll use it to log in and approve payments.`} />
+      <AuthHeader
+        title="Set a new PIN"
+        subtitle={`${pinDigits} digits. You'll use it to log in and approve payments.`}
+      />
 
       <FormField
         label="New PIN"

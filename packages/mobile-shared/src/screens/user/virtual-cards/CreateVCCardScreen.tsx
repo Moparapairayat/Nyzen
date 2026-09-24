@@ -25,6 +25,8 @@ type RouteParams = {
   theme?: CardPreviewTheme | string;
   network?: string;
   chipStyle?: 'gold' | 'platinum';
+  /** Steps in the whole flow: 3, or 4 when a network was picked. */
+  steps?: number;
 };
 
 export function CreateVCCardScreen() {
@@ -35,6 +37,7 @@ export function CreateVCCardScreen() {
   const { width } = useWindowDimensions();
 
   const params = (route.params ?? {}) as RouteParams;
+  const totalSteps = params.steps === 4 ? 4 : 3;
   const cardType = params.cardType ?? 'virtual';
   const cardName = String(params.cardName ?? 'NyZen Card').trim() || 'NyZen Card';
   const holderName = String(params.holderName ?? 'NYZEN USER').trim() || 'NYZEN USER';
@@ -80,9 +83,9 @@ export function CreateVCCardScreen() {
       <View style={styles.headerWrap}>
         <ApplyFlowHeader
           onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-          step={1}
+          step={totalSteps - 1}
           title="Card setup"
-          totalSteps={3}
+          totalSteps={totalSteps}
         />
       </View>
 
@@ -184,6 +187,7 @@ export function CreateVCCardScreen() {
           disabled={!canContinue}
           onPress={() =>
             navigation.navigate('VirtualCardReviewScreen', {
+              steps: totalSteps,
               cardType,
               cardName,
               holderName,

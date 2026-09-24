@@ -60,7 +60,6 @@ export function VirtualCardSuccessScreen() {
   const params = (route.params ?? {}) as RouteParams;
 
   const cardId = String(params.cardId ?? '').trim();
-  const cardName = String(params.cardName ?? 'NyZen Card').trim() || 'NyZen Card';
   const holderName = String(params.holderName ?? 'NYZEN USER').trim() || 'NYZEN USER';
   const last4 = String(params.last4 ?? '----');
   const validThru = String(params.validThru ?? '').trim() || 'MM/YY';

@@ -1,13 +1,11 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import {
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -17,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../components/ui/AppIcon';
 import { CardFace, CardFaceName } from '../../../components/ui/CardFace';
-import { faceForTheme, themeForCard } from '../virtual-cards/components/cardTheme';
+import { faceForTheme } from '../virtual-cards/components/cardTheme';
 import { useAuth } from '../../../auth/AuthProvider';
 import { UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import {
@@ -47,12 +45,7 @@ import {
 import { userService } from '../../../services/ui/user';
 import { useTheme } from '../../../hooks/useTheme';
 import { useTabBarSpace } from './tabBarSpace';
-
-type ServiceItem = {
-  label: string;
-  icon: string;
-  screen: string;
-};
+import { type Card, cardsFrom, cardsQueryOptions } from '../virtual-cards/cardData';
 
 type Contact = {
   key: string;
@@ -78,39 +71,6 @@ type HomeCard = {
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
 const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
-
-// Money movement that is not on the header, then every service.
-const fallbackQuickActions: ServiceItem[] = [
-  { label: 'Add Money', icon: 'add-circle-outline', screen: 'AddMoneyScreen' },
-  { label: 'Send Money', icon: 'send', screen: 'SendMoneyScreen' },
-  { label: 'Payment', icon: 'card-outline', screen: 'PaymentScreen' },
-  { label: 'Request', icon: 'hand-right-outline', screen: 'RequestMoneyScreen' },
-];
-
-const fallbackServices: ServiceItem[] = [
-  { label: 'Card', icon: 'card-outline', screen: 'VirtualCardsScreen' },
-  { label: 'Airtime', icon: 'phone-portrait-outline', screen: 'AirtimeRechargeScreen' },
-  { label: 'Bank Account', icon: 'business-outline', screen: 'BankAccountOpeningScreen' },
-  { label: 'Bank Transfer', icon: 'swap-horizontal-outline', screen: 'BankTransferScreen' },
-  { label: 'Bill Pay', icon: 'receipt-outline', screen: 'BillPayScreen' },
-  { label: 'Education', icon: 'school-outline', screen: 'EducationFeeScreen' },
-  { label: 'Loan', icon: 'cash-outline', screen: 'LoanScreen' },
-  { label: 'Remittance', icon: 'globe-outline', screen: 'RemittanceScreen' },
-  { label: 'Investment', icon: 'trending-up-outline', screen: 'InvestmentScreen' },
-  { label: 'Microfinance', icon: 'wallet-outline', screen: 'MicroFinanceScreen' },
-  { label: 'Savings', icon: 'save-outline', screen: 'SavingsScreen' },
-  { label: 'MFS', icon: 'phone-portrait-outline', screen: 'MfsScreen' },
-  { label: 'Donation', icon: 'heart-outline', screen: 'DonationScreen' },
-  { label: 'Gift Card', icon: 'gift-outline', screen: 'GiftScreen' },
-];
-
-const extraServices: ServiceItem[] = [
-  { label: 'Rewards', icon: 'trophy-outline', screen: 'RewardsScreen' },
-  { label: 'Coupons', icon: 'pricetag-outline', screen: 'CouponsScreen' },
-  { label: 'My QR', icon: 'qr-code-outline', screen: 'MyQrCodeScreen' },
-  { label: 'Payment links', icon: 'open-outline', screen: 'PaymentLinksScreen' },
-  { label: 'Statement', icon: 'document-text-outline', screen: 'StatementScreen' },
-];
 
 // The hero ribbons fill the free space on the right: under the currency chips, above the
 // action buttons and clear of the eye beside the balance, keeping these gaps.
@@ -154,37 +114,17 @@ function dayLabel(date: Date | null): string {
   return `${MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
-function mapItems(source: unknown, fallback: ServiceItem[]): ServiceItem[] {
-  if (!Array.isArray(source)) return fallback;
-  const mapped = source
-    .map((item: any) => ({
-      label: String(item?.label ?? '').trim(),
-      icon: String(item?.icon ?? '').trim() || 'grid-outline',
-      screen: String(item?.screen ?? '').trim(),
-    }))
-    .filter((item) => item.label !== '' && item.screen !== '');
-  return mapped.length ? mapped : fallback;
-}
-
-function toHomeCard(raw: any): HomeCard | null {
-  const status = String(raw?.status ?? raw?.provider_status ?? '').toLowerCase();
-  if (status.includes('cancel') || status.includes('terminat')) return null;
-  const brand = String(raw?.brand ?? raw?.type ?? 'visa')
-    .toLowerCase()
-    .includes('master')
-    ? 'mastercard'
-    : 'visa';
-  const formFactor = String(raw?.form_factor ?? raw?.card_type ?? raw?.metadata?.form_factor ?? '').toLowerCase();
+function toHomeCard(card: Card): HomeCard {
   return {
-    id: String(raw?.id ?? raw?.card_id ?? ''),
-    cardId: String(raw?.card_id ?? raw?.id ?? ''),
-    face: faceForTheme(themeForCard(raw)),
-    last4: String(raw?.last4 ?? raw?.last_4 ?? '').slice(-4) || '••••',
-    balance: Number(raw?.balance ?? 0) || 0,
-    currency: String(raw?.currency ?? 'USD').toUpperCase(),
-    brand,
-    kind: formFactor.includes('physical') ? 'Physical' : 'Virtual',
-    frozen: Boolean(raw?.controls?.freeze_card) || status.includes('frozen') || status.includes('freeze'),
+    id: card.id,
+    cardId: card.cardId,
+    face: faceForTheme(card.theme),
+    last4: card.last4,
+    balance: card.balance,
+    currency: card.currency,
+    brand: card.brand,
+    kind: card.formFactor,
+    frozen: card.frozen,
   };
 }
 
@@ -221,8 +161,6 @@ export function HomeScreen() {
   const [balanceRowX, setBalanceRowX] = useState(0);
   const [eyeRight, setEyeRight] = useState<number | null>(null);
   const { width: screenWidth } = useWindowDimensions();
-  const [servicesOpen, setServicesOpen] = useState(false);
-  const [serviceQuery, setServiceQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const {
@@ -245,10 +183,7 @@ export function HomeScreen() {
     data: cardsData,
     isLoading: isCardsLoading,
     refetch: refetchCards,
-  } = useQuery({
-    queryKey: ['home-virtual-cards', sessionUserId],
-    queryFn: () => userService.getVirtualCards(),
-  });
+  } = useQuery(cardsQueryOptions(sessionUserId));
   const {
     data: recipientsData,
     isLoading: isContactsLoading,
@@ -326,9 +261,8 @@ export function HomeScreen() {
   }, [walletSummaryData?.wallets, walletSummaryData?.supported_currencies, activeCurrency]);
 
   const cards: HomeCard[] = useMemo(() => {
-    const rows = Array.isArray(cardsData?.cards) ? cardsData.cards : [];
-    return rows.map(toHomeCard).filter((card: HomeCard | null): card is HomeCard => card !== null);
-  }, [cardsData?.cards]);
+    return cardsFrom(cardsData).map(toHomeCard);
+  }, [cardsData]);
 
   const contacts: Contact[] = useMemo(() => {
     const rows = Array.isArray(recipientsData?.recipients) ? recipientsData.recipients : [];
@@ -364,24 +298,6 @@ export function HomeScreen() {
     [recentTransactionsData?.transactions],
   );
 
-  const allServices = useMemo(() => {
-    const seen = new Set<string>();
-    return [
-      ...mapItems(dashboardData?.home?.quick_actions, fallbackQuickActions),
-      ...mapItems(dashboardData?.home?.services, fallbackServices),
-      ...extraServices,
-    ].filter((item) => {
-      if (seen.has(item.screen)) return false;
-      seen.add(item.screen);
-      return true;
-    });
-  }, [dashboardData?.home?.quick_actions, dashboardData?.home?.services]);
-
-  const filteredServices = useMemo(() => {
-    const query = serviceQuery.trim().toLowerCase();
-    return query ? allServices.filter((item) => item.label.toLowerCase().includes(query)) : allServices;
-  }, [allServices, serviceQuery]);
-
   const kycValueRaw = dashboardData?.user?.kv ?? session?.user?.kv;
   const hasKycValue = kycValueRaw !== null && kycValueRaw !== undefined && String(kycValueRaw).trim() !== '';
   const kycValue = hasKycValue ? Number(kycValueRaw) : 0;
@@ -413,14 +329,8 @@ export function HomeScreen() {
   ];
 
   function openServices() {
-    setServiceQuery('');
-    setServicesOpen(true);
+    navigation.navigate('AllServicesScreen');
   }
-
-  const openService = (screen: string) => {
-    setServicesOpen(false);
-    navigation.navigate(screen);
-  };
 
   const sendToContact = (contact: Contact) => {
     const identifier = contact.username ? `@${contact.username}` : (contact.mobile ?? '');
@@ -839,63 +749,6 @@ export function HomeScreen() {
         pointerEvents="none"
         style={[styles.statusBarBackdrop, { height: insets.top, backgroundColor: gradients.hero[0] }]}
       />
-
-      <Modal
-        visible={servicesOpen}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setServicesOpen(false)}
-      >
-        <View style={styles.modalRoot}>
-          <Pressable style={styles.backdrop} onPress={() => setServicesOpen(false)} accessibilityLabel="Close" />
-          <View style={[styles.bottomSheet, styles.servicesSheet, { paddingBottom: insets.bottom + spacing.m }]}>
-            <View style={styles.bottomSheetHandle} />
-            <Text style={styles.bottomSheetTitle}>All services</Text>
-            <View style={styles.searchBox}>
-              <AppIcon name="search" size={18} color={colors.muted} weight="regular" />
-              <TextInput
-                value={serviceQuery}
-                onChangeText={setServiceQuery}
-                placeholder="Search services"
-                placeholderTextColor={colors.muted}
-                style={styles.searchInput}
-                returnKeyType="search"
-                accessibilityLabel="Search services"
-              />
-              {serviceQuery ? (
-                <Pressable onPress={() => setServiceQuery('')} accessibilityLabel="Clear search" hitSlop={10}>
-                  <AppIcon name="closeCircle" size={18} color={colors.muted} weight="fill" />
-                </Pressable>
-              ) : null}
-            </View>
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              {filteredServices.length ? (
-                <View style={styles.serviceGrid}>
-                  {filteredServices.map((item) => (
-                    <Pressable
-                      key={item.screen}
-                      style={({ pressed }) => [styles.serviceItem, pressed && styles.pressed]}
-                      onPress={() => openService(item.screen)}
-                      accessibilityRole="button"
-                      accessibilityLabel={item.label}
-                    >
-                      <View style={styles.serviceIcon}>
-                        <AppIcon screen={item.screen} ionicon={item.icon} size={24} color={colors.primary} />
-                      </View>
-                      <Text style={styles.serviceLabel} numberOfLines={2}>
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : (
-                <Text style={styles.emptyText}>No services match “{serviceQuery.trim()}”.</Text>
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
 
       <GetPaidSheet
         visible={getPaidOpen}
@@ -1367,79 +1220,4 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
 
     // Services sheet
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.backdrop,
-    },
-    bottomSheet: {
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
-      backgroundColor: colors.surface,
-      paddingHorizontal: spacing.m + 4,
-      paddingTop: spacing.s + 2,
-    },
-    servicesSheet: {
-      maxHeight: '90%',
-    },
-    bottomSheetHandle: {
-      alignSelf: 'center',
-      width: 44,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.border,
-      marginBottom: spacing.m,
-    },
-    bottomSheetTitle: {
-      fontSize: 18,
-      fontFamily: fonts.bold,
-      color: colors.text,
-      marginBottom: spacing.m - 2,
-    },
-    searchBox: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      height: 48,
-      paddingHorizontal: spacing.m - 2,
-      borderRadius: radius.max,
-      backgroundColor: colors.surfaceAlt,
-      marginBottom: spacing.m,
-    },
-    searchInput: {
-      flex: 1,
-      fontSize: 15,
-      fontFamily: fonts.regular,
-      color: colors.text,
-      paddingVertical: 0,
-    },
-    serviceGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      rowGap: spacing.m,
-      paddingBottom: spacing.s,
-    },
-    serviceItem: {
-      width: '25%',
-      alignItems: 'center',
-    },
-    serviceIcon: {
-      width: 56,
-      height: 56,
-      borderRadius: radius.l + 2,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-    },
-    serviceLabel: {
-      marginTop: 6,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.text,
-      textAlign: 'center',
-      paddingHorizontal: 2,
-    },
   });

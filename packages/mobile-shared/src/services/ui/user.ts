@@ -5,6 +5,7 @@ import { getAuthToken } from './sessionHolder';
 import { apiFetch } from '../demo/demoFetch';
 import { ensureSuccess } from './helpers';
 import type { ApiResponse, DashboardData, StatementPreferences, StatementResponse } from './types';
+import { toAccountDetails } from './accountDetails';
 
 async function get<T>(url: string, params?: Record<string, any>, client = api) {
   const { data } = await client.get<ApiResponse<T>>(url, params ? { params } : undefined);
@@ -732,16 +733,29 @@ export const userService = {
   getAccountPayers(currency: string) {
     return backendGet<Record<string, any>>(UI_ROUTES.user.accountPayers, { requiresAuth: true, params: { currency } });
   },
-  /** The bank details that let others pay into a currency balance, when they have been issued. */
+  /**
+   * The bank details that let others pay into a currency balance. They are the user's NyZen bank
+   * account in that currency; a currency with no bank account product reads as "unsupported".
+   */
   getAccountDetails(currency: string) {
-    return backendGet<Record<string, any>>(UI_ROUTES.user.accountDetails, { requiresAuth: true, params: { currency } });
+    const code = currency.toUpperCase();
+    return userService
+      .getBankAccountDetails(code)
+      .then((data) => toAccountDetails(code, data))
+      .catch((error: any) => {
+        if (Number(error?.status) === 404) return toAccountDetails(code, null);
+        throw error;
+      });
   },
-  /** Ask for account details in a currency to be issued. */
-  requestAccountDetails(currency: string, extra?: { purpose?: string; monthly_volume?: string; confirmed?: boolean }) {
-    return backendPost<Record<string, any>>(UI_ROUTES.user.accountDetailsRequest, {
-      requiresAuth: true,
-      body: { currency, ...extra },
-    });
+  /** Opens the bank account behind a currency's account details; the setup fee is taken from the balance. */
+  requestAccountDetails(
+    currency: string,
+    extra?: { purpose?: string; monthly_volume?: string; confirmed?: boolean; full_name?: string; address?: string },
+  ) {
+    const { confirmed: _confirmed, ...rest } = extra ?? {};
+    return userService
+      .openBankAccount({ currency: currency.toUpperCase(), ...rest })
+      .then((data) => toAccountDetails(currency.toUpperCase(), { ...data, supported_account: {} }));
   },
   /** Indicative rates from one currency to the others, spread included. */
   getFxRates(params?: { base?: string }) {
@@ -1630,6 +1644,23 @@ export const userService = {
     payload: { freeze?: boolean; online_enabled?: boolean; atm_enabled?: boolean },
   ) {
     return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.controls(id), {
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+  /** A card's own preferences: its name, design, spending caps and alerts. */
+  updateVirtualCardSettings(
+    id: string | number,
+    payload: {
+      card_name?: string;
+      theme?: string;
+      daily_limit?: number | null;
+      monthly_limit?: number | null;
+      spend_alerts?: boolean;
+      decline_alerts?: boolean;
+    },
+  ) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.settings(id), {
       requiresAuth: true,
       body: payload,
     });
