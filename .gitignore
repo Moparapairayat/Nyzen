@@ -48,6 +48,10 @@ node_modules/
 **/.phpunit.result.cache
 **/.phpunit.cache/
 
+# Next.js / Vercel
+**/.next/
+**/.vercel/
+
 # Tooling caches
 *.tsbuildinfo
 .eslintcache

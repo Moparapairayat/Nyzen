@@ -15,7 +15,7 @@ export const runtime = 'nodejs';
 const root = process.cwd();
 const cache = new Map<string, Promise<Buffer>>();
 const file = (path: string) => {
-  if (!cache.has(path)) cache.set(path, readFile(join(root, path)));
+  if (!cache.has(path)) cache.set(path, readFile(join(/*turbopackIgnore: true*/ root, path)));
   return cache.get(path)!;
 };
 const dataUri = async (path: string, type: string) => `data:${type};base64,${(await file(path)).toString('base64')}`;
