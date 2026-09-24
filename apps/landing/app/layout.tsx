@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
+import { SITE } from './lib/waitlist';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -15,7 +16,7 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: 'NyZen — Your money, in motion',
   description: DESCRIPTION,
-  metadataBase: new URL('https://nyzen.app'),
+  metadataBase: new URL(SITE),
   openGraph: {
     title: 'NyZen — Your money, in motion',
     description: DESCRIPTION,
