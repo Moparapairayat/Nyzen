@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -94,6 +95,14 @@ type QrThemeKey = (typeof QR_THEMES)[number]['key'];
 
 const QR_THEME_KEY = 'qr_card_theme';
 
+// The balances money can land in.
+const RECEIVE_CURRENCIES = [
+  { code: 'USD', name: 'US Dollar', flag: '🇺🇸' },
+  { code: 'EUR', name: 'Euro', flag: '🇪🇺' },
+  { code: 'GBP', name: 'British Pound', flag: '🇬🇧' },
+  { code: 'BDT', name: 'Bangladeshi Taka', flag: '🇧🇩' },
+];
+
 type Requested = { amount?: number; note?: string };
 
 export function MyQrCodeScreen() {
@@ -113,6 +122,11 @@ export function MyQrCodeScreen() {
   const qrRef = useRef<any>(null);
   const cardRef = useRef<View>(null);
   const activeCurrency = getActiveCurrency();
+  const [receiveCurrency, setReceiveCurrency] = useState<string>(
+    RECEIVE_CURRENCIES.some((item) => item.code === activeCurrency) ? String(activeCurrency) : 'USD',
+  );
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const receive = RECEIVE_CURRENCIES.find((item) => item.code === receiveCurrency) ?? RECEIVE_CURRENCIES[0];
 
   const flow = String(route.params?.flow ?? '')
     .trim()
@@ -145,7 +159,7 @@ export function MyQrCodeScreen() {
   const zenTag = username ? `@${username}` : '';
   const displayPhone =
     String(qrPayload?.wallet?.phone ?? '').trim() || String(user?.mobile ?? user?.phone ?? '').trim();
-  const requestedAmount = requested.amount ? formatCurrencyAmount(requested.amount, activeCurrency as any) : '';
+  const requestedAmount = requested.amount ? formatCurrencyAmount(requested.amount, receiveCurrency as any) : '';
   const shareMessage = requestedAmount
     ? `Pay ${requestedAmount} to ${displayName} on NyZen: ${qrValue}`
     : `Pay ${displayName}${zenTag ? ` (${zenTag})` : ''} on NyZen: ${qrValue}`;
@@ -164,11 +178,11 @@ export function MyQrCodeScreen() {
     };
   }, []);
 
-  const loadQr = async (ask: Requested = requested) => {
+  const loadQr = async (ask: Requested = requested, currency: string = receiveCurrency) => {
     try {
       setIsLoadingQr(true);
       setQrError(null);
-      const response = await userService.getMyQrCode({ amount: ask.amount, note: ask.note });
+      const response = await userService.getMyQrCode({ amount: ask.amount, note: ask.note, currency });
       setQrPayload(response ?? null);
     } catch (error: any) {
       const message = String(error?.response?.data?.message ?? '').trim() || 'Unable to load QR code right now.';
@@ -332,7 +346,17 @@ export function MyQrCodeScreen() {
       { text: 'Reset', style: 'destructive', onPress: () => void handleResetQr() },
     ]);
 
-  const hint = requestedAmount ? `Scan with NyZen to pay ${requestedAmount}` : `Scan with NyZen to pay ${firstName}`;
+  const hint = requestedAmount
+    ? `Scan with NyZen to pay ${requestedAmount}`
+    : `Scan with NyZen to pay ${firstName} in ${receiveCurrency}`;
+
+  const pickCurrency = (code: string) => {
+    haptics.select();
+    setCurrencyOpen(false);
+    if (code === receiveCurrency) return;
+    setReceiveCurrency(code);
+    void loadQr(requested, code);
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -480,6 +504,13 @@ export function MyQrCodeScreen() {
 
         <SettingsGroup style={styles.group}>
           <SettingsRow
+            icon="wallet"
+            title="Receive money in"
+            subtitle="Payments land in this balance"
+            value={`${receive.flag} ${receive.code}`}
+            onPress={() => setCurrencyOpen(true)}
+          />
+          <SettingsRow
             icon="addMoney"
             title="Set amount"
             subtitle={amountOn ? 'The payer sees this amount ready to pay' : 'Ask for an exact amount'}
@@ -490,7 +521,7 @@ export function MyQrCodeScreen() {
         {amountOn ? (
           <View style={styles.amountPanel}>
             <View style={styles.amountField}>
-              <Text style={styles.amountCurrency}>{String(activeCurrency)}</Text>
+              <Text style={styles.amountCurrency}>{receiveCurrency}</Text>
               <TextInput
                 value={amountText}
                 onChangeText={(text) => setAmountText(text.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'))}
@@ -580,6 +611,41 @@ export function MyQrCodeScreen() {
           )}
         </Pressable>
       </View>
+      <Modal
+        visible={currencyOpen}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setCurrencyOpen(false)}
+      >
+        <View style={styles.modalRoot}>
+          <Pressable style={styles.backdrop} onPress={() => setCurrencyOpen(false)} accessibilityLabel="Close" />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Receive money in</Text>
+            <Text style={styles.sheetBody}>People who scan pay into your {receive.name} balance.</Text>
+            {RECEIVE_CURRENCIES.map((item) => {
+              const selected = item.code === receiveCurrency;
+              return (
+                <Pressable
+                  key={item.code}
+                  style={[styles.sheetRow, selected && styles.sheetRowOn]}
+                  onPress={() => pickCurrency(item.code)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={styles.sheetFlag}>{item.flag}</Text>
+                  <View style={styles.sheetText}>
+                    <Text style={styles.sheetName}>{item.name}</Text>
+                    <Text style={styles.sheetCode}>{item.code}</Text>
+                  </View>
+                  {selected ? <AppIcon name="checkCircle" size={22} color={colors.primary} weight="fill" /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -826,6 +892,70 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       height: 60,
       borderRadius: radius.l,
       backgroundColor: colors.surfaceAlt,
+    },
+    modalRoot: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: colors.backdrop,
+    },
+    sheet: {
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.m + 4,
+      paddingTop: spacing.s + 2,
+      paddingBottom: spacing.xl,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      width: 44,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      marginBottom: spacing.m,
+    },
+    sheetTitle: {
+      fontSize: 18,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    sheetBody: {
+      marginTop: 4,
+      marginBottom: spacing.s + 4,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    sheetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.m - 4,
+      borderRadius: radius.l,
+      marginBottom: spacing.xs,
+    },
+    sheetRowOn: {
+      backgroundColor: colors.primarySoft,
+    },
+    sheetFlag: {
+      fontSize: 26,
+    },
+    sheetText: {
+      flex: 1,
+    },
+    sheetName: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    sheetCode: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
     amountCurrency: {
       fontSize: 15,

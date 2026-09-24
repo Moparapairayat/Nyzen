@@ -1,304 +1,350 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
+import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
+import { ActionButton, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
+import { DEFAULT_EXPIRY_MINUTES, type RequestContact, expiryLabel, firstName } from './requestKit';
 
-type Contact = {
-  name: string;
-  phone: string;
-  username?: string;
-  identifier?: string;
-};
-
-const trustPoints = [
-  'No money moves until the payer approves.',
-  'Requests expire automatically if ignored.',
-  'You will get a live notification on approval or decline.',
-];
-
+/** One look at the request before it goes: who, how much, and what happens next. */
 export function RequestMoneyReviewScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const queryClient = useQueryClient();
-  const { colors, gradients, isDark, shadows } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark, shadows), [colors, isDark, shadows]);
-  const contact: Contact = route.params?.contact ?? { name: 'Contact', phone: '' };
-  const amount: string = route.params?.amount ?? '0';
-  const note: string = route.params?.note ?? '';
-  const purpose: string = route.params?.purpose ?? '';
-  const expiry: string = route.params?.expiry ?? '24 hours';
-  const expiryMinutes: number = Number(route.params?.expiry_minutes ?? 1440);
-  const requestCurrency = String(route.params?.currency ?? getActiveCurrency()).toUpperCase();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
+  const contact: RequestContact = route.params?.contact ?? { name: 'Contact', phone: '' };
+  const amount = Number(route.params?.amount ?? 0) || 0;
+  const note = String(route.params?.note ?? route.params?.purpose ?? '').trim();
+  const expiryMinutes = Number(route.params?.expiry_minutes ?? DEFAULT_EXPIRY_MINUTES) || DEFAULT_EXPIRY_MINUTES;
+  const currency = String(route.params?.currency ?? getActiveCurrency()).toUpperCase();
+  const identifier = String(contact.identifier ?? contact.phone ?? '').trim();
+  const who = firstName(contact.name);
+  const formattedAmount = formatCurrencyAmount(amount, currency as any);
+
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const requestMoneyIdempotencyKeyRef = useRef(`rq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-  const identifier = String(contact.identifier ?? contact.phone ?? '').trim();
-  const numericAmount = Number(amount || 0);
+  // One key per review, so a double tap or a retry never makes two requests.
+  const idempotencyKey = useRef(`rq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+
+  const steps: Array<{ icon: AppIconName; text: string }> = [
+    { icon: 'bell', text: `${who} gets a notification with your request.` },
+    { icon: 'lock', text: 'No money moves until they choose to pay.' },
+    { icon: 'timer', text: `It closes on its own if not answered in ${expiryLabel(expiryMinutes)}.` },
+  ];
+
+  const submit = async () => {
+    const recipient = identifier || String(contact.phone ?? '').trim();
+    if (!recipient) {
+      setSubmitError('Choose who to ask first.');
+      return;
+    }
+    if (amount <= 0) {
+      setSubmitError('Enter an amount first.');
+      return;
+    }
+
+    try {
+      setSubmitError(null);
+      setIsSubmitting(true);
+      const response = await userService.createWalletRequestMoney(
+        {
+          recipient,
+          amount,
+          note: note || undefined,
+          expiry_minutes: expiryMinutes,
+          currency,
+        },
+        idempotencyKey.current,
+      );
+      const request = response?.request ?? response?.request_money ?? {};
+      await queryClient.invalidateQueries({ queryKey: ['request-money-history'] });
+      navigation.replace('RequestMoneySuccessScreen', {
+        flow: 'request_sent',
+        amount: request.amount ?? amount,
+        currency: request.currency ?? currency,
+        charge: 0,
+        total_amount: request.total_amount ?? request.amount ?? amount,
+        trx: request.reference ?? request.request_id,
+        reference: request.reference ?? request.request_id,
+        status: request.status ?? 'PENDING',
+        created_at: request.created_at ?? new Date().toISOString(),
+        expires_at: request.expires_at,
+        note: request.note ?? (note || undefined),
+        recipient: contact.name,
+        account: request.counterparty?.display_name ?? contact.name,
+        accountIdentifier: identifier || undefined,
+        avatar_url: contact.avatar_url,
+        method: 'In-App Request',
+        transactionType: 'Request Money',
+      });
+    } catch (error: any) {
+      setSubmitError(extractApiErrorMessage(error, 'Request failed. Please try again.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="Request Money" subtitle="Step 3 of 3" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+      <PageHeader title="Review" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
+
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-          <Text style={styles.heroEyebrow}>FINAL REVIEW</Text>
-          <Text style={styles.heroAmount}>{formatCurrencyAmount(numericAmount, requestCurrency as any)}</Text>
-          <Text style={styles.heroTitle}>Requesting from {contact.name}</Text>
-          <Text style={styles.heroSubtitle}>Send only when everything looks correct. The payer will see this exact amount and note.</Text>
-        </LinearGradient>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Request summary</Text>
-          <View style={styles.personRow}>
-            <View style={styles.personAvatar}>
-              <Text style={styles.personAvatarText}>{contact.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</Text>
-            </View>
-            <View style={styles.personContent}>
-              <Text style={styles.personName}>{contact.name}</Text>
-              <Text style={styles.personIdentifier}>{identifier || contact.phone}</Text>
+        <View style={styles.hero}>
+          <View>
+            <UserAvatar
+              user={{ avatar: contact.avatar_url }}
+              name={contact.name}
+              size={72}
+              imageSize={72}
+              preferInitials
+            />
+            <View style={styles.askBadge}>
+              <AppIcon name="request" size={14} color={colors.white} weight="bold" />
             </View>
           </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Amount</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(amount, requestCurrency as any)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Charge</Text>
-            <Text style={styles.summaryValue}>No charge</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Expiry</Text>
-            <Text style={styles.summaryValue}>{expiry}</Text>
-          </View>
-          <View style={styles.summaryRowNoBorder}>
-            <Text style={styles.summaryLabel}>Request type</Text>
-            <Text style={styles.summaryValue}>In-app request</Text>
-          </View>
-        </Card>
+          <Text style={styles.heroLabel}>You're asking {contact.name} for</Text>
+          <Text style={styles.heroAmount} numberOfLines={1} adjustsFontSizeToFit>
+            {formattedAmount}
+          </Text>
+          {identifier ? (
+            <View style={styles.idChip}>
+              {contact.is_verified ? (
+                <AppIcon name="shieldCheck" size={13} color={colors.success} weight="fill" />
+              ) : null}
+              <Text style={styles.idText} numberOfLines={1}>
+                {identifier}
+              </Text>
+            </View>
+          ) : null}
+          {note ? (
+            <View style={styles.noteBubble}>
+              <Text style={styles.noteText} numberOfLines={3}>
+                “{note}”
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
-        {(purpose || note) ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Message shown to payer</Text>
-            {purpose ? <Text style={styles.purposeTag}>{purpose}</Text> : null}
-            <Text style={styles.noteText}>{note || purpose}</Text>
-          </Card>
-        ) : null}
+        <View style={styles.card}>
+          <View style={[styles.row, styles.rowFirst]}>
+            <Text style={styles.rowLabel}>Amount</Text>
+            <Text style={styles.rowValue}>{formattedAmount}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Fee</Text>
+            <Text style={[styles.rowValue, { color: colors.success }]}>Free</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>You'll receive</Text>
+            <Text style={styles.rowValueStrong}>{formattedAmount}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Expires in</Text>
+            <Text style={styles.rowValue}>{expiryLabel(expiryMinutes)}</Text>
+          </View>
+        </View>
 
-        <Card>
-          <Text style={styles.sectionTitle}>What happens next</Text>
-          {trustPoints.map((point) => (
-            <View key={point} style={styles.pointRow}>
-              <AppIcon ionicon="shield-checkmark-outline" size={16} color={colors.primary} />
-              <Text style={styles.pointText}>{point}</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>What happens next</Text>
+          {steps.map((step) => (
+            <View key={step.text} style={styles.step}>
+              <View style={styles.stepIcon}>
+                <AppIcon name={step.icon} size={16} color={colors.primary} />
+              </View>
+              <Text style={styles.stepText}>{step.text}</Text>
             </View>
           ))}
-          {submitError ? <Text style={styles.errorText}>{submitError}</Text> : null}
-        </Card>
+        </View>
 
-        <Button
-          label={isSubmitting ? 'Sending request...' : 'Send Request'}
-          disabled={isSubmitting}
-          onPress={async () => {
-            const recipient = identifier || String(contact.phone ?? '').trim();
-            const numericAmount = Number(amount);
-            if (!recipient) {
-              setSubmitError('Recipient is required.');
-              return;
-            }
-            if (!numericAmount || numericAmount <= 0) {
-              setSubmitError('Enter a valid amount.');
-              return;
-            }
-
-            try {
-              setSubmitError(null);
-              setIsSubmitting(true);
-              const idempotencyKey = requestMoneyIdempotencyKeyRef.current;
-              const response = await userService.createWalletRequestMoney(
-                {
-                  recipient,
-                  amount: numericAmount,
-                  note: note || undefined,
-                  expiry_minutes: expiryMinutes,
-                  currency: requestCurrency,
-                },
-                idempotencyKey,
-              );
-              const request = response?.request ?? response?.request_money ?? {};
-              await queryClient.invalidateQueries({ queryKey: ['request-money-history'] });
-              navigation.replace('RequestMoneySuccessScreen', {
-                flow: 'request_sent',
-                amount: request.amount ?? numericAmount,
-                currency: request.currency ?? requestCurrency,
-                charge: 0,
-                total_amount: request.total_amount ?? request.amount ?? numericAmount,
-                trx: request.reference ?? request.request_id,
-                reference: request.reference ?? request.request_id,
-                status: request.status ?? 'PENDING',
-                created_at: request.created_at ?? new Date().toISOString(),
-                expires_at: request.expires_at,
-                note: request.note ?? note ?? undefined,
-                recipient: contact.name,
-                account: request.counterparty?.display_name ?? contact.name,
-                method: 'In-App Request',
-                transactionType: 'Request Money',
-              });
-            } catch (error: any) {
-              setSubmitError(extractApiErrorMessage(error, 'Request failed. Please try again.'));
-            } finally {
-              setIsSubmitting(false);
-            }
-          }}
-        />
+        {submitError ? (
+          <View style={styles.errorBanner}>
+            <AppIcon name="warning" size={18} color={colors.danger} weight="fill" />
+            <Text style={styles.errorText}>{submitError}</Text>
+          </View>
+        ) : null}
       </ScrollView>
+
+      <View style={styles.footer}>
+        <ActionButton
+          label="Send request"
+          loading={isSubmitting}
+          loadingLabel="Sending…"
+          onPress={() => void submit()}
+        />
+      </View>
     </SafeAreaView>
   );
 }
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-type ThemeShadows = typeof import('../../../components/ui/theme').lightShadows;
 
-const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadows) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.l,
     },
-    heroCard: {
-      borderRadius: 24,
-      padding: spacing.l,
-      marginBottom: spacing.m,
-    },
-    heroEyebrow: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      letterSpacing: 1.2,
-      color: 'rgba(255,255,255,0.72)',
-    },
-    heroAmount: {
-      marginTop: spacing.s,
-      fontFamily: fonts.bold,
-      fontSize: 30,
-      color: colors.white,
-    },
-    heroTitle: {
-      marginTop: spacing.s,
-      fontFamily: fonts.bold,
-      fontSize: 18,
-      color: colors.white,
-    },
-    heroSubtitle: {
-      marginTop: spacing.s,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
-      color: 'rgba(255,255,255,0.9)',
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 14,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    personRow: {
-      flexDirection: 'row',
+    hero: {
       alignItems: 'center',
-      gap: spacing.s,
-      marginBottom: spacing.s,
+      paddingTop: spacing.m,
+      paddingBottom: spacing.l,
     },
-    personAvatar: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.borderLight,
+    askBadge: {
+      position: 'absolute',
+      right: -2,
+      bottom: -2,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      ...shadows.soft,
+      backgroundColor: colors.primary,
+      borderWidth: 3,
+      borderColor: colors.background,
     },
-    personAvatarText: {
-      fontFamily: fonts.bold,
-      fontSize: 13,
-      color: colors.text,
+    heroLabel: {
+      marginTop: spacing.m,
+      fontSize: 14,
+      fontFamily: fonts.regular,
+      color: colors.body,
+      textAlign: 'center',
     },
-    personContent: {
-      flex: 1,
-    },
-    personName: {
-      fontFamily: fonts.bold,
-      fontSize: 13,
-      color: colors.text,
-    },
-    personIdentifier: {
+    heroAmount: {
       marginTop: 2,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.body,
-    },
-    summaryRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? colors.border : colors.borderLight,
-    },
-    summaryRowNoBorder: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingTop: spacing.s,
-    },
-    summaryLabel: {
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    summaryValue: {
+      fontSize: 44,
+      lineHeight: 52,
       fontFamily: fonts.bold,
       color: colors.text,
+      letterSpacing: -0.5,
     },
-    purposeTag: {
-      alignSelf: 'flex-start',
-      marginBottom: spacing.s,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 6,
-      borderRadius: 999,
-      backgroundColor: isDark ? 'rgba(22, 152, 134, 0.18)' : 'rgba(22, 152, 134, 0.12)',
-      color: colors.primary,
+    idChip: {
+      marginTop: spacing.xs,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      maxWidth: '100%',
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: radius.max,
+      backgroundColor: colors.surfaceAlt,
+    },
+    idText: {
+      fontSize: 13,
       fontFamily: fonts.bold,
-      fontSize: 10,
+      color: colors.body,
+    },
+    noteBubble: {
+      marginTop: spacing.m,
+      maxWidth: '90%',
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s + 2,
+      borderRadius: radius.l,
+      borderTopLeftRadius: 6,
+      backgroundColor: colors.primarySoft,
     },
     noteText: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.body,
+      fontSize: 14,
+      lineHeight: 20,
+      fontFamily: fonts.italic,
+      color: colors.text,
+      textAlign: 'center',
     },
-    pointRow: {
+    card: {
+      marginBottom: spacing.m,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.xs,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    cardTitle: {
+      paddingTop: spacing.s + 4,
+      paddingBottom: spacing.xs,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    row: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.s,
-      marginBottom: spacing.s,
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.m,
+      paddingVertical: spacing.s + 6,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
     },
-    pointText: {
-      flex: 1,
+    rowFirst: {
+      borderTopWidth: 0,
+    },
+    rowLabel: {
+      fontSize: 14,
       fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
       color: colors.body,
+    },
+    rowValue: {
+      flexShrink: 1,
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+      textAlign: 'right',
+    },
+    rowValueStrong: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    step: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      paddingVertical: spacing.s + 2,
+    },
+    stepIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    stepText: {
+      flex: 1,
+      fontSize: 14,
+      lineHeight: 20,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    errorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.s + 4,
+      paddingVertical: spacing.s + 2,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
     },
     errorText: {
-      marginTop: spacing.s,
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
       fontFamily: fonts.regular,
-      fontSize: 12,
       color: colors.danger,
+    },
+    footer: {
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.s,
+      paddingBottom: spacing.m,
     },
   });

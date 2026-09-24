@@ -1767,6 +1767,7 @@ class VirtualCardController extends Controller
                 'merchant' => (string) ($row['merchant'] ?? $row['merchant_name'] ?? $row['title'] ?? 'Card activity'),
                 'note' => (string) ($row['note'] ?? $row['description'] ?? ''),
                 'status' => strtolower((string) ($row['status'] ?? 'completed')),
+                'decline_reason' => $this->declineReasonFrom($row, strtolower((string) ($row['status'] ?? ''))),
                 'posted_at' => $postedAtRaw,
                 'raw' => $row,
             ];
@@ -1817,7 +1818,10 @@ class VirtualCardController extends Controller
                     'merchant' => (string) $row['merchant'],
                     'note' => (string) $row['note'],
                     'status' => (string) $row['status'],
-                    'meta' => ['provider_row' => $row['raw']],
+                    'meta' => array_filter([
+                        'provider_row' => $row['raw'],
+                        'decline_reason' => $row['decline_reason'],
+                    ], fn ($value) => $value !== null),
                     'posted_at' => $postedAt ?? now(),
                 ],
             );
@@ -1830,6 +1834,41 @@ class VirtualCardController extends Controller
                 'provider_transactions_synced_count' => $syncedCount,
             ]),
         ]);
+    }
+
+    /**
+     * The provider's reason for refusing a card payment, if the row was refused.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function declineReasonFrom(array $row, string $status): ?string
+    {
+        if (! preg_match('/declin|fail|reject|error|revers/', $status)) {
+            return null;
+        }
+
+        foreach (['decline_reason', 'declineReason', 'failure_reason', 'reason', 'response_message', 'responseMessage', 'narrative', 'message'] as $key) {
+            $value = trim((string) ($row[$key] ?? ''));
+            if ($value !== '') {
+                return mb_substr($value, 0, 160);
+            }
+        }
+
+        return null;
+    }
+
+    private function storedDeclineReason(VirtualCardTransaction $row): ?string
+    {
+        $meta = is_array($row->meta) ? $row->meta : [];
+        $stored = trim((string) ($meta['decline_reason'] ?? ''));
+        if ($stored !== '') {
+            return $stored;
+        }
+
+        // Rows synced before the reason was kept still carry the provider's own row.
+        $providerRow = is_array($meta['provider_row'] ?? null) ? $meta['provider_row'] : [];
+
+        return $this->declineReasonFrom($providerRow, strtolower((string) $row->status));
     }
 
     private function mapTransactionRow(VirtualCardTransaction $row): array
@@ -1856,6 +1895,7 @@ class VirtualCardController extends Controller
             'amount' => (float) $row->amount,
             'currency' => strtoupper((string) $row->currency),
             'status' => (string) $row->status,
+            'decline_reason' => $this->storedDeclineReason($row),
             'provider_reference' => (string) ($row->provider_ref ?: ''),
             'created_at' => optional($row->posted_at)->toIso8601String() ?? optional($row->created_at)->toIso8601String(),
             'created_at_diff' => optional($row->posted_at)->toIso8601String() ?? optional($row->created_at)->toIso8601String(),

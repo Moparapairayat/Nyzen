@@ -179,11 +179,27 @@ const recipientTabs: Array<{ key: TabKey; label: string }> = [
   { key: 'contacts', label: 'Contacts' },
 ];
 
-export function SendMoneyScreen() {
+type PickerPurpose = 'send' | 'request';
+
+/**
+ * Choosing who to pay and choosing who to ask are the same job, so Request Money
+ * uses this screen too; `purpose` changes the words and where a choice leads.
+ */
+export function SendMoneyScreen({
+  purpose = 'send',
+  prefill,
+}: {
+  purpose?: PickerPurpose;
+  /** An amount and note to carry to the next step, e.g. half of a bill to split. */
+  prefill?: { amount?: string; note?: string };
+} = {}) {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const searchRef = useRef<TextInput>(null);
+  const asking = purpose === 'request';
+  const verb = asking ? 'Request money from' : 'Send money to';
+  const historyScreen = asking ? 'RequestMoneyHistoryScreen' : 'SendMoneyHistoryScreen';
 
   const [activeTab, setActiveTab] = useState<TabKey>('recent');
   const [query, setQuery] = useState('');
@@ -216,6 +232,18 @@ export function SendMoneyScreen() {
     queryFn: () => userService.getWalletFavoriteRecipients({ limit: 120 }),
     staleTime: 30_000,
   });
+
+  // Requests waiting on you, shown when you open Request Money.
+  const receivedQuery = useQuery({
+    queryKey: ['request-money-received-history'],
+    queryFn: () => userService.getReceivedRequestHistory(),
+    enabled: asking,
+    staleTime: 30_000,
+  });
+  const pendingForYou = useMemo(() => {
+    const rows: any[] = Array.isArray(receivedQuery.data?.requested_moneys) ? receivedQuery.data.requested_moneys : [];
+    return rows.filter((row) => Boolean(row?.is_actionable ?? String(row?.status ?? '').toUpperCase() === 'PENDING'));
+  }, [receivedQuery.data]);
 
   useEffect(() => {
     let active = true;
@@ -506,7 +534,7 @@ export function SendMoneyScreen() {
         .trim()
         .toUpperCase();
       if (recipientType && recipientType !== 'USER') {
-        throw new Error('Recipient type is not supported for send money.');
+        throw new Error(`Recipient type is not supported for ${asking ? 'requests' : 'send money'}.`);
       }
 
       const resolvedUsername = String(recipient?.username ?? '')
@@ -535,6 +563,22 @@ export function SendMoneyScreen() {
         target.kind === 'manual' && target.mode === 'mobile'
           ? resolvedMobile || resolveCandidates[0]
           : resolvedUsernameIdentifier || resolvedMobile || resolveCandidates[0];
+
+      if (asking) {
+        navigation.navigate('RequestMoneyAmountScreen', {
+          amount: prefill?.amount,
+          note: prefill?.note,
+          contact: {
+            name: resolvedName || contact?.name || 'Recipient',
+            phone: resolvedMobile || identifier,
+            identifier,
+            username: resolvedUsername || undefined,
+            avatar_url: String(recipient?.avatar_url ?? '').trim() || contact?.avatarUrl || undefined,
+            is_verified: Boolean(recipient?.is_verified ?? contact?.isVerified),
+          },
+        });
+        return;
+      }
 
       navigation.navigate('SendMoneyAmountScreen', {
         recipient: {
@@ -579,7 +623,7 @@ export function SendMoneyScreen() {
           onPress={() => void openAmount({ kind: 'contact', contact })}
           disabled={Boolean(resolvingId)}
           accessibilityRole="button"
-          accessibilityLabel={`Send money to ${contact.name}`}
+          accessibilityLabel={`${verb} ${contact.name}`}
         >
           <View>
             <UserAvatar
@@ -683,15 +727,20 @@ export function SendMoneyScreen() {
         >
           <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
         </Pressable>
-        <Text style={styles.headerTitle}>Send Money</Text>
+        <Text style={styles.headerTitle}>{asking ? 'Request Money' : 'Send Money'}</Text>
         <Pressable
           style={styles.headerButton}
-          onPress={() => navigation.navigate('SendMoneyHistoryScreen')}
+          onPress={() => navigation.navigate(historyScreen)}
           accessibilityRole="button"
-          accessibilityLabel="Send history"
+          accessibilityLabel={asking ? 'Your requests' : 'Send history'}
           hitSlop={6}
         >
           <AppIcon name="history" size={20} color={colors.text} weight="regular" />
+          {asking && pendingForYou.length > 0 ? (
+            <View style={styles.headerBadge}>
+              <Text style={styles.headerBadgeText}>{pendingForYou.length}</Text>
+            </View>
+          ) : null}
         </Pressable>
       </View>
 
@@ -700,7 +749,7 @@ export function SendMoneyScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.title}>Who are you sending to?</Text>
+        <Text style={styles.title}>{asking ? 'Who are you asking?' : 'Who are you sending to?'}</Text>
 
         <View style={styles.searchRow}>
           <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
@@ -750,15 +799,69 @@ export function SendMoneyScreen() {
               </Pressable>
             ) : null}
           </View>
-          <Pressable
-            style={({ pressed }) => [styles.scanButton, pressed && styles.rowPressed]}
-            onPress={() => navigation.navigate('ScanQrCodeScreen')}
-            accessibilityRole="button"
-            accessibilityLabel="Scan a QR code"
-          >
-            <AppIcon name="qr" size={22} color={colors.primary} />
-          </Pressable>
+          {asking ? null : (
+            <Pressable
+              style={({ pressed }) => [styles.scanButton, pressed && styles.rowPressed]}
+              onPress={() => navigation.navigate('ScanQrCodeScreen')}
+              accessibilityRole="button"
+              accessibilityLabel="Scan a QR code"
+            >
+              <AppIcon name="qr" size={22} color={colors.primary} />
+            </Pressable>
+          )}
         </View>
+
+        {asking && !searching ? (
+          <>
+            {pendingForYou.length > 0 ? (
+              <Pressable
+                style={({ pressed }) => [styles.pendingCard, pressed && styles.rowPressed]}
+                onPress={() => navigation.navigate('RequestMoneyHistoryScreen', { tab: 'received' })}
+                accessibilityRole="button"
+              >
+                <View style={styles.pendingDot} />
+                <Text style={styles.pendingText} numberOfLines={1}>
+                  {pendingForYou.length === 1
+                    ? `${String(pendingForYou[0]?.requester?.display_name ?? '').trim() || 'Someone'} is asking you to pay`
+                    : `${pendingForYou.length} people are asking you to pay`}
+                </Text>
+                <Text style={styles.pendingAction}>Review</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={({ pressed }) => [styles.qrCard, pressed && styles.rowPressed]}
+              onPress={() => navigation.navigate('MyQrCodeScreen', { flow: 'request_money' })}
+              accessibilityRole="button"
+            >
+              <View style={styles.qrIcon}>
+                <AppIcon name="qr" size={22} color={colors.white} />
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.manualTitle}>Request with QR</Text>
+                <Text style={styles.rowMeta} numberOfLines={1}>
+                  Anyone nearby can scan it and pay you
+                </Text>
+              </View>
+              <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.qrCard, pressed && styles.rowPressed]}
+              onPress={() => navigation.navigate('PaymentLinksScreen')}
+              accessibilityRole="button"
+            >
+              <View style={styles.qrIcon}>
+                <AppIcon name="external" size={22} color={colors.white} />
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.manualTitle}>Request with a link</Text>
+                <Text style={styles.rowMeta} numberOfLines={1}>
+                  Share it anywhere · they can pay by card
+                </Text>
+              </View>
+              <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+            </Pressable>
+          </>
+        ) : null}
 
         {lookupError ? (
           <View style={styles.errorBanner}>
@@ -775,14 +878,14 @@ export function SendMoneyScreen() {
                 onPress={() => void openAmount({ kind: 'manual', mode: queryMode, value: trimmedQuery })}
                 disabled={Boolean(resolvingId)}
                 accessibilityRole="button"
-                accessibilityLabel={`Send to ${manualLabel}`}
+                accessibilityLabel={`${asking ? 'Ask' : 'Send to'} ${manualLabel}`}
               >
                 <View style={styles.manualIcon}>
                   <AppIcon name={queryMode === 'mobile' ? 'phone' : 'at'} size={20} color={colors.primary} />
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.manualTitle} numberOfLines={1}>
-                    Send to {manualLabel}
+                    {asking ? 'Ask' : 'Send to'} {manualLabel}
                   </Text>
                   <Text style={styles.rowMeta} numberOfLines={1}>
                     {queryMode === 'username'
@@ -847,7 +950,7 @@ export function SendMoneyScreen() {
                     onPress={() => void openAmount({ kind: 'contact', contact })}
                     disabled={Boolean(resolvingId)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Send money to ${contact.name}`}
+                    accessibilityLabel={`${verb} ${contact.name}`}
                   >
                     <View>
                       <UserAvatar
@@ -938,8 +1041,18 @@ export function SendMoneyScreen() {
                 : listForActiveTab.length > 0
                   ? listForActiveTab.map(renderRecipientRow)
                   : activeTab === 'recent'
-                    ? renderEmpty('history', 'No transfers yet', 'People you send money to will show up here.')
-                    : renderEmpty('users', 'No contacts yet', 'Search for a ZenTag or mobile number to send.')}
+                    ? renderEmpty(
+                        'history',
+                        asking ? 'No one here yet' : 'No transfers yet',
+                        asking
+                          ? 'People you pay or ask will show up here.'
+                          : 'People you send money to will show up here.',
+                      )
+                    : renderEmpty(
+                        'users',
+                        'No contacts yet',
+                        `Search for a ZenTag or mobile number to ${asking ? 'ask' : 'send'}.`,
+                      )}
             </View>
 
             {activeTab === 'contacts' && contactsPermission === 'granted' ? (
@@ -1052,6 +1165,71 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontSize: 13,
       fontFamily: fonts.bold,
       color: colors.text,
+    },
+    headerBadge: {
+      position: 'absolute',
+      top: -3,
+      right: -3,
+      minWidth: 18,
+      height: 18,
+      paddingHorizontal: 4,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.danger,
+      borderWidth: 2,
+      borderColor: colors.background,
+    },
+    headerBadgeText: {
+      fontSize: 10,
+      fontFamily: fonts.bold,
+      color: colors.white,
+    },
+    pendingCard: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 2,
+      paddingHorizontal: spacing.m - 2,
+      height: 48,
+      borderRadius: radius.l,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FEF3C7',
+    },
+    pendingDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.warning,
+    },
+    pendingText: {
+      flex: 1,
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    pendingAction: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    qrCard: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    qrIcon: {
+      width: 46,
+      height: 46,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
     },
     scanButton: {
       width: 52,

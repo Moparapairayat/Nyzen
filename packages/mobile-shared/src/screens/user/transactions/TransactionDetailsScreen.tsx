@@ -11,6 +11,7 @@ import { userService } from '../../../services/ui/user';
 import type { TransactionItem } from '../../../services/ui/types';
 import { useTheme } from '../../../hooks/useTheme';
 import { TransactionLook, TransactionVisual, parseTxDate, statusLabel, statusTone, txDateTime } from './TransactionRow';
+import { railLabel } from '../accounts/accountKit';
 
 type RouteParams = {
   txReference?: string;
@@ -50,6 +51,48 @@ const remarkIcon = (remark?: string) => {
       return 'wallet-outline';
   }
 };
+
+// Fields a provider leaves on a transaction, in the order they read best.
+const META_ROWS: Array<[string, string]> = [
+  ['payer_name', 'From'],
+  ['payer_bank', "Payer's bank"],
+  ['payer_reference', 'Payer reference'],
+  ['category', 'Category'],
+  ['biller', 'Biller'],
+  ['biller_name', 'Biller'],
+  ['operator_name', 'Operator'],
+  ['provider_name', 'Provider'],
+  ['bank_name', 'Bank'],
+  ['destination_name', 'To'],
+  ['account_number', 'Account'],
+  ['destination_identifier', 'Account'],
+  ['customer_id', 'Customer ID'],
+  ['phone_number', 'Mobile number'],
+  ['recipient_phone', 'Mobile number'],
+  ['country_name', 'Country'],
+  ['pack_description', 'Plan'],
+];
+
+type LifecycleStep = { key: string; label: string; state: 'done' | 'active' | 'todo' | 'failed'; timestamp?: string };
+
+function lifecycleSteps(raw: unknown): LifecycleStep[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((row) => row && typeof row === 'object')
+    .map((row: any) => {
+      const state = String(row.state ?? '').toLowerCase();
+      return {
+        key: String(row.key ?? row.label ?? 'step'),
+        label: String(row.label ?? row.key ?? 'Step'),
+        state: state === 'done' || state === 'active' || state === 'failed' ? state : 'todo',
+        timestamp: String(row.timestamp ?? '').trim() || undefined,
+      } as LifecycleStep;
+    });
+}
+
+// Debits worth sharing with a friend: purchases and bills, not moving your own money.
+const NOT_SPLITTABLE =
+  /^(add_money|currency_convert|bank_transfer|remittance|donation|request_money|transfer|send_money|savings|investment|loan|withdraw|mfs|microfinance|card_fund|card_topup)/;
 
 const humanizeRemark = (value?: string) => {
   if (!value) return 'Transaction';
@@ -126,9 +169,15 @@ export function TransactionDetailsScreen() {
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  const { transaction, txReference: txReferenceParam, preferRemoteDetails, look: lookParam } = (route.params ?? {}) as RouteParams;
+  const {
+    transaction,
+    txReference: txReferenceParam,
+    preferRemoteDetails,
+    look: lookParam,
+  } = (route.params ?? {}) as RouteParams;
   const activeCurrency = getActiveCurrency();
-  const txReference = String(txReferenceParam ?? '').trim() || String(transaction?.reference ?? transaction?.trx ?? '').trim();
+  const txReference =
+    String(txReferenceParam ?? '').trim() || String(transaction?.reference ?? transaction?.trx ?? '').trim();
   const shouldFetchRemoteDetails = preferRemoteDetails !== false;
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -138,6 +187,9 @@ export function TransactionDetailsScreen() {
     enabled: shouldFetchRemoteDetails && txReference.length > 0,
     staleTime: 30_000,
     retry: false,
+    // A transaction still on its way is checked again every few seconds.
+    refetchInterval: (query) =>
+      statusTone(String((query.state.data as any)?.transaction?.status ?? '')) === 'warning' ? 6000 : false,
   });
 
   useEffect(() => {
@@ -178,7 +230,8 @@ export function TransactionDetailsScreen() {
   const look: TransactionLook = {
     logoUrl:
       lookParam?.logoUrl ??
-      (String(detailsData?.transaction?.logo_url ?? detailsData?.transaction?.metadata?.logo_url ?? '').trim() || undefined),
+      (String(detailsData?.transaction?.logo_url ?? detailsData?.transaction?.metadata?.logo_url ?? '').trim() ||
+        undefined),
     counterparty:
       lookParam?.counterparty ??
       (counterpartyName
@@ -191,12 +244,27 @@ export function TransactionDetailsScreen() {
     icon: lookParam?.icon ?? remarkIcon(raw.remark),
   };
   const person = look.counterparty?.type === 'USER' ? look.counterparty.name : undefined;
-  const headline = person ?? lookParam?.title ?? title;
-  const kindLabel = person ? (isDebit ? 'Sent money' : 'Received money') : title;
+  // Money paid in through issued account details names who paid and over which rail.
+  const txMeta: Record<string, any> =
+    detailsData?.transaction?.metadata && typeof detailsData.transaction.metadata === 'object'
+      ? detailsData.transaction.metadata
+      : {};
+  const payerName = isDebit ? '' : String(txMeta.payer_name ?? txMeta.sender_name ?? '').trim();
+  const rail = railLabel(txMeta.rail ?? txMeta.payment_rail);
+  const headline = person ?? (payerName || lookParam?.title || title);
+  const kindLabel = person
+    ? isDebit
+      ? 'Sent money'
+      : 'Received money'
+    : payerName
+      ? `Bank transfer${rail ? ` · ${rail}` : ''}`
+      : title;
 
   const details = useMemo(() => {
     const metadata =
-      detailsData?.transaction?.metadata && typeof detailsData.transaction.metadata === 'object' && !Array.isArray(detailsData.transaction.metadata)
+      detailsData?.transaction?.metadata &&
+      typeof detailsData.transaction.metadata === 'object' &&
+      !Array.isArray(detailsData.transaction.metadata)
         ? (detailsData.transaction.metadata as Record<string, any>)
         : {};
     const couponCode = String(metadata.coupon_code ?? '').trim();
@@ -205,7 +273,29 @@ export function TransactionDetailsScreen() {
     const offerCode = String(metadata.offer_code ?? '').trim();
     const offerDiscount = Number(metadata.offer_discount ?? 0);
     const originalAmount = Number(metadata.original_amount ?? 0);
-    const extras = raw.details ? [{ label: 'Details', value: String(raw.details) }] : [];
+    // With the full record, each provider field gets its own row; without it, the one-line summary.
+    const extras: Array<{ label: string; value: string }> = [];
+    if (detailsData) {
+      const seen = new Set<string>();
+      META_ROWS.forEach(([key, label]) => {
+        const value = metadata[key];
+        const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+        if (!text || text.length > 80 || seen.has(label)) return;
+        seen.add(label);
+        extras.push({ label, value: text });
+      });
+      const paidVia = railLabel(metadata.rail ?? metadata.payment_rail);
+      if (paidVia) extras.push({ label: 'Paid via', value: paidVia });
+      const delivered = Number(metadata.delivered_amount ?? 0);
+      const deliveredCurrency = String(metadata.delivered_currency ?? '')
+        .trim()
+        .toUpperCase();
+      if (Number.isFinite(delivered) && delivered > 0 && deliveredCurrency) {
+        extras.push({ label: 'Delivered', value: formatCurrencyAmount(delivered, deliveredCurrency as any) });
+      }
+    } else if (raw.details) {
+      extras.push({ label: 'Details', value: String(raw.details) });
+    }
 
     if (offerTitle) extras.push({ label: 'Offer', value: offerTitle });
     if (offerCode) extras.push({ label: 'Offer Code', value: offerCode });
@@ -217,7 +307,10 @@ export function TransactionDetailsScreen() {
       extras.push({ label: 'Discount', value: formatCurrencyAmount(couponDiscount, transactionCurrency as any) });
     }
     if (Number.isFinite(originalAmount) && originalAmount > 0) {
-      extras.push({ label: 'Original Amount', value: formatCurrencyAmount(originalAmount, transactionCurrency as any) });
+      extras.push({
+        label: 'Original Amount',
+        value: formatCurrencyAmount(originalAmount, transactionCurrency as any),
+      });
     }
 
     return buildSuccessDetails(
@@ -225,7 +318,9 @@ export function TransactionDetailsScreen() {
         ...raw,
         amount: amountValue,
         transactionType: title,
-        note: raw.note ?? raw.details ?? raw.other_data?.note ?? raw.other_data?.message,
+        note: detailsData
+          ? (raw.note ?? raw.other_data?.note)
+          : (raw.note ?? raw.details ?? raw.other_data?.note ?? raw.other_data?.message),
         reference: raw.reference ?? raw.trx ?? raw.id,
         status,
         created_at: raw.created_at ?? raw.created_at_diff,
@@ -244,7 +339,9 @@ export function TransactionDetailsScreen() {
     ['transfer', 'send_money'].includes(String(raw.remark ?? '').toLowerCase()) &&
     Boolean(apiCounterparty?.username || apiCounterparty?.mobile);
   const sendAgain = () => {
-    const username = String(apiCounterparty?.username ?? '').trim().replace(/^@+/, '');
+    const username = String(apiCounterparty?.username ?? '')
+      .trim()
+      .replace(/^@+/, '');
     const mobile = String(apiCounterparty?.mobile ?? '').trim();
     const identifier = username ? `@${username}` : mobile;
     navigation.navigate('SendMoneyAmountScreen', {
@@ -258,6 +355,68 @@ export function TransactionDetailsScreen() {
       recipientIdentifier: identifier,
     });
   };
+
+  const remark = String(raw.remark ?? '').toLowerCase();
+  const metadata: Record<string, any> =
+    detailsData?.transaction?.metadata && typeof detailsData.transaction.metadata === 'object'
+      ? detailsData.transaction.metadata
+      : {};
+  const steps = lifecycleSteps(
+    detailsData?.status_lifecycle?.steps ?? detailsData?.transaction?.status_lifecycle?.steps,
+  );
+  const preBalance = Number(detailsData?.transaction?.pre_balance);
+  const postBalance = Number(detailsData?.transaction?.post_balance);
+  const balanceCurrency = String(detailsData?.transaction?.balance_currency ?? transactionCurrency).toUpperCase();
+  const hasBalance =
+    detailsData?.transaction?.pre_balance != null &&
+    detailsData?.transaction?.post_balance != null &&
+    Number.isFinite(preBalance) &&
+    Number.isFinite(postBalance) &&
+    tone !== 'danger';
+
+  // One more of the same, where the app can start it for you.
+  const again: { label: string; icon: AppIconName; run: () => void } | null = canSendAgain
+    ? { label: 'Send again', icon: 'send', run: () => sendAgain() }
+    : remark === 'airtime' || remark.startsWith('airtime')
+      ? {
+          label: 'Recharge',
+          icon: 'airtime',
+          run: () =>
+            navigation.navigate('AirtimeRechargeScreen', {
+              preset: {
+                countryCode: String(metadata.country_code ?? '').trim() || undefined,
+                phoneNumber: String(metadata.phone_number ?? metadata.recipient_phone ?? '').trim() || undefined,
+                operatorId: Number(metadata.operator_id) || undefined,
+              },
+            }),
+        }
+      : remark.startsWith('bill')
+        ? { label: 'Pay again', icon: 'billPay', run: () => navigation.navigate('BillPayScreen') }
+        : remark === 'request_money'
+          ? { label: 'Request', icon: 'request', run: () => navigation.navigate('RequestMoneyScreen') }
+          : null;
+
+  const canSplit = isDebit && tone === 'success' && !person && amountValue > 0 && !NOT_SPLITTABLE.test(remark);
+  const split = () =>
+    navigation.navigate('RequestMoneyScreen', {
+      amount: (Math.round((amountValue / 2) * 100) / 100).toFixed(2),
+      note: `Split: ${headline}`,
+    });
+
+  const getHelp = () =>
+    navigation.navigate('NewTicketScreen', {
+      subject: `Help with ${headline}`.slice(0, 120),
+      message: [
+        `Reference: ${transactionId || '-'}`,
+        `Amount: ${formatCurrencyAmount(amountValue, transactionCurrency as any)}`,
+        date ? `Date: ${txDateTime(date)}` : '',
+        `Status: ${statusLabel(status)}`,
+        '',
+        'What went wrong: ',
+      ]
+        .filter((line, index, all) => line !== '' || index === all.length - 2)
+        .join('\n'),
+    });
 
   const copyValue = async (key: string, value: string) => {
     try {
@@ -334,39 +493,127 @@ export function TransactionDetailsScreen() {
             filePrefix="nyzen-transaction"
             transactionReference={txReference || transactionId}
             renderTrigger={({ share, busy }) => (
-              <Pressable style={({ pressed }) => [styles.action, pressed && styles.pressed]} onPress={share} disabled={busy} accessibilityRole="button">
+              <Pressable
+                style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+                onPress={share}
+                disabled={busy}
+                accessibilityRole="button"
+              >
                 <View style={styles.actionCircle}>
-                  {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="share" size={22} color={colors.primary} />}
+                  {busy ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <AppIcon name="share" size={22} color={colors.primary} />
+                  )}
                 </View>
                 <Text style={styles.actionLabel}>Receipt</Text>
               </Pressable>
             )}
           />
-          {transactionId ? (
+          {again ? (
             <Pressable
               style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-              onPress={() => void copyValue('header-id', transactionId)}
+              onPress={again.run}
               accessibilityRole="button"
             >
               <View style={styles.actionCircle}>
-                <AppIcon
-                  name={copied === 'header-id' ? 'check' : 'copy'}
-                  size={22}
-                  color={copied === 'header-id' ? colors.success : colors.primary}
-                />
+                <AppIcon name={again.icon} size={22} color={colors.primary} />
               </View>
-              <Text style={styles.actionLabel}>{copied === 'header-id' ? 'Copied' : 'Copy ID'}</Text>
+              <Text style={styles.actionLabel}>{again.label}</Text>
             </Pressable>
           ) : null}
-          {canSendAgain ? (
-            <Pressable style={({ pressed }) => [styles.action, pressed && styles.pressed]} onPress={sendAgain} accessibilityRole="button">
+          {canSplit ? (
+            <Pressable
+              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+              onPress={split}
+              accessibilityRole="button"
+              accessibilityLabel="Split with a friend"
+            >
               <View style={styles.actionCircle}>
-                <AppIcon name="send" size={22} color={colors.primary} />
+                <AppIcon name="users" size={22} color={colors.primary} />
               </View>
-              <Text style={styles.actionLabel}>Send again</Text>
+              <Text style={styles.actionLabel}>Split</Text>
             </Pressable>
           ) : null}
+          <Pressable
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            onPress={getHelp}
+            accessibilityRole="button"
+          >
+            <View style={styles.actionCircle}>
+              <AppIcon name="support" size={22} color={colors.primary} />
+            </View>
+            <Text style={styles.actionLabel}>Get help</Text>
+          </Pressable>
         </View>
+
+        {steps.length > 0 && tone !== 'success' ? (
+          <View style={styles.card}>
+            <View style={styles.progressHead}>
+              <Text style={styles.progressTitle}>Progress</Text>
+              {tone === 'warning' ? (
+                <View style={styles.liveChip}>
+                  <View style={styles.liveDot} />
+                  <Text style={styles.liveText}>Updating</Text>
+                </View>
+              ) : null}
+            </View>
+            {steps.map((step, index) => {
+              const done = step.state === 'done';
+              const active = step.state === 'active';
+              const failed = step.state === 'failed';
+              const dot = failed ? colors.danger : done ? colors.success : active ? colors.primary : colors.border;
+              return (
+                <View key={`${step.key}-${index}`} style={styles.stepRow}>
+                  <View style={styles.stepRail}>
+                    <View
+                      style={[
+                        styles.stepDot,
+                        { borderColor: dot },
+                        (done || failed) && { backgroundColor: dot },
+                        active && { backgroundColor: colors.primarySoft },
+                      ]}
+                    >
+                      {done ? <AppIcon name="check" size={9} color={colors.white} weight="bold" /> : null}
+                      {failed ? <AppIcon name="close" size={9} color={colors.white} weight="bold" /> : null}
+                    </View>
+                    {index < steps.length - 1 ? (
+                      <View style={[styles.stepLine, done && { backgroundColor: colors.success }]} />
+                    ) : null}
+                  </View>
+                  <View style={styles.stepBody}>
+                    <Text style={[styles.stepLabel, !done && !active && !failed && { color: colors.muted }]}>
+                      {step.label}
+                    </Text>
+                    <Text style={styles.stepTime}>
+                      {step.timestamp ? txDateTime(parseTxDate(step.timestamp)) : active ? 'In progress' : 'Waiting'}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {hasBalance ? (
+          <View style={styles.balanceCard}>
+            <View style={styles.balanceSide}>
+              <Text style={styles.balanceLabel}>Balance before</Text>
+              <Text style={styles.balanceValue} numberOfLines={1} adjustsFontSizeToFit>
+                {formatCurrencyAmount(preBalance, balanceCurrency as any)}
+              </Text>
+            </View>
+            <View style={styles.balanceArrow}>
+              <AppIcon name="arrowRight" size={16} color={colors.primary} weight="bold" />
+            </View>
+            <View style={[styles.balanceSide, styles.balanceSideEnd]}>
+              <Text style={styles.balanceLabel}>Balance after</Text>
+              <Text style={[styles.balanceValue, styles.balanceAfter]} numberOfLines={1} adjustsFontSizeToFit>
+                {formatCurrencyAmount(postBalance, balanceCurrency as any)}
+              </Text>
+            </View>
+          </View>
+        ) : null}
 
         {isLoading && !transaction ? (
           <View style={styles.loading}>
@@ -407,11 +654,6 @@ export function TransactionDetailsScreen() {
             })}
           </View>
         ) : null}
-
-        <View style={styles.note}>
-          <AppIcon name="shieldCheck" size={16} color={colors.muted} />
-          <Text style={styles.noteText}>Something wrong with this transaction? Keep the reference and contact support.</Text>
-        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -510,11 +752,120 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       marginTop: spacing.l,
       flexDirection: 'row',
       justifyContent: 'center',
-      gap: spacing.l,
+      gap: spacing.m,
     },
     action: {
-      width: 76,
+      width: 72,
       alignItems: 'center',
+    },
+    progressHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: spacing.s + 4,
+      paddingBottom: spacing.s,
+    },
+    progressTitle: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    liveChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+      borderRadius: radius.max,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.16)' : '#FEF3C7',
+    },
+    liveDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.warning,
+    },
+    liveText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      color: isDark ? colors.warning : '#B45309',
+    },
+    stepRow: {
+      flexDirection: 'row',
+      gap: spacing.s + 4,
+    },
+    stepRail: {
+      width: 18,
+      alignItems: 'center',
+    },
+    stepDot: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      borderWidth: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepLine: {
+      flex: 1,
+      width: 2,
+      minHeight: 16,
+      marginVertical: 2,
+      backgroundColor: colors.borderLight,
+    },
+    stepBody: {
+      flex: 1,
+      paddingBottom: spacing.s + 4,
+    },
+    stepLabel: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    stepTime: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    balanceCard: {
+      marginTop: spacing.l,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    balanceSide: {
+      flex: 1,
+    },
+    balanceSideEnd: {
+      alignItems: 'flex-end',
+    },
+    balanceLabel: {
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    balanceValue: {
+      marginTop: 2,
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.body,
+    },
+    balanceAfter: {
+      color: colors.text,
+    },
+    balanceArrow: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
     actionCircle: {
       width: 56,

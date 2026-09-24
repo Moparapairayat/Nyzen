@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
-import { buildSuccessDetails, fonts, radius, spacing } from '../../../components/ui';
+import { ReceiptActions, buildSuccessDetails, fonts, radius, spacing } from '../../../components/ui';
+import { haptics } from '../../../services/haptics';
 import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
@@ -61,7 +62,8 @@ export function VirtualCardTransactionDetailsScreen() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [copied, setCopied] = useState<string | null>(null);
-  const [isSharing, setIsSharing] = useState(false);
+  const [freezeState, setFreezeState] = useState<'idle' | 'busy' | 'frozen'>('idle');
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const params = (route.params ?? {}) as RouteParams;
 
   const transactionId = String(params.transactionId ?? params.transaction?.id ?? '').trim();
@@ -140,21 +142,6 @@ export function VirtualCardTransactionDetailsScreen() {
   );
   const listRows = details.filter((row) => !HEADER_LABELS.has(row.label));
 
-  const receiptText = useMemo(() => {
-    const lines = [
-      'NyZen Card Receipt',
-      `Transaction ID: ${tx.id || '-'}`,
-      `Merchant: ${tx.merchant || '-'}`,
-      `Card: ${tx.cardName || '-'}`,
-      `Amount: ${amountText}`,
-      `Status: ${statusLabel(tx.status)}`,
-      `Time: ${date ? txDateTime(date) : tx.time || '-'}`,
-    ];
-    if (tx.note) lines.push(`Note: ${tx.note}`);
-    if (tx.raw?.provider_reference) lines.push(`Gateway Reference: ${String(tx.raw.provider_reference)}`);
-    return lines.join('\n');
-  }, [amountText, date, tx]);
-
   const copyValue = async (key: string, value: string) => {
     try {
       await Clipboard.setStringAsync(value);
@@ -164,16 +151,68 @@ export function VirtualCardTransactionDetailsScreen() {
     }
   };
 
-  const handleShareReceipt = async () => {
-    if (isSharing) return;
-    setIsSharing(true);
-    try {
-      await Share.share({ title: 'Card receipt', message: receiptText });
-    } catch {
-      Alert.alert('Share failed', 'Unable to share receipt right now.');
-    } finally {
-      setIsSharing(false);
-    }
+  const declined = !isCredit && tone === 'danger';
+  const declineReason = String(tx.raw?.decline_reason ?? tx.raw?.failure_reason ?? tx.raw?.reason ?? '').trim();
+  const shortOfMoney = !declineReason || /insufficient|balance|fund/i.test(declineReason);
+  const declineText = !declineReason
+    ? 'The card did not approve this payment. No money left your card.'
+    : /insufficient|balance|fund/i.test(declineReason)
+      ? 'There was not enough money on the card. No money left your card.'
+      : /frozen|freeze|block|locked/i.test(declineReason)
+        ? 'The card was frozen at the time. No money left your card.'
+        : /limit/i.test(declineReason)
+          ? 'It went over a card limit. No money left your card.'
+          : `${declineReason.replace(/[_-]+/g, ' ')}. No money left your card.`;
+
+  const canSplit = !isCredit && tone === 'success' && Math.abs(signedAmount) > 0;
+  const split = () => {
+    haptics.select();
+    navigation.navigate('RequestMoneyScreen', {
+      amount: (Math.round((Math.abs(signedAmount) / 2) * 100) / 100).toFixed(2),
+      note: `Split: ${tx.merchant}`,
+    });
+  };
+
+  const report = () => {
+    haptics.select();
+    navigation.navigate('NewTicketScreen', {
+      subject: `Card payment I don't recognise: ${tx.merchant}`.slice(0, 120),
+      message: [
+        `Card: ${tx.cardName}${tx.cardId ? ` (${tx.cardId})` : ''}`,
+        `Merchant: ${tx.merchant}`,
+        `Amount: ${amountText}`,
+        date ? `Date: ${txDateTime(date)}` : '',
+        tx.id ? `Transaction ID: ${tx.id}` : '',
+        '',
+        'What happened: ',
+      ]
+        .filter((line, index, all) => line !== '' || index === all.length - 2)
+        .join('\n'),
+    });
+  };
+
+  // Something looks wrong: stop the card first, ask questions after.
+  const freeze = () => {
+    if (!tx.cardId || freezeState !== 'idle') return;
+    Alert.alert('Freeze this card?', 'New payments will be declined until you unfreeze it from the card screen.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Freeze',
+        style: 'destructive',
+        onPress: async () => {
+          setFreezeState('busy');
+          try {
+            await userService.updateVirtualCardControls(tx.cardId, { freeze: true });
+            haptics.press();
+            setFreezeState('frozen');
+            setNotice({ tone: 'ok', text: 'Card frozen. If this payment was not you, tap Report.' });
+          } catch (error) {
+            setFreezeState('idle');
+            setNotice({ tone: 'bad', text: extractCardApiErrorMessage(error, 'controls') });
+          }
+        },
+      },
+    ]);
   };
 
   const toneColor = tone === 'danger' ? colors.danger : tone === 'warning' ? colors.warning : colors.success;
@@ -248,38 +287,73 @@ export function VirtualCardTransactionDetailsScreen() {
         </View>
 
         <View style={styles.actions}>
-          <Pressable
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-            onPress={() => void handleShareReceipt()}
-            disabled={isSharing}
-            accessibilityRole="button"
-          >
-            <View style={styles.actionCircle}>
-              {isSharing ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <AppIcon name="share" size={22} color={colors.primary} />
-              )}
-            </View>
-            <Text style={styles.actionLabel}>Receipt</Text>
-          </Pressable>
-          {tx.id ? (
+          <ReceiptActions
+            details={details}
+            receiptTitle="NyZen card receipt"
+            filePrefix="nyzen-card"
+            transactionReference={tx.id}
+            renderTrigger={({ share, busy }) => (
+              <Pressable
+                style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+                onPress={share}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <View style={styles.actionCircle}>
+                  {busy ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <AppIcon name="share" size={22} color={colors.primary} />
+                  )}
+                </View>
+                <Text style={styles.actionLabel}>Receipt</Text>
+              </Pressable>
+            )}
+          />
+          {canSplit ? (
             <Pressable
               style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-              onPress={() => void copyValue('header-id', tx.id)}
+              onPress={split}
               accessibilityRole="button"
+              accessibilityLabel="Split with a friend"
             >
               <View style={styles.actionCircle}>
-                <AppIcon
-                  name={copied === 'header-id' ? 'check' : 'copy'}
-                  size={22}
-                  color={copied === 'header-id' ? colors.success : colors.primary}
-                />
+                <AppIcon name="users" size={22} color={colors.primary} />
               </View>
-              <Text style={styles.actionLabel}>{copied === 'header-id' ? 'Copied' : 'Copy ID'}</Text>
+              <Text style={styles.actionLabel}>Split</Text>
             </Pressable>
           ) : null}
-          {tx.cardId ? (
+          {!isCredit && tx.cardId ? (
+            <Pressable
+              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+              onPress={freeze}
+              disabled={freezeState !== 'idle'}
+              accessibilityRole="button"
+            >
+              <View style={[styles.actionCircle, freezeState === 'frozen' && styles.actionCircleOn]}>
+                {freezeState === 'busy' ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <AppIcon name="snow" size={22} color={freezeState === 'frozen' ? colors.white : colors.primary} />
+                )}
+              </View>
+              <Text style={styles.actionLabel}>{freezeState === 'frozen' ? 'Frozen' : 'Freeze'}</Text>
+            </Pressable>
+          ) : null}
+          {!isCredit ? (
+            <Pressable
+              style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+              onPress={report}
+              accessibilityRole="button"
+              accessibilityLabel="Report a problem with this payment"
+            >
+              <View style={styles.actionCircle}>
+                <AppIcon name="warning" size={22} color={colors.primary} />
+              </View>
+              <Text style={styles.actionLabel}>Report</Text>
+            </Pressable>
+          ) : null}
+          {tx.cardId && isCredit ? (
             <Pressable
               style={({ pressed }) => [styles.action, pressed && styles.pressed]}
               onPress={() => navigation.navigate('SingleCardsScreen', { cardId: tx.cardId })}
@@ -296,6 +370,38 @@ export function VirtualCardTransactionDetailsScreen() {
         {detailsQuery.isLoading ? (
           <View style={styles.loading}>
             <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : null}
+
+        {notice ? (
+          <View style={[styles.notice, notice.tone === 'bad' && styles.noticeBad]}>
+            <AppIcon
+              name={notice.tone === 'bad' ? 'alertCircle' : 'checkCircle'}
+              size={16}
+              color={notice.tone === 'bad' ? colors.danger : colors.success}
+              weight="fill"
+            />
+            <Text style={styles.noticeText}>{notice.text}</Text>
+          </View>
+        ) : null}
+
+        {declined ? (
+          <View style={styles.declined}>
+            <View style={styles.declinedHead}>
+              <AppIcon name="alertCircle" size={18} color={colors.danger} weight="fill" />
+              <Text style={styles.declinedTitle}>Payment declined</Text>
+            </View>
+            <Text style={styles.declinedBody}>{declineText}</Text>
+            {shortOfMoney && tx.cardId ? (
+              <Pressable
+                style={({ pressed }) => [styles.declinedButton, pressed && styles.pressed]}
+                onPress={() => navigation.navigate('SingleCardsScreen', { cardId: tx.cardId, action: 'fund' })}
+                accessibilityRole="button"
+              >
+                <AppIcon name="addMoney" size={16} color={colors.white} weight="bold" />
+                <Text style={styles.declinedButtonText}>Top up card</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 
@@ -350,6 +456,70 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     pressed: {
       opacity: 0.8,
       transform: [{ scale: 0.98 }],
+    },
+    actionCircleOn: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    notice: {
+      marginTop: spacing.l,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      padding: spacing.s + 4,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(52,211,153,0.12)' : '#E3F4E8',
+    },
+    noticeBad: {
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
+    },
+    noticeText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    declined: {
+      marginTop: spacing.l,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.10)' : '#FEF2F2',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(248,113,113,0.3)' : '#FBD5D5',
+    },
+    declinedHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+    },
+    declinedTitle: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.danger,
+    },
+    declinedBody: {
+      marginTop: 4,
+      fontSize: 13,
+      lineHeight: 19,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    declinedButton: {
+      marginTop: spacing.s + 4,
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: 38,
+      paddingHorizontal: 14,
+      borderRadius: radius.max,
+      backgroundColor: colors.primary,
+    },
+    declinedButtonText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.white,
     },
     header: {
       flexDirection: 'row',
@@ -453,10 +623,10 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       marginTop: spacing.l,
       flexDirection: 'row',
       justifyContent: 'center',
-      gap: spacing.l,
+      gap: spacing.s + 2,
     },
     action: {
-      width: 76,
+      width: 70,
       alignItems: 'center',
     },
     actionCircle: {

@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { OneSignal } from 'react-native-onesignal';
 import { userService } from '../ui/user';
+import { openNotificationLink } from '../../navigation/notificationLinks';
 
 export type PushPermissionStatus = 'granted' | 'denied' | 'unavailable';
 
@@ -48,6 +49,10 @@ export async function initializeOneSignal(): Promise<boolean> {
   if (initialized) return true;
 
   OneSignal.initialize(appId);
+  // A tapped push opens the screen it is about, e.g. last month's statement.
+  OneSignal.Notifications.addEventListener('click', (event: any) => {
+    openNotificationLink(event?.notification?.additionalData);
+  });
   OneSignal.User.pushSubscription.addEventListener('change', () => {
     void registerCurrentSubscription();
   });

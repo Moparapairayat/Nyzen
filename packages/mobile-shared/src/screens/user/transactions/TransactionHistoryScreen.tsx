@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -84,6 +94,34 @@ const defaultOrderOptions: HistoryFilterOption[] = [
 ];
 
 const CURRENCY_OPTIONS = ['all', 'USD', 'EUR', 'GBP', 'BDT'];
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+type Month = { year: number; month: number };
+
+const monthRange = ({ year, month }: Month) => {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const last = new Date(year, month + 1, 0).getDate();
+  return { from: `${year}-${pad(month + 1)}-01`, to: `${year}-${pad(month + 1)}-${pad(last)}` };
+};
+
+const shiftMonth = ({ year, month }: Month, by: number): Month => {
+  const date = new Date(year, month + by, 1);
+  return { year: date.getFullYear(), month: date.getMonth() };
+};
 
 const QUICK_FILTERS: Array<{ key: string; label: string; direction: string; status: string }> = [
   { key: 'all', label: 'All', direction: 'all', status: 'all' },
@@ -172,12 +210,20 @@ export const mapHistoryTransaction = (row: Record<string, any>, index: number): 
   const reference = String(row.reference ?? row.trx ?? row.id ?? `tx-${index}`).trim();
   const direction = String(row.direction ?? '').toLowerCase() === 'debit' ? 'debit' : 'credit';
   const amount = Math.abs(Number(row.amount ?? row.net_amount ?? 0));
-  const currency = String(row.currency ?? row.balance_currency ?? 'USD').trim().toUpperCase() || 'USD';
+  const currency =
+    String(row.currency ?? row.balance_currency ?? 'USD')
+      .trim()
+      .toUpperCase() || 'USD';
   const createdAt = String(row.created_at ?? row.posted_at ?? '').trim();
   const title = String(row.title ?? humanizeRemark(row.type ?? 'transaction')).trim() || 'Transaction';
   const subtitle =
     String(
-      row.subtitle ?? row.note ?? row.counterparty?.name ?? row.counterparty?.username ?? row.counterparty?.mobile ?? 'Wallet activity',
+      row.subtitle ??
+        row.note ??
+        row.counterparty?.name ??
+        row.counterparty?.username ??
+        row.counterparty?.mobile ??
+        'Wallet activity',
     ).trim() || 'Wallet activity';
   const status = String(row.status ?? '').trim();
   const note = String(row.note ?? '').trim();
@@ -200,7 +246,10 @@ export const mapHistoryTransaction = (row: Record<string, any>, index: number): 
     logoUrl: String(row.logo_url ?? row.metadata?.logo_url ?? '').trim() || undefined,
     counterparty: row.counterparty
       ? {
-          type: String(row.counterparty.type ?? '').trim().toUpperCase() || undefined,
+          type:
+            String(row.counterparty.type ?? '')
+              .trim()
+              .toUpperCase() || undefined,
           name: String(row.counterparty.name ?? row.counterparty.username ?? '').trim() || undefined,
           avatarUrl: String(row.counterparty.avatar_url ?? '').trim() || undefined,
         }
@@ -252,6 +301,8 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  // null is all time; otherwise one calendar month.
+  const [period, setPeriod] = useState<Month | null>(null);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<HistoryTransaction[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -264,7 +315,16 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
   useEffect(() => {
     setPage(1);
     setRows([]);
-  }, [activeCurrency, searchTerm, selectedCategory, selectedDirection, selectedStatus, selectedOrder, selectedCurrency]);
+  }, [
+    activeCurrency,
+    searchTerm,
+    selectedCategory,
+    selectedDirection,
+    selectedStatus,
+    selectedOrder,
+    selectedCurrency,
+    period,
+  ]);
 
   const queryParams = useMemo(
     () => ({
@@ -278,8 +338,20 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
       currency: selectedCurrency === 'all' ? undefined : selectedCurrency,
       search: searchTerm || undefined,
       display_currency: activeCurrency,
+      ...(period ? monthRange(period) : {}),
     }),
-    [page, presetType, selectedCategory, selectedDirection, selectedStatus, selectedOrder, selectedCurrency, searchTerm, activeCurrency],
+    [
+      page,
+      presetType,
+      selectedCategory,
+      selectedDirection,
+      selectedStatus,
+      selectedOrder,
+      selectedCurrency,
+      searchTerm,
+      activeCurrency,
+      period,
+    ],
   );
 
   const historyQuery = useQuery({
@@ -299,27 +371,62 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
     setRows((previous) => (page === 1 ? pageRows : dedupeRows([...previous, ...pageRows])));
   }, [response, page, pageRows]);
 
-  const summary = response?.summary ?? {};
-  const displayCurrency = String(summary.display_currency ?? activeCurrency).trim().toUpperCase() || activeCurrency;
+  const now = new Date();
+  const thisMonth: Month = { year: now.getFullYear(), month: now.getMonth() };
+  const atThisMonth = period?.year === thisMonth.year && period?.month === thisMonth.month;
+  const periodLabel = period
+    ? `${MONTH_NAMES[period.month]}${period.year === thisMonth.year ? '' : ` ${period.year}`}`
+    : 'All time';
+
+  // Until the server narrows by date itself, the month is cut from what has loaded.
+  const serverHasPeriod = Boolean((response as any)?.applied?.from);
+  const inPeriod = (item: HistoryTransaction) => {
+    if (!period) return true;
+    const date = parseTxDate(item.createdAt);
+    return Boolean(date && date.getFullYear() === period.year && date.getMonth() === period.month);
+  };
+  const periodRows = period && !serverHasPeriod ? rows.filter(inPeriod) : rows;
+  const localTotals = useMemo(() => {
+    let totalIn = 0;
+    let totalOut = 0;
+    periodRows.forEach((item) => {
+      if (statusTone(item.status) === 'danger') return;
+      if (item.direction === 'credit') totalIn += item.amount;
+      else totalOut += item.amount;
+    });
+    return { total_in: totalIn, total_out: totalOut };
+  }, [periodRows]);
+
+  const summary =
+    period && !serverHasPeriod ? { ...(response?.summary ?? {}), ...localTotals } : (response?.summary ?? {});
+  const displayCurrency =
+    String(summary.display_currency ?? activeCurrency)
+      .trim()
+      .toUpperCase() || activeCurrency;
   const categoryOptions =
     Array.isArray(response?.filters?.categories) && response?.filters?.categories.length
       ? response.filters.categories
       : defaultCategoryOptions;
   const statusOptions =
-    Array.isArray(response?.filters?.statuses) && response?.filters?.statuses.length ? response.filters.statuses : defaultStatusOptions;
+    Array.isArray(response?.filters?.statuses) && response?.filters?.statuses.length
+      ? response.filters.statuses
+      : defaultStatusOptions;
   const orderOptions =
-    Array.isArray(response?.filters?.order) && response?.filters?.order.length ? response.filters.order : defaultOrderOptions;
+    Array.isArray(response?.filters?.order) && response?.filters?.order.length
+      ? response.filters.order
+      : defaultOrderOptions;
 
   // Pending and failed items get their own card while nothing narrows the list.
   const needsAttention = useMemo(
-    () => (selectedStatus === 'all' ? rows.filter((item) => statusTone(item.status) !== 'success').slice(0, 4) : []),
-    [rows, selectedStatus],
+    () =>
+      selectedStatus === 'all' ? periodRows.filter((item) => statusTone(item.status) !== 'success').slice(0, 4) : [],
+    [periodRows, selectedStatus],
   );
   const attentionReferences = useMemo(() => new Set(needsAttention.map((item) => item.reference)), [needsAttention]);
 
   const dayGroups = useMemo(() => {
-    const groups: Array<{ title: string; items: HistoryTransaction[] }> = [];
-    rows
+    const groups: Array<{ title: string; items: HistoryTransaction[]; total?: string }> = [];
+    periodRows
       .filter((item) => !attentionReferences.has(item.reference))
       .forEach((item) => {
         const label = txDayLabel(parseTxDate(item.createdAt));
@@ -327,11 +434,34 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
         if (last && last.title === label) last.items.push(item);
         else groups.push({ title: label, items: [item] });
       });
+    // Each day's net movement, when the day stayed in one currency and nothing failed counts against it.
+    groups.forEach((group) => {
+      const counted = group.items.filter((item) => statusTone(item.status) !== 'danger');
+      const currencies = new Set(counted.map((item) => item.currency));
+      if (counted.length < 2 || currencies.size !== 1) return;
+      const net = counted.reduce((sum, item) => sum + item.signedAmount, 0);
+      const code = counted[0].currency as any;
+      group.total = `${net < 0 ? '−' : net > 0 ? '+' : ''}${formatCurrencyAmount(Math.abs(net), code)}`;
+    });
     return groups;
-  }, [attentionReferences, rows]);
+  }, [attentionReferences, periodRows]);
 
-  const errorText = historyQuery.isError ? extractApiErrorMessage(historyQuery.error, 'Failed to load transaction history.') : null;
+  const errorText = historyQuery.isError
+    ? extractApiErrorMessage(historyQuery.error, 'Failed to load transaction history.')
+    : null;
   const canLoadMore = Number(response?.pagination?.current_page ?? 1) < Number(response?.pagination?.last_page ?? 1);
+
+  // Cutting a month out locally: keep fetching older pages until the list reaches past its start.
+  const oldestLoaded = rows.length ? parseTxDate(rows[rows.length - 1].createdAt) : null;
+  const needsOlder =
+    Boolean(period) &&
+    !serverHasPeriod &&
+    canLoadMore &&
+    selectedOrder === 'latest' &&
+    (!oldestLoaded || (period ? oldestLoaded >= new Date(period.year, period.month, 1) : false));
+  useEffect(() => {
+    if (needsOlder && !historyQuery.isFetching) setPage((current) => current + 1);
+  }, [needsOlder, historyQuery.isFetching]);
   const quickKey =
     QUICK_FILTERS.find((item) => item.direction === selectedDirection && item.status === selectedStatus)?.key ?? null;
   const advancedCount =
@@ -357,7 +487,17 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
     setRefreshing(false);
   };
 
-  const openDetails = (item: HistoryTransaction) => navigation.navigate(item.detailScreen, buildTransactionRouteParams(item));
+  // The next page loads by itself as the list nears its end.
+  const loadMore = () => {
+    if (canLoadMore && !historyQuery.isFetching) setPage((current) => current + 1);
+  };
+  const onScroll = (event: any) => {
+    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 480) loadMore();
+  };
+
+  const openDetails = (item: HistoryTransaction) =>
+    navigation.navigate(item.detailScreen, buildTransactionRouteParams(item));
 
   const renderOptions = (options: HistoryFilterOption[], selected: string, onSelect: (value: string) => void) => (
     <View style={styles.optionWrap}>
@@ -383,42 +523,60 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        {navigation.canGoBack() ? (
+        <View style={styles.headerSide}>
+          {navigation.canGoBack() ? (
+            <Pressable
+              style={styles.headerButton}
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={6}
+            >
+              <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+            </Pressable>
+          ) : null}
+        </View>
+        <Text style={styles.headerTitle}>{title}</Text>
+        <View style={[styles.headerSide, styles.headerSideEnd]}>
           <Pressable
             style={styles.headerButton}
-            onPress={() => navigation.goBack()}
+            onPress={() => navigation.navigate('StatementScreen')}
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel="Statements"
             hitSlop={6}
           >
-            <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+            <AppIcon name="statement" size={20} color={colors.text} weight="regular" />
           </Pressable>
-        ) : (
-          <View style={styles.headerSpacer} />
-        )}
-        <Text style={styles.headerTitle}>{title}</Text>
-        <Pressable
-          style={styles.headerButton}
-          onPress={() => setFilterVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Filters"
-          hitSlop={6}
-        >
-          <AppIcon name="filter" size={20} color={colors.text} weight="regular" />
-          {advancedCount > 0 ? (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{advancedCount}</Text>
-            </View>
-          ) : null}
-        </Pressable>
+          <Pressable
+            style={styles.headerButton}
+            onPress={() => setFilterVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Filters"
+            hitSlop={6}
+          >
+            <AppIcon name="filter" size={20} color={colors.text} weight="regular" />
+            {advancedCount > 0 ? (
+              <View style={styles.filterBadge}>
+                <Text style={styles.filterBadgeText}>{advancedCount}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={200}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.primary} colors={[colors.primary]} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
         }
       >
         <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
@@ -436,13 +594,23 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
             returnKeyType="search"
           />
           {searchInput ? (
-            <Pressable onPress={() => setSearchInput('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+            <Pressable
+              onPress={() => setSearchInput('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
               <AppIcon name="closeCircle" size={20} color={colors.muted} weight="fill" />
             </Pressable>
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.quickRow}
+          keyboardShouldPersistTaps="handled"
+        >
           {QUICK_FILTERS.map((item) => {
             const active = quickKey === item.key;
             return (
@@ -461,12 +629,56 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
             );
           })}
           {selectedCurrency !== 'all' ? (
-            <Pressable style={[styles.quick, styles.quickActive]} onPress={() => setSelectedCurrency('all')} accessibilityRole="button">
+            <Pressable
+              style={[styles.quick, styles.quickActive]}
+              onPress={() => setSelectedCurrency('all')}
+              accessibilityRole="button"
+            >
               <Text style={[styles.quickText, styles.quickTextActive]}>{selectedCurrency}</Text>
               <AppIcon name="close" size={12} color={colors.white} weight="bold" />
             </Pressable>
           ) : null}
         </ScrollView>
+
+        <View style={styles.periodBar}>
+          <Pressable
+            style={({ pressed }) => [styles.periodArrow, pressed && styles.periodPressed]}
+            onPress={() => setPeriod((current) => shiftMonth(current ?? shiftMonth(thisMonth, 1), -1))}
+            accessibilityRole="button"
+            accessibilityLabel="Previous month"
+            hitSlop={6}
+          >
+            <AppIcon name="chevronLeft" size={16} color={colors.text} weight="bold" />
+          </Pressable>
+          <Pressable
+            style={styles.periodCenter}
+            onPress={() => setPeriod((current) => (current ? null : thisMonth))}
+            accessibilityRole="button"
+            accessibilityLabel={period ? 'Show all time' : 'Show this month'}
+          >
+            <AppIcon name="calendar" size={15} color={colors.primary} />
+            <Text style={styles.periodText}>{periodLabel}</Text>
+            {period ? (
+              <View style={styles.periodClear}>
+                <AppIcon name="close" size={10} color={colors.muted} weight="bold" />
+              </View>
+            ) : null}
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.periodArrow,
+              (!period || atThisMonth) && styles.periodArrowOff,
+              pressed && styles.periodPressed,
+            ]}
+            onPress={() => setPeriod((current) => (current && !atThisMonth ? shiftMonth(current, 1) : current))}
+            disabled={!period || atThisMonth}
+            accessibilityRole="button"
+            accessibilityLabel="Next month"
+            hitSlop={6}
+          >
+            <AppIcon name="chevronRight" size={16} color={colors.text} weight="bold" />
+          </Pressable>
+        </View>
 
         <View style={styles.summaryRow}>
           <View style={styles.summaryCard}>
@@ -514,7 +726,7 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
           </>
         ) : null}
 
-        {historyQuery.isLoading && !rows.length ? (
+        {(historyQuery.isLoading && !rows.length) || (needsOlder && !periodRows.length) ? (
           <View style={styles.listCard}>
             {[0, 1, 2, 3].map((item) => (
               <View key={item} style={styles.skeletonRow}>
@@ -528,16 +740,28 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
           </View>
         ) : null}
 
-        {!historyQuery.isLoading && !rows.length && !errorText ? (
+        {!historyQuery.isLoading && !periodRows.length && !needsOlder && !errorText ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>
-              <AppIcon name={searchTerm ? 'search' : 'history'} size={26} color={colors.primary} />
+              <AppIcon
+                name={searchTerm ? 'search' : period ? 'calendar' : 'history'}
+                size={26}
+                color={colors.primary}
+              />
             </View>
-            <Text style={styles.emptyTitle}>{searchTerm || advancedCount || quickKey !== 'all' ? 'Nothing matches' : 'No transactions yet'}</Text>
+            <Text style={styles.emptyTitle}>
+              {searchTerm || advancedCount || quickKey !== 'all'
+                ? 'Nothing matches'
+                : period
+                  ? `Nothing in ${periodLabel}`
+                  : 'No transactions yet'}
+            </Text>
             <Text style={styles.emptyBody}>
               {searchTerm || advancedCount || quickKey !== 'all'
                 ? 'Try another search or clear the filters.'
-                : 'Money you add, send or spend will show up here.'}
+                : period
+                  ? 'Try another month, or tap the month to see all time.'
+                  : 'Money you add, send or spend will show up here.'}
             </Text>
             {searchTerm || advancedCount || quickKey !== 'all' ? (
               <Pressable style={styles.emptyAction} onPress={resetFilters} accessibilityRole="button">
@@ -551,6 +775,11 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
           <View key={group.title}>
             <View style={styles.groupHead}>
               <Text style={styles.groupTitle}>{group.title}</Text>
+              {group.total ? (
+                <Text style={[styles.groupTotal, group.total.startsWith('+') && { color: colors.success }]}>
+                  {group.total}
+                </Text>
+              ) : null}
             </View>
             <View style={styles.listCard}>
               {group.items.map((item, index) => (
@@ -566,7 +795,7 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
         {canLoadMore ? (
           <Pressable
             style={styles.loadMore}
-            onPress={() => setPage((current) => current + 1)}
+            onPress={loadMore}
             disabled={historyQuery.isFetching}
             accessibilityRole="button"
           >
@@ -576,10 +805,18 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
               <Text style={styles.loadMoreText}>Show more</Text>
             )}
           </Pressable>
+        ) : rows.length > 8 && !historyQuery.isFetching ? (
+          <Text style={styles.endText}>That's everything</Text>
         ) : null}
       </ScrollView>
 
-      <Modal visible={filterVisible} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setFilterVisible(false)}>
+      <Modal
+        visible={filterVisible}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setFilterVisible(false)}
+      >
         <View style={styles.modalRoot}>
           <Pressable style={styles.backdrop} onPress={() => setFilterVisible(false)} accessibilityLabel="Close" />
           <View style={styles.sheet}>
@@ -609,7 +846,8 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
               {renderOptions(
                 orderOptions.map((item) => ({
                   ...item,
-                  label: item.value === 'latest' ? 'Newest first' : item.value === 'oldest' ? 'Oldest first' : item.label,
+                  label:
+                    item.value === 'latest' ? 'Newest first' : item.value === 'oldest' ? 'Oldest first' : item.label,
                 })),
                 selectedOrder,
                 setSelectedOrder,
@@ -652,6 +890,14 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     headerSpacer: {
       width: 44,
+    },
+    headerSide: {
+      width: 96,
+      flexDirection: 'row',
+      gap: spacing.s,
+    },
+    headerSideEnd: {
+      justifyContent: 'flex-end',
     },
     headerTitle: {
       fontSize: 17,
@@ -732,6 +978,51 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     quickTextActive: {
       color: colors.white,
     },
+    periodBar: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+    },
+    periodArrow: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    periodArrowOff: {
+      opacity: 0.35,
+    },
+    periodPressed: {
+      opacity: 0.7,
+    },
+    periodCenter: {
+      flex: 1,
+      height: 36,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      borderRadius: 18,
+      backgroundColor: colors.primarySoft,
+    },
+    periodText: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    periodClear: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
     summaryRow: {
       marginTop: spacing.m,
       flexDirection: 'row',
@@ -798,6 +1089,19 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     groupTitle: {
       fontSize: 13,
       fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    groupTotal: {
+      marginLeft: 'auto',
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.body,
+    },
+    endText: {
+      marginTop: spacing.l,
+      textAlign: 'center',
+      fontSize: 12,
+      fontFamily: fonts.regular,
       color: colors.muted,
     },
     groupMeta: {

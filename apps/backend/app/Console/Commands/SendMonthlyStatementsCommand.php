@@ -9,7 +9,7 @@ class SendMonthlyStatementsCommand extends Command
 {
     protected $signature = 'statements:send-monthly {--limit=500 : Maximum users to process in a single run}';
 
-    protected $description = 'Send monthly statement emails to users who enabled auto-send.';
+    protected $description = 'Email monthly statements to users who enabled auto-send, and tell active users their statement is ready.';
 
     public function handle(StatementService $statementService): int
     {
@@ -22,6 +22,14 @@ class SendMonthlyStatementsCommand extends Command
             $stats['sent'] ?? 0,
             $stats['skipped'] ?? 0,
             $stats['failed'] ?? 0,
+        ));
+
+        $ready = $statementService->notifyStatementsReady();
+        $this->info(sprintf(
+            'Statement-ready notices: processed=%d notified=%d skipped=%d',
+            $ready['processed'],
+            $ready['notified'],
+            $ready['skipped'],
         ));
 
         return self::SUCCESS;

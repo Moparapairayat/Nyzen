@@ -235,6 +235,22 @@ class UserProfileController extends Controller
             'promo_alerts' => ['nullable', 'boolean'],
             'email_alerts' => ['nullable', 'boolean'],
             'sms_alerts' => ['nullable', 'boolean'],
+            'channels' => ['nullable', 'array'],
+            'channels.*.push' => ['nullable', 'boolean'],
+            'channels.*.email' => ['nullable', 'boolean'],
+            'quiet_hours' => ['nullable', 'array'],
+            'quiet_hours.enabled' => ['nullable', 'boolean'],
+            'quiet_hours.from' => ['nullable', 'date_format:H:i'],
+            'quiet_hours.to' => ['nullable', 'date_format:H:i'],
+            'quiet_hours.tz' => ['nullable', 'timezone'],
+            'low_balance' => ['nullable', 'array'],
+            'low_balance.enabled' => ['nullable', 'boolean'],
+            'low_balance.threshold' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'low_balance.currency' => ['nullable', 'string', 'size:3'],
+            'large_payment' => ['nullable', 'array'],
+            'large_payment.enabled' => ['nullable', 'boolean'],
+            'large_payment.threshold' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'large_payment.currency' => ['nullable', 'string', 'size:3'],
         ]);
 
         $settings = $this->ensureNotificationSettings($request->user()->id);
@@ -267,6 +283,14 @@ class UserProfileController extends Controller
         }
         if (array_key_exists('sms_alerts', $validated)) {
             $updates['sms_enabled'] = (bool) $validated['sms_alerts'];
+        }
+
+        $preferences = $this->mergeNotificationPreferences(
+            is_array($settings->preferences) ? $settings->preferences : [],
+            $validated,
+        );
+        if ($preferences !== null) {
+            $updates['preferences'] = $preferences;
         }
 
         if ($updates !== []) {
@@ -883,6 +907,59 @@ class UserProfileController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Folds the detailed choices (per-topic channels, quiet hours, smart alerts) into the stored document.
+     *
+     * @param  array<string, mixed>  $current
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>|null Null when nothing detailed was sent.
+     */
+    private function mergeNotificationPreferences(array $current, array $validated): ?array
+    {
+        $touched = false;
+        $topics = ['money', 'requests', 'cards', 'security', 'statements', 'offers'];
+
+        if (is_array($validated['channels'] ?? null)) {
+            $touched = true;
+            foreach ($topics as $topic) {
+                $channel = $validated['channels'][$topic] ?? null;
+                if (! is_array($channel)) {
+                    continue;
+                }
+                $current['channels'][$topic] = [
+                    // Security alerts always reach the phone.
+                    'push' => $topic === 'security' ? true : (bool) ($channel['push'] ?? true),
+                    'email' => (bool) ($channel['email'] ?? false),
+                ];
+            }
+        }
+
+        if (is_array($validated['quiet_hours'] ?? null)) {
+            $touched = true;
+            $quiet = $validated['quiet_hours'];
+            $current['quiet_hours'] = [
+                'enabled' => (bool) ($quiet['enabled'] ?? false),
+                'from' => (string) ($quiet['from'] ?? '22:00'),
+                'to' => (string) ($quiet['to'] ?? '07:00'),
+                'tz' => (string) ($quiet['tz'] ?? ($current['quiet_hours']['tz'] ?? config('app.timezone', 'UTC'))),
+            ];
+        }
+
+        foreach (['low_balance', 'large_payment'] as $key) {
+            if (! is_array($validated[$key] ?? null)) {
+                continue;
+            }
+            $touched = true;
+            $current[$key] = [
+                'enabled' => (bool) ($validated[$key]['enabled'] ?? false),
+                'threshold' => round((float) ($validated[$key]['threshold'] ?? 0), 2),
+                'currency' => strtoupper((string) ($validated[$key]['currency'] ?? ($current[$key]['currency'] ?? 'USD'))),
+            ];
+        }
+
+        return $touched ? $current : null;
+    }
+
     private function formatNotificationSettings(UserNotificationSetting $settings): array
     {
         $payload = [
@@ -905,7 +982,12 @@ class UserProfileController extends Controller
             'promoAlerts' => $payload['promo_alerts'],
             'emailAlerts' => $payload['email_enabled'],
             'smsAlerts' => $payload['sms_enabled'],
-        ]);
+        ], array_filter([
+            'channels' => $settings->preferences['channels'] ?? null,
+            'quiet_hours' => $settings->preferences['quiet_hours'] ?? null,
+            'low_balance' => $settings->preferences['low_balance'] ?? null,
+            'large_payment' => $settings->preferences['large_payment'] ?? null,
+        ], fn ($value) => $value !== null));
     }
 
     /**

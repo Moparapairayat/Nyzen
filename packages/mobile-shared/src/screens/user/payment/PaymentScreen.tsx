@@ -9,6 +9,8 @@ import { Button, Card, Input, ListItem, TopBar, fonts, spacing } from '../../../
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
 import { useTheme } from '../../../hooks/useTheme';
+import { PayLinkEntry } from '../payment-links/PayLinkEntry';
+import { payLinkSlug } from '../payment-links/linkKit';
 
 type Merchant = {
   name: string;
@@ -150,6 +152,8 @@ export function PaymentScreen() {
           <Text style={styles.heroSubtitle}>Choose a merchant or scan their QR.</Text>
         </LinearGradient>
 
+        <PayLinkEntry />
+
         <Card>
           <Text style={styles.sectionTitle}>Merchant</Text>
           <Input
@@ -157,6 +161,13 @@ export function PaymentScreen() {
             placeholder="Enter ZenTag or mobile"
             value={query}
             onChangeText={(value) => {
+              // A pasted NyZen pay link is paid on its own screen.
+              const slug = payLinkSlug(value);
+              if (slug) {
+                setQuery('');
+                navigation.navigate('PayLinkScreen', { slug });
+                return;
+              }
               setQuery(value);
               setLookupError(null);
               if (!value.trim()) {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon, AppIconName } from '../../../components/ui/AppIcon';
@@ -14,6 +14,17 @@ import { haptics } from '../../../services/haptics';
 import { TAB_BAR } from './tabBarSpace';
 
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
+
+// Real frosted glass where the app build carries the blur view (and in the browser);
+// older builds keep the tinted capsule.
+let BlurView: React.ComponentType<any> | null = null;
+try {
+  const hasNative =
+    Platform.OS === 'web' || Boolean(require('expo-modules-core').requireOptionalNativeModule('ExpoBlurView'));
+  if (hasNative) BlurView = require('expo-blur').BlurView;
+} catch {
+  BlurView = null;
+}
 
 // The floating tab capsule: deep jade in both themes, lit a little from above; the open tab
 // fills with mint.
@@ -124,12 +135,22 @@ export function DashboardScreen() {
 
       {/* Floats over the page: only the capsule and the scan button take touches. */}
       <View style={[styles.tabBarWrap, { paddingBottom: insets.bottom + TAB_BAR.bottomGap }]} pointerEvents="box-none">
-        <View style={styles.capsule} accessibilityRole="tablist">
+        <View style={[styles.capsule, BlurView && styles.capsuleFrosted]} accessibilityRole="tablist">
+          {BlurView ? (
+            <View pointerEvents="none" style={styles.capsuleShade}>
+              <BlurView
+                intensity={isDark ? 50 : 40}
+                tint="dark"
+                experimentalBlurMethod="dimezisBlurView"
+                style={StyleSheet.absoluteFill}
+              />
+            </View>
+          ) : null}
           <LinearGradient
             pointerEvents="none"
             colors={isDark ? CAPSULE_SHADE_DARK : CAPSULE_SHADE}
             locations={[0, 0.55, 1]}
-            style={styles.capsuleShade}
+            style={[styles.capsuleShade, BlurView && styles.capsuleShadeOverBlur]}
           />
           {/* Hairlines of light along both edges, the way glass catches it. */}
           <View pointerEvents="none" style={styles.capsuleSheen} />
@@ -241,6 +262,14 @@ const createStyles = (colors: typeof import('../../../components/ui/theme').ligh
       ...StyleSheet.absoluteFillObject,
       // Sits inside the 1px border, so its corners are 1 tighter.
       borderRadius: CAPSULE_HEIGHT / 2 - 1,
+      overflow: 'hidden',
+    },
+    // Over a real blur, the colour thins so the page shows through frosted.
+    capsuleFrosted: {
+      backgroundColor: isDark ? 'rgba(18,48,43,0.35)' : 'rgba(11,33,30,0.42)',
+    },
+    capsuleShadeOverBlur: {
+      opacity: 0.55,
     },
     capsuleSheen: {
       position: 'absolute',

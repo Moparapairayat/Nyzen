@@ -34,6 +34,7 @@ import {
 } from '../transactions/TransactionHistoryScreen';
 import { TransactionRow } from '../transactions/TransactionRow';
 import { SetupChecklist } from './SetupChecklist';
+import { AccountReadyBanner } from '../accounts/AccountReadyBanner';
 import { HomeActionGlyph, type HomeActionGlyphName } from './HomeActionGlyph';
 import { GetPaidSheet } from './GetPaidSheet';
 import {
@@ -107,6 +108,7 @@ const extraServices: ServiceItem[] = [
   { label: 'Rewards', icon: 'trophy-outline', screen: 'RewardsScreen' },
   { label: 'Coupons', icon: 'pricetag-outline', screen: 'CouponsScreen' },
   { label: 'My QR', icon: 'qr-code-outline', screen: 'MyQrCodeScreen' },
+  { label: 'Payment links', icon: 'open-outline', screen: 'PaymentLinksScreen' },
   { label: 'Statement', icon: 'document-text-outline', screen: 'StatementScreen' },
 ];
 
@@ -606,6 +608,8 @@ export function HomeScreen() {
             />
           ) : null}
 
+          <AccountReadyBanner />
+
           {/* Cards */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>My Cards</Text>
@@ -902,6 +906,10 @@ export function HomeScreen() {
         onRequestAmount={() => {
           setGetPaidOpen(false);
           navigation.navigate('RequestMoneyScreen');
+        }}
+        onPaymentLink={() => {
+          setGetPaidOpen(false);
+          navigation.navigate('PaymentLinksScreen');
         }}
         onOpenFullQr={() => {
           setGetPaidOpen(false);

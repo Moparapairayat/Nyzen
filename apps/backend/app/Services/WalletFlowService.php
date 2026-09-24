@@ -221,6 +221,7 @@ class WalletFlowService
             $this->domainSync->sync($transaction);
 
             $this->createTransactionNotification($user, $transaction);
+            $this->smartAlerts($user, $transaction, $currencyWallet);
 
             if ($direction === 'credit') {
                 try {
@@ -279,8 +280,19 @@ class WalletFlowService
 
         $this->domainSync->sync($transaction);
         $this->createTransactionNotification($user, $transaction);
+        $this->smartAlerts($user, $transaction, $currencyWallet);
 
         return $transaction;
+    }
+
+    /** Large-payment and low-balance alerts, never allowed to break the movement itself. */
+    private function smartAlerts(User $user, Transaction $transaction, ?Wallet $wallet): void
+    {
+        try {
+            app(SmartAlertService::class)->afterMovement($user, $transaction, $wallet);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     public function makeRef(string $prefix): string

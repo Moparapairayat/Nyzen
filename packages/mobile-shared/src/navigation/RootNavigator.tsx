@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthStack } from './AuthStack';
 import { SplashScreen } from '../screens/shared/system/SplashScreen';
+import { flushNotificationLink, navigationRef } from './notificationLinks';
 
 const Stack = createNativeStackNavigator();
 
@@ -17,17 +18,11 @@ export function RootNavigator({ AppStack }: RootNavigatorProps) {
   const NavigationContainerAny = NavigationContainer as unknown as React.ComponentType<any>;
 
   return (
-    <NavigationContainerAny>
+    <NavigationContainerAny ref={navigationRef} onReady={flushNotificationLink} onStateChange={flushNotificationLink}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {status === 'loading' && (
-          <Stack.Screen name="Splash" component={SplashScreen} />
-        )}
-        {(status === 'signedOut' || status === 'pending') && (
-          <Stack.Screen name="Auth" component={AuthStack} />
-        )}
-        {status === 'signedIn' && (
-          <Stack.Screen name="App" component={AppStack} />
-        )}
+        {status === 'loading' && <Stack.Screen name="Splash" component={SplashScreen} />}
+        {(status === 'signedOut' || status === 'pending') && <Stack.Screen name="Auth" component={AuthStack} />}
+        {status === 'signedIn' && <Stack.Screen name="App" component={AppStack} />}
       </Stack.Navigator>
     </NavigationContainerAny>
   );
