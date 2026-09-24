@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { SITE } from './lib/waitlist';
 import './globals.css';
@@ -24,6 +24,11 @@ export const metadata: Metadata = {
     images: [{ url: '/og', width: 1200, height: 630 }],
   },
   twitter: { card: 'summary_large_image', images: ['/og'] },
+};
+
+/** Phone browsers tint their bars to match the page. */
+export const viewport: Viewport = {
+  themeColor: '#021A17',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
