@@ -217,8 +217,8 @@ export function PayLinkScreen() {
 
       <PinSheet
         visible={pinOpen}
-        title={`Pay ${money(amount)} to ${payeeName}`}
-        subtitle="Enter your PIN to send the money."
+        title="Confirm payment"
+        summary={`${money(amount)} → ${payeeName}`}
         icon="send"
         busy={pinBusy}
         error={pinError}

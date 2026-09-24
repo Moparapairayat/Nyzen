@@ -8,6 +8,7 @@ import { PageHeader, PinPad, fonts, radius, spacing, usePinPolicy } from '../../
 import { useTheme } from '../../../hooks/useTheme';
 import { userService } from '../../../services/ui/user';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
+import { pinVault } from '../../../services/pinVault';
 
 type Stage = 'current' | 'new' | 'confirm';
 
@@ -36,7 +37,9 @@ export function ChangePinScreen() {
         pin: payload.next,
         pin_confirmation: payload.next,
       }),
-    onSuccess: () => {
+    onSuccess: (_data, payload) => {
+      // A fingerprint that approves payments keeps working with the new PIN.
+      if (pinVault.preference() === 'on') void pinVault.save(payload.next);
       Alert.alert('PIN changed', 'Use your new PIN from now on.');
       if (navigation.canGoBack()) navigation.goBack();
     },
@@ -120,7 +123,11 @@ export function ChangePinScreen() {
             policy={policy}
             busy={changePinMutation.isPending}
             error={error}
-            hint={policy.minLength === policy.maxLength ? `${policy.maxLength} digits` : `${policy.minLength}–${policy.maxLength} digits`}
+            hint={
+              policy.minLength === policy.maxLength
+                ? `${policy.maxLength} digits`
+                : `${policy.minLength}–${policy.maxLength} digits`
+            }
           />
         </View>
 

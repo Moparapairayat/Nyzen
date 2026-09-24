@@ -21,8 +21,9 @@ import { CurrencyCode, formatCurrencyAmount } from '../../../services/currencySt
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
 import { VirtualCardView } from '../virtual-cards/components/VirtualCardView';
-import { CardPreviewTheme, themeForCard } from '../virtual-cards/components/cardTheme';
+import { CardPreviewTheme } from '../virtual-cards/components/cardTheme';
 import { useTabBarSpace } from '../dashboard/tabBarSpace';
+import { type Card, cardsFrom, cardsQueryOptions, refreshCardData } from '../virtual-cards/cardData';
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
@@ -50,31 +51,26 @@ type CardActivity = {
   currency: string;
   incoming: boolean;
   createdAt: string;
+  raw: any;
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function toTabCard(raw: any): TabCard | null {
-  const status = String(raw?.status ?? raw?.provider_status ?? '').toLowerCase();
-  if (status.includes('cancel') || status.includes('terminat')) return null;
+function toTabCard(card: Card): TabCard {
   return {
-    id: String(raw?.id ?? raw?.card_id ?? ''),
-    theme: themeForCard(raw),
-    cardId: String(raw?.card_id ?? raw?.id ?? ''),
-    name: String(raw?.name ?? raw?.card_name ?? 'NyZen Card'),
-    holderName: String(raw?.holder_name ?? 'NYZEN USER'),
-    last4: String(raw?.last4 ?? raw?.last_4 ?? '0000').slice(-4),
-    balance: Number(raw?.balance ?? 0) || 0,
-    currency: String(raw?.currency ?? 'USD').toUpperCase(),
-    kind: String(raw?.kind ?? 'Debit'),
-    brand: String(raw?.brand ?? raw?.type ?? 'visa')
-      .toLowerCase()
-      .includes('master')
-      ? 'MASTERCARD'
-      : 'VISA',
-    validFrom: String(raw?.valid_from ?? '--/--'),
-    validThru: String(raw?.valid_thru ?? '--/--'),
-    frozen: Boolean(raw?.controls?.freeze_card) || status.includes('frozen') || status.includes('freeze'),
+    id: card.id,
+    theme: card.theme as CardPreviewTheme,
+    cardId: card.cardId,
+    name: card.name,
+    holderName: card.holderName,
+    last4: card.last4,
+    balance: card.balance,
+    currency: card.currency,
+    kind: card.kind,
+    brand: card.brand === 'mastercard' ? 'MASTERCARD' : 'VISA',
+    validFrom: card.validFrom,
+    validThru: card.validThru,
+    frozen: card.frozen,
   };
 }
 
@@ -87,6 +83,7 @@ function toActivity(raw: any, index: number): CardActivity {
     currency: String(raw?.currency ?? 'USD').toUpperCase(),
     incoming: String(raw?.direction ?? '').toLowerCase() === 'credit',
     createdAt: String(raw?.created_at ?? ''),
+    raw,
   };
 }
 
@@ -121,14 +118,8 @@ export function CardsTabScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [freezeBusy, setFreezeBusy] = useState(false);
 
-  const cardsQuery = useQuery({
-    queryKey: ['cards-tab', sessionUserId],
-    queryFn: () => userService.getVirtualCards(),
-  });
-  const cards: TabCard[] = useMemo(() => {
-    const rows = Array.isArray(cardsQuery.data?.cards) ? cardsQuery.data.cards : [];
-    return rows.map(toTabCard).filter((card: TabCard | null): card is TabCard => card !== null);
-  }, [cardsQuery.data?.cards]);
+  const cardsQuery = useQuery(cardsQueryOptions(sessionUserId));
+  const cards: TabCard[] = useMemo(() => cardsFrom(cardsQuery.data).map(toTabCard), [cardsQuery.data]);
 
   const selected = cards[Math.min(activeIndex, Math.max(cards.length - 1, 0))];
 
@@ -136,6 +127,8 @@ export function CardsTabScreen() {
     queryKey: ['cards-tab-activity', sessionUserId, selected?.cardId ?? 'none'],
     queryFn: () => userService.getVirtualCardTransactions({ card_id: selected?.cardId, page: 1, limit: 5 }),
     enabled: Boolean(selected?.cardId),
+    // Another card's payments must not stand in while this card's load.
+    placeholderData: undefined,
   });
   const activity = useMemo(
     () =>
@@ -176,10 +169,7 @@ export function CardsTabScreen() {
             setFreezeBusy(true);
             try {
               await userService.updateVirtualCardControls(selected.cardId, { freeze: willFreeze });
-              await Promise.all([
-                cardsQuery.refetch(),
-                queryClient.invalidateQueries({ queryKey: ['home-virtual-cards'] }),
-              ]);
+              refreshCardData(queryClient);
             } catch (error) {
               Alert.alert('Could not update the card', extractApiErrorMessage(error, 'Please try again.'));
             } finally {
@@ -191,7 +181,7 @@ export function CardsTabScreen() {
     );
   };
 
-  const openCard = (action?: 'fund' | 'withdraw' | 'reveal' | 'upgrade') => {
+  const openCard = (action?: 'fund' | 'withdraw' | 'reveal') => {
     if (!selected) return;
     navigation.navigate('SingleCardsScreen', { cardId: selected.cardId, action });
   };
@@ -207,7 +197,6 @@ export function CardsTabScreen() {
       busy: freezeBusy,
     },
     { key: 'reveal', label: 'Card details', icon: 'eye', onPress: () => openCard('reveal') },
-    { key: 'limit', label: 'Limits', icon: 'rocket', onPress: () => openCard('upgrade') },
     {
       key: 'history',
       label: 'Transactions',
@@ -216,7 +205,12 @@ export function CardsTabScreen() {
         selected &&
         navigation.navigate('CardTransactionHistoryScreen', { cardId: selected.cardId, cardName: selected.name }),
     },
-    { key: 'settings', label: 'Settings', icon: 'settings', onPress: () => openCard() },
+    {
+      key: 'manage',
+      label: 'Manage',
+      icon: 'settings',
+      onPress: () => selected && navigation.navigate('CardSettingsScreen', { cardId: selected.cardId }),
+    },
     { key: 'new', label: 'New card', icon: 'card', onPress: () => navigation.navigate('VirtualCardsScreen') },
   ];
 
@@ -239,15 +233,6 @@ export function CardsTabScreen() {
             <Text style={styles.title}>Cards</Text>
             <Text style={styles.subtitle}>Spend worldwide, in any currency</Text>
           </View>
-          <Pressable
-            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
-            onPress={() => navigation.navigate('VirtualCardsScreen')}
-            accessibilityRole="button"
-            accessibilityLabel="Get a new card"
-            hitSlop={6}
-          >
-            <AppIcon name="addMoney" size={22} color={colors.primary} weight="bold" />
-          </Pressable>
         </View>
 
         {cardsQuery.isLoading ? (
@@ -426,7 +411,25 @@ export function CardsTabScreen() {
               <ActivityIndicator color={colors.primary} style={styles.activityLoader} />
             ) : activity.length ? (
               activity.map((item) => (
-                <View key={item.id} style={styles.activityRow}>
+                <Pressable
+                  key={item.id}
+                  style={({ pressed }) => [styles.activityRow, pressed && styles.pressed]}
+                  onPress={() =>
+                    navigation.navigate('VirtualCardTransactionDetailsScreen', {
+                      transactionId: item.id,
+                      cardId: selected?.cardId,
+                      transaction: {
+                        ...item.raw,
+                        merchant: item.merchant,
+                        time: item.createdAt,
+                        currency: item.currency,
+                        amount: item.incoming ? item.amount : -item.amount,
+                      },
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.merchant}, ${item.incoming ? 'received' : 'paid'} ${item.amount}`}
+                >
                   <UserAvatar name={item.merchant} size={44} imageSize={44} preferInitials />
                   <View style={styles.activityText}>
                     <Text style={styles.activityTitle} numberOfLines={1}>
@@ -440,7 +443,7 @@ export function CardsTabScreen() {
                     {item.incoming ? '+' : '−'}
                     {formatCurrencyAmount(item.amount, item.currency as CurrencyCode)}
                   </Text>
-                </View>
+                </Pressable>
               ))
             ) : (
               <Text style={styles.emptyActivity}>No payments with this card yet.</Text>
@@ -484,14 +487,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontSize: 13,
       fontFamily: fonts.regular,
       color: colors.body,
-    },
-    headerButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.max,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
     },
     bleed: {
       marginHorizontal: -spacing.m,

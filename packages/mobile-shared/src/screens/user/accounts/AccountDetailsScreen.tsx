@@ -11,6 +11,8 @@ import { useTheme } from '../../../hooks/useTheme';
 import { haptics } from '../../../services/haptics';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { type AccountDetailsReply } from '../../../services/ui/accountDetails';
+import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { ACCOUNT_FIELDS, CURRENCY_NAMES, flagForCurrency } from './accountKit';
 import { GetPaidGuide } from './GetPaidGuide';
 import { PayersSection } from './PayersSection';
@@ -64,6 +66,7 @@ export function AccountDetailsScreen() {
   const [purpose, setPurpose] = useState('');
   const [volume, setVolume] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [payingDue, setPayingDue] = useState(false);
 
   const kv = Number(user?.kv ?? 0);
   const kyc: 'ok' | 'pending' | 'required' = kv === 1 ? 'ok' : kv === 2 ? 'pending' : 'required';
@@ -80,16 +83,23 @@ export function AccountDetailsScreen() {
     enabled: Boolean(fields),
     retry: false,
   });
-  const payload = detailsQuery.data?.account_details ?? detailsQuery.data?.details ?? null;
+  const payload = detailsQuery.data?.account_details ?? null;
   const status = String(detailsQuery.data?.status ?? payload?.status ?? '').toLowerCase();
   const issued = Boolean(payload && fields?.some((field) => String(payload[field.key] ?? '').trim()));
   const rejected = !issued && /reject|declin|denied/.test(status);
   const pending = !issued && !rejected && /pend|review|request|submit|process/.test(status);
   const underReview = /review|process/.test(status);
   const requestedAt = formatDay(detailsQuery.data?.requested_at ?? payload?.requested_at);
-  const rejectionReason = String(
-    detailsQuery.data?.rejection_reason ?? payload?.rejection_reason ?? detailsQuery.data?.reason ?? '',
-  ).trim();
+  const reply = detailsQuery.data as AccountDetailsReply | undefined;
+  const unsupported = status === 'unsupported';
+  const pricing = reply?.pricing ?? null;
+  const billing = reply?.billing ?? null;
+  const billingDue = issued && (status === 'payment_due' || status === 'suspended');
+  const eligibility = reply?.eligibility ?? null;
+  const eligibilityBlock =
+    kyc === 'ok' && eligibility && eligibility.can_open === false ? String(eligibility.message ?? '').trim() : '';
+  const money = (value: number) => formatCurrencyAmount(value, code as any);
+  const rejectionReason = String(detailsQuery.data?.rejection_reason ?? '').trim();
 
   const openRequest = () => {
     haptics.select();
@@ -129,18 +139,22 @@ export function AccountDetailsScreen() {
       const response = await userService.requestAccountDetails(code, {
         purpose,
         monthly_volume: volume,
-        confirmed: true,
+        full_name: holderName || undefined,
+        address: holderAddress || undefined,
       });
       haptics.success();
       setStep(0);
-      // Show the request as submitted straight away, whatever shape the reply takes.
-      queryClient.setQueryData(['account-details', code], {
-        ...(response ?? {}),
-        status: String(response?.status ?? 'pending'),
-        requested_at: response?.requested_at ?? new Date().toISOString(),
+      // Show the new account straight away; the full record follows from the server.
+      queryClient.setQueryData(['account-details', code], { ...reply, ...response, pricing, eligibility });
+      setNotice({
+        tone: 'ok',
+        text: response?.account_details
+          ? `Your ${code} account is ready. Share the details below to get paid.`
+          : "Request received. We'll notify you as soon as your details are ready.",
       });
-      setNotice({ tone: 'ok', text: "Request received. We'll notify you as soon as your details are ready." });
       void queryClient.invalidateQueries({ queryKey: ['account-details', code] });
+      void queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet-summary'] });
     } catch (error) {
       haptics.error();
       setStep(0);
@@ -150,6 +164,27 @@ export function AccountDetailsScreen() {
       });
     } finally {
       setRequesting(false);
+    }
+  };
+
+  const payDue = async () => {
+    if (!reply?.account_id) return;
+    setPayingDue(true);
+    setNotice(null);
+    try {
+      await userService.payDueBankAccount(reply.account_id);
+      haptics.success();
+      setNotice({ tone: 'ok', text: 'Paid. Your account is back to normal.' });
+      await queryClient.invalidateQueries({ queryKey: ['account-details', code] });
+      void queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
+    } catch (error) {
+      haptics.error();
+      setNotice({
+        tone: 'bad',
+        text: extractApiErrorMessage(error, 'Could not take the payment. Add money and try again.'),
+      });
+    } finally {
+      setPayingDue(false);
     }
   };
 
@@ -186,12 +221,26 @@ export function AccountDetailsScreen() {
           <View style={styles.flagCircle}>
             <Text style={styles.flag}>{flagForCurrency(code)}</Text>
           </View>
-          <Text style={styles.title}>{issued ? `Your ${code} account` : `Get your own ${code} account details`}</Text>
+          <Text style={styles.title}>
+            {issued
+              ? `Your ${code} account`
+              : unsupported
+                ? `${code} account details are coming`
+                : `Get your own ${code} account details`}
+          </Text>
           <Text style={styles.body}>
             {issued
               ? `Share these with anyone who pays you in ${CURRENCY_NAMES[code]}. Money lands in your ${code} balance.`
-              : `A ${CURRENCY_NAMES[code]} account in your name, so people abroad can pay you by bank transfer.`}
+              : unsupported
+                ? `We're working on ${CURRENCY_NAMES[code] ?? code} accounts. Until then, USD and GBP details work for payers abroad.`
+                : `A ${CURRENCY_NAMES[code]} account in your name, so people can pay you by bank transfer.`}
           </Text>
+          {unsupported ? (
+            <View style={styles.pendingPill}>
+              <AppIcon name="clock" size={13} color={isDark ? colors.warning : '#B45309'} weight="fill" />
+              <Text style={styles.pendingText}>Coming soon</Text>
+            </View>
+          ) : null}
           {pending ? (
             <View style={styles.pendingPill}>
               <AppIcon name="clock" size={13} color={isDark ? colors.warning : '#B45309'} weight="fill" />
@@ -325,7 +374,77 @@ export function AccountDetailsScreen() {
           </View>
         )}
 
-        {!issued ? (
+        {billingDue && billing ? (
+          <View style={[styles.billing, status === 'suspended' && styles.billingBad]}>
+            <View style={styles.rejectedHead}>
+              <AppIcon
+                name={status === 'suspended' ? 'pause' : 'warning'}
+                size={18}
+                color={status === 'suspended' ? colors.danger : isDark ? colors.warning : '#B45309'}
+                weight="fill"
+              />
+              <Text style={styles.rejectedTitle}>
+                {status === 'suspended' ? 'Account paused' : 'Monthly fee is due'}
+              </Text>
+            </View>
+            <Text style={styles.rejectedBody}>
+              {status === 'suspended'
+                ? `Payers can't send money here until the ${money(billing.payment_due_amount)} fee is paid${
+                    billing.closure_date ? `. The account closes on ${formatDay(billing.closure_date)}` : ''
+                  }.`
+                : `Pay ${money(billing.payment_due_amount)} ${
+                    billing.grace_expires_at ? `before ${formatDay(billing.grace_expires_at)} ` : ''
+                  }to keep receiving money.`}
+            </Text>
+            <Pressable
+              style={styles.billingButton}
+              onPress={() => void payDue()}
+              disabled={payingDue}
+              accessibilityRole="button"
+            >
+              <Text style={styles.billingButtonText}>
+                {payingDue ? 'Paying…' : `Pay ${money(billing.payment_due_amount)} now`}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {!issued && !unsupported && pricing ? (
+          <View style={styles.pricing}>
+            <View style={styles.priceItem}>
+              <Text style={styles.priceValue}>{pricing.setup_fee > 0 ? money(pricing.setup_fee) : 'Free'}</Text>
+              <Text style={styles.priceLabel}>To open</Text>
+            </View>
+            <View style={styles.priceDivider} />
+            <View style={styles.priceItem}>
+              <Text style={styles.priceValue}>{pricing.monthly_fee > 0 ? money(pricing.monthly_fee) : 'Free'}</Text>
+              <Text style={styles.priceLabel}>Each month</Text>
+            </View>
+            {pricing.transfer_fee_label ? (
+              <>
+                <View style={styles.priceDivider} />
+                <View style={styles.priceItem}>
+                  <Text style={styles.priceValue}>{pricing.transfer_fee_label}</Text>
+                  <Text style={styles.priceLabel}>Per transfer</Text>
+                </View>
+              </>
+            ) : null}
+          </View>
+        ) : null}
+
+        {eligibilityBlock && !issued && !pending ? (
+          <View style={styles.kycCard}>
+            <View style={styles.benefitIcon}>
+              <AppIcon name="info" size={18} color={colors.primary} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.benefitTitle}>One more step</Text>
+              <Text style={styles.benefitBody}>{eligibilityBlock}</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {!issued && !unsupported ? (
           <View style={styles.benefits}>
             {BENEFITS.map((item) => (
               <View key={item.title} style={styles.benefit}>
@@ -339,7 +458,7 @@ export function AccountDetailsScreen() {
               </View>
             ))}
           </View>
-        ) : (
+        ) : unsupported ? null : (
           <>
             <Text style={styles.note}>
               Only share these with people you trust to pay you. NyZen will never ask you to send money to these
@@ -366,14 +485,22 @@ export function AccountDetailsScreen() {
       <View style={styles.footer}>
         {issued ? (
           <ActionButton label="Share all details" onPress={() => void shareAll()} />
+        ) : unsupported ? (
+          <ActionButton label="Coming soon" disabled onPress={() => undefined} />
         ) : pending ? (
           <ActionButton label="Request sent · we'll notify you" disabled onPress={() => undefined} />
         ) : kyc === 'required' ? (
           <ActionButton label="Verify your identity" onPress={() => navigation.navigate('KycScreen')} />
         ) : kyc === 'pending' ? (
           <ActionButton label="Waiting for identity check" disabled onPress={() => undefined} />
+        ) : eligibilityBlock ? (
+          <ActionButton label="Complete your profile" onPress={() => navigation.navigate('ProfileInformationScreen')} />
         ) : (
-          <ActionButton label={rejected ? 'Try again' : `Request ${code} account details`} onPress={openRequest} />
+          <ActionButton
+            label={rejected ? 'Try again' : `Get ${code} account details`}
+            loading={detailsQuery.isLoading}
+            onPress={openRequest}
+          />
         )}
       </View>
 
@@ -448,7 +575,7 @@ export function AccountDetailsScreen() {
             ) : (
               <>
                 <Text style={styles.sheetTitle}>Check your details</Text>
-                <Text style={styles.sheetBody}>Your {code} account will be opened with exactly these details.</Text>
+                <Text style={styles.sheetBody}>Your {code} account will be opened in this name.</Text>
                 <View style={styles.reviewCard}>
                   <View style={styles.reviewRow}>
                     <Text style={styles.rowLabel}>Account holder</Text>
@@ -467,6 +594,18 @@ export function AccountDetailsScreen() {
                       {VOLUMES.find((item) => item.key === volume)?.label} a month
                     </Text>
                   </View>
+                  {pricing ? (
+                    <View style={[styles.reviewRow, styles.rowDivider]}>
+                      <Text style={styles.rowLabel}>Fees</Text>
+                      <Text style={styles.reviewValue}>
+                        {pricing.setup_fee > 0 ? `${money(pricing.setup_fee)} now` : 'Free to open'}
+                        {pricing.monthly_fee > 0 ? ` · ${money(pricing.monthly_fee)} a month` : ''}
+                      </Text>
+                      {pricing.setup_fee > 0 ? (
+                        <Text style={styles.feeHint}>Taken from your {code} balance when the account opens.</Text>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
                 <Pressable
                   onPress={() => {
@@ -490,7 +629,10 @@ export function AccountDetailsScreen() {
                   <View style={[styles.checkbox, confirmed && styles.checkboxOn]}>
                     {confirmed ? <AppIcon name="check" size={13} color="#FFFFFF" weight="bold" /> : null}
                   </View>
-                  <Text style={styles.confirmText}>I confirm this information is correct and belongs to me.</Text>
+                  <Text style={styles.confirmText}>
+                    I confirm these details are correct and belong to me
+                    {pricing && (pricing.setup_fee > 0 || pricing.monthly_fee > 0) ? ', and I agree to the fees' : ''}.
+                  </Text>
                 </Pressable>
                 <View style={styles.sheetButtons}>
                   <Pressable
@@ -503,7 +645,9 @@ export function AccountDetailsScreen() {
                   </Pressable>
                   <View style={styles.rowText}>
                     <ActionButton
-                      label="Submit request"
+                      label={
+                        pricing && pricing.setup_fee > 0 ? `Open account · ${money(pricing.setup_fee)}` : 'Open account'
+                      }
                       loading={requesting}
                       disabled={!confirmed || !holderName || !holderAddress}
                       onPress={() => void request()}
@@ -706,6 +850,64 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.primary,
+    },
+    billing: {
+      marginBottom: spacing.m,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FFF6E0',
+    },
+    billingBad: {
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
+    },
+    billingButton: {
+      marginTop: spacing.s + 4,
+      alignSelf: 'flex-start',
+      paddingHorizontal: 16,
+      paddingVertical: 9,
+      borderRadius: radius.max,
+      backgroundColor: colors.primary,
+    },
+    billingButtonText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: '#FFFFFF',
+    },
+    pricing: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    priceItem: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    priceDivider: {
+      width: 1,
+      height: 28,
+      backgroundColor: colors.borderLight,
+    },
+    priceValue: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    priceLabel: {
+      marginTop: 2,
+      fontSize: 11,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    feeHint: {
+      marginTop: 3,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
     timeline: {
       marginBottom: spacing.m,

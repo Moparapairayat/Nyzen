@@ -161,8 +161,8 @@ export function AirtimeReviewScreen() {
 
       <PinSheet
         visible={pinOpen}
-        title="Confirm with your PIN"
-        subtitle={`Recharge ${formatCurrencyAmount(amount, walletCurrency)} to ${formatPhone(phone, params.callingCode)}`}
+        title="Confirm recharge"
+        summary={`${formatCurrencyAmount(amount, walletCurrency)} → ${formatPhone(phone, params.callingCode)}`}
         icon="airtime"
         onClose={() => setPinOpen(false)}
         onSubmit={send}

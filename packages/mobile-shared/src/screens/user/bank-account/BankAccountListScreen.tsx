@@ -1,444 +1,544 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
 import { useNavigation } from '@react-navigation/native';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Chip, ListItem, TopBar, fonts, spacing } from '../../../components/ui';
-import { userService } from '../../../services/ui/user';
-import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
-import { extractApiErrorMessage } from '../../../services/ui/helpers';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { PageHeader, fonts, radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
+import { formatCurrencyAmount } from '../../../services/currencyStore';
+import { haptics } from '../../../services/haptics';
+import { extractApiErrorMessage } from '../../../services/ui/helpers';
+import { userService } from '../../../services/ui/user';
+import { CURRENCY_NAMES, flagForCurrency } from '../accounts/accountKit';
+
+type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
 type Account = {
   id: string;
   currency: string;
-  balance: number;
   status: string;
+  statusLabel: string;
   bank: string;
-  bankAddress?: string;
-  accountType?: string;
-  accountName: string;
-  accountNumber: string;
-  iban: string;
-  swift: string;
-  routing: string;
-  country: string;
-  openedAt: string;
-  isDefault?: boolean;
-  statusLabel?: string;
-  setupFee?: number;
-  monthlyFee?: number;
-  transferFeeLabel?: string;
-  nextMonthlyChargeDate?: string;
-  paymentDueAmount?: number;
-  paymentDueCurrency?: string;
-  paymentDueSince?: string;
-  graceExpiresAt?: string;
-  closureDate?: string;
+  masked: string;
+  isDefault: boolean;
+  dueAmount: number;
+  dueCurrency: string;
+  graceExpiresAt: string;
+  closureDate: string;
+  nextCharge: string;
 };
 
+type Offer = {
+  currency: string;
+  title: string;
+  subtitle: string;
+  setupFee: number;
+  monthlyFee: number;
+};
+
+const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
+
+const formatDay = (value: string) => {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};
+
+function toAccount(row: any): Account {
+  const currency = text(row?.currency).toUpperCase();
+  const last4 = text(row?.account_number_last4 ?? row?.accountNumberLast4);
+  return {
+    id: text(row?.id),
+    currency,
+    status: text(row?.status).toLowerCase() || 'active',
+    statusLabel: text(row?.status_label) || 'Active',
+    bank: text(row?.bank_name ?? row?.bank) || 'Partner bank',
+    masked: last4 ? `•••• ${last4}` : text(row?.masked_account_number ?? row?.maskedAccountNumber),
+    isDefault: Boolean(row?.is_default),
+    dueAmount: Number(row?.payment_due_amount ?? 0) || 0,
+    dueCurrency: text(row?.payment_due_currency) || currency,
+    graceExpiresAt: text(row?.grace_expires_at),
+    closureDate: text(row?.closure_date),
+    nextCharge: text(row?.next_monthly_charge_date),
+  };
+}
+
+/** All your NyZen bank accounts: their state, anything owed, and the currencies you can still open. */
 export function BankAccountListScreen() {
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
-  const { colors, isDark, shadows } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark, shadows), [colors, isDark, shadows]);
-  const activeCurrency = getActiveCurrency();
-  const [retryingAccountId, setRetryingAccountId] = useState<string | null>(null);
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
-  const bankAccountsQuery = useQuery({
+  const accountsQuery = useQuery({
     queryKey: ['bank-accounts'],
     queryFn: () => userService.getBankAccounts(),
     staleTime: 30_000,
   });
+  const data = accountsQuery.data ?? {};
+  const accounts: Account[] = (Array.isArray(data.accounts) ? data.accounts : [])
+    .map(toAccount)
+    .filter((account: Account) => account.id && account.currency && account.status !== 'closed');
+  const offers: Offer[] = (Array.isArray(data.supported_accounts) ? data.supported_accounts : [])
+    .filter((row: any) => !row?.has_account)
+    .map((row: any) => ({
+      currency: text(row?.currency).toUpperCase(),
+      title: text(row?.title) || `${text(row?.currency)} account`,
+      subtitle: text(row?.subtitle),
+      setupFee: Number(row?.setup_fee ?? 0) || 0,
+      monthlyFee: Number(row?.monthly_fee ?? 0) || 0,
+    }));
+  const activity: any[] = Array.isArray(data.recent_activity) ? data.recent_activity : [];
+  const owing = accounts.filter((account) => account.status === 'payment_due' || account.status === 'suspended');
 
-  const accounts = useMemo<Account[]>(() => {
-    const rows = Array.isArray(bankAccountsQuery.data?.accounts)
-      ? bankAccountsQuery.data.accounts
-      : [];
-    const mapped = rows
-      .map((row: any) => ({
-        id: String(row?.id ?? row?.wallet_account_no ?? row?.accountNumber ?? ''),
-        currency: String(row?.currency ?? '').toUpperCase(),
-        balance: Number(row?.balance ?? 0),
-        status: String(row?.status ?? 'Active'),
-        bank: String(row?.bank ?? row?.bank_name ?? 'Partner Bank'),
-        bankAddress: String(row?.bankAddress ?? row?.bank_address ?? ''),
-        accountType: String(row?.accountType ?? row?.account_type ?? 'Checking'),
-        accountName: String(row?.accountName ?? row?.account_name ?? 'Nyzen User'),
-        accountNumber: String(row?.maskedAccountNumber ?? row?.masked_account_number ?? row?.accountNumber ?? row?.account_number ?? '-'),
-        iban: String(row?.iban ?? ''),
-        swift: String(row?.swift ?? '-'),
-        routing: String(row?.routing ?? '-'),
-        country: String(row?.country ?? 'Global'),
-        openedAt: String(row?.openedAt ?? row?.opened_at ?? ''),
-        isDefault: Boolean(row?.is_default),
-        statusLabel: String(row?.status_label ?? row?.status ?? 'Active'),
-        setupFee: Number(row?.setupFee ?? row?.setup_fee ?? 0),
-        monthlyFee: Number(row?.monthlyFee ?? row?.monthly_fee ?? 0),
-        transferFeeLabel: String(row?.transferFeeLabel ?? row?.transfer_fee_label ?? 'From 1%'),
-        nextMonthlyChargeDate: String(row?.nextMonthlyChargeDate ?? row?.next_monthly_charge_date ?? ''),
-        paymentDueAmount: Number(row?.paymentDueAmount ?? row?.payment_due_amount ?? 0),
-        paymentDueCurrency: String(row?.paymentDueCurrency ?? row?.payment_due_currency ?? row?.currency ?? ''),
-        paymentDueSince: String(row?.paymentDueSince ?? row?.payment_due_since ?? ''),
-        graceExpiresAt: String(row?.graceExpiresAt ?? row?.grace_expires_at ?? ''),
-        closureDate: String(row?.closureDate ?? row?.closure_date ?? ''),
-      }))
-      .filter((item) => item.id && item.currency);
-    return mapped;
-  }, [bankAccountsQuery.data]);
-  const recentActivity = useMemo(
-    () => (Array.isArray(bankAccountsQuery.data?.recent_activity) ? bankAccountsQuery.data.recent_activity : []),
-    [bankAccountsQuery.data?.recent_activity],
-  );
+  const open = (code: string) => {
+    haptics.select();
+    navigation.navigate('AccountDetailsScreen', { code });
+  };
 
-  const totalBalance = useMemo(() => {
-    const fromApi = Number(bankAccountsQuery.data?.summary?.total_balance);
-    if (Number.isFinite(fromApi) && fromApi >= 0) return fromApi;
-    return accounts.reduce((sum, account) => sum + account.balance, 0);
-  }, [accounts, bankAccountsQuery.data?.summary?.total_balance]);
+  const payDue = async (account: Account) => {
+    setPaying(account.id);
+    setNotice(null);
+    try {
+      await userService.payDueBankAccount(account.id);
+      haptics.success();
+      setNotice({ tone: 'ok', text: `${account.currency} account fee paid.` });
+      await queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['account-details', account.currency] });
+    } catch (error) {
+      haptics.error();
+      setNotice({
+        tone: 'bad',
+        text: extractApiErrorMessage(error, 'Could not take the payment. Add money and try again.'),
+      });
+    } finally {
+      setPaying(null);
+    }
+  };
 
-  const activeAccounts = useMemo(() => {
-    const fromApi = Number(bankAccountsQuery.data?.summary?.active_accounts);
-    if (Number.isFinite(fromApi) && fromApi >= 0) return fromApi;
-    return accounts.filter((account) => account.status.toLowerCase() === 'active').length;
-  }, [accounts, bankAccountsQuery.data?.summary?.active_accounts]);
-
-  const payDueMutation = useMutation({
-    mutationFn: (id: string) => userService.payDueBankAccount(id),
-    onMutate: (id: string) => {
-      setRetryingAccountId(id);
-    },
-    onSuccess: async (response) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['bank-accounts'] }),
-        queryClient.invalidateQueries({ queryKey: ['bank-account-details'] }),
-      ]);
-      Alert.alert('Billing updated', String(response?.message ?? 'Bank account billing was updated successfully.'));
-    },
-    onError: (error: unknown) => {
-      Alert.alert('Billing retry failed', extractApiErrorMessage(error, 'Unable to retry billing right now.'));
-    },
-    onSettled: () => {
-      setRetryingAccountId(null);
-    },
-  });
+  const statusTone = (account: Account) =>
+    account.status === 'active'
+      ? { bg: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8', fg: colors.success, label: 'Active' }
+      : account.status === 'payment_due'
+        ? {
+            bg: isDark ? 'rgba(251,191,36,0.14)' : '#FEF3C7',
+            fg: isDark ? colors.warning : '#B45309',
+            label: 'Fee due',
+          }
+        : account.status === 'suspended'
+          ? { bg: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC', fg: colors.danger, label: 'Paused' }
+          : /pending|review/.test(account.status)
+            ? { bg: colors.surfaceAlt, fg: colors.muted, label: 'Setting up' }
+            : { bg: colors.surfaceAlt, fg: colors.muted, label: account.statusLabel };
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar title="My Bank Accounts" subtitle="Manage your accounts" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card>
-          <Text style={styles.sectionTitle}>Overview</Text>
-          <View style={styles.summaryRow}>
-            <View style={[styles.summaryItem, styles.summaryItemCard]}>
-              <Text style={styles.summaryLabel}>Total Balance</Text>
-              <Text style={styles.summaryValue}>{formatCurrencyAmount(totalBalance, activeCurrency)}</Text>
-            </View>
-            <View style={[styles.summaryItem, styles.summaryItemCard]}>
-              <Text style={styles.summaryLabel}>Active Accounts</Text>
-              <Text style={styles.summaryValue}>{activeAccounts}</Text>
-            </View>
-          </View>
-          <Button label="Open New Account" onPress={() => navigation.navigate('BankAccountOpeningScreen')} />
-        </Card>
-
-        {accounts.length > 0 ? accounts.map((account) => {
-          const normalizedStatus = String(account.status ?? '').toLowerCase();
-          const isPaymentDue = normalizedStatus === 'payment_due';
-          const isSuspended = normalizedStatus === 'suspended';
-          const dueAmount = formatCurrencyAmount(
-            account.paymentDueAmount ?? account.monthlyFee ?? 0,
-            (account.paymentDueCurrency || account.currency) as any,
-          );
-          const lifecycleText = isSuspended
-            ? `Suspended. Pay ${dueAmount} to reactivate before ${account.closureDate || 'the auto-close date'}.`
-            : isPaymentDue
-              ? `Monthly fee due since ${account.paymentDueSince || 'now'}. Add funds before ${account.graceExpiresAt || 'the grace deadline'}.`
-              : `Next billing on ${account.nextMonthlyChargeDate || 'the next cycle date'}.`;
-
+      <PageHeader title="Bank accounts" onBack={() => navigation.goBack()} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={accountsQuery.isRefetching}
+            onRefresh={() => void accountsQuery.refetch()}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        {owing.map((account) => {
+          const suspended = account.status === 'suspended';
+          const due = formatCurrencyAmount(account.dueAmount, account.dueCurrency as any);
           return (
-          <Card
-            key={account.id}
-            style={[
-              styles.accountCard,
-              isPaymentDue ? styles.paymentDueCard : null,
-              isSuspended ? styles.suspendedCard : null,
-            ]}
-          >
-            <View style={styles.accountHeader}>
-              <View style={styles.accountIcon}>
-                <AppIcon ionicon="business-outline" size={20} color={colors.primary} />
-              </View>
-              <View style={styles.accountInfo}>
-                <Text style={styles.accountTitle} numberOfLines={1}>
-                  {account.currency} Account
-                </Text>
-                <Text style={styles.accountSubtitle} numberOfLines={1}>
-                  {account.isDefault ? `${account.bank} • Default` : account.bank}
-                </Text>
-              </View>
-              <Chip label={account.statusLabel ?? account.status} selected={account.status.toLowerCase() === 'active'} />
-            </View>
-            <View style={[styles.lifecycleNotice, isSuspended ? styles.lifecycleNoticeSuspended : isPaymentDue ? styles.lifecycleNoticeDue : styles.lifecycleNoticeNeutral]}>
+            <View key={`due-${account.id}`} style={[styles.alert, suspended && styles.alertBad]}>
               <AppIcon
-                ionicon={isSuspended ? 'pause-circle' : isPaymentDue ? 'alert-circle' : 'time-outline'}
-                size={16}
-                color={isSuspended ? colors.danger : isPaymentDue ? '#D97706' : colors.primary}
+                name={suspended ? 'pause' : 'warning'}
+                size={18}
+                color={suspended ? colors.danger : isDark ? colors.warning : '#B45309'}
+                weight="fill"
               />
-              <View style={styles.lifecycleTextWrap}>
-                <Text style={styles.lifecycleTitle}>
-                  {isSuspended ? 'Account paused' : isPaymentDue ? 'Billing action required' : 'Billing status'}
+              <View style={styles.flex}>
+                <Text style={styles.alertTitle}>
+                  {suspended ? `${account.currency} account paused` : `${account.currency} monthly fee due`}
                 </Text>
-                <Text style={styles.lifecycleBody}>{lifecycleText}</Text>
+                <Text style={styles.alertBody}>
+                  {suspended
+                    ? `Pay ${due} to receive money again${account.closureDate ? ` · closes ${formatDay(account.closureDate)}` : ''}`
+                    : `Pay ${due}${account.graceExpiresAt ? ` by ${formatDay(account.graceExpiresAt)}` : ''}`}
+                </Text>
               </View>
+              <Pressable
+                style={styles.alertButton}
+                onPress={() => void payDue(account)}
+                disabled={paying !== null}
+                accessibilityRole="button"
+              >
+                {paying === account.id ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.alertButtonText}>Pay</Text>
+                )}
+              </Pressable>
             </View>
-            <View style={styles.balanceRow}>
-              <Text style={styles.balanceLabel}>Balance</Text>
-              <Text style={styles.balanceValue}>{formatCurrencyAmount(account.balance, account.currency as any)}</Text>
+          );
+        })}
+
+        {notice ? (
+          <View style={[styles.notice, notice.tone === 'bad' && styles.noticeBad]}>
+            <AppIcon
+              name={notice.tone === 'bad' ? 'alertCircle' : 'checkCircle'}
+              size={16}
+              color={notice.tone === 'bad' ? colors.danger : colors.success}
+              weight="fill"
+            />
+            <Text style={styles.noticeText}>{notice.text}</Text>
+          </View>
+        ) : null}
+
+        {accountsQuery.isLoading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : accounts.length ? (
+          <>
+            <Text style={styles.sectionTitle}>Your accounts</Text>
+            {accounts.map((account) => {
+              const tone = statusTone(account);
+              return (
+                <Pressable
+                  key={account.id}
+                  style={({ pressed }) => [styles.account, pressed && styles.pressed]}
+                  onPress={() => open(account.currency)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${account.currency} account, ${tone.label}`}
+                >
+                  <View style={styles.flagCircle}>
+                    <Text style={styles.flag}>{flagForCurrency(account.currency)}</Text>
+                  </View>
+                  <View style={styles.flex}>
+                    <View style={styles.accountTop}>
+                      <Text style={styles.accountTitle}>{account.currency} account</Text>
+                      {account.isDefault ? (
+                        <View style={styles.defaultPill}>
+                          <Text style={styles.defaultText}>Main</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.accountMeta} numberOfLines={1}>
+                      {[account.bank, account.masked].filter(Boolean).join(' · ')}
+                    </Text>
+                    {account.status === 'active' && account.nextCharge ? (
+                      <Text style={styles.accountHint}>Next fee {formatDay(account.nextCharge)}</Text>
+                    ) : null}
+                  </View>
+                  <View style={[styles.status, { backgroundColor: tone.bg }]}>
+                    <Text style={[styles.statusText, { color: tone.fg }]}>{tone.label}</Text>
+                  </View>
+                  <AppIcon name="chevronRight" size={14} color={colors.muted} weight="bold" />
+                </Pressable>
+              );
+            })}
+          </>
+        ) : (
+          <View style={styles.intro}>
+            <View style={styles.introIcon}>
+              <AppIcon name="bankAccount" size={30} color={colors.primary} />
             </View>
-            <View style={styles.actionRow}>
-              <Button
-                label="View Details"
-                variant="secondary"
-                size="sm"
-                fullWidth={false}
-                style={styles.actionButton}
-                onPress={() =>
-                  navigation.navigate('BankAccountDetailsScreen', {
-                    id: account.id,
-                    currency: account.currency,
-                    account,
-                    supportedAccount: {
-                      currency: account.currency,
-                      bank_name: account.bank,
-                      bank_address: account.bankAddress,
-                      account_type: account.accountType,
-                      country: account.country,
-                      setup_fee: account.setupFee,
-                      monthly_fee: account.monthlyFee,
-                      transfer_fee_label: account.transferFeeLabel,
-                      next_monthly_charge_date: account.nextMonthlyChargeDate,
-                      payment_due_amount: account.paymentDueAmount,
-                      payment_due_currency: account.paymentDueCurrency,
-                      payment_due_since: account.paymentDueSince,
-                      grace_expires_at: account.graceExpiresAt,
-                      closure_date: account.closureDate,
-                    },
-                  })
-                }
-              />
-              <Button
-                label={
-                  isPaymentDue || isSuspended
-                    ? retryingAccountId === account.id && payDueMutation.isPending
-                      ? 'Retrying...'
-                      : 'Retry Billing'
-                    : 'Send'
-                }
-                size="sm"
-                fullWidth={false}
-                style={styles.actionButton}
-                onPress={() =>
-                  isPaymentDue || isSuspended
-                    ? payDueMutation.mutate(account.id)
-                    : navigation.navigate('BankTransferScreen')
-                }
-                disabled={retryingAccountId !== null && retryingAccountId !== account.id}
-              />
-            </View>
-          </Card>
-        )}) : (
-          <Card>
-            <Text style={styles.sectionTitle}>No Accounts Yet</Text>
-            <Text style={styles.emptyStateText}>
-              Open your first receiving account to get local banking credentials inside NyZen.
+            <Text style={styles.introTitle}>Your own bank account details</Text>
+            <Text style={styles.introBody}>
+              Get an account number in your name so employers, clients and family can pay you by bank transfer. Money
+              lands straight in your NyZen balance.
             </Text>
-            <Button label="Open New Account" onPress={() => navigation.navigate('BankAccountOpeningScreen')} />
-          </Card>
+          </View>
         )}
 
-        <Card>
-          <Text style={styles.sectionTitle}>Recent Activity</Text>
-          {recentActivity.length > 0 ? recentActivity.map((item: any) => (
-            <ListItem
-              key={String(item?.id ?? Math.random())}
-              title={String(item?.title ?? 'Bank account activity')}
-              subtitle={String(item?.subtitle ?? item?.status ?? '')}
-              right={
-                item?.amount !== null && item?.amount !== undefined
-                  ? formatCurrencyAmount(Number(item.amount ?? 0), String(item?.currency ?? activeCurrency) as any)
-                  : String(item?.status ?? '')
-              }
-            />
-          )) : (
-            <Text style={styles.emptyStateText}>No recent bank account activity yet.</Text>
-          )}
-        </Card>
+        {offers.length ? (
+          <>
+            <Text style={styles.sectionTitle}>{accounts.length ? 'Open another account' : 'Choose a currency'}</Text>
+            <View style={styles.card}>
+              {offers.map((offer, index) => (
+                <Pressable
+                  key={offer.currency}
+                  style={({ pressed }) => [styles.offer, index > 0 && styles.divider, pressed && styles.pressed]}
+                  onPress={() => open(offer.currency)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.offerFlag}>{flagForCurrency(offer.currency)}</Text>
+                  <View style={styles.flex}>
+                    <Text style={styles.accountTitle}>{CURRENCY_NAMES[offer.currency] ?? offer.title}</Text>
+                    <Text style={styles.accountMeta} numberOfLines={1}>
+                      {offer.setupFee > 0
+                        ? `${formatCurrencyAmount(offer.setupFee, offer.currency as any)} to open`
+                        : 'Free to open'}
+                      {offer.monthlyFee > 0
+                        ? ` · ${formatCurrencyAmount(offer.monthlyFee, offer.currency as any)}/month`
+                        : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.openPill}>
+                    <Text style={styles.openText}>Open</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        {activity.length ? (
+          <>
+            <Text style={styles.sectionTitle}>Recent activity</Text>
+            <View style={styles.card}>
+              {activity.slice(0, 6).map((item: any, index: number) => {
+                const amount = item?.amount !== null && item?.amount !== undefined ? Number(item.amount) : null;
+                return (
+                  <View
+                    key={text(item?.id) || `activity-${index}`}
+                    style={[styles.activity, index > 0 && styles.divider]}
+                  >
+                    <View style={styles.flex}>
+                      <Text style={styles.activityTitle} numberOfLines={1}>
+                        {text(item?.title) || 'Bank account activity'}
+                      </Text>
+                      <Text style={styles.accountMeta} numberOfLines={1}>
+                        {text(item?.subtitle ?? item?.status)}
+                      </Text>
+                    </View>
+                    {amount !== null && Number.isFinite(amount) ? (
+                      <Text style={styles.activityAmount}>
+                        {formatCurrencyAmount(amount, (text(item?.currency) || 'USD') as any)}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-
-type ThemeShadows = typeof import('../../../components/ui/theme').lightShadows;
-
-const createStyles = (colors: ThemeColors, isDark: boolean, shadows: ThemeShadows) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
       backgroundColor: colors.background,
     },
+    flex: {
+      flex: 1,
+    },
     content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+      paddingHorizontal: spacing.m,
+      paddingBottom: spacing.xl,
+    },
+    pressed: {
+      opacity: 0.75,
+    },
+    alert: {
+      marginTop: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 2,
+      padding: spacing.s + 4,
+      borderRadius: radius.xl,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FFF6E0',
+    },
+    alertBad: {
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
+    },
+    alertTitle: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    alertBody: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    alertButton: {
+      minWidth: 56,
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: radius.max,
+      backgroundColor: colors.primary,
+    },
+    alertButtonText: {
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: '#FFFFFF',
+    },
+    notice: {
+      marginTop: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      padding: spacing.s + 4,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(52,211,153,0.12)' : '#E3F4E8',
+    },
+    noticeBad: {
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
+    },
+    noticeText: {
+      flex: 1,
+      fontSize: 13,
+      fontFamily: fonts.regular,
+      color: colors.text,
+    },
+    loading: {
+      paddingVertical: spacing.xl,
+      alignItems: 'center',
     },
     sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 15,
-      color: colors.text,
+      marginTop: spacing.l,
       marginBottom: spacing.s,
-    },
-    summaryRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.s,
-      marginBottom: spacing.m,
-    },
-    summaryItem: {
-      flex: 1,
-    },
-    summaryItemCard: {
-      padding: spacing.s + 2,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(74, 236, 214, 0.3)' : '#D6EAE8',
-      backgroundColor: isDark ? 'rgba(19, 37, 40, 0.9)' : '#F6FAFA',
-    },
-    summaryLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.body,
-    },
-    summaryValue: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.bold,
       fontSize: 16,
-      lineHeight: 22,
+      fontFamily: fonts.bold,
       color: colors.text,
     },
-    accountCard: {
-      backgroundColor: isDark ? 'rgba(19, 37, 40, 0.9)' : '#F6FAFA',
-      borderColor: isDark ? 'rgba(74, 236, 214, 0.3)' : '#D6EAE8',
-      ...shadows.soft,
-    },
-    paymentDueCard: {
-      borderColor: isDark ? 'rgba(245, 158, 11, 0.45)' : '#F5D37A',
-      backgroundColor: isDark ? 'rgba(67, 46, 11, 0.35)' : '#FFF8E7',
-    },
-    suspendedCard: {
-      borderColor: isDark ? 'rgba(239, 68, 68, 0.4)' : '#F7B3B3',
-      backgroundColor: isDark ? 'rgba(72, 22, 22, 0.34)' : '#FFF1F1',
-    },
-    accountHeader: {
+    account: {
+      marginBottom: spacing.s,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s,
-      marginBottom: spacing.s,
+      gap: spacing.s + 4,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
-    accountIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 12,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
+    flagCircle: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: isDark ? colors.surfaceAlt : colors.background,
     },
-    accountInfo: {
-      flex: 1,
+    flag: {
+      fontSize: 26,
+    },
+    accountTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
     },
     accountTitle: {
+      fontSize: 15,
       fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    defaultPill: {
+      paddingHorizontal: 7,
+      paddingVertical: 1,
+      borderRadius: radius.max,
+      backgroundColor: colors.primarySoft,
+    },
+    defaultText: {
+      fontSize: 10,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    accountMeta: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    accountHint: {
+      marginTop: 2,
+      fontSize: 11,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    status: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radius.max,
+    },
+    statusText: {
+      fontSize: 11,
+      fontFamily: fonts.bold,
+    },
+    intro: {
+      alignItems: 'center',
+      paddingTop: spacing.l,
+      paddingHorizontal: spacing.m,
+    },
+    introIcon: {
+      width: 72,
+      height: 72,
+      borderRadius: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    introTitle: {
+      marginTop: spacing.m,
+      fontSize: 19,
+      fontFamily: fonts.bold,
+      color: colors.text,
+      textAlign: 'center',
+    },
+    introBody: {
+      marginTop: spacing.xs,
       fontSize: 14,
       lineHeight: 20,
-      color: colors.text,
-    },
-    accountSubtitle: {
-      marginTop: 2,
       fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.body,
+      color: colors.muted,
+      textAlign: 'center',
     },
-    balanceRow: {
+    card: {
+      paddingHorizontal: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    divider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    offer: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? colors.border : colors.borderLight,
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      paddingVertical: spacing.s + 6,
     },
-    lifecycleNotice: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.s,
-      borderRadius: 14,
-      paddingHorizontal: spacing.s + 2,
-      paddingVertical: spacing.s,
-      marginBottom: spacing.s,
+    offerFlag: {
+      fontSize: 28,
     },
-    lifecycleNoticeNeutral: {
-      backgroundColor: isDark ? 'rgba(20, 190, 167, 0.12)' : '#F5FAF9',
+    openPill: {
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+      borderRadius: radius.max,
+      backgroundColor: colors.primarySoft,
     },
-    lifecycleNoticeDue: {
-      backgroundColor: isDark ? 'rgba(217, 119, 6, 0.16)' : '#FFF1D6',
-    },
-    lifecycleNoticeSuspended: {
-      backgroundColor: isDark ? 'rgba(239, 68, 68, 0.14)' : '#FFE3E3',
-    },
-    lifecycleTextWrap: {
-      flex: 1,
-    },
-    lifecycleTitle: {
+    openText: {
+      fontSize: 13,
       fontFamily: fonts.bold,
-      fontSize: 12,
-      lineHeight: 17,
-      color: colors.text,
+      color: colors.primary,
     },
-    lifecycleBody: {
-      marginTop: 2,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      lineHeight: 16,
-      color: colors.body,
-    },
-    balanceLabel: {
-      fontFamily: fonts.regular,
-      lineHeight: 18,
-      color: colors.body,
-    },
-    balanceValue: {
-      fontFamily: fonts.bold,
-      lineHeight: 18,
-      color: colors.text,
-    },
-    actionRow: {
-      marginTop: spacing.m,
+    activity: {
       flexDirection: 'row',
-      alignItems: 'stretch',
+      alignItems: 'center',
       gap: spacing.s,
+      paddingVertical: spacing.s + 4,
     },
-    actionButton: {
-      flex: 1,
-      minWidth: 0,
-      paddingHorizontal: spacing.s + 4,
+    activityTitle: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
     },
-    emptyStateText: {
-      marginBottom: spacing.s,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.body,
+    activityAmount: {
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: colors.text,
     },
   });

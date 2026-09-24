@@ -23,7 +23,7 @@ import {
 } from '../transactions/TransactionHistoryScreen';
 import { TransactionRow } from '../transactions/TransactionRow';
 import { AccountCards } from './AccountCards';
-import { type AccountDetailsState, accountDetailsState } from './accountKit';
+import { type AccountDetailsState, DETAIL_CURRENCIES, accountDetailsState } from './accountKit';
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
@@ -115,7 +115,7 @@ export function AccountsTabScreen() {
     .map(mapHistoryTransaction);
 
   // Where each currency's account details stand, shared with the details screen's cache.
-  const detailCodes = ['USD', 'EUR', 'GBP'];
+  const detailCodes = DETAIL_CURRENCIES;
   const detailQueries = useQueries({
     queries: detailCodes.map((code) => ({
       queryKey: ['account-details', code],
@@ -247,7 +247,7 @@ export function AccountsTabScreen() {
           style={({ pressed }) => [styles.soonCard, pressed && styles.pressed]}
           onPress={() =>
             navigation.navigate('AccountDetailsScreen', {
-              code: ['USD', 'EUR', 'GBP'].includes(activeCurrency) ? activeCurrency : 'USD',
+              code: DETAIL_CURRENCIES.includes(activeCurrency) ? activeCurrency : 'USD',
             })
           }
           accessibilityRole="button"
@@ -262,7 +262,7 @@ export function AccountsTabScreen() {
                 ? 'Tap a currency to see, copy or share your details.'
                 : waitingCount
                   ? "Your request is being reviewed. We'll notify you when your details are ready."
-                  : 'Your own USD, EUR and GBP details, so employers and clients abroad can pay you by bank transfer.'}
+                  : 'Your own USD, GBP and BDT account details, so employers and clients can pay you by bank transfer.'}
             </Text>
             <View style={styles.detailFlags}>
               {detailStates.map(({ code, state }) => {
@@ -559,7 +559,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     detailFlags: {
       marginTop: spacing.s + 2,
       flexDirection: 'row',
-      gap: spacing.s,
+      flexWrap: 'wrap',
+      columnGap: spacing.s - 2,
+      rowGap: 6,
     },
     detailFlag: {
       flexDirection: 'row',

@@ -80,8 +80,6 @@
     privacyDataExport: '/profile/preferences/privacy/data-export',
     walletSummary: '/wallet/summary',
     fxRates: '/wallet/fx/rates',
-    accountDetails: '/wallet/account-details',
-    accountDetailsRequest: '/wallet/account-details/request',
     accountPayers: '/wallet/account-details/payers',
     paymentLinks: '/wallet/payment-links',
     payLinks: '/pay-links',
@@ -224,6 +222,7 @@
     confidential: (id: string | number) => `/virtual-card/confidential/${id}`,
     controls: (id: string | number) => `/virtual-card/controls/${id}`,
     refresh: (id: string | number) => `/virtual-card/refresh/${id}`,
+    settings: (id: string | number) => `/virtual-card/settings/${id}`,
   },
   giftCard: {
     create: '/gift-card/create',

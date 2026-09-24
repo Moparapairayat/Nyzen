@@ -6,6 +6,7 @@ import { ActionButton, ServiceNote, ServicePage, fonts, radius, spacing } from '
 import { useTheme } from '../../../hooks/useTheme';
 import { VirtualCardView } from './components/VirtualCardView';
 import { type CardNetwork, cardNetworks, mapThemeFromApi, networkFromApi } from './components/cardTheme';
+import { FlowSteps } from './components/ApplyFlowHeader';
 
 const NOTES: Record<CardNetwork, string> = {
   visa: 'Taken almost everywhere online, and the usual choice in Bangladesh.',
@@ -46,11 +47,13 @@ export function CardNetworkScreen() {
               theme,
               network,
               chipStyle: 'gold',
+              steps: 4,
             })
           }
         />
       }
     >
+      <FlowSteps step={2} totalSteps={4} />
       <View style={styles.stage}>
         <VirtualCardView
           holderName={holderName}

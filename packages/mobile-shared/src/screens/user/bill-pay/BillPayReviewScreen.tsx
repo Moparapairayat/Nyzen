@@ -248,8 +248,8 @@ export function BillPayReviewScreen() {
 
       <PinSheet
         visible={pinOpen}
-        title="Confirm with your PIN"
-        subtitle={`Pay ${formatCurrencyAmount(payoutAmount, payoutCurrency as any)} to ${billerName}`}
+        title="Confirm bill payment"
+        summary={`${formatCurrencyAmount(payoutAmount, payoutCurrency as any)} → ${billerName}`}
         icon="billPay"
         onClose={() => setPinOpen(false)}
         onSubmit={pay}

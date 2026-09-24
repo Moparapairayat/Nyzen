@@ -54,6 +54,25 @@ export function ApplyFlowHeader({ title, step, totalSteps, onBack }: ApplyFlowHe
   );
 }
 
+/** Just the step label and bar, for flow screens that already have a header. */
+export function FlowSteps({ step, totalSteps }: { step: number; totalSteps: number }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const safeStep = Math.max(1, Math.min(step, totalSteps));
+  return (
+    <View style={styles.flowSteps}>
+      <Text style={styles.step}>
+        Step {safeStep} of {totalSteps}
+      </Text>
+      <View style={styles.flowSegments}>
+        {Array.from({ length: totalSteps }, (_, index) => (
+          <View key={index} style={[styles.segment, index < safeStep && styles.segmentDone]} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 type ThemeColors = typeof import('../../../../components/ui/theme').lightColors;
 
 const createStyles = (colors: ThemeColors) =>
@@ -97,6 +116,14 @@ const createStyles = (colors: ThemeColors) =>
     },
     segments: {
       marginTop: spacing.m,
+      flexDirection: 'row',
+      gap: 6,
+    },
+    flowSteps: {
+      marginBottom: spacing.m,
+    },
+    flowSegments: {
+      marginTop: spacing.s,
       flexDirection: 'row',
       gap: 6,
     },

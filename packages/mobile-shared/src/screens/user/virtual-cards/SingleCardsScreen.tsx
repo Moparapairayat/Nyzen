@@ -32,7 +32,8 @@ import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { haptics } from '../../../services/haptics';
 import { userService } from '../../../services/ui/user';
 import { VirtualCardView } from './components/VirtualCardView';
-import { cardDesignLabel, mapThemeFromApi, networkFromApi, themeForCard } from './components/cardTheme';
+import { cardDesignLabel, mapThemeFromApi, networkFromApi } from './components/cardTheme';
+import { refreshCardData, toCard } from './cardData';
 
 type CardRecord = {
   id: string;
@@ -62,7 +63,7 @@ type CardTransaction = {
 };
 
 type RevealedCardDetails = { card_number: string; cvv: string; valid_thru: string };
-type PinTask = { kind: 'reveal' } | { kind: 'upgrade' };
+type PinTask = { kind: 'reveal' };
 type Banner = { tone: 'success' | 'error'; text: string };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -70,29 +71,24 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const REVEAL_SECONDS = 60;
 
 function toCardRecord(raw: any): CardRecord {
-  const controls =
-    raw?.controls && typeof raw.controls === 'object' && !Array.isArray(raw.controls) ? raw.controls : {};
-
+  const card = toCard(raw);
   return {
-    id: String(raw?.id ?? raw?.card_id ?? ''),
-    cardId: String(raw?.card_id ?? raw?.id ?? ''),
-    name: String(raw?.name ?? raw?.card_name ?? 'NyZen Card'),
-    holderName: String(raw?.holder_name ?? 'NYZEN USER'),
-    brand: String(raw?.brand ?? 'Visa'),
-    kind: String(raw?.kind ?? 'Debit'),
-    status: String(raw?.status ?? 'active').toLowerCase(),
-    last4: String(raw?.last4 ?? raw?.last_4 ?? '0000'),
-    validFrom: String(raw?.valid_from ?? '--/--'),
-    validThru: String(raw?.valid_thru ?? '--/--'),
-    currency: String(raw?.currency ?? 'USD'),
-    balance: Number(raw?.balance ?? 0),
-    issuedAt: String(raw?.created_at ?? raw?.issued_at ?? '').trim() || undefined,
-    providerCardId: String(raw?.provider_card_id ?? '').trim() || undefined,
-    controls: {
-      freeze_card: Boolean(controls?.freeze_card),
-      online_enabled: controls?.online_enabled !== false,
-    },
-    theme: themeForCard(raw),
+    id: card.id,
+    cardId: card.cardId,
+    name: card.name,
+    holderName: card.holderName,
+    brand: card.brand === 'mastercard' ? 'Mastercard' : 'Visa',
+    kind: card.kind,
+    status: card.status,
+    last4: card.last4,
+    validFrom: card.validFrom,
+    validThru: card.validThru,
+    currency: card.currency,
+    balance: card.balance,
+    issuedAt: card.issuedAt,
+    providerCardId: card.providerCardId,
+    controls: card.controls,
+    theme: card.theme,
   };
 }
 
@@ -142,7 +138,6 @@ export function SingleCardsScreen() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   const [freezeBusy, setFreezeBusy] = useState(false);
-  const [onlineBusy, setOnlineBusy] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [pinTask, setPinTask] = useState<PinTask | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
@@ -156,9 +151,7 @@ export function SingleCardsScreen() {
   ).trim();
 
   const refreshCardLists = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ['cards-tab'] });
-    void queryClient.invalidateQueries({ queryKey: ['cards-tab-activity'] });
-    void queryClient.invalidateQueries({ queryKey: ['home-virtual-cards'] });
+    refreshCardData(queryClient);
   }, [queryClient]);
 
   const loadWalletBalance = useCallback(async () => {
@@ -244,7 +237,6 @@ export function SingleCardsScreen() {
     pendingAction.current = undefined;
     if (action === 'fund' || action === 'withdraw') openMove(action);
     if (action === 'reveal') setPinTask({ kind: 'reveal' });
-    if (action === 'upgrade') setPinTask({ kind: 'upgrade' });
   }, [card, isCanceled, openMove]);
 
   useEffect(() => {
@@ -311,27 +303,6 @@ export function SingleCardsScreen() {
     );
   };
 
-  const toggleOnline = async (value: boolean) => {
-    if (!card || onlineBusy) return;
-    const previousControls = { ...card.controls };
-    setCard((previous) =>
-      previous ? { ...previous, controls: { ...previous.controls, online_enabled: value } } : previous,
-    );
-    setOnlineBusy(true);
-    try {
-      const response = await userService.updateVirtualCardControls(card.cardId, { online_enabled: value });
-      if (response?.card) {
-        const updated = toCardRecord(response.card);
-        setCard((previous) => (previous ? { ...previous, ...updated } : updated));
-      }
-    } catch (error) {
-      setCard((previous) => (previous ? { ...previous, controls: previousControls } : previous));
-      setBanner({ tone: 'error', text: extractCardApiErrorMessage(error, 'controls') });
-    } finally {
-      setOnlineBusy(false);
-    }
-  };
-
   const toggleDetails = () => {
     if (!card) return;
     if (revealed) {
@@ -346,25 +317,17 @@ export function SingleCardsScreen() {
     setPinBusy(true);
     setPinError(null);
     try {
-      if (pinTask.kind === 'reveal') {
-        const response = await userService.getVirtualCardConfidential(card.cardId, { pin });
-        const secured = response?.card ?? {};
-        setRevealed({
-          card_number: String(secured?.card_number ?? ''),
-          cvv: String(secured?.cvv ?? ''),
-          valid_thru: String(secured?.valid_thru ?? ''),
-        });
-        setShowSensitive(true);
-        setPinTask(null);
-        return;
-      }
-
-      const response = await userService.upgradeVirtualCardLimit(card.cardId, { pin });
-      applyCardResponse(response?.card);
+      const response = await userService.getVirtualCardConfidential(card.cardId, { pin });
+      const secured = response?.card ?? {};
+      setRevealed({
+        card_number: String(secured?.card_number ?? ''),
+        cvv: String(secured?.cvv ?? ''),
+        valid_thru: String(secured?.valid_thru ?? ''),
+      });
+      setShowSensitive(true);
       setPinTask(null);
-      setBanner({ tone: 'success', text: String(response?.message ?? 'Limit upgrade requested.') });
     } catch (error) {
-      setPinError(extractCardApiErrorMessage(error, pinTask.kind === 'reveal' ? 'confidential' : 'upgrade'));
+      setPinError(extractCardApiErrorMessage(error, 'confidential'));
     } finally {
       setPinBusy(false);
     }
@@ -449,12 +412,13 @@ export function SingleCardsScreen() {
             : navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() })
         }
         right={
-          <HeaderIconButton
-            icon="refresh"
-            label="Refresh this card"
-            busy={refreshing}
-            onPress={() => void onRefresh()}
-          />
+          card ? (
+            <HeaderIconButton
+              icon="settings"
+              label="Card settings"
+              onPress={() => navigation.navigate('CardSettingsScreen', { cardId: card.cardId })}
+            />
+          ) : undefined
         }
       />
 
@@ -607,25 +571,13 @@ export function SingleCardsScreen() {
               </SettingsGroup>
             ) : null}
 
-            <SettingsGroup title="Card settings" style={styles.group}>
+            <SettingsGroup style={styles.group}>
               <SettingsRow
-                icon="laptop"
-                title="Online payments"
-                subtitle="Shops, apps and subscriptions"
-                toggle={{
-                  value: card.controls.online_enabled,
-                  onChange: (value) => void toggleOnline(value),
-                  disabled: onlineBusy || isCanceled,
-                }}
+                icon="settings"
+                title="Card settings"
+                subtitle={isCanceled ? 'This card is canceled' : 'Security, limits, design and alerts'}
+                onPress={() => navigation.navigate('CardSettingsScreen', { cardId: card.cardId })}
               />
-              {!isCanceled ? (
-                <SettingsRow
-                  icon="rocket"
-                  title="Raise your limit"
-                  subtitle="Ask the card provider for a higher limit"
-                  onPress={() => setPinTask({ kind: 'upgrade' })}
-                />
-              ) : null}
               <SettingsRow
                 icon="history"
                 title="All transactions"
@@ -727,13 +679,9 @@ export function SingleCardsScreen() {
 
       <PinSheet
         visible={pinTask !== null}
-        title={pinTask?.kind === 'upgrade' ? 'Raise your card limit' : 'Show card details'}
-        subtitle={
-          pinTask?.kind === 'upgrade'
-            ? 'We send your verified details to the card provider. A missing date of birth or address will stop the request.'
-            : 'Enter your PIN to see the card number, expiry and CVV.'
-        }
-        icon={pinTask?.kind === 'upgrade' ? 'rocket' : 'eye'}
+        title="Show card details"
+        subtitle="Enter your PIN to see the card number, expiry and CVV."
+        icon="eye"
         busy={pinBusy}
         error={pinError}
         onClose={() => {

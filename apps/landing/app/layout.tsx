@@ -9,15 +9,20 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: 'swap',
 });
 
+const DESCRIPTION =
+  'Send, spend, convert and get paid from one calm app. Four currencies, virtual cards you control, and your own account details.';
+
 export const metadata: Metadata = {
-  title: 'NyZen — Move with clarity',
-  description: 'A calmer way to move through money.',
+  title: 'NyZen — Your money, in motion',
+  description: DESCRIPTION,
   metadataBase: new URL('https://nyzen.app'),
   openGraph: {
-    title: 'NyZen — Move with clarity',
-    description: 'A calmer way to move through money.',
+    title: 'NyZen — Your money, in motion',
+    description: DESCRIPTION,
     type: 'website',
+    images: [{ url: '/og', width: 1200, height: 630 }],
   },
+  twitter: { card: 'summary_large_image', images: ['/og'] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

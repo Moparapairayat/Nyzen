@@ -65,7 +65,11 @@ export function DeleteAccountScreen() {
     <SafeAreaView style={styles.safe}>
       <PageHeader title="Close account" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.warning}>
             <View style={styles.warningIcon}>
               <AppIcon name="warning" size={22} color={colors.danger} weight="fill" />
@@ -91,7 +95,9 @@ export function DeleteAccountScreen() {
                   accessibilityState={{ selected }}
                 >
                   <Text style={[styles.reasonText, selected && styles.reasonTextSelected]}>{item}</Text>
-                  <View style={[styles.radio, selected && styles.radioOn]}>{selected ? <View style={styles.radioDot} /> : null}</View>
+                  <View style={[styles.radio, selected && styles.radioOn]}>
+                    {selected ? <View style={styles.radioDot} /> : null}
+                  </View>
                 </Pressable>
               );
             })}
@@ -133,6 +139,7 @@ export function DeleteAccountScreen() {
         visible={pinOpen}
         title="Confirm with your PIN"
         subtitle="Closing your account is permanent."
+        allowFingerprint={false}
         icon="trash"
         busy={isDeleting}
         error={pinError}

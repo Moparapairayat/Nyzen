@@ -25,6 +25,7 @@ export const ACCOUNT_FIELDS: Record<string, Array<{ key: string; label: string }
     { key: 'account_number', label: 'Account number' },
     { key: 'routing_number', label: 'Routing number (ACH)' },
     { key: 'wire_routing_number', label: 'Wire routing number' },
+    { key: 'bic', label: 'SWIFT / BIC' },
     { key: 'account_type', label: 'Account type' },
     { key: 'bank_name', label: 'Bank name' },
     { key: 'bank_address', label: 'Bank address' },
@@ -33,6 +34,13 @@ export const ACCOUNT_FIELDS: Record<string, Array<{ key: string; label: string }
     { key: 'account_holder', label: 'Account holder' },
     { key: 'iban', label: 'IBAN' },
     { key: 'bic', label: 'BIC / SWIFT' },
+    { key: 'bank_name', label: 'Bank name' },
+    { key: 'bank_address', label: 'Bank address' },
+  ],
+  BDT: [
+    { key: 'account_holder', label: 'Account holder' },
+    { key: 'account_number', label: 'Account number' },
+    { key: 'routing_number', label: 'Routing number' },
     { key: 'bank_name', label: 'Bank name' },
     { key: 'bank_address', label: 'Bank address' },
   ],
@@ -47,6 +55,9 @@ export const ACCOUNT_FIELDS: Record<string, Array<{ key: string; label: string }
 };
 
 export type AccountDetailsState = 'ready' | 'requested' | 'review' | 'declined' | 'none';
+
+/** Currencies you can get your own account details in today. */
+export const DETAIL_CURRENCIES = ['USD', 'GBP', 'BDT'];
 
 /** Where a currency's account details stand, read from the account-details reply. */
 export function accountDetailsState(code: string, data: Record<string, any> | null | undefined): AccountDetailsState {

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from './AppIcon';
 import { fonts, radius, spacing } from './theme';
 import { useTheme } from '../../hooks/useTheme';
@@ -13,6 +13,8 @@ const PIN_ROWS = [
   ['bio', '0', 'back'],
 ] as const;
 type PinKey = (typeof PIN_ROWS)[number][number];
+
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 
 export type PinPolicy = { minLength: number; maxLength: number };
 
@@ -50,17 +52,29 @@ type PinPadProps = {
   /** Shown under the dots when there is no error. */
   hint?: string;
   onBiometric?: () => void;
+  /** The PIN was accepted: the dots turn green and a tick shows. */
+  success?: boolean;
 };
 
 /** PIN dots over a round-key keypad, three keys a row on any screen width. */
-export function PinPad({ pin, onChange, onComplete, policy, busy, error, hint, onBiometric }: PinPadProps) {
+export function PinPad({ pin, onChange, onComplete, policy, busy, error, hint, onBiometric, success }: PinPadProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const fixedLength = policy.minLength === policy.maxLength;
   const slots = fixedLength ? policy.maxLength : Math.max(policy.minLength, pin.length);
+  const shake = useRef(new Animated.Value(0)).current;
+
+  // A wrong PIN shakes the dots, like a head saying no.
+  useEffect(() => {
+    if (!error) return;
+    shake.setValue(0);
+    Animated.sequence(
+      [10, -10, 8, -8, 4, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 45, useNativeDriver: true })),
+    ).start();
+  }, [error, shake]);
 
   const pressKey = (key: PinKey) => {
-    if (busy) return;
+    if (busy || success) return;
     haptics.select();
     if (key === 'bio') {
       onBiometric?.();
@@ -81,18 +95,34 @@ export function PinPad({ pin, onChange, onComplete, policy, busy, error, hint, o
 
   return (
     <View>
-      <View style={styles.dots}>
+      <AnimatedView style={[styles.dots, { transform: [{ translateX: shake }] }]}>
         {Array.from({ length: slots }).map((_, index) => (
           <View
             key={index}
-            style={[styles.dot, index < pin.length && styles.dotFilled, error ? styles.dotError : null]}
+            style={[
+              styles.dot,
+              (success || index < pin.length) && styles.dotFilled,
+              success ? styles.dotSuccess : error ? styles.dotError : null,
+            ]}
           />
         ))}
-      </View>
+      </AnimatedView>
       <View style={styles.hintRow}>
-        {busy ? <ActivityIndicator size="small" color={colors.primary} /> : null}
-        <Text style={[styles.hint, error && !busy ? { color: colors.danger } : null]}>
-          {busy ? 'Checking…' : (error ?? hint ?? `Enter your ${fixedLength ? `${policy.maxLength}-digit ` : ''}PIN`)}
+        {success ? (
+          <AppIcon name="checkCircle" size={16} color={colors.success} weight="fill" />
+        ) : busy ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : error ? (
+          <AppIcon name="alertCircle" size={15} color={colors.danger} weight="fill" />
+        ) : null}
+        <Text
+          style={[styles.hint, success ? { color: colors.success } : error && !busy ? { color: colors.danger } : null]}
+        >
+          {success
+            ? 'Approved'
+            : busy
+              ? 'Checking…'
+              : (error ?? hint ?? `Enter your ${fixedLength ? `${policy.maxLength}-digit ` : ''}PIN`)}
         </Text>
       </View>
 
@@ -108,7 +138,7 @@ export function PinPad({ pin, onChange, onComplete, policy, busy, error, hint, o
                     <Pressable
                       style={({ pressed }) => [styles.key, digit && styles.keyDigit, pressed && styles.keyPressed]}
                       onPress={() => pressKey(key)}
-                      disabled={busy}
+                      disabled={busy || success}
                       accessibilityRole="button"
                       accessibilityLabel={key === 'back' ? 'Delete' : key === 'bio' ? 'Use fingerprint' : key}
                     >
@@ -164,6 +194,10 @@ const createStyles = (colors: ThemeColors) =>
     },
     dotError: {
       borderColor: colors.danger,
+    },
+    dotSuccess: {
+      borderColor: colors.success,
+      backgroundColor: colors.success,
     },
     hintRow: {
       marginTop: spacing.s + 4,

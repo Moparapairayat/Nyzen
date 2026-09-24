@@ -41,14 +41,28 @@ var __TURBOPACK__imported__module__$5b$next$5d2f$internal$2f$font$2f$google$2f$p
 ;
 ;
 ;
+const DESCRIPTION = 'Send, spend, convert and get paid from one calm app. Four currencies, virtual cards you control, and your own account details.';
 const metadata = {
-    title: 'NyZen — Move with clarity',
-    description: 'A calmer way to move through money.',
+    title: 'NyZen — Your money, in motion',
+    description: DESCRIPTION,
     metadataBase: new URL('https://nyzen.app'),
     openGraph: {
-        title: 'NyZen — Move with clarity',
-        description: 'A calmer way to move through money.',
-        type: 'website'
+        title: 'NyZen — Your money, in motion',
+        description: DESCRIPTION,
+        type: 'website',
+        images: [
+            {
+                url: '/og',
+                width: 1200,
+                height: 630
+            }
+        ]
+    },
+    twitter: {
+        card: 'summary_large_image',
+        images: [
+            '/og'
+        ]
     }
 };
 function RootLayout({ children }) {
@@ -60,12 +74,12 @@ function RootLayout({ children }) {
             children: children
         }, void 0, false, {
             fileName: "[project]/apps/landing/app/layout.tsx",
-            lineNumber: 26,
+            lineNumber: 31,
             columnNumber: 7
         }, this)
     }, void 0, false, {
         fileName: "[project]/apps/landing/app/layout.tsx",
-        lineNumber: 25,
+        lineNumber: 30,
         columnNumber: 5
     }, this);
 }

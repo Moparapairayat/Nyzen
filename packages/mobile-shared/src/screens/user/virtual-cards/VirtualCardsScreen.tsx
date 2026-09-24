@@ -8,7 +8,6 @@ import { useAuth } from '../../../auth/AuthProvider';
 import { fonts, radius, spacing } from '../../../components/ui';
 import { useTheme } from '../../../hooks/useTheme';
 import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
-import { userService } from '../../../services/ui/user';
 import { VirtualCardView } from './components/VirtualCardView';
 import {
   CARD_FIRST_TOP_UP,
@@ -16,13 +15,12 @@ import {
   CardNetwork,
   CardPreviewTheme,
   availableNetworksFromApi,
-  cardDesignLabel,
-  cardNetworks,
   faceForTheme,
   mapThemeFromApi,
   networkFromApi,
-  themeForCard,
 } from './components/cardTheme';
+import { useQueryClient } from '@tanstack/react-query';
+import { cardHolderName, cardsFrom, cardsQueryOptions } from './cardData';
 
 type ExistingCard = {
   cardId: string;
@@ -39,69 +37,11 @@ const BENEFITS: Array<{ icon: AppIconName; title: string; body: string }> = [
   { icon: 'eyeOff', title: 'Details stay hidden', body: 'Card number and CVV show only when you ask.' },
 ];
 
-/** The network's own mark, drawn small for the picker. */
-function NetworkMark({ network, isDark }: { network: CardNetwork; isDark: boolean }) {
-  if (network === 'mastercard') {
-    return (
-      <View style={markStyles.mastercard}>
-        <View style={[markStyles.circle, { backgroundColor: '#EB001B' }]} />
-        <View style={[markStyles.circle, markStyles.circleRight, { backgroundColor: '#F79E1B' }]} />
-      </View>
-    );
-  }
-  return <Text style={[markStyles.visa, { color: isDark ? '#FFFFFF' : '#1A1F71' }]}>VISA</Text>;
-}
-
-const markStyles = StyleSheet.create({
-  mastercard: {
-    width: 44,
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  circle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-  },
-  circleRight: {
-    marginLeft: -9,
-    opacity: 0.92,
-  },
-  visa: {
-    width: 44,
-    textAlign: 'center',
-    fontFamily: fonts.bold,
-    fontStyle: 'italic',
-    fontSize: 17,
-    letterSpacing: 0.5,
-  },
-});
-
-function resolveProfileHolderName(user: Record<string, any> | null | undefined): string {
-  const firstName = String(user?.firstname ?? '').trim();
-  const lastName = String(user?.lastname ?? '').trim();
-  const fullFromParts = [firstName, lastName].filter(Boolean).join(' ').trim();
-  const fallback = String(user?.name ?? user?.full_name ?? user?.username ?? '').trim();
-  const normalized = (fullFromParts || fallback || 'NYZEN USER').replace(/\s+/g, ' ').trim().toUpperCase();
-  if (normalized.length <= 26) return normalized;
-  return normalized.slice(0, 26).trimEnd();
-}
-
-function toExistingCard(raw: any): ExistingCard | null {
-  const status = String(raw?.status ?? raw?.provider_status ?? '').toLowerCase();
-  if (status.includes('cancel') || status.includes('terminat')) return null;
-  return {
-    cardId: String(raw?.card_id ?? raw?.id ?? ''),
-    name: String(raw?.name ?? raw?.card_name ?? 'NyZen Card'),
-    last4: String(raw?.last4 ?? raw?.last_4 ?? '0000').slice(-4),
-    theme: themeForCard(raw),
-  };
-}
-
 export function VirtualCardsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { session } = useAuth();
+  const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { width } = useWindowDimensions();
@@ -109,11 +49,10 @@ export function VirtualCardsScreen() {
   const [cardName, setCardName] = useState('');
   const [theme, setTheme] = useState<CardPreviewTheme>('nebula');
   const [network, setNetwork] = useState<CardNetwork>('visa');
-  const [networks, setNetworks] = useState<CardNetwork[]>(['visa']);
   const [nameFocused, setNameFocused] = useState(false);
   const [existingCards, setExistingCards] = useState<ExistingCard[]>([]);
   const [cardsError, setCardsError] = useState<string | null>(null);
-  const holderName = useMemo(() => resolveProfileHolderName(session?.user), [session?.user]);
+  const holderName = useMemo(() => cardHolderName(session?.user), [session?.user]);
 
   // The design and network screens come back with their answer on the route.
   const pickedTheme = route.params?.theme as string | undefined;
@@ -133,18 +72,21 @@ export function VirtualCardsScreen() {
   const loadCards = useCallback(async () => {
     try {
       setCardsError(null);
-      const response = await userService.getVirtualCards();
-      const rows = Array.isArray(response?.cards) ? response.cards : [];
+      const response = await queryClient.fetchQuery(cardsQueryOptions(String(session?.user?.id ?? 'guest')));
       const offered = availableNetworksFromApi(response?.available_networks);
-      setNetworks(offered);
       setNetwork((current) => (offered.includes(current) ? current : offered[0]));
       setExistingCards(
-        rows.map(toExistingCard).filter((card: ExistingCard | null): card is ExistingCard => card !== null),
+        cardsFrom(response).map((card) => ({
+          cardId: card.cardId,
+          name: card.name,
+          last4: card.last4,
+          theme: card.theme as CardPreviewTheme,
+        })),
       );
     } catch (error) {
       setCardsError(extractCardApiErrorMessage(error, 'list'));
     }
-  }, []);
+  }, [queryClient, session?.user?.id]);
 
   useFocusEffect(
     useCallback(() => {
