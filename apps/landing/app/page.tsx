@@ -16,6 +16,7 @@ import { ScrollFx } from './components/ScrollFx';
 import { Security } from './components/Security';
 import { Services } from './components/Services';
 import { Steps } from './components/Steps';
+import { StructuredData } from './components/StructuredData';
 import { Tour } from './components/Tour';
 import { DEFAULT_DESIGN, cleanCode, isDesign } from './lib/waitlist';
 
@@ -31,7 +32,10 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
   const title = 'Join me on NyZen';
   const description = 'I saved a spot on the NyZen waitlist. Join with my link and we both move up the line.';
   return {
-    openGraph: { title, description, type: 'website', images: [image] },
+    // Every invite link is the same page; keep them out of search and point to the real one.
+    alternates: { canonical: '/' },
+    robots: { index: false, follow: true },
+    openGraph: { title, description, type: 'website', url: '/', siteName: 'NyZen', images: [image] },
     twitter: { card: 'summary_large_image', title, description, images: [image.url] },
   };
 }
@@ -39,6 +43,7 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
 export default function Page() {
   return (
     <>
+      <StructuredData />
       <PointerGlow />
       <RefInvite />
       <ScrollFx />

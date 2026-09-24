@@ -1,0 +1,27 @@
+/** The FAQ, shared by the FAQ section and the page's structured data. */
+export const FAQS = [
+  {
+    q: 'Which currencies can I hold?',
+    a: 'US dollars, euros, British pounds and Bangladeshi taka. You can keep a balance in each and convert between them whenever you like, with the fee and rate shown before you confirm.',
+  },
+  {
+    q: 'How do I get paid from abroad?',
+    a: 'Open your own USD, GBP or BDT account details in the app. Share them with a client or employer and their bank transfer lands straight in your NyZen balance. You can also send a payment link that anyone can pay by card.',
+  },
+  {
+    q: 'What does a virtual card cost?',
+    a: 'The app shows the issue fee and any first top-up before you create a card, so there are no surprises. Each card has its own balance, design and controls.',
+  },
+  {
+    q: 'Is my money safe if I lose my phone?',
+    a: 'Every payment needs your PIN or fingerprint, and card details stay hidden until you unlock them. From another device you can sign out your lost phone, and freeze or cancel any card.',
+  },
+  {
+    q: 'Why do you ask for my ID?',
+    a: 'Verifying who you are keeps your account from being opened or used by anyone else, and it’s required to hold and move money. It’s a one-time check.',
+  },
+  {
+    q: 'When can I download it?',
+    a: 'NyZen is coming soon to the App Store and Google Play. Check back here, the store links will appear the day it goes live.',
+  },
+];

@@ -341,7 +341,7 @@ export async function GET(request: Request) {
           </div>
         ) : null}
         <div style={{ display: 'flex', marginTop: 30, fontSize: 24, fontWeight: 500, color: 'rgba(255,255,255,0.68)' }}>
-          {spot ? 'Join with my link and we both move up.' : 'Send, spend, convert and get paid. Join at nyzen.app'}
+          {spot ? 'Join with my link and we both move up.' : 'Send, spend, convert and get paid. Join at nyzen.one'}
         </div>
       </div>
       {card}

@@ -5,7 +5,7 @@ import { Reveal } from './Reveal';
 import { SectionHead } from './SectionHead';
 import { IconArrow, IconBriefcase, IconChat, IconMail } from './icons';
 
-const EMAIL = 'hello@nyzen.app';
+const EMAIL = 'hello@nyzen.one';
 
 const TOPICS = ['General question', 'My account', 'Business & partnerships', 'Press'];
 

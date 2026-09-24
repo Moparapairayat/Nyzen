@@ -85,7 +85,7 @@ function LinkDemo() {
       </div>
       <b className="link-amount">$250.00</b>
       <span className="link-note">Logo design · 2 revisions</span>
-      <span className="link-url">nyzen.app/pay/ayesha-logo</span>
+      <span className="link-url">nyzen.one/pay/ayesha-logo</span>
       <span className="link-pay">Pay with card or NyZen</span>
     </div>
   );

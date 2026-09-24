@@ -10,20 +10,45 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: 'swap',
 });
 
+const TITLE = 'NyZen — Multi-currency wallet, virtual cards & global payments';
 const DESCRIPTION =
-  'Send, spend, convert and get paid from one calm app. Four currencies, virtual cards you control, and your own account details.';
+  'Hold USD, EUR, GBP and BDT in one app. Get paid from abroad with your own account details, send money in seconds and spend online with virtual Visa and Mastercard cards. Join the NyZen waitlist.';
 
 export const metadata: Metadata = {
-  title: 'NyZen — Your money, in motion',
-  description: DESCRIPTION,
   metadataBase: new URL(SITE),
+  title: { default: TITLE, template: '%s · NyZen' },
+  description: DESCRIPTION,
+  applicationName: 'NyZen',
+  category: 'finance',
+  keywords: [
+    'NyZen',
+    'multi-currency wallet',
+    'virtual card',
+    'virtual Visa card',
+    'virtual Mastercard',
+    'receive USD in Bangladesh',
+    'freelancer payments',
+    'USD account',
+    'GBP account',
+    'send money',
+    'currency exchange',
+    'digital wallet Bangladesh',
+  ],
+  alternates: { canonical: '/' },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' } },
   openGraph: {
-    title: 'NyZen — Your money, in motion',
-    description: DESCRIPTION,
     type: 'website',
-    images: [{ url: '/og', width: 1200, height: 630 }],
+    url: '/',
+    siteName: 'NyZen',
+    locale: 'en_US',
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [{ url: '/og', width: 1200, height: 630, alt: 'NyZen card and app' }],
   },
-  twitter: { card: 'summary_large_image', images: ['/og'] },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/og'] },
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
 };
 
 /** Phone browsers tint their bars to match the page. */
@@ -38,4 +63,3 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     </html>
   );
 }
-

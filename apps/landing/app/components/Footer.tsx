@@ -30,8 +30,8 @@ export function Footer() {
         <div className="footer-brand">
           <Image src="/brand/nyzen-wordmark.png" alt="NyZen" width={486} height={143} />
           <p>A calmer way to move through money.</p>
-          <a className="footer-mail" href="mailto:hello@nyzen.app">
-            <IconMail size={16} /> hello@nyzen.app
+          <a className="footer-mail" href="mailto:hello@nyzen.one">
+            <IconMail size={16} /> hello@nyzen.one
           </a>
         </div>
         {COLUMNS.map((column) => (
