@@ -17,6 +17,7 @@ import { AppIcon } from '../../../components/ui/AppIcon';
 import { ActionButton, PageHeader, PinSheet, UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { refreshMoneyData } from '../../../services/ui/queryClient';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { haptics } from '../../../services/haptics';
 import { useTheme } from '../../../hooks/useTheme';
@@ -67,13 +68,7 @@ export function RequestMoneyApproveScreen() {
   const [declineBusy, setDeclineBusy] = useState(false);
   const [declineError, setDeclineError] = useState<string | null>(null);
 
-  const refreshAll = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['request-money-history'] }),
-      queryClient.invalidateQueries({ queryKey: ['request-money-received-history'] }),
-      queryClient.invalidateQueries({ queryKey: ['wallet-transactions'] }),
-      queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }),
-    ]);
+  const refreshAll = async () => refreshMoneyData(queryClient);
 
   const finish = (action: 'approve' | 'reject', response: any, reply?: string) => {
     const payload = response?.request ?? response?.request_money ?? request;

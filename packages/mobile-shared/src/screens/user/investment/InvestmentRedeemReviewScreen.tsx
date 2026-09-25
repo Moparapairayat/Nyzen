@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,7 @@ import { Button, Card, ListItem, TopBar, fonts, spacing } from '../../../compone
 import { useTheme } from '../../../hooks/useTheme';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useAuth } from '../../../auth/AuthProvider';
 import { launchTransactionProcessing } from '../system/transactionProcessing';
@@ -24,6 +25,7 @@ export function InvestmentRedeemReviewScreen() {
   const reference = String(route.params?.reference ?? route.params?.investment?.reference ?? '').trim();
   const [note, setNote] = useState('');
   const [pin, setPin] = useState('');
+  const idempotencyKeyRef = useRef(newIdempotencyKey('investment-redeem'));
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const previewQuery = useQuery({
@@ -63,7 +65,7 @@ export function InvestmentRedeemReviewScreen() {
           currency: activeCurrency,
           pin: pin.trim(),
           note: note.trim() || undefined,
-        });
+        }, idempotencyKeyRef.current);
 
         const newBalance = Number(response?.wallet?.new_balance ?? NaN);
         if (!Number.isNaN(newBalance) && session?.user) {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as UserScreens from '../screens/user';
+import { screenErrorLayout } from '../components/ui/ErrorBoundary';
 
 // Route names are derived from the screen module's exports, so adding a screen
 // to screens/user/index.ts is all that is needed to register it.
@@ -26,10 +27,14 @@ const routes = (Object.entries(UserScreens) as Array<[string, unknown]>)
   .filter((entry): entry is [string, React.ComponentType<any>] => isScreenComponent(entry[1]))
   .sort(([a], [b]) => a.localeCompare(b));
 
+// A screen that throws while rendering shows a way out instead of blanking the app.
+const screenLayout = screenErrorLayout('DashboardScreen');
+
 export function UserStack() {
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false }}
+      screenLayout={screenLayout}
       initialRouteName="DashboardScreen"
     >
       {routes.map(([name, Component]) => (

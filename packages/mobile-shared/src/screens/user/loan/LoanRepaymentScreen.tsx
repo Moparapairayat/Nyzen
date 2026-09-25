@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import {
   spacing,
 } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
 import { useAuth } from '../../../auth/AuthProvider';
@@ -54,6 +55,7 @@ export function LoanRepaymentScreen() {
 
   const [autoPay, setAutoPay] = useState(true);
   const [pin, setPin] = useState('');
+  const idempotencyKeyRef = useRef(newIdempotencyKey('loan'));
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const offer: LoanOffer = repaymentFlow
@@ -174,7 +176,7 @@ export function LoanRepaymentScreen() {
             mode: repaymentMode,
             currency: String(repaymentPreview?.source_currency ?? activeCurrency).toUpperCase(),
             pin: pin.trim(),
-          });
+          }, idempotencyKeyRef.current);
 
           const newBalance = Number(response?.wallet?.new_balance ?? NaN);
           if (!Number.isNaN(newBalance) && session?.user) {
@@ -226,7 +228,7 @@ export function LoanRepaymentScreen() {
           pin: pin.trim(),
           currency: walletCreditCurrency,
           note: `NyZen loan (${offer.label ?? 'Loan'})`,
-        });
+        }, idempotencyKeyRef.current);
 
         const loanTx = response?.loan ?? {};
         const newBalance = response?.wallet?.new_balance;

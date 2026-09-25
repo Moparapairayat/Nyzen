@@ -15,6 +15,7 @@ import {
 } from '../../../services/currencyStore';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { refreshMoneyData } from '../../../services/ui/queryClient';
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
@@ -196,11 +197,7 @@ export function ConvertScreen() {
       // The quote id doubles as the idempotency key: a retry cannot convert twice.
       const response = await userService.convertCurrency({ quote_id: quote.id }, `convert-${quote.id}`);
       setConverted(toQuote(response?.conversion) ?? quote);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }),
-        queryClient.invalidateQueries({ queryKey: ['home-recent-transactions'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-      ]);
+      refreshMoneyData(queryClient);
     } catch (convertError) {
       setError(extractApiErrorMessage(convertError, 'The conversion did not go through. Try again.'));
       setRequote((value) => value + 1);

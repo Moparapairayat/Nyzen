@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useRef, useState } from 'react';
 import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Chip, Input, TopBar, fonts, radius, spacing } from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { refreshMoneyData } from '../../../services/ui/queryClient';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { useTheme } from '../../../hooks/useTheme';
 
 type RedeemOption = {
@@ -74,6 +76,8 @@ export function RewardsRedeemScreen() {
     ? extractApiErrorMessage(redeemQuery.error, 'Unable to load redeem options right now.')
     : null;
 
+  const idempotencyKeyRef = useRef(newIdempotencyKey('reward-redeem'));
+
   const redeemMutation = useMutation({
     mutationFn: async (payload: { points: number; option?: RedeemOption | null }) =>
       userService.redeemRewardsPoints(
@@ -82,16 +86,10 @@ export function RewardsRedeemScreen() {
           option_id: payload.option?.id,
           option_title: payload.option?.title,
         },
-        `reward-redeem:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+        idempotencyKeyRef.current,
       ),
     onSuccess: async (data) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['rewards-overview'] }),
-        queryClient.invalidateQueries({ queryKey: ['rewards-history'] }),
-        queryClient.invalidateQueries({ queryKey: ['rewards-redeem'] }),
-        queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }),
-        queryClient.invalidateQueries({ queryKey: ['wallet-transactions-history'] }),
-      ]);
+      refreshMoneyData(queryClient);
       setPointsInput('');
       setSelectedOptionId(null);
       const cashValue = Number(data?.cash_value ?? 0);

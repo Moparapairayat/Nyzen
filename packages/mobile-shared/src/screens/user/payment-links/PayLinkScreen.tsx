@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -20,6 +20,8 @@ import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { haptics } from '../../../services/haptics';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { refreshMoneyData } from '../../../services/ui/queryClient';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { STATUS_LABELS, mapPaymentLink } from './linkKit';
 
 type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
@@ -36,6 +38,7 @@ export function PayLinkScreen() {
   const [amountText, setAmountText] = useState('');
   const [pinOpen, setPinOpen] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
+  const idempotencyKeyRef = useRef(newIdempotencyKey('pay-link'));
   const [pinError, setPinError] = useState<string | null>(null);
   const [paidRef, setPaidRef] = useState<string | null>(null);
 
@@ -64,11 +67,15 @@ export function PayLinkScreen() {
     setPinBusy(true);
     setPinError(null);
     try {
-      const response = await userService.payPayLink(slug, { amount: link.amount ? undefined : amount, pin });
+      const response = await userService.payPayLink(
+        slug,
+        { amount: link.amount ? undefined : amount, pin },
+        idempotencyKeyRef.current,
+      );
       haptics.success();
       setPinOpen(false);
       setPaidRef(String(response?.reference ?? response?.transaction?.reference ?? response?.trx ?? ''));
-      void queryClient.invalidateQueries({ queryKey: ['wallet-transactions-history'] });
+      refreshMoneyData(queryClient);
     } catch (error) {
       haptics.error();
       setPinError(extractApiErrorMessage(error, 'Payment did not go through. Please try again.'));

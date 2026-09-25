@@ -5,6 +5,7 @@ import { sessionStore, Session, AuthStage } from '../services/secureStore';
 import { biometricStore } from '../services/biometricStore';
 import { authService } from '../services/ui/auth';
 import { userService } from '../services/ui/user';
+import { queryClient } from '../services/ui/queryClient';
 import { initializeOneSignal, syncOneSignalUser } from '../services/notifications/oneSignal';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'pending' | 'signedIn';
@@ -171,6 +172,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               missing: [],
             },
           };
+          // Signed out (or in as someone else) while this was loading: leave that alone.
+          if (getActiveSession()?.token !== sessionWithStage.token) {
+            return;
+          }
           const updated: Session = { ...sessionWithStage, user: nextUser, stage: 'ready' };
           setSession(updated);
           syncSessionHolder(updated);
@@ -199,6 +204,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
     syncSessionHolder(null);
     setStatus('signedOut');
+    // Cached balances, transactions and profile belong to this account; the next
+    // person to sign in on this phone must never see them.
+    queryClient.clear();
     void sessionStore.clear();
     void biometricStore.clearSession();
   };

@@ -1,4 +1,5 @@
 export { Screen, Button, Input, OtpCodeInput, Card, ListItem, Section, StatCard, EmptyState, TopBar, Chip, colors, spacing, radius, gradients, fonts, isDark } from './components/ui';
+export { ErrorBoundary } from './components/ui/ErrorBoundary';
 export { userImages } from './media/userImages';
 export { AuthProvider, useAuth } from './auth/AuthProvider';
 export { queryClient } from './services/ui/queryClient';
