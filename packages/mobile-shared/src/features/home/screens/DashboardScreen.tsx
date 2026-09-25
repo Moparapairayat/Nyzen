@@ -28,8 +28,6 @@ try {
 
 // The floating tab capsule: deep jade in both themes, lit a little from above; the open tab
 // fills with mint.
-const CAPSULE = '#0B211E';
-const CAPSULE_DARK = '#12302B';
 const CAPSULE_SHADE = ['rgba(18,51,46,0.92)', 'rgba(11,33,30,0.86)', 'rgba(8,24,21,0.9)'] as const;
 const CAPSULE_SHADE_DARK = ['rgba(26,65,58,0.9)', 'rgba(18,48,43,0.84)', 'rgba(13,37,33,0.88)'] as const;
 const MINT = '#7FF0D8';

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { HeaderIconButton, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../ui';
@@ -44,7 +44,6 @@ const handleOf = (merchant: Merchant) => (merchant.username ? `@${merchant.usern
 /** Pay a shop or person: scan their QR, search their ZenTag, or tap someone you've paid before. */
 export function PaymentScreen() {
   const navigation = useNavigation<any>();
-  const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 

@@ -65,10 +65,6 @@ export function ForgotPasswordOtpScreen() {
     return () => clearInterval(timer);
   }, [expiresSeconds]);
 
-  const expiresLabel =
-    expiresSeconds > 0
-      ? `Session expires in ${Math.floor(expiresSeconds / 60)}:${String(expiresSeconds % 60).padStart(2, '0')}`
-      : 'Session expired. Please resend code.';
 
   const handleVerify = async () => {
     setError('');

@@ -8,7 +8,6 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import {
   CurrencyCode,
-  formatCurrencyAmount,
   getCurrencySnapshot,
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
@@ -16,7 +15,6 @@ import { accountsApi } from '../api';
 import { walletApi } from '../../../lib/api/wallet';
 import { useTabBarSpace } from '../../home/tabBarSpace';
 import { useBalancesHidden } from '../../../lib/storage/balancePrivacy';
-import { haptics } from '../../../lib/device/haptics';
 import {
   type HistoryTransaction,
   buildTransactionRouteParams,

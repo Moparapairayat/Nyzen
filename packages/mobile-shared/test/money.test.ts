@@ -1,0 +1,65 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { currencyDecimals, formatMoney } from '../src/lib/money/money';
+import { applyAmountKey, type AmountKey } from '../src/lib/money/amountInput';
+
+describe('formatMoney', () => {
+  it('groups thousands and keeps two decimals', () => {
+    assert.equal(formatMoney(12000, 'USD'), '$12,000.00');
+    assert.equal(formatMoney(0.5, 'EUR'), '€0.50');
+  });
+
+  it('uses the right number of decimals per currency', () => {
+    assert.equal(currencyDecimals('JPY'), 0);
+    assert.equal(currencyDecimals('bhd'), 3);
+    assert.equal(currencyDecimals('BDT'), 2);
+    assert.equal(formatMoney(1500, 'JPY'), '¥1,500');
+  });
+
+  it('shows any ISO currency, not just the four wallet ones', () => {
+    assert.match(formatMoney(250, 'AED'), /AED\s?250\.00/);
+    assert.match(formatMoney(99.9, 'INR'), /₹99\.90/);
+  });
+
+  it('signs amounts only when asked', () => {
+    assert.equal(formatMoney(-5, 'USD'), '$5.00');
+    assert.equal(formatMoney(-5, 'USD', { signed: true }), '−$5.00');
+    assert.equal(formatMoney(5, 'USD', { signed: true }), '+$5.00');
+    assert.equal(formatMoney(0, 'USD', { signed: true }), '$0.00');
+  });
+
+  it('never prints NaN', () => {
+    assert.equal(formatMoney(Number.NaN, 'USD'), '$0.00');
+  });
+});
+
+describe('amount keypad', () => {
+  const type = (keys: AmountKey[], max?: number) => keys.reduce((text, key) => applyAmountKey(text, key, max), '');
+
+  it('builds an amount key by key', () => {
+    assert.equal(type(['1', '2', '.', '5']), '12.5');
+  });
+
+  it('stops at two decimals', () => {
+    assert.equal(type(['1', '.', '2', '3', '4']), '1.23');
+  });
+
+  it('starts a decimal with a zero and allows only one point', () => {
+    assert.equal(type(['.', '5']), '0.5');
+    assert.equal(type(['1', '.', '.', '5']), '1.5');
+  });
+
+  it('replaces a lone zero instead of writing 05', () => {
+    assert.equal(type(['0', '5']), '5');
+  });
+
+  it('caps the whole part', () => {
+    assert.equal(type(['9', '9', '9', '9'], 3), '999');
+    assert.equal(type(['9', '9', '9', '.', '5'], 3), '999.5');
+  });
+
+  it('deletes one character at a time', () => {
+    assert.equal(type(['1', '2', 'back']), '1');
+    assert.equal(type(['back']), '');
+  });
+});

@@ -16,6 +16,9 @@ import { PageHeader } from './SettingsKit';
 import { fonts, radius, spacing } from './theme';
 import { useTheme } from '../lib/hooks/useTheme';
 import { haptics } from '../lib/device/haptics';
+import { AMOUNT_KEY_ROWS, type AmountKey } from '../lib/money/amountInput';
+
+export { applyAmountKey } from '../lib/money/amountInput';
 
 /*
  * Building blocks for the money services (bills, recharge and the rest): the page frame
@@ -336,29 +339,6 @@ export function ActionButton({
   );
 }
 
-type AmountKey = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '.' | '0' | 'back';
-
-const KEY_ROWS: AmountKey[][] = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-  ['.', '0', 'back'],
-];
-
-/** Applies one keypad press to an amount string: at most two decimals and seven whole digits. */
-export function applyAmountKey(previous: string, key: AmountKey, maxWholeDigits = 7) {
-  if (key === 'back') return previous.slice(0, -1);
-  if (key === '.') {
-    if (previous.includes('.')) return previous;
-    return previous ? `${previous}.` : '0.';
-  }
-  const [whole, fraction] = previous.split('.');
-  if (fraction !== undefined && fraction.length >= 2) return previous;
-  if (fraction === undefined && whole.length >= maxWholeDigits) return previous;
-  if (previous === '0') return key;
-  return previous + key;
-}
-
 /** Big number keys for typing money, in fixed rows of three so they never wrap. */
 export function AmountKeypad({
   onKey,
@@ -371,7 +351,7 @@ export function AmountKeypad({
   const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <View style={styles.keypad}>
-      {KEY_ROWS.map((row) => (
+      {AMOUNT_KEY_ROWS.map((row) => (
         <View key={row.join('')} style={styles.keyRow}>
           {row.map((key) =>
             key === '.' && !allowDecimal ? (

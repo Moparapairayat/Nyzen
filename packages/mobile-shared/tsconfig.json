@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "strict": true,
+    "noUnusedLocals": true,
     "noImplicitAny": false,
     "jsx": "react-native",
     "module": "esnext",

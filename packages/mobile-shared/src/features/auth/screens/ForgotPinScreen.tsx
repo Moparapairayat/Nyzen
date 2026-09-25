@@ -111,12 +111,6 @@ export function ForgotPinScreen() {
     return () => clearInterval(timer);
   }, [expiresSeconds]);
 
-  const expiresLabel =
-    expiresSeconds > 0
-      ? `Session expires in ${Math.floor(expiresSeconds / 60)}:${String(expiresSeconds % 60).padStart(2, '0')}`
-      : resetId
-        ? 'Session expired. Please resend code.'
-        : 'Send code to continue.';
 
   const handleContinue = async () => {
     setError('');

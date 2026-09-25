@@ -51,6 +51,7 @@ export function stepsFor(raw: unknown, stage: TransferStage, fallback: Array<[st
   return fallback.map(([label, description], index) => ({
     label,
     description,
-    state: index === 0 || index <= at ? 'done' : index === at + 1 ? 'active' : 'todo',
+    // Once it has arrived every step is done, the last one included.
+    state: index === 0 || index <= at || stage === 'arrived' ? 'done' : index === at + 1 ? 'active' : 'todo',
   }));
 }

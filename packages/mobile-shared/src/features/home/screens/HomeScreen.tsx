@@ -26,7 +26,6 @@ import {
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
 import {
-  HistoryTransaction,
   buildTransactionRouteParams,
   mapHistoryTransaction,
 } from '../../transactions/screens/TransactionHistoryScreen';

@@ -243,8 +243,6 @@ export function SendMoneySuccessScreen() {
     return fallback || 'NyZen user';
   }, [recipientIdentifier, statusPayload?.transaction?.counterparty]);
 
-  const recipientFirstName = recipientName.trim().split(/\s+/)[0] || recipientName;
-
   const syncTransactionStatus = useCallback(
     async (showBusyIndicator = false): Promise<boolean> => {
       if (!transactionReference) return false;
