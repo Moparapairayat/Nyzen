@@ -111,6 +111,8 @@ return [
         'card_type' => env('STROWALLET_CARD_TYPE', 'visa'),
         // Networks customers may choose between when they order a card.
         'card_networks' => env('STROWALLET_CARD_NETWORKS', 'visa,mastercard'),
+        // What NyZen charges, in USD, to issue a virtual card. Set here, never by the app.
+        'card_issue_fee' => env('STROWALLET_CARD_ISSUE_FEE', 10),
         'base_url' => env('STROWALLET_BASE_URL', 'https://strowallet.com/api/bitvcard'),
         'timeout_seconds' => (int) env('STROWALLET_TIMEOUT_SECONDS', 25),
         'create_card_endpoint' => env(

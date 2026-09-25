@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\KycSubmission;
 use App\Models\ProviderSetting;
+use App\Models\Transaction;
 use App\Models\User;
 use App\Models\UserBankAccount;
 use App\Models\VirtualCard;
@@ -87,7 +88,6 @@ class VirtualCardController extends Controller
             'first_name' => ['nullable', 'string', 'max:80'],
             'last_name' => ['nullable', 'string', 'max:80'],
             'email' => ['nullable', 'email', 'max:190'],
-            'issue_fee' => ['nullable', 'numeric', 'min:0'],
             'prefund_amount' => ['nullable', 'numeric', 'min:0'],
             'theme' => ['nullable', 'string', 'in:'.implode(',', self::CARD_THEMES)],
             'network' => ['nullable', 'string', 'in:'.implode(',', StrowalletVirtualCardService::CARD_NETWORKS)],
@@ -134,7 +134,7 @@ class VirtualCardController extends Controller
             ]);
         }
 
-        $issueFee = round(max((float) ($validated['issue_fee'] ?? 10), 0), 2);
+        $issueFee = round(max((float) config('services.strowallet.card_issue_fee', 10), 0), 2);
         $prefundAmount = round(max((float) ($validated['prefund_amount'] ?? 5), 0), 2);
         if ($this->isStrowalletSandboxMode() && $prefundAmount < 3) {
             $prefundAmount = 3.00;
@@ -142,16 +142,41 @@ class VirtualCardController extends Controller
 
         $totalDebit = round($issueFee + $prefundAmount, 2);
         $wallet = $this->walletFlow->walletFor($user, 'USD');
-        $availableUsdBalance = $this->walletFlow->displayBalance($wallet, 'USD');
-        if ($availableUsdBalance < $totalDebit) {
-            throw ValidationException::withMessages([
-                'amount' => ['Insufficient USD wallet balance for card issue and initial funding.'],
-            ]);
-        }
+
+        // The wallet pays first, under the ledger's lock, and only then is the card ordered:
+        // otherwise requests sent together could each order a funded card from one balance.
+        [$feeTx, $fundingTx] = DB::transaction(function () use ($user, $wallet, $issueFee, $prefundAmount): array {
+            try {
+                return [
+                    $issueFee > 0
+                        ? $this->walletFlow->record($user, $wallet, 'virtual_card_issue', 'debit', $issueFee, 0, -$issueFee, 'Virtual card issue fee')
+                        : null,
+                    $prefundAmount > 0
+                        ? $this->walletFlow->record($user, $wallet, 'virtual_card_fund', 'debit', $prefundAmount, 0, -$prefundAmount, 'Initial card funding')
+                        : null,
+                ];
+            } catch (ValidationException) {
+                throw ValidationException::withMessages([
+                    'amount' => ['Insufficient USD wallet balance for card issue and initial funding.'],
+                ]);
+            }
+        });
+        $giveBack = function () use ($user, $wallet, $feeTx, $fundingTx): void {
+            foreach ([$feeTx, $fundingTx] as $paid) {
+                if ($paid instanceof Transaction) {
+                    $amount = abs((float) $paid->amount);
+                    $this->walletFlow->record($user, $wallet, (string) $paid->type, 'credit', $amount, 0, $amount, 'Card order returned', [
+                        'reversal_for' => $paid->tx_ref,
+                    ], idempotencyKey: 'refund:'.$paid->tx_ref);
+                }
+            }
+        };
 
         try {
             $providerPayload = $strowallet->createVirtualCard($user, strtoupper($fullName), $prefundAmount, $network);
         } catch (RuntimeException $exception) {
+            $giveBack();
+
             throw ValidationException::withMessages([
                 'card' => [$exception->getMessage()],
             ]);
@@ -159,6 +184,8 @@ class VirtualCardController extends Controller
 
         $providerCardId = $this->extractProviderCardId($providerPayload);
         if ($providerCardId === '') {
+            $giveBack();
+
             throw ValidationException::withMessages([
                 'card' => ['Card provider did not return a card ID. Please try again.'],
             ]);
@@ -183,7 +210,9 @@ class VirtualCardController extends Controller
             $providerReference,
             $issueFee,
             $prefundAmount,
-            $totalDebit
+            $totalDebit,
+            $feeTx,
+            $fundingTx
         ): VirtualCard {
             $card = VirtualCard::create([
                 'user_id' => $user->id,
@@ -215,38 +244,16 @@ class VirtualCardController extends Controller
                 ],
             ]);
 
-            if ($issueFee > 0) {
-                $this->walletFlow->record(
-                    $user,
-                    $wallet,
-                    'virtual_card_issue',
-                    'debit',
-                    $issueFee,
-                    0,
-                    -$issueFee,
-                    'Virtual card issue fee',
-                    [
+            foreach ([$feeTx, $fundingTx] as $paid) {
+                if ($paid instanceof Transaction) {
+                    $paid->update(['meta' => array_merge((array) $paid->meta, [
                         'card_id' => $card->id,
                         'provider_card_id' => $providerCardId,
-                    ],
-                );
+                    ])]);
+                }
             }
 
-            if ($prefundAmount > 0) {
-                $fundingTx = $this->walletFlow->record(
-                    $user,
-                    $wallet,
-                    'virtual_card_fund',
-                    'debit',
-                    $prefundAmount,
-                    0,
-                    -$prefundAmount,
-                    'Initial card funding',
-                    [
-                        'card_id' => $card->id,
-                        'provider_card_id' => $providerCardId,
-                    ],
-                );
+            if ($fundingTx instanceof Transaction) {
 
                 VirtualCardTransaction::create([
                     'virtual_card_id' => $card->id,

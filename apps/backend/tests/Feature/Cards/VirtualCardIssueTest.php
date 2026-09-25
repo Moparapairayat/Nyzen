@@ -97,3 +97,38 @@ test('a network that is switched off cannot be ordered', function () {
 
     expect($this->networkSentToProvider)->toBeNull();
 });
+
+test('the app cannot choose its own card fee', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Free', 'issue_fee' => 0, 'prefund_amount' => 5])
+        ->assertCreated()
+        ->assertJsonPath('charged.issue_fee', 10);
+
+    $wallets = app(WalletFlowService::class);
+    expect($wallets->displayBalance($wallets->walletFor($this->user, 'USD'), 'USD'))->toBe(85.0);
+});
+
+test('a card the provider refuses to issue costs nothing', function () {
+    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+        $mock->shouldReceive('availableCardNetworks')->andReturn(['visa']);
+        $mock->shouldReceive('createVirtualCard')->andThrow(new RuntimeException('Issuing is paused.'));
+    });
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Paused', 'prefund_amount' => 5])
+        ->assertStatus(422);
+
+    $wallets = app(WalletFlowService::class);
+    expect($wallets->displayBalance($wallets->walletFor($this->user, 'USD'), 'USD'))->toBe(100.0);
+});
+
+test('a card cannot be ordered for more than the wallet holds', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Big', 'prefund_amount' => 95])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.amount.0', 'Insufficient USD wallet balance for card issue and initial funding.');
+
+    $wallets = app(WalletFlowService::class);
+    expect($wallets->displayBalance($wallets->walletFor($this->user, 'USD'), 'USD'))->toBe(100.0)
+        ->and($this->networkSentToProvider)->toBeNull();
+});
