@@ -321,11 +321,6 @@ class VirtualCardController extends Controller
 
         $amount = round((float) $validated['amount'], 2);
         $wallet = $this->walletFlow->walletFor($user, 'USD');
-        if ((float) $wallet->balance < $amount) {
-            throw ValidationException::withMessages([
-                'amount' => ['Insufficient wallet balance.'],
-            ]);
-        }
 
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
@@ -334,9 +329,44 @@ class VirtualCardController extends Controller
             ]);
         }
 
+        // The wallet pays first, under the ledger's lock, and only then is the card funded:
+        // checking the balance and debiting afterwards let parallel requests fund the card
+        // several times over with money the wallet did not have.
+        $tx = $this->walletFlow->record(
+            $user,
+            $wallet,
+            'virtual_card_fund',
+            'debit',
+            $amount,
+            0,
+            -$amount,
+            $validated['note'] ?? 'Virtual card top-up',
+            [
+                'card_id' => $card->id,
+                'provider_card_id' => $providerCardId,
+            ],
+        );
+
         try {
             $providerPayload = $strowallet->fundCard($providerCardId, $amount);
         } catch (RuntimeException $exception) {
+            $this->walletFlow->record(
+                $user,
+                $wallet,
+                'virtual_card_fund',
+                'credit',
+                $amount,
+                0,
+                $amount,
+                'Virtual card top-up returned',
+                [
+                    'card_id' => $card->id,
+                    'provider_card_id' => $providerCardId,
+                    'reversal_for' => $tx->tx_ref,
+                ],
+                idempotencyKey: 'refund:'.$tx->tx_ref,
+            );
+
             throw ValidationException::withMessages([
                 'card' => [$exception->getMessage()],
             ]);
@@ -351,37 +381,19 @@ class VirtualCardController extends Controller
         );
         $providerReference = $this->extractProviderReference($providerPayload);
 
-        $tx = null;
         $row = null;
         DB::transaction(function () use (
             $user,
-            $wallet,
             $card,
             $amount,
             $validated,
-            $providerCardId,
             $providerNewBalance,
             $providerStatus,
             $providerReference,
             $providerPayload,
-            &$tx,
+            $tx,
             &$row
         ): void {
-            $tx = $this->walletFlow->record(
-                $user,
-                $wallet,
-                'virtual_card_fund',
-                'debit',
-                $amount,
-                0,
-                -$amount,
-                $validated['note'] ?? 'Virtual card top-up',
-                [
-                    'card_id' => $card->id,
-                    'provider_card_id' => $providerCardId,
-                ],
-            );
-
             $card->refresh();
             $card->update([
                 'balance' => $providerNewBalance !== null
