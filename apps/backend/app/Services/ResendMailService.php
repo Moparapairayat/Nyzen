@@ -112,6 +112,7 @@ class ResendMailService
             'register' => 'Account Registration',
             'password_reset' => 'Password Reset',
             'pin_reset' => 'PIN Reset',
+            'account_deletion' => 'Account Closure',
             default => 'Verification',
         };
 

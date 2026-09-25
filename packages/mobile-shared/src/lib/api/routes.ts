@@ -66,6 +66,7 @@
     statements: '/statements',
     statementPreferences: '/statements/preferences',
     statementEmail: '/statements/email',
+    statementIssue: '/statements/issue',
     deleteAccount: '/delete-account',
     checkUser: '/user/exist',
     checkMerchant: '/merchant/exist',

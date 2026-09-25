@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Country;
 use App\Models\KycSubmission;
+use App\Models\StatementIssue;
 use App\Models\User;
 use App\Models\UserAppPreference;
 use App\Models\UserDeviceToken;
@@ -16,11 +17,14 @@ use App\Models\UserPrivacyPreference;
 use App\Services\StatementService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\AccountClosure;
 use App\Support\Sessions;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -713,6 +717,69 @@ class UserProfileController extends Controller
         );
     }
 
+    /**
+     * Issues a statement for a period: the server works out the figures, gives it a number and a
+     * seal only NyZen can make, and keeps the record so a copy can be checked on the website.
+     */
+    public function issueStatement(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'period' => ['nullable', 'string', 'in:monthly,custom'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'min:2020', 'max:2100'],
+            'from' => ['required_if:period,custom', 'date_format:Y-m-d'],
+            'to' => ['required_if:period,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'display_currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $summary = $this->statementService->buildStatement($user, $validated + ['limit' => 1])['summary'];
+        $start = substr((string) $summary['period_start'], 0, 10);
+        $end = substr((string) $summary['period_end'], 0, 10);
+        $currency = strtoupper((string) $summary['display_currency']);
+        $figures = [
+            (float) $summary['opening_balance'],
+            (float) $summary['closing_balance'],
+            (float) $summary['total_credit_amount'],
+            (float) $summary['total_debit_amount'],
+        ];
+
+        do {
+            $statementNo = 'NZS-'.str_replace('-', '', substr($start, 0, 7)).'-'.strtoupper(Str::random(6));
+        } while (StatementIssue::query()->where('statement_no', $statementNo)->exists());
+
+        $issue = StatementIssue::query()->create([
+            'statement_no' => $statementNo,
+            'user_id' => $user->id,
+            'currency' => $currency,
+            'period_start' => $start,
+            'period_end' => $end,
+            'opening_balance' => $figures[0],
+            'closing_balance' => $figures[1],
+            'money_in' => $figures[2],
+            'money_out' => $figures[3],
+            'transaction_count' => (int) $summary['total_transaction_count'],
+            'seal' => StatementIssue::sealFor($statementNo, (int) $user->id, $currency, $start, $end, $figures),
+        ]);
+
+        $site = rtrim((string) config('services.site.url', 'https://nyzen.one'), '/');
+
+        return response()->json([
+            'statement_no' => $issue->statement_no,
+            'seal' => $issue->seal,
+            'verify_url' => $site.'/verify/statement?no='.urlencode($issue->statement_no).'&seal='.$issue->seal,
+            'currency' => $currency,
+            'period_start' => $start,
+            'period_end' => $end,
+            'opening_balance' => $figures[0],
+            'closing_balance' => $figures[1],
+            'money_in' => $figures[2],
+            'money_out' => $figures[3],
+            'transaction_count' => $issue->transaction_count,
+        ], 201);
+    }
+
     public function statementPreferences(Request $request): JsonResponse
     {
         return response()->json([
@@ -754,7 +821,7 @@ class UserProfileController extends Controller
         );
     }
 
-    public function deleteAccount(Request $request): JsonResponse
+    public function deleteAccount(Request $request, AccountClosure $closure): JsonResponse
     {
         $validated = $request->validate([
             'pin' => ['nullable', 'string'],
@@ -765,22 +832,10 @@ class UserProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
         if ($user->transaction_pin) {
-            if (! isset($validated['pin']) || trim((string) $validated['pin']) === '') {
-                throw ValidationException::withMessages([
-                    'pin' => ['Transaction pin is required.'],
-                ]);
-            }
-            if (! Hash::check((string) $validated['pin'], (string) $user->transaction_pin)) {
-                throw ValidationException::withMessages([
-                    'pin' => ['Invalid transaction pin.'],
-                ]);
-            }
+            TransactionPin::verify($user, trim((string) ($validated['pin'] ?? '')));
         }
 
-        $user->update([
-            'account_status' => 'disabled',
-        ]);
-        $user->tokens()->delete();
+        $closure->close($user, $validated['reason'] ?? null, 'app');
 
         return response()->json([
             'ok' => true,

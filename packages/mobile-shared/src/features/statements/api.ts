@@ -50,6 +50,21 @@ export const statementsApi = {
       }),
     );
   },
+  /** The server's number, seal and figures for a period, so the PDF can be verified. */
+  issueStatement(payload: {
+    period?: 'monthly' | 'custom';
+    month?: number;
+    year?: number;
+    from?: string;
+    to?: string;
+    display_currency?: string;
+  }) {
+    return backendPost<Record<string, any>>(
+      UI_ROUTES.user.statementIssue,
+      { requiresAuth: true, body: payload },
+      (response) => (response && typeof response === 'object' ? response : {}),
+    );
+  },
   emailStatement(payload: {
     email?: string;
     period?: 'monthly' | 'custom';

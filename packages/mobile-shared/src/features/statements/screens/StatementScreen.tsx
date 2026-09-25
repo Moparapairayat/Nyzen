@@ -314,6 +314,19 @@ export function StatementScreen() {
         const more = response?.pagination;
         if (!(more?.has_more || (more?.current_page ?? 1) < (more?.last_page ?? 1)) || !entries.length) break;
       }
+      // The server numbers and seals the statement with its own figures; offline, the PDF is an
+      // unsealed copy and says so.
+      const issued = await statementsApi
+        .issueStatement({
+          period: filters.period,
+          month: filters.month,
+          year: filters.year,
+          from: filters.from,
+          to: filters.to,
+          display_currency: filters.display_currency,
+        })
+        .catch(() => null);
+      const sealed = issued?.statement_no && issued?.seal && issued?.verify_url;
       await shareStatementPdf(
         {
           holder: statementHolder(session?.user),
@@ -322,11 +335,14 @@ export function StatementScreen() {
           periodStart: mode === 'custom' ? range.from : String(summary.period_start ?? ''),
           periodEnd: mode === 'custom' ? range.to : String(summary.period_end ?? ''),
           currency: String(currency),
-          opening,
-          closing,
-          moneyIn,
-          moneyOut,
+          opening: sealed ? Number(issued.opening_balance) : opening,
+          closing: sealed ? Number(issued.closing_balance) : closing,
+          moneyIn: sealed ? Number(issued.money_in) : moneyIn,
+          moneyOut: sealed ? Number(issued.money_out) : moneyOut,
           entries: all,
+          issued: sealed
+            ? { statementNo: String(issued.statement_no), seal: String(issued.seal), verifyUrl: String(issued.verify_url) }
+            : null,
         },
         `NyZen statement ${periodLabel}`,
       );

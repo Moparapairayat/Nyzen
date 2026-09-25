@@ -1,6 +1,6 @@
 // Payment links: shared shapes and helpers for the list, create and detail screens.
 
-export const PAY_LINK_BASE = 'https://nyzen.app/pay';
+export const PAY_LINK_BASE = 'https://nyzen.one/pay';
 
 export type LinkStatus = 'active' | 'paid' | 'expired' | 'inactive';
 
@@ -102,10 +102,10 @@ export function shareMessage(link: PaymentLink, name: string, amountText: string
   return `${ask}\nPay securely with NyZen or any card:\n${link.url}`;
 }
 
-/** The link id in a scanned or pasted NyZen pay link ("https://nyzen.app/pay/abc123" → "abc123"). */
+/** The link id in a scanned or pasted NyZen pay link ("https://nyzen.one/pay/abc123" → "abc123"). */
 export function payLinkSlug(text: string): string | null {
   const match = String(text ?? '')
     .trim()
-    .match(/^(?:https?:\/\/)?(?:www\.)?nyzen\.app\/pay\/([A-Za-z0-9@_-]+)/i);
+    .match(/^(?:https?:\/\/)?(?:www\.)?nyzen\.(?:one|app)\/pay\/([A-Za-z0-9@_-]+)/i);
   return match ? match[1] : null;
 }

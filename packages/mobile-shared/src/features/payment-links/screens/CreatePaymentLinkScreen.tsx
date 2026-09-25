@@ -115,7 +115,7 @@ export function CreatePaymentLinkScreen() {
             </Text>
             <View style={styles.previewUrl}>
               <AppIcon name="lock" size={12} color="rgba(255,255,255,0.8)" />
-              <Text style={styles.previewUrlText}>nyzen.app/pay/…</Text>
+              <Text style={styles.previewUrlText}>nyzen.one/pay/…</Text>
             </View>
           </LinearGradient>
 

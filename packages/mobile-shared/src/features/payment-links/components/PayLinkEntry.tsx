@@ -44,7 +44,7 @@ export function PayLinkEntry() {
     if (slug) go(slug);
     else {
       haptics.error();
-      setError("That isn't a NyZen payment link. It starts with nyzen.app/pay/");
+      setError("That isn't a NyZen payment link. It starts with nyzen.one/pay/");
     }
   };
 
@@ -63,7 +63,7 @@ export function PayLinkEntry() {
         <View style={styles.flex}>
           <Text style={styles.title}>Pay the link you copied?</Text>
           <Text style={styles.body} numberOfLines={1}>
-            nyzen.app/pay/{copiedSlug}
+            nyzen.one/pay/{copiedSlug}
           </Text>
         </View>
         <Pressable style={styles.payButton} onPress={() => go(copiedSlug)} accessibilityRole="button">
@@ -107,7 +107,7 @@ export function PayLinkEntry() {
                 setText(value);
                 setError('');
               }}
-              placeholder="nyzen.app/pay/…"
+              placeholder="nyzen.one/pay/…"
               placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}

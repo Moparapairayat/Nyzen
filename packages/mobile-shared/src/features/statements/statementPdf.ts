@@ -22,6 +22,11 @@ export type StatementPdfInput = {
   moneyIn: number;
   moneyOut: number;
   entries: StatementEntry[];
+  /**
+   * The server's record of this statement: its number, the seal only NyZen can make, and the
+   * address that checks it. Without one the PDF says plainly that it cannot be verified.
+   */
+  issued?: { statementNo: string; seal: string; verifyUrl: string } | null;
   /** A data: URI of the white logo; the name is set in type when it is missing. */
   logoDataUri?: string;
   generatedAt?: Date;
@@ -76,7 +81,7 @@ const humanize = (value?: string) =>
     .replace(/\b\w/g, (char) => char.toUpperCase())
     .trim() || 'Other';
 
-/** A short, stable fingerprint of the statement, printed and put in the QR for checking. */
+/** A short, stable fingerprint, for the number of a copy made without the server. */
 function fingerprint(text: string) {
   let a = 0x811c9dc5;
   let b = 0x01000193;
@@ -173,16 +178,14 @@ export function buildStatementHtml(input: StatementPdfInput): string {
   });
 
   const net = input.moneyIn - input.moneyOut;
-  const statementNo = `NZS-${(toDate(input.periodStart) ?? generated).getFullYear()}${String(
+  const draftNo = `NZS-${(toDate(input.periodStart) ?? generated).getFullYear()}${String(
     (toDate(input.periodStart) ?? generated).getMonth() + 1,
   ).padStart(
     2,
     '0',
   )}-${fingerprint(`${input.walletId ?? input.holder.name}|${input.periodStart}|${input.periodEnd}`).slice(0, 6)}`;
-  const seal = fingerprint(
-    [statementNo, input.currency, input.opening, input.closing, input.moneyIn, input.moneyOut, lines.length].join('|'),
-  );
-  const verifyUrl = `https://nyzen.app/verify/statement?no=${encodeURIComponent(statementNo)}&seal=${seal}`;
+  const issued = input.issued ?? null;
+  const statementNo = issued?.statementNo ?? draftNo;
 
   // Where the money went: the five largest kinds of spending, the rest together.
   const spendRows = [...spend.entries()].sort((a, b) => b[1] - a[1]);
@@ -382,7 +385,7 @@ export function buildStatementHtml(input: StatementPdfInput): string {
 
   <div class="head">
     <div>${logo}<div class="tagline">DIGITAL WALLET · PAYMENTS · CARDS</div></div>
-    <div class="issuer"><b>NyZen</b><br/>support@nyzen.app<br/>nyzen.app</div>
+    <div class="issuer"><b>NyZen</b><br/>support@nyzen.one<br/>nyzen.one</div>
   </div>
   <div class="rule"></div>
   ${guilloche}
@@ -428,19 +431,26 @@ export function buildStatementHtml(input: StatementPdfInput): string {
   <p class="end">*** END OF STATEMENT ***</p>
 
   <div class="auth">
-    <div class="qr">${qrSvg(verifyUrl, 74)}</div>
+    ${
+      issued
+        ? `<div class="qr">${qrSvg(issued.verifyUrl, 74)}</div>
     <div class="authText"><b>Verify this statement</b>
-      <p>Scan the code or visit nyzen.app/verify</p>
+      <p>Scan the code or visit nyzen.one/verify/statement</p>
       <p>Statement no. <code>${esc(statementNo)}</code></p>
-      <p>Security seal <code>${esc(seal.replace(/(.{4})/g, '$1 ').trim())}</code></p>
-    </div>
+      <p>Security seal <code>${esc(issued.seal.replace(/(.{4})/g, '$1 ').trim())}</code></p>
+    </div>`
+        : `<div class="authText"><b>Copy for your records</b>
+      <p>This copy was made without a connection to NyZen, so it carries no security seal.</p>
+      <p>Download it again when you are online to get one that can be verified.</p>
+    </div>`
+    }
     <div class="sign"><div class="script">NyZen</div><div class="line">DIGITALLY SIGNED · ${esc(dayText(generated))}</div></div>
     <div class="stamp"><b>NYZEN</b><span>DIGITALLY</span><span>ISSUED</span></div>
   </div>
 
   <p class="legal">This statement is issued electronically by NyZen and is valid without a handwritten signature. It shows activity on your NyZen wallet in ${esc(
     input.currency,
-  )} for the period stated; amounts in other currencies are converted at the rate that applied on the day of each transaction. Failed transactions are listed for your records and are not included in any balance or total. Pending items may still change. Please review this statement and tell us within 30 days at support@nyzen.app if anything looks wrong. Keep this document safe; it may contain personal and financial information.</p>
+  )} for the period stated; amounts in other currencies are converted at the rate that applied on the day of each transaction. Failed transactions are listed for your records and are not included in any balance or total. Pending items may still change. Please review this statement and tell us within 30 days at support@nyzen.one if anything looks wrong. Keep this document safe; it may contain personal and financial information.</p>
 </body></html>`;
 }
 

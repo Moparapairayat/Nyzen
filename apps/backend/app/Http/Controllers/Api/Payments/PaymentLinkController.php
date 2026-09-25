@@ -257,7 +257,7 @@ class PaymentLinkController extends Controller
      */
     private function present(PaymentLink $link, bool $withPayments = false): array
     {
-        $base = rtrim((string) config('services.payment_links.base_url', 'https://nyzen.app/pay'), '/');
+        $base = rtrim((string) config('services.payment_links.base_url', 'https://nyzen.one/pay'), '/');
         $data = [
             'id' => (string) $link->id,
             'slug' => $link->slug,

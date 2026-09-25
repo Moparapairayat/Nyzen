@@ -104,6 +104,14 @@ return [
         ),
     ],
 
+    'site' => [
+        'url' => env('SITE_URL', 'https://nyzen.one'),
+    ],
+
+    'payment_links' => [
+        'base_url' => env('PAYMENT_LINK_BASE_URL', 'https://nyzen.one/pay'),
+    ],
+
     'strowallet' => [
         'public_key' => env('STROWALLET_PUBLIC_KEY'),
         'secret_key' => env('STROWALLET_SECRET_KEY'),

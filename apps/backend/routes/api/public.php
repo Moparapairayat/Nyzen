@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AppConfigController;
 use App\Http\Controllers\Api\CountryController;
+use App\Http\Controllers\Api\PublicPagesController;
 use App\Http\Controllers\Api\WaitlistController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,3 +22,14 @@ Route::get('/language/{key}', [AppConfigController::class, 'language']);
 Route::get('/limit-charge', [AppConfigController::class, 'limitCharge']);
 Route::get('/countries', [CountryController::class, 'index']);
 Route::get('/get-countries', [CountryController::class, 'index']);
+
+// What the website shows to people who are not signed in.
+Route::get('/public/pay-links/{slug}', [PublicPagesController::class, 'payLink'])
+    ->where('slug', '[a-z0-9]{6,24}')
+    ->middleware('throttle:auth-lookup');
+Route::get('/public/statements/verify', [PublicPagesController::class, 'verifyStatement'])
+    ->middleware('throttle:auth-lookup');
+Route::post('/public/account-deletion/start', [PublicPagesController::class, 'accountDeletionStart'])
+    ->middleware('throttle:auth');
+Route::post('/public/account-deletion/confirm', [PublicPagesController::class, 'accountDeletionConfirm'])
+    ->middleware('throttle:auth');
