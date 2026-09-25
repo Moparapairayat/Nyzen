@@ -1,4 +1,5 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
+import { payLinkSlug } from '../../features/payment-links/linkKit';
 
 /** The app's navigator, reachable from outside screens (e.g. when a push notification is tapped). */
 export const navigationRef = createNavigationContainerRef<any>();
@@ -19,6 +20,7 @@ const LINKABLE = new Set([
   'CurrencyBalanceScreen',
   'PaymentLinksScreen',
   'PaymentLinkDetailsScreen',
+  'PayLinkScreen',
 ]);
 
 let pending: Link | null = null;
@@ -85,6 +87,15 @@ function canOpen(screen: string) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Opens a nyzen.one address tapped outside the app (a payment link in a chat, say). Only
+ * addresses the app has a screen for are followed; the rest are left to the browser.
+ */
+export function openWebLink(url: string | null | undefined): boolean {
+  const slug = payLinkSlug(String(url ?? ''));
+  return slug ? openNotificationLink({ screen: 'PayLinkScreen', params: { slug } }) : false;
 }
 
 /** Called when the navigator is ready or changes: opens a link that arrived too early. */

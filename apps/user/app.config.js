@@ -42,6 +42,7 @@ module.exports = () => {
   return {
     name: 'NyZen',
     slug: 'nyzen-user',
+    scheme: 'nyzen',
     version: '1.0.0',
     orientation: 'default',
     icon: './assets/icon.png',
@@ -54,6 +55,8 @@ module.exports = () => {
     ios: {
       supportsTablet: true,
       bundleIdentifier: 'com.nyzen.user',
+      // nyzen.one links (payment links) open the app; the site serves the matching file.
+      associatedDomains: ['applinks:nyzen.one'],
     },
     android: {
       package: 'com.nyzen.user',
@@ -63,6 +66,14 @@ module.exports = () => {
         backgroundColor: '#FFFFFF',
       },
       predictiveBackGestureEnabled: false,
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [{ scheme: 'https', host: 'nyzen.one', pathPrefix: '/pay/' }],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
     },
     plugins,
     web: {

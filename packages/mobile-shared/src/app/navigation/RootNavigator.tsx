@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Linking } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../providers/AuthProvider';
 import { AuthStack } from './AuthStack';
 import { SplashScreen } from '../../features/system/screens/SplashScreen';
-import { flushNotificationLink, navigationRef } from './notificationLinks';
+import { flushNotificationLink, navigationRef, openWebLink } from './notificationLinks';
 import { FingerprintOfferHost } from '../../ui/FingerprintOfferHost';
 
 const Stack = createNativeStackNavigator();
@@ -17,6 +18,15 @@ type RootNavigatorProps = {
 export function RootNavigator({ AppStack }: RootNavigatorProps) {
   const { status } = useAuth();
   const NavigationContainerAny = NavigationContainer as unknown as React.ComponentType<any>;
+
+  // A nyzen.one link that opened the app, or arrived while it was open. It waits for sign-in.
+  useEffect(() => {
+    void Linking.getInitialURL()
+      .then(openWebLink)
+      .catch(() => undefined);
+    const subscription = Linking.addEventListener('url', ({ url }) => openWebLink(url));
+    return () => subscription.remove();
+  }, []);
 
   return (
     <NavigationContainerAny ref={navigationRef} onReady={flushNotificationLink} onStateChange={flushNotificationLink}>
