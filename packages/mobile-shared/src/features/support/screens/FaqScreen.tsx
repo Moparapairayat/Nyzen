@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { EmptyState, ServiceNote, ServicePage, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../ui';
 import { AppIcon } from '../../../ui/AppIcon';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { supportApi } from '../api';
 import { normalizeFaq, type FaqEntry } from '../supportData';
 
 export function FaqScreen() {
@@ -15,7 +15,7 @@ export function FaqScreen() {
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const faqQuery = useQuery({ queryKey: ['faq'], queryFn: () => userService.getFaq() });
+  const faqQuery = useQuery({ queryKey: ['faq'], queryFn: () => supportApi.getFaq() });
   const entries = useMemo(() => normalizeFaq(faqQuery.data), [faqQuery.data]);
 
   const term = search.trim().toLowerCase();

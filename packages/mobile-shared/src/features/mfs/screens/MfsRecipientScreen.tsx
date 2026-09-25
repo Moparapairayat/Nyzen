@@ -28,7 +28,7 @@ import {
   spacing,
 } from '../../../ui';
 import { getLocalPhoneContacts, type LocalPhoneContact } from '../../../lib/device/deviceContacts';
-import { userService } from '../../../lib/api/user';
+import { mfsApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { TransferSteps } from '../../cross-border/components/TransferSteps';
 import type { MfsDraft } from '../mfsCatalog';
@@ -75,7 +75,7 @@ export function MfsRecipientScreen() {
     let active = true;
     setCheck({ state: 'checking' });
     const timer = setTimeout(() => {
-      userService
+      mfsApi
         .verifyMfsAccount({ country: corridor.country, provider_id: wallet.id, account_number: national })
         .then((data: any) => {
           if (!active) return;

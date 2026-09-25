@@ -27,7 +27,7 @@ import { ActionButton, UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { qrApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { payLinkSlug } from '../../payment-links/linkKit';
 
@@ -130,7 +130,7 @@ export function ScanQrCodeScreen() {
 
     try {
       setChecking(true);
-      const response = await userService.scanQrCode({ code: value });
+      const response = await qrApi.scanQrCode({ code: value });
       const scan = response?.scan ?? response ?? {};
       const recipient = scan?.recipient && typeof scan.recipient === 'object' ? scan.recipient : {};
       const amount = Number(scan?.amount ?? 0);

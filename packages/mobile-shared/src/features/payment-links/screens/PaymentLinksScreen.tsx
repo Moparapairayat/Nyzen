@@ -8,7 +8,7 @@ import { ActionButton, HeaderIconButton, PageHeader, fonts, radius, spacing } fr
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { paymentLinksApi } from '../api';
 import { type PaymentLink, STATUS_LABELS, expiryText, mapPaymentLink } from '../linkKit';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -35,7 +35,7 @@ export function PaymentLinksScreen() {
 
   const linksQuery = useQuery({
     queryKey: ['payment-links', 'list'],
-    queryFn: () => userService.getPaymentLinks(),
+    queryFn: () => paymentLinksApi.getPaymentLinks(),
     retry: false,
   });
   const raw = linksQuery.data?.payment_links ?? linksQuery.data?.links ?? linksQuery.data?.data ?? [];

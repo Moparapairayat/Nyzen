@@ -27,3 +27,4 @@ export {
   applyAmountKey,
 } from './ServiceKit';
 export type { DetailRow } from './ServiceKit';
+export { SlideToConfirm } from './SlideToConfirm';

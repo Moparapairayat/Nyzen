@@ -15,7 +15,7 @@ import {
 } from '../../../ui';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { billPayApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { type SavedBiller, maskAccount, useBillPayCatalog } from '../billPayCatalog';
 
@@ -57,7 +57,7 @@ export function BillPayManageScreen() {
     setRemoving(true);
     setError('');
     try {
-      const result = await userService.deleteSavedBillers(picked);
+      const result = await billPayApi.deleteSavedBillers(picked);
       // The catalog carries the saved list; swap in what's left.
       queryClient.setQueryData(['wallet-bill-pay-catalog'], (previous: any) =>
         previous ? { ...previous, saved_billers: result?.saved_billers ?? [] } : previous,

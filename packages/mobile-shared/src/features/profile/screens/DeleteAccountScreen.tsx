@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { FormField, PageHeader, PinSheet, SettingsGroup, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 
@@ -46,7 +46,7 @@ export function DeleteAccountScreen() {
     setIsDeleting(true);
     setPinError(null);
     try {
-      await userService.deleteAccount({
+      await profileApi.deleteAccount({
         pin,
         reason,
         feedback: feedback.trim() || undefined,

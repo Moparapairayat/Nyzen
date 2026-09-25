@@ -11,7 +11,8 @@ import { authService } from '../../../lib/api/auth';
 import { getLocalPhoneContacts, type LocalPhoneContact } from '../../../lib/device/deviceContacts';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import type { Country } from '../../../lib/api/types';
-import { userService } from '../../../lib/api/user';
+import { sendMoneyApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { useTheme } from '../../../lib/hooks/useTheme';
 
 type TabKey = 'recent' | 'contacts';
@@ -223,20 +224,20 @@ export function SendMoneyScreen({
 
   const recentQuery = useQuery({
     queryKey: ['wallet-recipients', 'send-money-recent'],
-    queryFn: () => userService.getWalletRecentRecipients({ limit: 60 }),
+    queryFn: () => walletApi.getWalletRecentRecipients({ limit: 60 }),
     staleTime: 30_000,
   });
 
   const favoritesQuery = useQuery({
     queryKey: ['wallet-recipients', 'send-money-favorites'],
-    queryFn: () => userService.getWalletFavoriteRecipients({ limit: 120 }),
+    queryFn: () => sendMoneyApi.getWalletFavoriteRecipients({ limit: 120 }),
     staleTime: 30_000,
   });
 
   // Requests waiting on you, shown when you open Request Money.
   const receivedQuery = useQuery({
     queryKey: ['request-money-received-history'],
-    queryFn: () => userService.getReceivedRequestHistory(),
+    queryFn: () => walletApi.getReceivedRequestHistory(),
     enabled: asking,
     staleTime: 30_000,
   });
@@ -450,7 +451,7 @@ export function SendMoneyScreen({
     if (!identifier) return;
     try {
       setFavoriteBusyId(contact.id);
-      await userService.setWalletRecipientFavorite({
+      await sendMoneyApi.setWalletRecipientFavorite({
         recipient: identifier,
         favorite: !contact.isFavorite,
       });
@@ -514,12 +515,12 @@ export function SendMoneyScreen({
       setLookupError(null);
       setResolvingId(contact ? contact.id : 'manual');
 
-      let resolved: Awaited<ReturnType<typeof userService.resolveWalletRecipient>> | null = null;
+      let resolved: Awaited<ReturnType<typeof walletApi.resolveWalletRecipient>> | null = null;
       let lastError: unknown = null;
 
       for (const candidate of resolveCandidates) {
         try {
-          resolved = await userService.resolveWalletRecipient(candidate);
+          resolved = await walletApi.resolveWalletRecipient(candidate);
           break;
         } catch (error) {
           lastError = error;

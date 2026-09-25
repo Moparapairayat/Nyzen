@@ -12,7 +12,7 @@ import {
   radius,
   spacing,
 } from '../../../ui';
-import { userService } from '../../../lib/api/user';
+import { bankTransferApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { type BankDraft, type RecipientType, useBankTransferCatalog } from '../bankTransferCatalog';
 import {
@@ -84,7 +84,7 @@ export function BankTransferDetailsScreen() {
     if (!idField || !idValid) return undefined;
     let active = true;
     const timer = setTimeout(() => {
-      userService
+      bankTransferApi
         .lookupBankDetails({ country: corridor.country, field: idField.key, value: idValue })
         .then((data: any) => {
           const bank = String(data?.bank?.name ?? data?.bank_name ?? '').trim();
@@ -108,7 +108,7 @@ export function BankTransferDetailsScreen() {
     let active = true;
     setNameCheck({ state: 'checking' });
     const timer = setTimeout(() => {
-      userService
+      bankTransferApi
         .verifyBankAccountName({
           country: corridor.country,
           account_name: name.trim(),

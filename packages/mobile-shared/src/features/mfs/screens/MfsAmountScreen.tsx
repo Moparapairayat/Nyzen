@@ -1,71 +1,32 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { AppIcon } from '../../../ui/AppIcon';
-import {
-  ActionButton,
-  AmountKeypad,
-  PageHeader,
-  ProviderMark,
-  applyAmountKey,
-  fonts,
-  radius,
-  spacing,
-} from '../../../ui';
-import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { PageHeader, ProviderMark, fonts, radius, spacing } from '../../../ui';
+import { mfsApi } from '../api';
 import { formatMoney, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { flagForCurrency } from '../../accounts/accountKit';
 import { TransferSteps } from '../../cross-border/components/TransferSteps';
+import {
+  AmountBox,
+  AmountError,
+  AmountFooter,
+  QuoteLedger,
+  SourcePicker,
+} from '../../cross-border/components/AmountParts';
+import {
+  type AmountSide,
+  type TransferQuote,
+  groupDigits,
+  useSourceBalance,
+  useTransferQuote,
+} from '../../cross-border/quote';
 import { type MfsDraft, useMfsCatalog } from '../mfsCatalog';
 import { maskNumber, walletCorridorFor } from '../mfsCorridors';
 
-type Side = 'send' | 'receive';
-
-/** A priced wallet transfer. */
-export type MfsQuote = {
-  id?: string;
-  send: number;
-  receive: number;
-  fee: number;
-  total: number;
-  rate: number;
-  cashOut: number;
-  incentive: number;
-  expiresAt?: number;
-  limitLeft?: number;
-};
-
-function readQuote(data: any, side: Side, typed: number): MfsQuote | null {
-  const quote = data?.quote;
-  if (!quote) return null;
-  const receive = Number(quote.recipient_gets ?? quote.payout_amount ?? (side === 'receive' ? typed : 0));
-  const fee = Number(quote.source_fee ?? quote.fee ?? 0);
-  const total = Number(quote.total_debit ?? 0);
-  const send = Number(quote.send_amount ?? quote.source_amount ?? (total ? total - fee : side === 'send' ? typed : 0));
-  const rate = Number(quote.rate ?? quote.fx_rate ?? (send > 0 ? receive / send : 1)) || 1;
-  const expires = quote.expires_at ? new Date(quote.expires_at).getTime() : NaN;
-  return {
-    id: quote.quote_id ?? quote.id,
-    send,
-    receive,
-    fee,
-    total: total || send + fee,
-    rate,
-    cashOut: Number(quote.cash_out_fee ?? 0) || 0,
-    incentive: Number(quote.incentive_amount ?? 0) || 0,
-    expiresAt: Number.isFinite(expires) ? expires : undefined,
-    limitLeft: Number.isFinite(Number(quote.limit_remaining)) ? Number(quote.limit_remaining) : undefined,
-  };
-}
-
-const group = (value: string) => value.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-const grouped = (value: string) => {
-  const [whole, fraction] = value.split('.');
-  return fraction !== undefined ? `${group(whole)}.${fraction}` : group(whole);
-};
+export type MfsQuote = TransferQuote;
 
 /** Send to a mobile wallet, step 3: which balance pays, what they get, and whether to cover their cash-out. */
 export function MfsAmountScreen() {
@@ -79,86 +40,40 @@ export function MfsAmountScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const catalog = useMfsCatalog();
 
-  const [source, setSource] = useState(getActiveCurrency());
-  const [side, setSide] = useState<Side>('receive');
+  const { source, setSource, balance } = useSourceBalance(catalog.balances, getActiveCurrency());
+  const [side, setSide] = useState<AmountSide>('receive');
   const [text, setText] = useState('');
   const [coverCashOut, setCoverCashOut] = useState(false);
-  const [quote, setQuote] = useState<MfsQuote | null>(null);
-  const [quoting, setQuoting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const [requote, setRequote] = useState(0);
-  const request = useRef(0);
-
-  useEffect(() => {
-    const own = catalog.balances.find((row) => row.currency === source);
-    if ((!own || own.amount <= 0) && catalog.balances.length) {
-      const best = [...catalog.balances].sort((a, b) => b.amount - a.amount)[0];
-      if (best && best.amount > 0) setSource(best.currency);
-    }
-    // Only when the balances first arrive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalog.balances.length]);
-
   const typed = Number(text) || 0;
-  const balance = catalog.balances.find((row) => row.currency === source)?.amount;
 
-  useEffect(() => {
-    setError(null);
-    if (typed <= 0 || !corridor || !wallet) {
-      setQuote(null);
-      setQuoting(false);
-      return undefined;
-    }
-    const id = ++request.current;
-    setQuoting(true);
-    const timer = setTimeout(async () => {
-      try {
-        const data = await userService.getMfsPreview({
-          provider_id: wallet.id,
-          provider_name: wallet.name,
-          service_type: 'Send',
-          wallet_type: 'Personal',
-          account_number: draft.address,
-          recipient_name: draft.recipientName,
-          purpose: draft.purpose ?? 'Personal',
-          amount: typed,
-          currency: source,
-          country: corridor.country,
-          payout_currency: payout,
-          amount_side: side,
-          cover_cash_out: coverCashOut,
-        });
-        if (id === request.current) setQuote(readQuote(data, side, typed));
-      } catch (quoteError) {
-        if (id === request.current) {
-          setQuote(null);
-          setError(extractApiErrorMessage(quoteError, 'We couldn’t price this transfer. Try again.'));
-        }
-      } finally {
-        if (id === request.current) setQuoting(false);
-      }
-    }, 450);
-    return () => clearTimeout(timer);
-    // draft doesn't change on this screen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed, side, source, coverCashOut, requote]);
-
-  useEffect(() => {
-    if (!quote?.expiresAt) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [quote?.expiresAt]);
-  const secondsLeft = quote?.expiresAt ? Math.max(0, Math.ceil((quote.expiresAt - now) / 1000)) : null;
-  useEffect(() => {
-    if (secondsLeft === 0) setRequote((value) => value + 1);
-  }, [secondsLeft]);
+  const { quote, quoting, error, secondsLeft } = useTransferQuote(
+    typed,
+    side,
+    () =>
+      mfsApi.getMfsPreview({
+        provider_id: wallet?.id,
+        provider_name: wallet?.name,
+        service_type: 'Send',
+        wallet_type: 'Personal',
+        account_number: draft.address,
+        recipient_name: draft.recipientName,
+        purpose: draft.purpose ?? 'Personal',
+        amount: typed,
+        currency: source,
+        country: corridor?.country,
+        payout_currency: payout,
+        amount_side: side,
+        cover_cash_out: coverCashOut,
+      }),
+    [source, coverCashOut],
+    Boolean(corridor && wallet),
+  );
 
   if (!corridor || !wallet) return null;
 
   const money = (value: number, code: string) => formatMoney(value, code);
-  const sendShown = side === 'send' ? grouped(text) : quote ? grouped(quote.send.toFixed(2)) : '';
-  const receiveShown = side === 'receive' ? grouped(text) : quote ? grouped(quote.receive.toFixed(2)) : '';
+  const sendShown = side === 'send' ? groupDigits(text) : quote ? groupDigits(quote.send.toFixed(2)) : '';
+  const receiveShown = side === 'receive' ? groupDigits(text) : quote ? groupDigits(quote.receive.toFixed(2)) : '';
   const overBalance = Boolean(quote && balance !== undefined && quote.total > balance + 0.00001);
   const overWallet = Boolean(quote && wallet.maxPerTransfer && quote.receive > wallet.maxPerTransfer);
   const overLimit = Boolean(quote && quote.limitLeft !== undefined && quote.send > quote.limitLeft);
@@ -173,7 +88,7 @@ export function MfsAmountScreen() {
   const recipientLabel =
     draft.recipientName || (wallet.address === 'upi' ? draft.address : maskNumber(draft.address, corridor.dialCode));
 
-  const switchSide = (next: Side) => {
+  const switchSide = (next: AmountSide) => {
     if (next === side) return;
     const carried = quote ? (next === 'send' ? quote.send : quote.receive) : 0;
     setSide(next);
@@ -184,26 +99,6 @@ export function MfsAmountScreen() {
     if (!ready || !quote) return;
     navigation.navigate('MfsReviewScreen', { draft, source, quote, coverCashOut, cashOutCost, incentive });
   };
-
-  const box = (which: Side, code: string, shown: string, label: string) => (
-    <Pressable
-      style={[styles.box, side === which && styles.boxOn]}
-      onPress={() => switchSide(which)}
-      accessibilityRole="button"
-      accessibilityLabel={`${label} ${shown || 0} ${code}`}
-    >
-      <View style={styles.flex}>
-        <Text style={styles.boxLabel}>{label}</Text>
-        <Text style={[styles.boxAmount, !shown && styles.placeholder]} numberOfLines={1} adjustsFontSizeToFit>
-          {shown || '0'}
-        </Text>
-      </View>
-      <View style={styles.code}>
-        <Text style={styles.codeFlag}>{which === 'receive' ? corridor.flag : flagForCurrency(code)}</Text>
-        <Text style={styles.codeText}>{code}</Text>
-      </View>
-    </Pressable>
-  );
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -218,67 +113,32 @@ export function MfsAmountScreen() {
           </Text>
         </View>
 
-        {catalog.balances.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sources}>
-            {catalog.balances.map((row) => {
-              const on = row.currency === source;
-              return (
-                <Pressable
-                  key={row.currency}
-                  style={[styles.source, on && styles.sourceOn, row.amount <= 0 && !on && styles.sourceEmpty]}
-                  onPress={() => setSource(row.currency)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                >
-                  <Text style={styles.sourceFlag}>{flagForCurrency(row.currency)}</Text>
-                  <View>
-                    <Text style={[styles.sourceCode, on && styles.sourceCodeOn]}>{row.currency}</Text>
-                    <Text style={styles.sourceAmount}>{money(row.amount, row.currency)}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
+        <SourcePicker balances={catalog.balances} source={source} onChange={setSource} />
 
-        {box('send', source, sendShown, 'You send')}
-
-        <View style={styles.ledger}>
-          <View style={styles.ledgerLine} />
-          <View style={styles.step}>
-            <View style={styles.stepDot} />
-            <Text style={styles.stepLabel}>Our fee</Text>
-            <Text style={styles.stepValue}>
-              {quoting ? '…' : quote ? (quote.fee > 0 ? `− ${money(quote.fee, source)}` : 'Free') : '—'}
-            </Text>
-          </View>
-          {source !== payout ? (
-            <View style={styles.step}>
-              <View style={styles.stepDot} />
-              <Text style={styles.stepLabel}>Rate</Text>
-              {quoting ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Text style={styles.stepValue}>
-                  {quote ? `× ${quote.rate.toFixed(quote.rate >= 10 ? 2 : 4)}` : '—'}
-                </Text>
-              )}
-              {secondsLeft !== null && !quoting ? (
-                <View style={styles.timer}>
-                  <AppIcon name="clock" size={11} color={colors.primary} />
-                  <Text style={styles.timerText}>{secondsLeft}s</Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          <View style={styles.step}>
-            <View style={styles.stepDot} />
-            <Text style={styles.stepLabel}>Arrives</Text>
-            <Text style={styles.stepValue}>In seconds · {wallet.name}</Text>
-          </View>
-        </View>
-
-        {box('receive', payout, receiveShown, 'They get')}
+        <AmountBox
+          label="You send"
+          shown={sendShown}
+          code={source}
+          flag={flagForCurrency(source)}
+          active={side === 'send'}
+          onPress={() => switchSide('send')}
+        />
+        <QuoteLedger
+          quote={quote}
+          quoting={quoting}
+          source={source}
+          payout={payout}
+          secondsLeft={secondsLeft}
+          arrives={`In seconds · ${wallet.name}`}
+        />
+        <AmountBox
+          label="They get"
+          shown={receiveShown}
+          code={payout}
+          flag={corridor.flag}
+          active={side === 'receive'}
+          onPress={() => switchSide('receive')}
+        />
 
         {incentive > 0 ? (
           <View style={styles.bonus}>
@@ -309,32 +169,23 @@ export function MfsAmountScreen() {
           </View>
         ) : null}
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <AmountError>{error}</AmountError> : null}
         {overBalance ? (
-          <Text style={styles.error}>
+          <AmountError>
             That’s more than your {money(balance ?? 0, source)} {source} balance.
-          </Text>
+          </AmountError>
         ) : null}
         {overWallet && wallet.maxPerTransfer ? (
-          <Text style={styles.error}>
+          <AmountError>
             {wallet.name} accepts up to {money(wallet.maxPerTransfer, payout)} per transfer.
-          </Text>
+          </AmountError>
         ) : null}
         {overLimit && quote?.limitLeft !== undefined ? (
-          <Text style={styles.error}>You can send up to {money(quote.limitLeft, source)} more today.</Text>
+          <AmountError>You can send up to {money(quote.limitLeft, source)} more today.</AmountError>
         ) : null}
       </ScrollView>
 
-      <View style={styles.footer}>
-        <ActionButton
-          label={ready && quote ? `Continue · You pay ${money(quote.total, source)}` : 'Continue'}
-          onPress={handleContinue}
-          disabled={!ready}
-        />
-        <View style={styles.keypad}>
-          <AmountKeypad onKey={(key) => setText((previous) => applyAmountKey(previous, key, 9))} />
-        </View>
-      </View>
+      <AmountFooter quote={quote} source={source} ready={ready} onContinue={handleContinue} onText={setText} />
     </SafeAreaView>
   );
 }
@@ -363,140 +214,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       fontSize: 13,
       fontFamily: fonts.bold,
       color: colors.muted,
-    },
-    sources: {
-      gap: spacing.s,
-      paddingBottom: spacing.s + 4,
-    },
-    source: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingHorizontal: spacing.s + 4,
-      paddingVertical: spacing.s,
-      borderRadius: radius.l,
-      backgroundColor: colors.surface,
-      borderWidth: 1.5,
-      borderColor: colors.borderLight,
-    },
-    sourceOn: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primarySoft,
-    },
-    sourceEmpty: {
-      opacity: 0.5,
-    },
-    sourceFlag: {
-      fontSize: 20,
-    },
-    sourceCode: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.body,
-    },
-    sourceCodeOn: {
-      color: colors.text,
-    },
-    sourceAmount: {
-      fontSize: 11,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    box: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 2,
-      borderRadius: radius.xl,
-      backgroundColor: colors.surface,
-      borderWidth: 1.5,
-      borderColor: colors.borderLight,
-    },
-    boxOn: {
-      borderColor: colors.primary,
-    },
-    boxLabel: {
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    boxAmount: {
-      marginTop: 2,
-      fontSize: 28,
-      fontFamily: fonts.bold,
-      color: colors.text,
-      letterSpacing: -0.5,
-    },
-    placeholder: {
-      color: colors.muted,
-    },
-    code: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: spacing.s + 2,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: colors.surfaceAlt,
-    },
-    codeFlag: {
-      fontSize: 18,
-    },
-    codeText: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    ledger: {
-      marginLeft: spacing.m + 4,
-      paddingVertical: spacing.s,
-    },
-    ledgerLine: {
-      position: 'absolute',
-      left: 3,
-      top: 0,
-      bottom: 0,
-      width: 2,
-      backgroundColor: colors.borderLight,
-    },
-    step: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      minHeight: 26,
-    },
-    stepDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: colors.primary,
-    },
-    stepLabel: {
-      width: 64,
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    stepValue: {
-      flexShrink: 1,
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    timer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: spacing.s,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: colors.primarySoft,
-    },
-    timerText: {
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.primary,
     },
     bonus: {
       marginTop: spacing.s,
@@ -537,19 +254,5 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       lineHeight: 17,
       fontFamily: fonts.regular,
       color: colors.muted,
-    },
-    error: {
-      marginTop: spacing.s,
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.danger,
-    },
-    footer: {
-      paddingHorizontal: spacing.m,
-      paddingBottom: spacing.m,
-    },
-    keypad: {
-      marginTop: spacing.m,
     },
   });

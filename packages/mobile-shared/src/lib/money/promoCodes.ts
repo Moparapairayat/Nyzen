@@ -1,5 +1,5 @@
 import { extractApiErrorMessage } from '../api/helpers';
-import { userService } from '../api/user';
+import { walletApi } from '../api/wallet';
 
 /** The checkouts that take a promo code. */
 export type PromoScope = 'payment' | 'virtual_card' | 'bill_pay' | 'airtime' | 'education_fee';
@@ -43,7 +43,7 @@ export async function checkPromoCode(
 
   let preview: any;
   try {
-    preview = await userService.applyBenefitCoupon(clean, {
+    preview = await walletApi.applyBenefitCoupon(clean, {
       amount: context.amount,
       merchant: context.merchant,
       note: `preview:${clean}`,

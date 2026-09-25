@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { OneSignal } from 'react-native-onesignal';
-import { userService } from '../../api/user';
+import { devicesApi } from '../../api/devices';
 import { openNotificationLink } from '../../../app/navigation/notificationLinks';
 
 export type PushPermissionStatus = 'granted' | 'denied' | 'unavailable';
@@ -33,7 +33,7 @@ async function registerCurrentSubscription(): Promise<void> {
   const cacheKey = `${activeExternalId}:${subscriptionId}`;
   if (cacheKey === lastSyncedSubscriptionKey) return;
 
-  await userService.addDeviceToken({
+  await devicesApi.addDeviceToken({
     token: subscriptionId,
     platform: `onesignal-${Platform.OS}`,
   });

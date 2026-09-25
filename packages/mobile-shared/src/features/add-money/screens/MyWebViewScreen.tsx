@@ -5,7 +5,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { WebView } from 'react-native-webview';
 import { ActionButton, PageHeader, fonts, spacing } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { addMoneyApi } from '../api';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 
@@ -135,7 +135,7 @@ export function MyWebViewScreen() {
     setError('');
 
     try {
-      const data = await userService.confirmWalletAddMoneyIntent(intentId, {
+      const data = await addMoneyApi.confirmWalletAddMoneyIntent(intentId, {
         provider_reference: paymentIdRef.current || undefined,
       });
 

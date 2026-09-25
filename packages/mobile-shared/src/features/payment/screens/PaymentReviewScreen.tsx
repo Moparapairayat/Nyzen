@@ -9,11 +9,12 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { paymentApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { checkPromoCode, type AppliedPromo } from '../../../lib/money/promoCodes';
 import { type CurrencyCode, formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { flagForCurrency } from '../../accounts/accountKit';
-import { SlideToConfirm } from '../../send-money/screens/SendMoneyReviewScreen';
+import { SlideToConfirm } from '../../../ui/SlideToConfirm';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
@@ -57,7 +58,7 @@ export function PaymentReviewScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', String(session?.user?.id ?? 'guest'), 'payment-review'],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const balance = useMemo(() => {
     const rows: any[] = Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : [];
@@ -71,7 +72,7 @@ export function PaymentReviewScreen() {
     setSubmitting(true);
     setPinError(null);
     try {
-      const response = await userService.createWalletPayment(
+      const response = await paymentApi.createWalletPayment(
         {
           merchant: merchantDisplay,
           amount: rawAmount,

@@ -6,7 +6,7 @@ import { useMutation } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { PageHeader, PinPad, fonts, radius, spacing, usePinPolicy } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { pinVault } from '../../../lib/storage/pinVault';
 
@@ -32,7 +32,7 @@ export function ChangePinScreen() {
 
   const changePinMutation = useMutation({
     mutationFn: (payload: { current: string; next: string }) =>
-      userService.changePin({
+      profileApi.changePin({
         current_pin: payload.current,
         pin: payload.next,
         pin_confirmation: payload.next,

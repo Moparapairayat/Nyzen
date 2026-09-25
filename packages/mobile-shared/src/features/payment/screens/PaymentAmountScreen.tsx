@@ -8,7 +8,7 @@ import { ActionButton, PageHeader, UserAvatar, fonts, radius, spacing } from '..
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { walletApi } from '../../../lib/api/wallet';
 import {
   type CurrencyCode,
   formatCurrencyAmount,
@@ -58,7 +58,7 @@ export function PaymentAmountScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', String(session?.user?.id ?? 'guest'), activeCurrency],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const balances = useMemo(() => {
     const rows: any[] = Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : [];

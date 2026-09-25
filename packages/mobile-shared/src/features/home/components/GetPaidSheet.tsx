@@ -5,7 +5,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { qrApi } from '../../qr/api';
 import { nyzenMarkDataUri } from '../../../assets/nyzenMarkBase64';
 
 type GetPaidSheetProps = {
@@ -43,7 +43,7 @@ export function GetPaidSheet({
     if (!visible || qrState === 'loading' || qrState === 'ready') return;
     let active = true;
     setQrState('loading');
-    userService
+    qrApi
       .getMyQrCode()
       .then((response: any) => {
         if (!active) return;

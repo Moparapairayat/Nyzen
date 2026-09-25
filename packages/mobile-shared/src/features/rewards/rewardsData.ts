@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { extractApiErrorMessage, extractList } from '../../lib/api/helpers';
-import { userService } from '../../lib/api/user';
+import { rewardsApi } from './api';
 
 export type RewardSummary = {
   available: number;
@@ -86,7 +86,7 @@ const toActivity = (row: any, index: number): RewardActivity => {
 
 /** Points, tier, recent activity and ways to earn. */
 export function useRewardsOverview() {
-  const query = useQuery({ queryKey: ['rewards-overview'], queryFn: () => userService.getRewardsOverview() });
+  const query = useQuery({ queryKey: ['rewards-overview'], queryFn: () => rewardsApi.getRewardsOverview() });
   const summary = useMemo<RewardSummary>(() => {
     const row = query.data?.summary ?? {};
     return {
@@ -115,7 +115,7 @@ export function useRewardsOverview() {
 
 /** Missions to complete and partner boosts. */
 export function useRewardsEarn() {
-  const query = useQuery({ queryKey: ['rewards-earn'], queryFn: () => userService.getRewardsEarnData() });
+  const query = useQuery({ queryKey: ['rewards-earn'], queryFn: () => rewardsApi.getRewardsEarnData() });
   const missions = useMemo<Mission[]>(
     () =>
       (Array.isArray(query.data?.missions) ? query.data.missions : []).map((row: any, index: number) => ({
@@ -150,7 +150,7 @@ export function useRewardsEarn() {
 
 /** What points can be turned into, and at what rate. */
 export function useRewardsRedeem() {
-  const query = useQuery({ queryKey: ['rewards-redeem'], queryFn: () => userService.getRewardsRedeemCatalog() });
+  const query = useQuery({ queryKey: ['rewards-redeem'], queryFn: () => rewardsApi.getRewardsRedeemCatalog() });
   const data = query.data ?? {};
   const options = useMemo<RedeemOption[]>(
     () =>
@@ -188,7 +188,7 @@ export function useRewardsRedeem() {
 
 /** Every point earned, redeemed or expired. */
 export function useRewardsHistory() {
-  const query = useQuery({ queryKey: ['rewards-history'], queryFn: () => userService.getRewardsHistory() });
+  const query = useQuery({ queryKey: ['rewards-history'], queryFn: () => rewardsApi.getRewardsHistory() });
   const items = useMemo<RewardActivity[]>(
     () => extractList<any>(query.data, 'histories').map(toActivity),
     [query.data],

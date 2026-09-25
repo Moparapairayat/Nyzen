@@ -4,7 +4,7 @@ import { getActiveSession, setActiveSession } from '../../lib/api/sessionHolder'
 import { sessionStore, Session, AuthStage } from '../../lib/storage/secureStore';
 import { biometricStore } from '../../lib/storage/biometricStore';
 import { authService } from '../../lib/api/auth';
-import { userService } from '../../lib/api/user';
+import { kycApi } from '../../features/kyc/api';
 import { initializeOneSignal, syncOneSignalUser } from '../../lib/device/notifications/oneSignal';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'pending' | 'signedIn';
@@ -151,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Didit webhook can arrive after login; force a lightweight refresh so KYC state is not stuck on stale pending.
       void (async () => {
         try {
-          const refreshed = await userService.getDiditKycSessionStatus({ refresh: true });
+          const refreshed = await kycApi.getDiditKycSessionStatus({ refresh: true });
           const payload = (refreshed?.data ?? {}) as Record<string, any>;
           const diditStatus = String(payload.kyc_status ?? payload?.didit?.status ?? '').trim().toLowerCase();
           if (!['approved', 'verified', 'success'].includes(diditStatus)) {

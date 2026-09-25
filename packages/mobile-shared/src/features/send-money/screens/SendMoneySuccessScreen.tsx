@@ -8,7 +8,8 @@ import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { ReceiptActions, UserAvatar, buildSuccessDetails, fonts, radius, spacing } from '../../../ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { sendMoneyApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { useAuth } from '../../../app/providers/AuthProvider';
 
@@ -251,7 +252,7 @@ export function SendMoneySuccessScreen() {
         if (showBusyIndicator) {
           setStatusRefreshing(true);
         }
-        const payload = await userService.getWalletTransactionStatus(transactionReference);
+        const payload = await walletApi.getWalletTransactionStatus(transactionReference);
         setStatusPayload(payload && typeof payload === 'object' ? payload : null);
         setStatusError(null);
         lifecycleCurrentRef.current = String(payload?.status_lifecycle?.current ?? '').trim().toLowerCase();
@@ -323,7 +324,7 @@ export function SendMoneySuccessScreen() {
     }
     try {
       setSavingFavorite(true);
-      await userService.setWalletRecipientFavorite({
+      await sendMoneyApi.setWalletRecipientFavorite({
         recipient: recipientIdentifier,
         favorite: true,
       });
@@ -361,7 +362,7 @@ export function SendMoneySuccessScreen() {
 
     try {
       setDashboardLoading(true);
-      const summary = await userService.getWalletSummary();
+      const summary = await walletApi.getWalletSummary();
       const wallet = summary?.wallet && typeof summary.wallet === 'object' ? summary.wallet : {};
       const nextBalance = Number(wallet.available_balance ?? wallet.current_balance ?? wallet.balance ?? NaN);
 

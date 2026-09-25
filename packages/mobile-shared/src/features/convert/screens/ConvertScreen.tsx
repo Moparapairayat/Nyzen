@@ -14,7 +14,8 @@ import {
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { convertApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
@@ -106,7 +107,7 @@ export function ConvertScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const balances = useMemo(() => {
     const rows: any[] = Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : [];
@@ -132,7 +133,7 @@ export function ConvertScreen() {
     setQuoting(true);
     const timer = setTimeout(async () => {
       try {
-        const response = await userService.createConvertQuote({
+        const response = await convertApi.createConvertQuote({
           from_currency: fromCurrency,
           to_currency: toCurrency,
           amount: amountValue.toFixed(2),
@@ -194,7 +195,7 @@ export function ConvertScreen() {
     setError(null);
     try {
       // The quote id doubles as the idempotency key: a retry cannot convert twice.
-      const response = await userService.convertCurrency({ quote_id: quote.id }, `convert-${quote.id}`);
+      const response = await convertApi.convertCurrency({ quote_id: quote.id }, `convert-${quote.id}`);
       setConverted(toQuote(response?.conversion) ?? quote);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }),

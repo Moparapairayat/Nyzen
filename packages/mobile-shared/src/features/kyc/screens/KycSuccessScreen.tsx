@@ -6,7 +6,7 @@ import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { Screen, fonts, radius, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { AuthTheme, useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { kycApi } from '../api';
 import { authService } from '../../../lib/api/auth';
 import { AuthButton } from '../../auth/components/AuthButton';
 import { AuthSuccessMark } from '../../auth/components/AuthBits';
@@ -103,7 +103,7 @@ function KycStatus() {
 
   const refresh = useCallback(async (): Promise<DiditScreenStatus | null> => {
     try {
-      const result = readKycResult(await userService.getDiditKycSessionStatus({ refresh: true }));
+      const result = readKycResult(await kycApi.getDiditKycSessionStatus({ refresh: true }));
       setStatus(result.status);
       setReason(result.reason);
       setResolution(result.resolution);

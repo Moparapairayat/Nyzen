@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { AppIcon } from '../../../ui/AppIcon';
 import { FormField, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../ui';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { getApiMessage } from '../../../lib/api/helpers';
 import { useTheme } from '../../../lib/hooks/useTheme';
@@ -32,7 +32,7 @@ export function ProfileEditScreen() {
 
   const { data: profileData } = useQuery({
     queryKey: ['user-info'],
-    queryFn: () => userService.getUserInfo(),
+    queryFn: () => profileApi.getUserInfo(),
   });
 
   const profile = profileData?.user ?? session?.user ?? {};
@@ -54,7 +54,7 @@ export function ProfileEditScreen() {
   }, [profile?.id]);
 
   const mutation = useMutation({
-    mutationFn: userService.submitProfile,
+    mutationFn: profileApi.submitProfile,
     onSuccess: async (result) => {
       setError('');
       const updatedUser = (result as any)?.user;
@@ -62,7 +62,7 @@ export function ProfileEditScreen() {
       if (updatedUser) {
         await updateSession({ user: updatedUser });
       } else {
-        const fresh = await userService.getUserInfo();
+        const fresh = await profileApi.getUserInfo();
         if (fresh?.user) {
           nextUser = fresh.user;
           await updateSession({ user: fresh.user });
@@ -84,7 +84,7 @@ export function ProfileEditScreen() {
   });
 
   const avatarMutation = useMutation({
-    mutationFn: (file: { uri: string; name?: string; type?: string }) => userService.uploadProfileAvatar(file),
+    mutationFn: (file: { uri: string; name?: string; type?: string }) => profileApi.uploadProfileAvatar(file),
     onSuccess: async (result) => {
       setError('');
       const response = (result ?? {}) as any;

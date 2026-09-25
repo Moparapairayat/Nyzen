@@ -5,7 +5,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { AppIcon } from '../../../ui/AppIcon';
 import { Screen, fonts, radius, spacing } from '../../../ui';
 import { AuthTheme, useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { kycApi } from '../api';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { AuthButton } from '../../auth/components/AuthButton';
 import {
@@ -165,7 +165,7 @@ function KycSession() {
       for (let i = 0; i < attempts; i += 1) {
         if (!active || finalizedRef.current) return null;
         try {
-          const result = readKycResult(await userService.getDiditKycSessionStatus({ refresh: true }));
+          const result = readKycResult(await kycApi.getDiditKycSessionStatus({ refresh: true }));
           if (isTerminalDiditStatus(result.status)) return result;
           if (active && !finalizedRef.current) setPhase(3);
         } catch {
@@ -179,7 +179,7 @@ function KycSession() {
     const run = async () => {
       try {
         const forceNew = Boolean(route.params?.forceNew || attempt > 0);
-        const session = await userService.startDiditKycSession({ force_new: forceNew });
+        const session = await kycApi.startDiditKycSession({ force_new: forceNew });
         sessionIdRef.current = String(session?.session_id ?? session?.didit?.session_id ?? '').trim() || null;
 
         const immediate = readKycResult(session);

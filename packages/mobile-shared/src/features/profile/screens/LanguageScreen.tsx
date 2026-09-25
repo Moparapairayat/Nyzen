@@ -7,7 +7,7 @@ import { AppIcon } from '../../../ui/AppIcon';
 import { useLanguage } from '../../../lib/hooks/useLanguage';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { applyLanguage } from '../../../lib/storage/languageStore';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 
 type LanguageCode = 'en' | 'bn';
@@ -28,7 +28,7 @@ export function LanguageScreen() {
 
   const preferencesQuery = useQuery({
     queryKey: ['app-preferences'],
-    queryFn: () => userService.getAppPreferences(),
+    queryFn: () => profileApi.getAppPreferences(),
   });
 
   // The saved choice arrives once; after that the screen owns the selection.
@@ -46,7 +46,7 @@ export function LanguageScreen() {
   const selectedItem = LANGUAGES.find((item) => item.code === selected) ?? LANGUAGES[0];
 
   const saveMutation = useMutation({
-    mutationFn: () => userService.updateAppPreferences({ language: selected }),
+    mutationFn: () => profileApi.updateAppPreferences({ language: selected }),
     onSuccess: async () => {
       await applyLanguage(selected);
       setSaved(selected);

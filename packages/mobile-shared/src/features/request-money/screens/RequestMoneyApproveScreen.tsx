@@ -16,7 +16,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { ActionButton, PageHeader, PinSheet, UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { requestMoneyApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { useTheme } from '../../../lib/hooks/useTheme';
@@ -50,7 +51,7 @@ export function RequestMoneyApproveScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary'],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
     staleTime: 15_000,
   });
   const walletCurrency = String(summaryQuery.data?.wallet?.currency ?? currency).toUpperCase();
@@ -104,7 +105,7 @@ export function RequestMoneyApproveScreen() {
     try {
       setPinBusy(true);
       setPinError(null);
-      const response = await userService.respondWalletRequestMoney(
+      const response = await requestMoneyApi.respondWalletRequestMoney(
         requestId,
         { action: 'approve', pin },
         `rq-resp-${requestId}-approve`,
@@ -128,7 +129,7 @@ export function RequestMoneyApproveScreen() {
       setDeclineBusy(true);
       setDeclineError(null);
       const reply = declineNote.trim();
-      const response = await userService.respondWalletRequestMoney(
+      const response = await requestMoneyApi.respondWalletRequestMoney(
         requestId,
         { action: 'reject', note: reply || undefined },
         `rq-resp-${requestId}-reject`,

@@ -42,7 +42,8 @@ import {
   HERO_RIBBONS_PIVOT_Y,
   HeroRibbons,
 } from '../components/HeroRibbons';
-import { userService } from '../../../lib/api/user';
+import { homeApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { useTabBarSpace } from '../tabBarSpace';
 import { type Card, cardsFrom, cardsQueryOptions } from '../../cards/cardData';
@@ -169,7 +170,7 @@ export function HomeScreen() {
     refetch: refetchDashboard,
   } = useQuery({
     queryKey: ['dashboard', sessionUserId],
-    queryFn: () => userService.getDashboard(),
+    queryFn: () => homeApi.getDashboard(),
   });
   const {
     data: walletSummaryData,
@@ -177,7 +178,7 @@ export function HomeScreen() {
     refetch: refetchWalletSummary,
   } = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const {
     data: cardsData,
@@ -190,7 +191,7 @@ export function HomeScreen() {
     refetch: refetchContacts,
   } = useQuery({
     queryKey: ['home-recent-recipients', sessionUserId],
-    queryFn: () => userService.getWalletRecentRecipients({ limit: 10 }),
+    queryFn: () => walletApi.getWalletRecentRecipients({ limit: 10 }),
   });
   const {
     data: recentTransactionsData,
@@ -198,7 +199,7 @@ export function HomeScreen() {
     refetch: refetchRecent,
   } = useQuery({
     queryKey: ['home-recent-transactions', sessionUserId, activeCurrency],
-    queryFn: () => userService.getWalletTransactions({ page: 1, limit: 5 }),
+    queryFn: () => walletApi.getWalletTransactions({ page: 1, limit: 5 }),
   });
 
   const handleRefresh = async () => {

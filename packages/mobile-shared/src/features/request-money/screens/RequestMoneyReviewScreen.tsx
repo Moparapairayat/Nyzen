@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { ActionButton, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { requestMoneyApi } from '../api';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { DEFAULT_EXPIRY_MINUTES, type RequestContact, expiryLabel, firstName } from '../requestKit';
@@ -53,7 +53,7 @@ export function RequestMoneyReviewScreen() {
     try {
       setSubmitError(null);
       setIsSubmitting(true);
-      const response = await userService.createWalletRequestMoney(
+      const response = await requestMoneyApi.createWalletRequestMoney(
         {
           recipient,
           amount,

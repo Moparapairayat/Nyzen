@@ -11,7 +11,7 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { type CurrencyCode, formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { paymentLinksApi } from '../api';
 import { SUPPORTED_CURRENCIES, flagForCurrency } from '../../accounts/accountKit';
 import { EXPIRY_OPTIONS } from '../linkKit';
 
@@ -55,7 +55,7 @@ export function CreatePaymentLinkScreen() {
     setSaving(true);
     setError('');
     try {
-      const response = await userService.createPaymentLink({
+      const response = await paymentLinksApi.createPaymentLink({
         amount: fixed ? amount : undefined,
         currency,
         note: note.trim(),

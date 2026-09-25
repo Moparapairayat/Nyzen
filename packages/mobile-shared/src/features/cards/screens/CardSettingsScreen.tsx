@@ -32,7 +32,7 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage, extractCardApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { cardsApi } from '../api';
 import { refreshCardData, toCard } from '../cardData';
 import { cardDesignLabel, cardDesigns, faceForTheme, mapThemeFromApi } from '../components/cardTheme';
 
@@ -77,7 +77,7 @@ export function CardSettingsScreen() {
 
   const cardQuery = useQuery({
     queryKey: ['virtual-card', cardId],
-    queryFn: () => userService.getVirtualCardDetails(cardId),
+    queryFn: () => cardsApi.getVirtualCardDetails(cardId),
     enabled: Boolean(cardId),
   });
   const raw = cardQuery.data?.card ?? null;
@@ -171,7 +171,7 @@ export function CardSettingsScreen() {
     setBusy(key);
     setBanner(null);
     try {
-      await userService.updateVirtualCardControls(card.cardId, { [key]: value });
+      await cardsApi.updateVirtualCardControls(card.cardId, { [key]: value });
       haptics.success();
       refresh();
     } catch (error) {
@@ -189,7 +189,7 @@ export function CardSettingsScreen() {
     setBusy('settings');
     setBanner(null);
     try {
-      await userService.updateVirtualCardSettings(card.cardId, patch);
+      await cardsApi.updateVirtualCardSettings(card.cardId, patch);
       haptics.success();
       if (done) setBanner({ tone: 'ok', text: done });
       refresh();
@@ -207,7 +207,7 @@ export function CardSettingsScreen() {
     setBusy('limit');
     setPinError(null);
     try {
-      await userService.upgradeVirtualCardLimit(card.cardId, { pin });
+      await cardsApi.upgradeVirtualCardLimit(card.cardId, { pin });
       haptics.success();
       setPinOpen(false);
       setUpgradeSent(true);
@@ -241,7 +241,7 @@ export function CardSettingsScreen() {
     if (!card) return;
     setBusy('cancel');
     try {
-      await userService.cancelVirtualCard(card.cardId);
+      await cardsApi.cancelVirtualCard(card.cardId);
       haptics.success();
       setCanceled(true);
       refresh();

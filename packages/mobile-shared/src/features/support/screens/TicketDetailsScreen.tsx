@@ -17,7 +17,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { getApiMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { supportApi } from '../api';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import {
   ActionButton,
@@ -123,7 +123,7 @@ export function TicketDetailsScreen() {
 
   const query = useQuery({
     queryKey: ['support-ticket-details', ticketId],
-    queryFn: () => userService.getSupportTicketDetails(ticketId),
+    queryFn: () => supportApi.getSupportTicketDetails(ticketId),
     enabled: Boolean(ticketId),
   });
 
@@ -133,7 +133,7 @@ export function TicketDetailsScreen() {
 
   const replyMutation = useMutation({
     mutationFn: async (payload: { message: string; attachments?: string[] }) => {
-      return userService.replySupportTicket(ticketId, payload);
+      return supportApi.replySupportTicket(ticketId, payload);
     },
     onSuccess: async () => {
       setMessage('');
@@ -207,7 +207,7 @@ export function TicketDetailsScreen() {
         uploadControllersRef.current[next.id] = controller;
 
         try {
-          const data = await userService.uploadSupportTicketAttachment(next.file, {
+          const data = await supportApi.uploadSupportTicketAttachment(next.file, {
             onProgress: (percent) => {
               updateQueueItem(next.id, { progress: percent });
             },
@@ -249,7 +249,7 @@ export function TicketDetailsScreen() {
   }, [removeQueueItem, updateQueueItem]);
 
   const closeMutation = useMutation({
-    mutationFn: async () => userService.closeSupportTicket(ticketId),
+    mutationFn: async () => supportApi.closeSupportTicket(ticketId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['support-ticket-details', ticketId] });
       await queryClient.invalidateQueries({ queryKey: ['support-tickets'] });

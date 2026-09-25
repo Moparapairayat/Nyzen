@@ -17,7 +17,7 @@ import { AppIcon } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { walletApi } from '../../../lib/api/wallet';
 import type { TransactionItem } from '../../../lib/api/types';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { TransactionRow, parseTxDate, statusTone, txDayLabel } from '../components/TransactionRow';
@@ -349,7 +349,7 @@ export function TransactionHistoryScreen({ preset: presetProp }: { preset?: Hist
 
   const historyQuery = useQuery({
     queryKey: ['wallet-transactions-history', queryParams],
-    queryFn: () => userService.getWalletTransactions(queryParams) as Promise<WalletHistoryResponse>,
+    queryFn: () => walletApi.getWalletTransactions(queryParams) as Promise<WalletHistoryResponse>,
     staleTime: 15_000,
   });
 

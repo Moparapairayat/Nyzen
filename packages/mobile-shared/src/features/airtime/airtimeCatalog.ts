@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { userService } from '../../lib/api/user';
+import { airtimeApi } from './api';
 import { extractApiErrorMessage } from '../../lib/api/helpers';
 
 export type AirtimeCountry = {
@@ -120,7 +120,7 @@ export function operatorFamily(name: string) {
 export function useAirtimeCountries() {
   const query = useQuery({
     queryKey: ['airtime-countries'],
-    queryFn: () => userService.getAirtimeCountries(),
+    queryFn: () => airtimeApi.getAirtimeCountries(),
     staleTime: 10 * 60_000,
   });
 
@@ -148,7 +148,7 @@ export function useAirtimeCountries() {
 export function useAirtimeOperators(countryCode: string) {
   const query = useQuery({
     queryKey: ['airtime-operators', countryCode],
-    queryFn: () => userService.getAirtimeOperatorsByCountry(countryCode),
+    queryFn: () => airtimeApi.getAirtimeOperatorsByCountry(countryCode),
     enabled: Boolean(countryCode),
     staleTime: 5 * 60_000,
   });
@@ -169,7 +169,7 @@ export function useAirtimeOperators(countryCode: string) {
 export function useRecentRecharges() {
   const query = useQuery({
     queryKey: ['airtime-recents'],
-    queryFn: () => userService.getAirtimeHistory(),
+    queryFn: () => airtimeApi.getAirtimeHistory(),
     staleTime: 60_000,
   });
 
@@ -296,7 +296,7 @@ export function useOperatorMatch(args: {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        const response = await userService.detectAirtimeOperator({
+        const response = await airtimeApi.detectAirtimeOperator({
           country_code: countryCode,
           phone_number: phone,
           calling_code: callingCode || undefined,

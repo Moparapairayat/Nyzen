@@ -8,7 +8,7 @@ import { checkPromoCode, type AppliedPromo } from '../../../lib/money/promoCodes
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { extractCardApiErrorMessage } from '../../../lib/api/helpers';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { cardsApi } from '../api';
 import { ApplyFlowHeader } from '../components/ApplyFlowHeader';
 import { VirtualCardView } from '../components/VirtualCardView';
 import {
@@ -71,7 +71,7 @@ export function VirtualCardReviewScreen() {
     setLoading(true);
 
     try {
-      const response = await userService.createVirtualCard({
+      const response = await cardsApi.createVirtualCard({
         card_name: cardName,
         holder_name: holderName,
         issue_fee: issueFee,

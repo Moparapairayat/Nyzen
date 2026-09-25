@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { SettingsGroup, SettingsRow, UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { useTabBarSpace } from '../../home/tabBarSpace';
 
@@ -20,7 +20,7 @@ export function ProfileAndSettingsScreen() {
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { data: profileData } = useQuery({
     queryKey: ['user-info'],
-    queryFn: () => userService.getUserInfo(),
+    queryFn: () => profileApi.getUserInfo(),
   });
   const profile: Record<string, any> = {
     ...(session?.user ?? {}),

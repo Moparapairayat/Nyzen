@@ -15,7 +15,7 @@ import {
   spacing,
 } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 
 type ChecklistStep = {
@@ -34,7 +34,7 @@ export function ProfileInformationScreen() {
   const [copied, setCopied] = useState(false);
   const { data: profileData } = useQuery({
     queryKey: ['user-info'],
-    queryFn: () => userService.getUserInfo(),
+    queryFn: () => profileApi.getUserInfo(),
   });
   const profile: Record<string, any> = {
     ...(session?.user ?? {}),

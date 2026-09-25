@@ -9,7 +9,7 @@ import { ReceiptActions, buildSuccessDetails, fonts, radius, spacing } from '../
 import { haptics } from '../../../lib/device/haptics';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { extractCardApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { cardsApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { TransactionVisual, parseTxDate, statusLabel, statusTone, txDateTime } from '../../transactions/components/TransactionRow';
 
@@ -72,7 +72,7 @@ export function VirtualCardTransactionDetailsScreen() {
 
   const detailsQuery = useQuery({
     queryKey: ['virtual-card-transaction-details', transactionId, cardId],
-    queryFn: () => userService.getVirtualCardTransactionDetails(transactionId, { card_id: cardId || undefined }),
+    queryFn: () => cardsApi.getVirtualCardTransactionDetails(transactionId, { card_id: cardId || undefined }),
     enabled: transactionId.length > 0,
     staleTime: 30_000,
     retry: false,
@@ -202,7 +202,7 @@ export function VirtualCardTransactionDetailsScreen() {
         onPress: async () => {
           setFreezeState('busy');
           try {
-            await userService.updateVirtualCardControls(tx.cardId, { freeze: true });
+            await cardsApi.updateVirtualCardControls(tx.cardId, { freeze: true });
             haptics.press();
             setFreezeState('frozen');
             setNotice({ tone: 'ok', text: 'Card frozen. If this payment was not you, tap Report.' });

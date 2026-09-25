@@ -39,7 +39,7 @@ import {
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { userImages } from '../../../assets/userImages';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { qrApi } from '../api';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 
 /**
@@ -182,7 +182,7 @@ export function MyQrCodeScreen() {
     try {
       setIsLoadingQr(true);
       setQrError(null);
-      const response = await userService.getMyQrCode({ amount: ask.amount, note: ask.note, currency });
+      const response = await qrApi.getMyQrCode({ amount: ask.amount, note: ask.note, currency });
       setQrPayload(response ?? null);
     } catch (error: any) {
       const message = String(error?.response?.data?.message ?? '').trim() || 'Unable to load QR code right now.';
@@ -329,7 +329,7 @@ export function MyQrCodeScreen() {
     try {
       setIsResetting(true);
       setQrError(null);
-      await userService.removeMyQrCode();
+      await qrApi.removeMyQrCode();
       await loadQr();
       Alert.alert('QR reset', 'Your old QR has been revoked and a new one is ready.');
     } catch (error: any) {

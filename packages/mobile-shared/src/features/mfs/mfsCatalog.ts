@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { extractApiErrorMessage } from '../../lib/api/helpers';
-import { userService } from '../../lib/api/user';
+import { mfsApi } from './api';
+import { walletApi } from '../../lib/api/wallet';
 import { WALLET_CORRIDORS, type WalletCorridor, corridorOfWallet, nationalNumber } from './mfsCorridors';
 
 /** Someone sent to before, to send to again in one tap. */
@@ -35,7 +36,7 @@ const text = (value: unknown) => String(value ?? '').trim();
 export function useWalletCorridors(): WalletCorridor[] {
   const query = useQuery({
     queryKey: ['mfs-catalog'],
-    queryFn: () => userService.getMfsCatalog(),
+    queryFn: () => mfsApi.getMfsCatalog(),
     staleTime: 30_000,
   });
   return useMemo(() => {
@@ -50,12 +51,12 @@ export function useWalletCorridors(): WalletCorridor[] {
 export function useMfsCatalog() {
   const query = useQuery({
     queryKey: ['mfs-catalog'],
-    queryFn: () => userService.getMfsCatalog(),
+    queryFn: () => mfsApi.getMfsCatalog(),
     staleTime: 30_000,
   });
   const walletQuery = useQuery({
     queryKey: ['wallet-summary', 'mfs'],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
     staleTime: 15_000,
   });
 

@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { HeaderIconButton, PageHeader, fonts, radius, spacing } from '../../../ui';
-import { userService } from '../../../lib/api/user';
+import { notificationsApi } from '../api';
 import { extractApiErrorMessage, extractList } from '../../../lib/api/helpers';
 import type { NotificationItem } from '../../../lib/api/types';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
@@ -128,7 +128,7 @@ export function NotificationScreen() {
 
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['notifications', 'feed'],
-    queryFn: () => userService.getNotifications({ filter: 'all', category: 'all', limit: 120 }),
+    queryFn: () => notificationsApi.getNotifications({ filter: 'all', category: 'all', limit: 120 }),
   });
 
   const notifications = useMemo(() => extractList<NotificationItem>(data, 'notifications'), [data]);
@@ -168,11 +168,11 @@ export function NotificationScreen() {
   }, [visible]);
 
   const markRead = useMutation({
-    mutationFn: (id: string | number) => userService.markNotificationRead(id),
+    mutationFn: (id: string | number) => notificationsApi.markNotificationRead(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
   const markAll = useMutation({
-    mutationFn: () => userService.markAllNotificationsRead(),
+    mutationFn: () => notificationsApi.markAllNotificationsRead(),
     onSuccess: () => {
       haptics.success();
       return queryClient.invalidateQueries({ queryKey: ['notifications'] });

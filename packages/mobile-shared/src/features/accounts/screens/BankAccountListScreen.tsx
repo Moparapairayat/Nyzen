@@ -9,7 +9,7 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { accountsApi } from '../api';
 import { CURRENCY_NAMES, flagForCurrency } from '../accountKit';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -75,7 +75,7 @@ export function BankAccountListScreen() {
 
   const accountsQuery = useQuery({
     queryKey: ['bank-accounts'],
-    queryFn: () => userService.getBankAccounts(),
+    queryFn: () => accountsApi.getBankAccounts(),
     staleTime: 30_000,
   });
   const data = accountsQuery.data ?? {};
@@ -103,7 +103,7 @@ export function BankAccountListScreen() {
     setPaying(account.id);
     setNotice(null);
     try {
-      await userService.payDueBankAccount(account.id);
+      await accountsApi.payDueBankAccount(account.id);
       haptics.success();
       setNotice({ tone: 'ok', text: `${account.currency} account fee paid.` });
       await queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });

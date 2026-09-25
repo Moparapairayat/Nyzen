@@ -16,7 +16,7 @@ import { nyzenMarkDataUri } from '../../../assets/nyzenMarkBase64';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { paymentLinksApi } from '../api';
 import { STATUS_LABELS, expiryText, formatLinkDate, mapPaymentLink, shareMessage } from '../linkKit';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -41,7 +41,7 @@ export function PaymentLinkDetailsScreen() {
   const id = String(route.params?.id ?? initial?.id ?? '');
   const linkQuery = useQuery({
     queryKey: ['payment-links', 'one', id],
-    queryFn: () => userService.getPaymentLink(id),
+    queryFn: () => paymentLinksApi.getPaymentLink(id),
     enabled: Boolean(id),
     retry: false,
   });
@@ -108,7 +108,7 @@ export function PaymentLinkDetailsScreen() {
           setBusy(true);
           setError('');
           try {
-            await userService.deactivatePaymentLink(link.id);
+            await paymentLinksApi.deactivatePaymentLink(link.id);
             haptics.success();
             await queryClient.invalidateQueries({ queryKey: ['payment-links'] });
           } catch (err) {

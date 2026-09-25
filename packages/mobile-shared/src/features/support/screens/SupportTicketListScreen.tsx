@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ActionButton, EmptyState, PageHeader, ServiceNote, fonts, radius, spacing } from '../../../ui';
 import { AppIcon } from '../../../ui/AppIcon';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { supportApi } from '../api';
 import { TICKET_STATUS_LABEL, normalizeTickets, type TicketStatus, type TicketSummary } from '../supportData';
 
 export function SupportTicketListScreen() {
@@ -16,7 +16,7 @@ export function SupportTicketListScreen() {
 
   const ticketsQuery = useQuery({
     queryKey: ['support-tickets'],
-    queryFn: () => userService.getSupportTickets(),
+    queryFn: () => supportApi.getSupportTickets(),
   });
   const tickets = useMemo(() => normalizeTickets(ticketsQuery.data), [ticketsQuery.data]);
   const active = tickets.filter((ticket) => ticket.status !== 'closed');

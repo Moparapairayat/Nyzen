@@ -9,7 +9,7 @@ import { AppIcon } from '../../../ui/AppIcon';
 import { PageHeader, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { homeApi } from '../api';
 import {
   COMING_SOON,
   NEW_SERVICES,
@@ -49,7 +49,7 @@ export function AllServicesScreen() {
 
   const dashboardQuery = useQuery({
     queryKey: ['dashboard', String(session?.user?.id ?? 'guest')],
-    queryFn: () => userService.getDashboard(),
+    queryFn: () => homeApi.getDashboard(),
   });
   const services = useMemo(() => buildServices(dashboardQuery.data), [dashboardQuery.data]);
 

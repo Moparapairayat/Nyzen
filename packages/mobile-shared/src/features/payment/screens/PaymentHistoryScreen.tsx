@@ -8,7 +8,7 @@ import { HeaderIconButton, PageHeader, UserAvatar, fonts, radius, spacing } from
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { paymentApi } from '../api';
 import { parseTxDate, txClock } from '../../transactions/components/TransactionRow';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -77,7 +77,7 @@ export function PaymentHistoryScreen() {
   const historyQuery = useInfiniteQuery({
     queryKey: ['payment-history', 'screen'],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => userService.getWalletPaymentHistory({ page: pageParam, limit: PAGE }),
+    queryFn: ({ pageParam }) => paymentApi.getWalletPaymentHistory({ page: pageParam, limit: PAGE }),
     getNextPageParam: (last: any) => {
       const page = Number(last?.pagination?.current_page ?? 1);
       const lastPage = Number(last?.pagination?.last_page ?? 1);

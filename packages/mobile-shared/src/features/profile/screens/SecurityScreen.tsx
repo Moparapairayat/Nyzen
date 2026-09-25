@@ -10,7 +10,7 @@ import { pinVault, useVaultPreference } from '../../../lib/storage/pinVault';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { authService } from '../../../lib/api/auth';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 
 const RING = 76;
@@ -59,7 +59,7 @@ export function SecurityScreen() {
         // Keep local fallback for offline/unreachable API.
       }
       try {
-        const settings = await userService.getNotificationSettings();
+        const settings = await profileApi.getNotificationSettings();
         const payload = settings ?? {};
         if (!mounted) return;
         setLoginAlerts(Boolean((payload as any).login_alerts ?? (payload as any).loginAlerts ?? true));
@@ -112,7 +112,7 @@ export function SecurityScreen() {
     const next = !twoFactorEnabled;
     try {
       setIsUpdating(true);
-      const response = await userService.setTwoFactorSecurity({ enabled: next });
+      const response = await profileApi.setTwoFactorSecurity({ enabled: next });
       setTwoFactorEnabled(Boolean(response?.two_factor_enabled ?? next));
     } catch (error) {
       Alert.alert('Failed', extractApiErrorMessage(error, 'Could not update two-factor setting.'));
@@ -126,7 +126,7 @@ export function SecurityScreen() {
     const next = !loginAlerts;
     try {
       setIsUpdating(true);
-      await userService.updateNotificationSettings({ login_alerts: next });
+      await profileApi.updateNotificationSettings({ login_alerts: next });
       setLoginAlerts(next);
     } catch (error) {
       Alert.alert('Failed', extractApiErrorMessage(error, 'Could not update login alerts.'));
@@ -148,7 +148,7 @@ export function SecurityScreen() {
           onPress: async () => {
             try {
               setSigningOut(true);
-              const response = await userService.revokeAllActiveDevices();
+              const response = await profileApi.revokeAllActiveDevices();
               const revokedCount = Number((response as any)?.revoked_count ?? 0);
               Alert.alert(
                 'Done',

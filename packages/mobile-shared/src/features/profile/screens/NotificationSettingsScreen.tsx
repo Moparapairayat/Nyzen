@@ -20,7 +20,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { PageHeader, fonts, radius, spacing } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import {
@@ -179,7 +179,7 @@ export function NotificationSettingsScreen() {
 
   const settingsQuery = useQuery({
     queryKey: ['notification-settings'],
-    queryFn: () => userService.getNotificationSettings(),
+    queryFn: () => profileApi.getNotificationSettings(),
   });
 
   // Build the starting point once, from the server and this phone.
@@ -237,7 +237,7 @@ export function NotificationSettingsScreen() {
     setSaveState('saving');
     saveTimer.current = setTimeout(async () => {
       try {
-        await userService.updateNotificationSettings(toPayload(prefs, String(currency)));
+        await profileApi.updateNotificationSettings(toPayload(prefs, String(currency)));
         setSaveState('saved');
         setSaveError(null);
         void queryClient.invalidateQueries({ queryKey: ['notifications'] });

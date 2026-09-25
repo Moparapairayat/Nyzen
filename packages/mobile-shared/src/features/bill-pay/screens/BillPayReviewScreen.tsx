@@ -15,7 +15,7 @@ import {
   spacing,
 } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { billPayApi } from '../api';
 import { checkPromoCode, type AppliedPromo } from '../../../lib/money/promoCodes';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
@@ -68,7 +68,7 @@ export function BillPayReviewScreen() {
       activeCurrency,
     ],
     queryFn: () =>
-      userService.getWalletBillPayPreview({
+      billPayApi.getWalletBillPayPreview({
         category: params.categoryId ?? params.categoryName ?? '',
         biller_id: params.billerId,
         biller: params.billerName,
@@ -138,7 +138,7 @@ export function BillPayReviewScreen() {
       steps: ['Securing the payment', 'Checking the account', 'Sending to the biller'],
       minDurationMs: 1800,
       execute: async () => {
-        const response = await userService.createWalletBillPay(
+        const response = await billPayApi.createWalletBillPay(
           {
             category: params.categoryId ?? params.categoryName ?? '',
             biller_id: params.billerId,

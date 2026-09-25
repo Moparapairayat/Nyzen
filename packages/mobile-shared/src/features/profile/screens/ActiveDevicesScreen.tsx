@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { PageHeader, SettingsGroup, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 
 type ActiveDevice = {
@@ -32,11 +32,11 @@ export function ActiveDevicesScreen() {
 
   const devicesQuery = useQuery({
     queryKey: ['active-devices'],
-    queryFn: () => userService.getActiveDevices(),
+    queryFn: () => profileApi.getActiveDevices(),
   });
 
   const revokeMutation = useMutation({
-    mutationFn: (deviceId: string | number) => userService.revokeActiveDevice(deviceId),
+    mutationFn: (deviceId: string | number) => profileApi.revokeActiveDevice(deviceId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['active-devices'] });
     },
@@ -46,7 +46,7 @@ export function ActiveDevicesScreen() {
   });
 
   const revokeAllMutation = useMutation({
-    mutationFn: () => userService.revokeAllActiveDevices(),
+    mutationFn: () => profileApi.revokeAllActiveDevices(),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['active-devices'] });
       const revokedCount = Number((result as any)?.revoked_count ?? 0);

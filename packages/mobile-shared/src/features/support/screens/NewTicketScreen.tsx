@@ -5,7 +5,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { getApiMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { supportApi } from '../api';
 import {
   ActionButton,
   ChoiceChip,
@@ -97,7 +97,7 @@ export function NewTicketScreen() {
 
   const createMutation = useMutation({
     mutationFn: async () =>
-      userService.createSupportTicket({
+      supportApi.createSupportTicket({
         subject: subject.trim(),
         message: message.trim(),
         priority,
@@ -173,7 +173,7 @@ export function NewTicketScreen() {
         uploadControllersRef.current[next.id] = controller;
 
         try {
-          const data = await userService.uploadSupportTicketAttachment(next.file, {
+          const data = await supportApi.uploadSupportTicketAttachment(next.file, {
             onProgress: (percent) => {
               updateQueueItem(next.id, { progress: percent });
             },

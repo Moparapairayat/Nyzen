@@ -12,7 +12,8 @@ import {
   getCurrencySnapshot,
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { accountsApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { useTabBarSpace } from '../../home/tabBarSpace';
 import { useBalancesHidden } from '../../../lib/storage/balancePrivacy';
 import { haptics } from '../../../lib/device/haptics';
@@ -77,7 +78,7 @@ export function AccountsTabScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const summary = summaryQuery.data;
 
@@ -106,7 +107,7 @@ export function AccountsTabScreen() {
   // The last few movements, so the tab answers "what happened lately" without another tap.
   const recentQuery = useQuery({
     queryKey: ['wallet-transactions-history', { page: 1, limit: 3, display_currency: activeCurrency, recent: true }],
-    queryFn: () => userService.getWalletTransactions({ page: 1, limit: 3, display_currency: activeCurrency }),
+    queryFn: () => walletApi.getWalletTransactions({ page: 1, limit: 3, display_currency: activeCurrency }),
   });
   const recent: HistoryTransaction[] = (
     Array.isArray(recentQuery.data?.transactions) ? recentQuery.data.transactions : []
@@ -119,7 +120,7 @@ export function AccountsTabScreen() {
   const detailQueries = useQueries({
     queries: detailCodes.map((code) => ({
       queryKey: ['account-details', code],
-      queryFn: () => userService.getAccountDetails(code),
+      queryFn: () => accountsApi.getAccountDetails(code),
       retry: false,
       staleTime: 60_000,
     })),

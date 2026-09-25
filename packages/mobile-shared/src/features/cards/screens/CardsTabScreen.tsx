@@ -19,7 +19,7 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { CurrencyCode, formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { cardsApi } from '../api';
 import { VirtualCardView } from '../components/VirtualCardView';
 import { CardPreviewTheme } from '../components/cardTheme';
 import { useTabBarSpace } from '../../home/tabBarSpace';
@@ -125,7 +125,7 @@ export function CardsTabScreen() {
 
   const activityQuery = useQuery({
     queryKey: ['cards-tab-activity', sessionUserId, selected?.cardId ?? 'none'],
-    queryFn: () => userService.getVirtualCardTransactions({ card_id: selected?.cardId, page: 1, limit: 5 }),
+    queryFn: () => cardsApi.getVirtualCardTransactions({ card_id: selected?.cardId, page: 1, limit: 5 }),
     enabled: Boolean(selected?.cardId),
     // Another card's payments must not stand in while this card's load.
     placeholderData: undefined,
@@ -168,7 +168,7 @@ export function CardsTabScreen() {
           onPress: async () => {
             setFreezeBusy(true);
             try {
-              await userService.updateVirtualCardControls(selected.cardId, { freeze: willFreeze });
+              await cardsApi.updateVirtualCardControls(selected.cardId, { freeze: willFreeze });
               refreshCardData(queryClient);
             } catch (error) {
               Alert.alert('Could not update the card', extractApiErrorMessage(error, 'Please try again.'));

@@ -36,7 +36,7 @@ import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { haptics } from '../../../lib/device/haptics';
 import { shareStatementPdf } from '../statementPdf';
 import { useAuth } from '../../../app/providers/AuthProvider';
-import { userService } from '../../../lib/api/user';
+import { statementsApi } from '../api';
 import type {
   StatementEntry,
   StatementPeriod,
@@ -211,12 +211,12 @@ export function StatementScreen() {
 
   const statementQuery = useQuery({
     queryKey: ['statement', filters],
-    queryFn: () => userService.getStatements(filters),
+    queryFn: () => statementsApi.getStatements(filters),
     enabled: mode === 'monthly' || Boolean(range.from && range.to),
   });
   const preferencesQuery = useQuery({
     queryKey: ['statement-preferences'],
-    queryFn: () => userService.getStatementPreferences(),
+    queryFn: () => statementsApi.getStatementPreferences(),
   });
 
   const statement = (statementQuery.data as StatementResponse | undefined) ?? {};
@@ -257,7 +257,7 @@ export function StatementScreen() {
 
   const savePreferences = useMutation({
     mutationFn: (payload: { statement_email?: string; statement_auto_send?: boolean }) =>
-      userService.updateStatementPreferences(payload),
+      statementsApi.updateStatementPreferences(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['statement-preferences'] });
       setSheet(null);
@@ -269,7 +269,7 @@ export function StatementScreen() {
 
   const emailStatement = useMutation({
     mutationFn: (target: string) =>
-      userService.emailStatement({
+      statementsApi.emailStatement({
         email: target || undefined,
         period: filters.period,
         month: filters.month,
@@ -418,7 +418,7 @@ export function StatementScreen() {
       setPdfBusy(true);
       const all: StatementEntry[] = [];
       for (let next = 1; next <= 20; next += 1) {
-        const response = (await userService.getStatements({ ...filters, page: next, limit: 100 })) as StatementResponse;
+        const response = (await statementsApi.getStatements({ ...filters, page: next, limit: 100 })) as StatementResponse;
         const entries = Array.isArray(response?.entries) ? (response.entries as StatementEntry[]) : [];
         all.push(...entries);
         const more = response?.pagination;

@@ -30,7 +30,8 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { extractCardApiErrorMessage } from '../../../lib/api/helpers';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { cardsApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { VirtualCardView } from '../components/VirtualCardView';
 import { cardDesignLabel, mapThemeFromApi, networkFromApi } from '../components/cardTheme';
 import { refreshCardData, toCard } from '../cardData';
@@ -156,7 +157,7 @@ export function SingleCardsScreen() {
 
   const loadWalletBalance = useCallback(async () => {
     try {
-      const summary = await userService.getWalletSummary();
+      const summary = await walletApi.getWalletSummary();
       const rows: any[] = Array.isArray(summary?.wallets) ? summary.wallets : [];
       const usd = rows.find((row) => String(row?.currency ?? '').toUpperCase() === 'USD');
       const balance = Number(usd?.available_balance ?? usd?.balance ?? NaN);
@@ -176,8 +177,8 @@ export function SingleCardsScreen() {
     setErrorMessage(null);
     try {
       const [cardData, txData] = await Promise.all([
-        userService.getVirtualCardDetails(cardId, { sync: true, sync_transactions: true }),
-        userService.getVirtualCardTransactions({ card_id: cardId, page: 1, limit: 30 }),
+        cardsApi.getVirtualCardDetails(cardId, { sync: true, sync_transactions: true }),
+        cardsApi.getVirtualCardTransactions({ card_id: cardId, page: 1, limit: 30 }),
       ]);
 
       setCard(toCardRecord(cardData?.card ?? {}));
@@ -283,7 +284,7 @@ export function SingleCardsScreen() {
           onPress: async () => {
             setFreezeBusy(true);
             try {
-              const response = await userService.updateVirtualCardControls(card.cardId, { freeze: willFreeze });
+              const response = await cardsApi.updateVirtualCardControls(card.cardId, { freeze: willFreeze });
               if (response?.card) applyCardResponse(response.card);
               else
                 setCard((previous) =>
@@ -317,7 +318,7 @@ export function SingleCardsScreen() {
     setPinBusy(true);
     setPinError(null);
     try {
-      const response = await userService.getVirtualCardConfidential(card.cardId, { pin });
+      const response = await cardsApi.getVirtualCardConfidential(card.cardId, { pin });
       const secured = response?.card ?? {};
       setRevealed({
         card_number: String(secured?.card_number ?? ''),

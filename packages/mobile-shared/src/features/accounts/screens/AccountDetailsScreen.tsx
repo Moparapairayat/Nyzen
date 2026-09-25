@@ -10,7 +10,7 @@ import { ActionButton, PageHeader, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { accountsApi } from '../api';
 import { type AccountDetailsReply } from '../../../lib/api/accountDetails';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { ACCOUNT_FIELDS, CURRENCY_NAMES, flagForCurrency } from '../accountKit';
@@ -79,7 +79,7 @@ export function AccountDetailsScreen() {
 
   const detailsQuery = useQuery({
     queryKey: ['account-details', code],
-    queryFn: () => userService.getAccountDetails(code),
+    queryFn: () => accountsApi.getAccountDetails(code),
     enabled: Boolean(fields),
     retry: false,
   });
@@ -136,7 +136,7 @@ export function AccountDetailsScreen() {
     setRequesting(true);
     setNotice(null);
     try {
-      const response = await userService.requestAccountDetails(code, {
+      const response = await accountsApi.requestAccountDetails(code, {
         purpose,
         monthly_volume: volume,
         full_name: holderName || undefined,
@@ -172,7 +172,7 @@ export function AccountDetailsScreen() {
     setPayingDue(true);
     setNotice(null);
     try {
-      await userService.payDueBankAccount(reply.account_id);
+      await accountsApi.payDueBankAccount(reply.account_id);
       haptics.success();
       setNotice({ tone: 'ok', text: 'Paid. Your account is back to normal.' });
       await queryClient.invalidateQueries({ queryKey: ['account-details', code] });

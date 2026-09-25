@@ -1,7 +1,7 @@
 // One reading of a card from the API, one cache for the card list, and one way to refresh
 // everything a card change touches. Every card screen builds on these.
 import type { QueryClient } from '@tanstack/react-query';
-import { userService } from '../../lib/api/user';
+import { cardsApi } from './api';
 import { themeForCard } from './components/cardTheme';
 
 export type Card = {
@@ -73,7 +73,7 @@ export const cardsQueryKey = (userId: string) => ['virtual-cards', userId];
 
 export const cardsQueryOptions = (userId: string) => ({
   queryKey: cardsQueryKey(userId),
-  queryFn: () => userService.getVirtualCards(),
+  queryFn: () => cardsApi.getVirtualCards(),
 });
 
 /** After a card is made, funded, frozen or changed: every list and balance that shows it. */

@@ -8,7 +8,7 @@ import { PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '
 import { applyThemeMode, getThemeMode, ThemeMode } from '../../../lib/storage/themeStore';
 import { applyCurrency, getCurrency, CurrencyCode } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { useAuth } from '../../../app/providers/AuthProvider';
 
@@ -54,12 +54,12 @@ export function AppPreferencesScreen() {
 
   const preferencesQuery = useQuery({
     queryKey: ['app-preferences'],
-    queryFn: () => userService.getAppPreferences(),
+    queryFn: () => profileApi.getAppPreferences(),
   });
 
   const saveMutation = useMutation({
     mutationFn: () =>
-      userService.updateAppPreferences({
+      profileApi.updateAppPreferences({
         currency,
         theme,
         balance_hidden: balanceHidden,

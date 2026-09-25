@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { formatCurrencyAmount, getCurrencySymbol } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { walletApi } from '../../../lib/api/wallet';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { AddMoneyMethod, MethodMark, speedLabel } from '../components/addMoneyMethods';
 
@@ -53,7 +53,7 @@ export function AddMoneyAmountScreen() {
 
   const { data: walletSummaryData } = useQuery({
     queryKey: ['wallet-summary', 'add-money'],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
 
   const numericAmount = Number(amount) || 0;

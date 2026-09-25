@@ -19,7 +19,7 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { paymentLinksApi } from '../api';
 import { STATUS_LABELS, mapPaymentLink } from '../linkKit';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -41,7 +41,7 @@ export function PayLinkScreen() {
 
   const linkQuery = useQuery({
     queryKey: ['pay-link', slug],
-    queryFn: () => userService.getPayLink(slug),
+    queryFn: () => paymentLinksApi.getPayLink(slug),
     enabled: Boolean(slug),
     retry: false,
   });
@@ -64,7 +64,7 @@ export function PayLinkScreen() {
     setPinBusy(true);
     setPinError(null);
     try {
-      const response = await userService.payPayLink(slug, { amount: link.amount ? undefined : amount, pin });
+      const response = await paymentLinksApi.payPayLink(slug, { amount: link.amount ? undefined : amount, pin });
       haptics.success();
       setPinOpen(false);
       setPaidRef(String(response?.reference ?? response?.transaction?.reference ?? response?.trx ?? ''));

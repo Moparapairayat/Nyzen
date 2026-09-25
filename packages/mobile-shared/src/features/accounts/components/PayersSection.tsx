@@ -8,7 +8,7 @@ import { UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { accountsApi } from '../api';
 import { railLabel } from '../accountKit';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -71,7 +71,7 @@ export function PayersSection({ code }: { code: string }) {
 
   const payersQuery = useQuery({
     queryKey: ['account-payers', code],
-    queryFn: () => userService.getAccountPayers(code),
+    queryFn: () => accountsApi.getAccountPayers(code),
     retry: false,
   });
   const payers = useMemo(() => toPayers(payersQuery.data), [payersQuery.data]);

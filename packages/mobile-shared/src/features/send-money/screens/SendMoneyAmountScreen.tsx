@@ -18,7 +18,8 @@ import { UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { sendMoneyApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import {
   CurrencyCode,
   formatCurrencyAmount,
@@ -98,7 +99,7 @@ export function SendMoneyAmountScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const balances = useMemo(() => {
     const rows: any[] = Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : [];
@@ -132,7 +133,7 @@ export function SendMoneyAmountScreen() {
     setIsPreviewing(true);
     const timer = setTimeout(async () => {
       try {
-        const data = await userService.getWalletTransferPreview({
+        const data = await sendMoneyApi.getWalletTransferPreview({
           recipient: recipientIdentifier,
           amount: amountValue,
           currency,
@@ -187,7 +188,7 @@ export function SendMoneyAmountScreen() {
     try {
       const latest =
         preview ??
-        (await userService.getWalletTransferPreview({ recipient: recipientIdentifier, amount: amountValue, currency }));
+        (await sendMoneyApi.getWalletTransferPreview({ recipient: recipientIdentifier, amount: amountValue, currency }));
       const latestQuote = latest?.quote ?? {};
       if (latestQuote.can_send === false) {
         setPreviewError(

@@ -1,19 +1,25 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
-import { AppIcon } from '../../../ui/AppIcon';
-import { PinSheet, ServicePage, fonts, radius, spacing } from '../../../ui';
-import { userService } from '../../../lib/api/user';
+import { PinSheet, ServicePage } from '../../../ui';
+import { bankTransferApi } from '../api';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { formatMoney } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { launchTransactionProcessing } from '../../system/transactionProcessing';
-import { SlideToConfirm } from '../../send-money/screens/SendMoneyReviewScreen';
 import { flagForCurrency } from '../../accounts/accountKit';
 import type { BankQuote } from './BankTransferAmountScreen';
 import { type BankDraft, accountNumberOf } from '../bankTransferCatalog';
 import { TransferSteps } from '../../cross-border/components/TransferSteps';
+import {
+  ConfirmFooter,
+  NewRecipientCaution,
+  ReviewFootnote,
+  TicketRecipient,
+  TransferTicket,
+  type TicketLine,
+} from '../../cross-border/components/ReviewParts';
+import { rateText } from '../../cross-border/quote';
 import { OTHER_CORRIDOR, type Rail, arrivalLabel, corridorFor, groupIban } from '../corridors';
 
 /** Send to a bank, step 4: everything once more, a word of caution for new recipients, then the PIN. */
@@ -23,7 +29,6 @@ export function BankTransferReviewScreen() {
   const queryClient = useQueryClient();
   const { session, updateSession } = useAuth();
   const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
   const draft = route.params?.draft as BankDraft;
   const rail = route.params?.rail as Rail;
   const quote = route.params?.quote as BankQuote;
@@ -40,11 +45,12 @@ export function BankTransferReviewScreen() {
 
   // Easier to read back: IBANs in groups of four.
   const accountShown = draft?.fields?.iban ? groupIban(accountNumber) : accountNumber;
-  const rateText = `1 ${source} = ${(quote?.rate ?? 1).toFixed((quote?.rate ?? 1) >= 10 ? 2 : 4)} ${payout}`;
-  const lines: Array<[string, string]> = [
-    ...(source !== payout ? ([['Rate', rateText]] as Array<[string, string]>) : []),
-    ['Our fee', (quote?.fee ?? 0) > 0 ? money(quote.fee, source) : 'Free'],
-    ['Arrives', `${arrivalLabel(rail?.days ?? 1)} · ${rail?.label}`],
+  const lines: TicketLine[] = [
+    ...(source !== payout
+      ? [{ label: 'Rate', value: `1 ${source} = ${rateText(quote?.rate ?? 1)} ${payout}` }]
+      : []),
+    { label: 'Our fee', value: (quote?.fee ?? 0) > 0 ? money(quote.fee, source) : 'Free' },
+    { label: 'Arrives', value: `${arrivalLabel(rail?.days ?? 1)} · ${rail?.label}` },
   ];
   const extras = [
     draft?.purpose ? `For ${draft.purpose.toLowerCase()}` : '',
@@ -68,7 +74,7 @@ export function BankTransferReviewScreen() {
       ],
       minDurationMs: 1800,
       execute: async () => {
-        const response = await userService.createBankTransfer(
+        const response = await bankTransferApi.createBankTransfer(
           {
             quote_id: quote.id,
             country_code: draft.country,
@@ -136,83 +142,44 @@ export function BankTransferReviewScreen() {
       title="Review"
       onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
       footer={
-        <View>
-          <SlideToConfirm
-            label={`Slide to send ${money(quote?.total ?? 0, source)}`}
-            disabled={!quote}
-            colors={colors}
-            onComplete={() => setPinOpen(true)}
-          />
-          <View style={styles.secure}>
-            <AppIcon name="lock" size={12} color={colors.muted} weight="fill" />
-            <Text style={styles.secureText}>Protected by your PIN</Text>
-          </View>
-        </View>
+        <ConfirmFooter
+          label={`Slide to send ${money(quote?.total ?? 0, source)}`}
+          disabled={!quote}
+          onConfirm={() => setPinOpen(true)}
+        />
       }
     >
       <TransferSteps step={4} />
 
-      <View style={styles.ticket}>
-        <View style={styles.legs}>
-          <View style={styles.leg}>
-            <Text style={styles.legFlag}>{flagForCurrency(source)}</Text>
-            <Text style={styles.legLabel}>You send</Text>
-            <Text style={styles.legAmount} numberOfLines={1} adjustsFontSizeToFit>
-              {money(quote?.total ?? 0, source)}
-            </Text>
-          </View>
-          <View style={styles.arrow}>
-            <AppIcon name="arrowRight" size={16} color={colors.primary} weight="bold" />
-          </View>
-          <View style={[styles.leg, styles.legEnd]}>
-            <Text style={styles.legFlag}>{corridor.flag}</Text>
-            <Text style={styles.legLabel}>They get</Text>
-            <Text style={[styles.legAmount, styles.legAmountTo]} numberOfLines={1} adjustsFontSizeToFit>
-              {money(quote?.receive ?? 0, payout)}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.cut} />
-
-        <Text style={styles.name}>{draft?.accountName}</Text>
-        <Text style={styles.account} selectable>
-          {accountShown}
-        </Text>
-        <Text style={styles.meta} numberOfLines={2}>
-          {[bankName, corridor.name === 'Another country' ? 'Abroad' : corridor.name].filter(Boolean).join(' · ')}
-          {extras ? `\n${extras}` : ''}
-        </Text>
-
-        <View style={styles.cut} />
-
-        {lines.map(([label, value]) => (
-          <View key={label} style={styles.line}>
-            <Text style={styles.lineLabel}>{label}</Text>
-            <Text style={styles.lineValue}>{value}</Text>
-          </View>
-        ))}
-      </View>
+      <TransferTicket
+        send={{ flag: flagForCurrency(source), amount: money(quote?.total ?? 0, source) }}
+        receive={{ flag: corridor.flag, amount: money(quote?.receive ?? 0, payout) }}
+        recipient={
+          <TicketRecipient
+            name={draft?.accountName}
+            account={accountShown}
+            meta={
+              [bankName, corridor.name === 'Another country' ? 'Abroad' : corridor.name].filter(Boolean).join(' · ') +
+              (extras ? `\n${extras}` : '')
+            }
+          />
+        }
+        lines={lines}
+      />
 
       {firstTime ? (
-        <View style={styles.caution}>
-          <AppIcon name="shieldCheck" size={18} color={colors.warning} weight="fill" />
-          <Text style={styles.cautionText}>
-            <Text style={styles.cautionTitle}>New recipient. </Text>
-            Check the details with them yourself. If someone is rushing you, stop.
-          </Text>
-        </View>
+        <NewRecipientCaution title="New recipient.">
+          Check the details with them yourself. If someone is rushing you, stop.
+        </NewRecipientCaution>
       ) : null}
 
-      <Text style={styles.footnote}>
-        {[
+      <ReviewFootnote
+        notes={[
           source !== payout && quote?.expiresAt ? 'Your rate is held while you confirm.' : '',
           rail?.swift ? 'Banks on the SWIFT route may take a fee.' : '',
           'You can track it, and cancel while it’s being checked.',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-      </Text>
+        ]}
+      />
 
       <PinSheet
         visible={pinOpen}
@@ -225,139 +192,3 @@ export function BankTransferReviewScreen() {
     </ServicePage>
   );
 }
-
-const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
-  StyleSheet.create({
-    flex: {
-      flex: 1,
-    },
-    ticket: {
-      marginTop: spacing.xs,
-      padding: spacing.m,
-      borderRadius: radius.xl,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    legs: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    leg: {
-      flex: 1,
-    },
-    legEnd: {
-      alignItems: 'flex-end',
-    },
-    legFlag: {
-      fontSize: 24,
-    },
-    legLabel: {
-      marginTop: 4,
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    legAmount: {
-      marginTop: 2,
-      fontSize: 20,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    legAmountTo: {
-      color: colors.primary,
-    },
-    arrow: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-    },
-    cut: {
-      marginVertical: spacing.m - 2,
-      borderTopWidth: 1.5,
-      borderStyle: 'dashed',
-      borderColor: colors.border,
-    },
-    name: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    account: {
-      marginTop: 4,
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      letterSpacing: 0.5,
-      color: colors.text,
-    },
-    meta: {
-      marginTop: 4,
-      fontSize: 12,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    line: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.s,
-      paddingVertical: 5,
-    },
-    lineLabel: {
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    lineValue: {
-      flexShrink: 1,
-      textAlign: 'right',
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    caution: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 2,
-      padding: spacing.s + 4,
-      borderRadius: radius.l,
-      backgroundColor: 'rgba(251,191,36,0.14)',
-    },
-    cautionTitle: {
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cautionText: {
-      flex: 1,
-      fontSize: 12,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-    footnote: {
-      marginTop: spacing.m,
-      marginBottom: spacing.m,
-      paddingHorizontal: 2,
-      fontSize: 12,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    secure: {
-      marginTop: spacing.s,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 5,
-    },
-    secureText: {
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-  });

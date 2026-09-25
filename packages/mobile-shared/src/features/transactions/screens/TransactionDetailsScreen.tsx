@@ -7,7 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { ReceiptActions, buildSuccessDetails, fonts, radius, spacing } from '../../../ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { walletApi } from '../../../lib/api/wallet';
 import type { TransactionItem } from '../../../lib/api/types';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { TransactionLook, TransactionVisual, parseTxDate, statusLabel, statusTone, txDateTime } from '../components/TransactionRow';
@@ -183,7 +183,7 @@ export function TransactionDetailsScreen() {
 
   const { data: detailsData, isLoading } = useQuery({
     queryKey: ['wallet-transaction-details', txReference],
-    queryFn: () => userService.getWalletTransactionDetails(txReference),
+    queryFn: () => walletApi.getWalletTransactionDetails(txReference),
     enabled: shouldFetchRemoteDetails && txReference.length > 0,
     staleTime: 30_000,
     retry: false,

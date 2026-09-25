@@ -7,7 +7,7 @@ import { AppIcon } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { addMoneyApi } from '../api';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { AddMoneyMethod, MethodMark, currencyFlag, speedLabel } from '../components/addMoneyMethods';
@@ -48,7 +48,7 @@ export function AddMoneyReviewScreen() {
 
   const mutation = useMutation({
     mutationFn: (payload: { amount: number; method_code: string; currency: string }) =>
-      userService.createAddMoney(payload, {
+      addMoneyApi.createAddMoney(payload, {
         intentIdempotencyKey: `${addMoneyFlowIdRef.current}:intent`,
         confirmIdempotencyKey: `${addMoneyFlowIdRef.current}:confirm`,
         providerReference: addMoneyProviderReferenceRef.current,

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { userService } from '../../lib/api/user';
+import { billPayApi } from './api';
 import { extractApiErrorMessage } from '../../lib/api/helpers';
 
 export type BillCategory = {
@@ -78,7 +78,7 @@ function sameKey(a: unknown, b: unknown) {
 export function useBillPayCatalog() {
   const query = useQuery({
     queryKey: ['wallet-bill-pay-catalog'],
-    queryFn: () => userService.getWalletBillPayCreate(),
+    queryFn: () => billPayApi.getWalletBillPayCreate(),
     staleTime: 30_000,
   });
   const data = query.data as Record<string, any> | undefined;

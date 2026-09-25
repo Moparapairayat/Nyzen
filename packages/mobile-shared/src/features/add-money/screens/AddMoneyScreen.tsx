@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { addMoneyApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import {
   MethodMark,
@@ -30,7 +31,7 @@ export function AddMoneyScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', 'add-money'],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const wallets: any[] = Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : [];
   const balanceOf = (code: string) => {
@@ -40,7 +41,7 @@ export function AddMoneyScreen() {
 
   const methodsQuery = useQuery({
     queryKey: ['add-money-methods', currency],
-    queryFn: () => userService.getAddMoneyMethods({ currency }),
+    queryFn: () => addMoneyApi.getAddMoneyMethods({ currency }),
   });
   const methods = useMemo(() => toAddMoneyMethods(methodsQuery.data?.methods, currency), [currency, methodsQuery.data?.methods]);
 

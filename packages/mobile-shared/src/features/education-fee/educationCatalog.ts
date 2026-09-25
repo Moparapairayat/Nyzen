@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { extractApiErrorMessage } from '../../lib/api/helpers';
-import { userService } from '../../lib/api/user';
+import { educationFeeApi } from './api';
 
 /** A school, college or university fees can be paid to. */
 export type Institution = {
@@ -80,7 +80,7 @@ export const maskStudentId = (value: string) => (value.length > 4 ? `•• ${va
 export function useEducationCatalog() {
   const query = useQuery({
     queryKey: ['education-fee-catalog'],
-    queryFn: () => userService.getEducationFeeCatalog(),
+    queryFn: () => educationFeeApi.getEducationFeeCatalog(),
     staleTime: 30_000,
   });
 

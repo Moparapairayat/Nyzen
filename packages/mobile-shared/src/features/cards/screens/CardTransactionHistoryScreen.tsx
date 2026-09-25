@@ -17,7 +17,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { AppIcon } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { extractApiErrorMessage, extractCardApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { cardsApi } from '../api';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { TransactionRow, parseTxDate, txDayLabel } from '../../transactions/components/TransactionRow';
@@ -140,7 +140,7 @@ export function CardTransactionHistoryScreen() {
         setErrorText(null);
       }
       try {
-        const response = await userService.getVirtualCardTransactions({
+        const response = await cardsApi.getVirtualCardTransactions({
           card_id: routeCardId || undefined,
           page: nextPage,
           limit: 50,
@@ -254,7 +254,7 @@ export function CardTransactionHistoryScreen() {
   const handleDownloadStatement = useCallback(async () => {
     setIsDownloading(true);
     try {
-      const response = await userService.exportVirtualCardTransactions({
+      const response = await cardsApi.exportVirtualCardTransactions({
         card_id: selectedCardId || undefined,
         direction: direction === 'all' ? undefined : direction,
         search: searchText.trim() || undefined,
@@ -298,7 +298,7 @@ export function CardTransactionHistoryScreen() {
     try {
       if (selectedCardId) {
         setIsSyncingProvider(true);
-        await userService.refreshVirtualCard(selectedCardId, { sync_transactions: true });
+        await cardsApi.refreshVirtualCard(selectedCardId, { sync_transactions: true });
       }
     } catch (error) {
       Alert.alert('Sync failed', extractCardApiErrorMessage(error, 'sync'));

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { extractApiErrorMessage } from '../../lib/api/helpers';
-import { userService } from '../../lib/api/user';
+import { bankTransferApi } from './api';
+import { walletApi } from '../../lib/api/wallet';
 import { CORRIDORS, type Corridor, OTHER_CORRIDOR, corridorFor, countryOf } from './corridors';
 
 /** A bank the server lists, used to suggest bank names. */
@@ -58,7 +59,7 @@ export const accountNumberOf = (fields: Record<string, string>) => fields.iban |
 export function useCorridors(): Corridor[] {
   const query = useQuery({
     queryKey: ['bank-transfer-create'],
-    queryFn: () => userService.getBankTransferCreate(),
+    queryFn: () => bankTransferApi.getBankTransferCreate(),
     staleTime: 30_000,
   });
   return useMemo(() => {
@@ -73,17 +74,17 @@ export function useCorridors(): Corridor[] {
 export function useBankTransferCatalog() {
   const createQuery = useQuery({
     queryKey: ['bank-transfer-create'],
-    queryFn: () => userService.getBankTransferCreate(),
+    queryFn: () => bankTransferApi.getBankTransferCreate(),
     staleTime: 30_000,
   });
   const savedQuery = useQuery({
     queryKey: ['bank-transfer-beneficiaries'],
-    queryFn: () => userService.getBankTransferBeneficiaries({ limit: 50 }),
+    queryFn: () => bankTransferApi.getBankTransferBeneficiaries({ limit: 50 }),
     staleTime: 30_000,
   });
   const walletQuery = useQuery({
     queryKey: ['wallet-summary', 'bank-transfer'],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
     staleTime: 15_000,
   });
 

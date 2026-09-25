@@ -15,7 +15,7 @@ import {
 } from '../../../ui';
 import { extractCardApiErrorMessage } from '../../../lib/api/helpers';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { cardsApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshCardData } from '../cardData';
@@ -55,8 +55,8 @@ export function CardMoveMoneyScreen() {
     setPinError(null);
     try {
       const payload = { amount, pin };
-      if (funding) await userService.addVirtualCardFund(cardId, payload);
-      else await userService.withdrawVirtualCardFund(cardId, payload);
+      if (funding) await cardsApi.addVirtualCardFund(cardId, payload);
+      else await cardsApi.withdrawVirtualCardFund(cardId, payload);
 
       refreshCardData(queryClient);
       const moved = formatCurrencyAmount(amount, currency);

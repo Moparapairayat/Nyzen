@@ -6,7 +6,7 @@ import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { Screen, fonts, radius, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { AuthTheme, useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { kycApi } from '../api';
 import { AuthButton } from '../../auth/components/AuthButton';
 import { readKycResult } from '../kycStatus';
 
@@ -45,7 +45,7 @@ function KycIntro() {
     let active = true;
     (async () => {
       try {
-        const result = readKycResult(await userService.getDiditKycSessionStatus());
+        const result = readKycResult(await kycApi.getDiditKycSessionStatus());
         if (!active) return;
         // Already sent, decided or turned down: the status page says what's next.
         if (['APPROVED', 'PENDING_REVIEW', 'REJECTED', 'FAILED'].includes(result.status)) {

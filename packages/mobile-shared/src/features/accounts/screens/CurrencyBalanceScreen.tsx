@@ -16,7 +16,7 @@ import {
   getCurrencySnapshot,
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { walletApi } from '../../../lib/api/wallet';
 import {
   type HistoryTransaction,
   buildTransactionRouteParams,
@@ -45,7 +45,7 @@ export function CurrencyBalanceScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => userService.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(),
   });
   const row = (Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : []).find(
     (item: any) => String(item?.currency ?? '').toUpperCase() === code,
@@ -56,7 +56,7 @@ export function CurrencyBalanceScreen() {
 
   const historyQuery = useQuery({
     queryKey: ['wallet-transactions-history', { currency: code, limit: 30, page: 1, display_currency: code }],
-    queryFn: () => userService.getWalletTransactions({ currency: code, limit: 30, page: 1, display_currency: code }),
+    queryFn: () => walletApi.getWalletTransactions({ currency: code, limit: 30, page: 1, display_currency: code }),
   });
   const items: HistoryTransaction[] = useMemo(
     () =>

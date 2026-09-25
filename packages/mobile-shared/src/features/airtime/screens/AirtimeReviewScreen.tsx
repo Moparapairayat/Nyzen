@@ -13,7 +13,7 @@ import {
   fonts,
   spacing,
 } from '../../../ui';
-import { userService } from '../../../lib/api/user';
+import { airtimeApi } from '../api';
 import { checkPromoCode, type AppliedPromo } from '../../../lib/money/promoCodes';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
@@ -66,7 +66,7 @@ export function AirtimeReviewScreen() {
       steps: ['Checking the operator', 'Authorising the debit', 'Sending the top-up'],
       minDurationMs: 1800,
       execute: async () => {
-        const response = await userService.createAirtimeTopup(
+        const response = await airtimeApi.createAirtimeTopup(
           {
             country_code: String(params.countryCode ?? ''),
             phone_number: phone,

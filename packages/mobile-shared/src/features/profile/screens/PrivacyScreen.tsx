@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { userService } from '../../../lib/api/user';
+import { profileApi } from '../api';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 
 type Prefs = { dataSharing: boolean; analytics: boolean; personalized: boolean };
@@ -20,12 +20,12 @@ export function PrivacyScreen() {
 
   const settingsQuery = useQuery({
     queryKey: ['privacy-settings'],
-    queryFn: () => userService.getPrivacySettings(),
+    queryFn: () => profileApi.getPrivacySettings(),
   });
 
   const saveMutation = useMutation({
     mutationFn: () =>
-      userService.updatePrivacySettings({
+      profileApi.updatePrivacySettings({
         data_sharing_enabled: prefs.dataSharing,
         analytics_enabled: prefs.analytics,
         personalized_ads_enabled: prefs.personalized,
@@ -40,7 +40,7 @@ export function PrivacyScreen() {
   });
 
   const exportMutation = useMutation({
-    mutationFn: () => userService.requestPrivacyDataExport(),
+    mutationFn: () => profileApi.requestPrivacyDataExport(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['privacy-settings'] });
       Alert.alert('Request received', "We're preparing a copy of your data and will let you know when it's ready.");

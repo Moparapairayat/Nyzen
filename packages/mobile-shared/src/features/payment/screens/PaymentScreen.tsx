@@ -9,7 +9,7 @@ import { HeaderIconButton, PageHeader, UserAvatar, fonts, radius, spacing } from
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { walletApi } from '../../../lib/api/wallet';
 import { PayLinkEntry } from '../../payment-links/components/PayLinkEntry';
 import { payLinkSlug } from '../../payment-links/linkKit';
 
@@ -57,7 +57,7 @@ export function PaymentScreen() {
 
   const recipientsQuery = useQuery({
     queryKey: ['wallet-recipients', 'payment-merchants'],
-    queryFn: () => userService.getWalletRecentRecipients({ limit: 40 }),
+    queryFn: () => walletApi.getWalletRecentRecipients({ limit: 40 }),
     staleTime: 30_000,
   });
 
@@ -97,7 +97,7 @@ export function PaymentScreen() {
     setLooking(true);
     const timer = setTimeout(async () => {
       try {
-        const resolved = await userService.resolveWalletRecipient(
+        const resolved = await walletApi.resolveWalletRecipient(
           text.startsWith('+') || /^\d/.test(text) ? text : `@${text.replace(/^@/, '')}`,
         );
         if (id !== lookupId.current) return;
@@ -117,7 +117,7 @@ export function PaymentScreen() {
     setOpening(key);
     setError(null);
     try {
-      const resolved = await userService.resolveWalletRecipient(key);
+      const resolved = await walletApi.resolveWalletRecipient(key);
       const recipient = toMerchant(resolved?.recipient ?? {}) ?? merchant;
       navigation.navigate('PaymentAmountScreen', {
         merchant: { name: recipient.name, phone: recipient.phone, username: recipient.username },

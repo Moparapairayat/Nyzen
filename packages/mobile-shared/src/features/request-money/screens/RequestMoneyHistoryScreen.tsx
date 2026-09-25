@@ -6,7 +6,8 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { ActionButton, HeaderIconButton, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../ui';
-import { userService } from '../../../lib/api/user';
+import { requestMoneyApi } from '../api';
+import { walletApi } from '../../../lib/api/wallet';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { useTheme } from '../../../lib/hooks/useTheme';
@@ -71,11 +72,11 @@ export function RequestMoneyHistoryScreen() {
 
   const sentQuery = useQuery({
     queryKey: ['request-money-history'],
-    queryFn: () => userService.getRequestMoneyHistory(),
+    queryFn: () => requestMoneyApi.getRequestMoneyHistory(),
   });
   const receivedQuery = useQuery({
     queryKey: ['request-money-received-history'],
-    queryFn: () => userService.getReceivedRequestHistory(),
+    queryFn: () => walletApi.getReceivedRequestHistory(),
   });
 
   const mapRows = (rows: any[], direction: Tab): Row[] =>

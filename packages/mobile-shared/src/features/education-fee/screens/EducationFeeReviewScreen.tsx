@@ -16,7 +16,7 @@ import {
 } from '../../../ui';
 import { checkPromoCode, type AppliedPromo } from '../../../lib/money/promoCodes';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { educationFeeApi } from '../api';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
@@ -68,7 +68,7 @@ export function EducationFeeReviewScreen() {
       activeCurrency,
     ],
     queryFn: () =>
-      userService.getEducationFeePreview({
+      educationFeeApi.getEducationFeePreview({
         institution_id: institution.id,
         institution_name: institution.name,
         fee_type: feeType,
@@ -134,7 +134,7 @@ export function EducationFeeReviewScreen() {
       steps: ['Securing the payment', 'Checking the student', 'Sending to the institution'],
       minDurationMs: 1800,
       execute: async () => {
-        const response = await userService.createEducationFee(
+        const response = await educationFeeApi.createEducationFee(
           {
             institution_id: institution.id,
             institution_name: institution.name,

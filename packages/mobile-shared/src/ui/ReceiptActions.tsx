@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon } from './AppIcon';
 import ViewShot, { captureScreen } from 'react-native-view-shot';
 import { useTheme } from '../lib/hooks/useTheme';
-import { userService } from '../lib/api/user';
+import { walletApi } from '../lib/api/wallet';
 import { ActionButton } from './ServiceKit';
 import type { SuccessDetail } from './SuccessDetailsCard';
 import { fonts, spacing } from './theme';
@@ -130,7 +130,7 @@ export function ReceiptActions({
     }
 
     try {
-      const payload = await userService.getWalletTransactionReceipt(referenceValue);
+      const payload = await walletApi.getWalletTransactionReceipt(referenceValue);
       const verificationHash = String(payload?.receipt?.verification_hash ?? '').trim();
       const generatedAt = String(payload?.receipt?.generated_at ?? '').trim();
       const meta: ReceiptMeta | null =

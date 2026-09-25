@@ -7,7 +7,7 @@ import { useQueries } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { haptics } from '../../../lib/device/haptics';
-import { userService } from '../../../lib/api/user';
+import { accountsApi } from '../api';
 import { CURRENCY_NAMES, DETAIL_CURRENCIES, accountDetailsState, flagForCurrency } from '../accountKit';
 
 const CODES = DETAIL_CURRENCIES;
@@ -30,7 +30,7 @@ export function AccountReadyBanner() {
   const queries = useQueries({
     queries: CODES.map((code) => ({
       queryKey: ['account-details', code],
-      queryFn: () => userService.getAccountDetails(code),
+      queryFn: () => accountsApi.getAccountDetails(code),
       retry: false,
       staleTime: 60_000,
     })),

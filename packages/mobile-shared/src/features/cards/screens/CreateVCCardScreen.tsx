@@ -7,7 +7,7 @@ import { fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
-import { userService } from '../../../lib/api/user';
+import { walletApi } from '../../../lib/api/wallet';
 import { ApplyFlowHeader } from '../components/ApplyFlowHeader';
 import { VirtualCardView } from '../components/VirtualCardView';
 import {
@@ -60,7 +60,7 @@ export function CreateVCCardScreen() {
   const loadBalance = useCallback(async () => {
     try {
       setWalletError(null);
-      const summary = await userService.getWalletSummary();
+      const summary = await walletApi.getWalletSummary();
       const rows: any[] = Array.isArray(summary?.wallets) ? summary.wallets : [];
       const usd = rows.find((row) => String(row?.currency ?? '').toUpperCase() === 'USD');
       const fallback =

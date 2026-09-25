@@ -14,7 +14,7 @@ import {
   spacing,
 } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { userService } from '../../../lib/api/user';
+import { rewardsApi } from '../api';
 import { formatMoney } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
@@ -55,7 +55,7 @@ export function RewardsRedeemScreen() {
 
   const mutation = useMutation({
     mutationFn: () =>
-      userService.redeemRewardsPoints({ points, option_id: option?.id, option_title: option?.title }, key.current),
+      rewardsApi.redeemRewardsPoints({ points, option_id: option?.id, option_title: option?.title }, key.current),
     onSuccess: async (data) => {
       haptics.success();
       const cash = Number(data?.cash_value ?? 0);

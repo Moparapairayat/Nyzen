@@ -1,0 +1,158 @@
+import { UI_ROUTES } from '../../lib/api/routes';
+import { backendGet, backendPost } from '../../lib/api/transport';
+
+export const cardsApi = {
+  getVirtualCards(params?: { sync?: boolean; sync_transactions?: boolean }) {
+    return backendGet<{ cards: any[]; available_networks?: string[] }>(
+      UI_ROUTES.virtualCard.list,
+      {
+        requiresAuth: true,
+        params,
+      },
+      (payload) => ({
+        cards: Array.isArray(payload?.cards) ? payload.cards : [],
+        available_networks: Array.isArray(payload?.available_networks) ? payload.available_networks : undefined,
+      }),
+    );
+  },
+  getVirtualCardDetails(id: string | number, params?: { sync?: boolean; sync_transactions?: boolean }) {
+    return backendGet<Record<string, any>>(
+      UI_ROUTES.virtualCard.view(id),
+      {
+        requiresAuth: true,
+        params,
+      },
+      (payload) => (payload && typeof payload === 'object' ? payload : {}),
+    );
+  },
+  getVirtualCardConfidential(id: string | number, payload: { pin: string }) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.confidential(id), {
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+  getVirtualCardTransactions(params?: {
+    card_id?: string;
+    page?: number;
+    limit?: number;
+    direction?: 'debit' | 'credit';
+    status?: string;
+    type?: string;
+    search?: string;
+    from?: string;
+    to?: string;
+    sort?: 'asc' | 'desc';
+  }) {
+    return backendGet<{ transactions: any; pagination?: any }>(
+      UI_ROUTES.virtualCard.transaction,
+      {
+        requiresAuth: true,
+        params,
+      },
+      (payload) => ({
+        transactions: Array.isArray(payload?.transactions) ? payload.transactions : [],
+        pagination: payload?.pagination && typeof payload.pagination === 'object' ? payload.pagination : undefined,
+      }),
+    );
+  },
+  exportVirtualCardTransactions(params?: {
+    card_id?: string;
+    direction?: 'debit' | 'credit';
+    status?: string;
+    type?: string;
+    search?: string;
+    from?: string;
+    to?: string;
+    sort?: 'asc' | 'desc';
+    format?: 'csv' | 'json';
+  }) {
+    return backendGet<Record<string, any>>(
+      UI_ROUTES.virtualCard.transactionExport,
+      {
+        requiresAuth: true,
+        params,
+      },
+      (payload) => (payload && typeof payload === 'object' ? payload : {}),
+    );
+  },
+  getVirtualCardTransactionDetails(
+    id: string | number,
+    params?: {
+      card_id?: string;
+    },
+  ) {
+    return backendGet<Record<string, any>>(
+      UI_ROUTES.virtualCard.transactionDetails(id),
+      {
+        requiresAuth: true,
+        params,
+      },
+      (payload) => (payload && typeof payload === 'object' ? payload : {}),
+    );
+  },
+  createVirtualCard(payload: Record<string, any>) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.store, {
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+  addVirtualCardFund(id: string | number, payload: Record<string, any>, idempotencyKey?: string) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.addFund(id), {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  },
+  withdrawVirtualCardFund(id: string | number, payload: Record<string, any>, idempotencyKey?: string) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.withdraw(id), {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  },
+  upgradeVirtualCardLimit(id: string | number, payload: { pin: string }, idempotencyKey?: string) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.upgradeLimit(id), {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  },
+  refreshVirtualCard(id: string | number, payload?: { sync_transactions?: boolean }) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.refresh(id), {
+      requiresAuth: true,
+      body: payload ?? {},
+    });
+  },
+  updateVirtualCardControls(
+    id: string | number,
+    payload: { freeze?: boolean; online_enabled?: boolean; atm_enabled?: boolean },
+  ) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.controls(id), {
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+  /** A card's own preferences: its name, design, spending caps and alerts. */
+  updateVirtualCardSettings(
+    id: string | number,
+    payload: {
+      card_name?: string;
+      theme?: string;
+      daily_limit?: number | null;
+      monthly_limit?: number | null;
+      spend_alerts?: boolean;
+      decline_alerts?: boolean;
+    },
+  ) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.settings(id), {
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+  cancelVirtualCard(id: string | number) {
+    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.cancel(id), {
+      requiresAuth: true,
+      body: {},
+    });
+  },
+};
