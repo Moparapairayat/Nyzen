@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
-import { TopBar, fonts, radius, spacing } from '../../../ui';
+import { PageHeader, fonts, radius, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import {
@@ -250,11 +250,7 @@ export function ConvertScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="Convert"
-        subtitle="Move money between your currencies"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-      />
+      <PageHeader title="Convert" onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.panel}>
           <Text style={styles.panelTitle}>Currency details</Text>

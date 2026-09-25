@@ -293,6 +293,98 @@ const demoRelativeTime = (iso: string) => {
   return months === 1 ? '1 month ago' : `${months} months ago`;
 };
 
+const DEMO_FAQ = [
+  {
+    id: 1,
+    question: 'How long does an international bank transfer take?',
+    answer:
+      'Most transfers arrive within 1 to 2 business days. Local rails such as SEPA Instant, Faster Payments or NPSB can land in minutes. You can follow every step from the transfer’s tracking page.',
+  },
+  {
+    id: 2,
+    question: 'What fees do I pay?',
+    answer:
+      'You always see the fee and the exchange rate before you confirm. Sending between NyZen users is free; bank and mobile wallet payouts show their fee on the review screen.',
+  },
+  {
+    id: 3,
+    question: 'How do I use a promo code?',
+    answer: 'Enter it in the promo code field on the checkout screen. The discount is applied before you confirm the payment.',
+  },
+  {
+    id: 4,
+    question: 'Why do I need to verify my identity?',
+    answer:
+      'Regulations require us to know who our customers are. Verification takes a few minutes and unlocks higher limits and international transfers.',
+  },
+  {
+    id: 5,
+    question: 'I forgot my PIN. What should I do?',
+    answer: 'On the PIN screen tap “Forgot PIN”. We will send a code to your email so you can set a new one.',
+  },
+  {
+    id: 6,
+    question: 'Can I freeze my virtual card?',
+    answer: 'Yes. Open the card, go to Card settings and turn on Freeze. You can unfreeze it at any time.',
+  },
+];
+
+const ME = { name: 'You', email: 'demo@nyzen.app' };
+type DemoTicketReply = { id: number; message: string; created_at_diff: string; sender: { name: string; email?: string } };
+
+const DEMO_TICKETS: Array<{
+  ticket: string;
+  subject: string;
+  status: string;
+  priority: string;
+  created_at_diff: string;
+  last_reply: string;
+  replies: DemoTicketReply[];
+}> = [
+  {
+    ticket: '482013',
+    subject: 'Bank transfer to Germany still processing',
+    status: 'ANSWERED',
+    priority: 'HIGH',
+    created_at_diff: '2 hours ago',
+    last_reply: '35 min ago',
+    replies: [
+      {
+        id: 1,
+        message: 'I sent EUR 250 to my landlord yesterday and it still shows processing. Can you check?',
+        sender: ME,
+        created_at_diff: '2 hours ago',
+      },
+      {
+        id: 2,
+        message:
+          'Hi! The payment left NyZen and is with the receiving bank now. SEPA transfers usually land by the end of the next business day. We will update you here if anything changes.',
+        
+        sender: { name: 'Sara from NyZen' },
+        created_at_diff: '35 min ago',
+      },
+    ],
+  },
+  {
+    ticket: '481877',
+    subject: 'Promo code not applied',
+    status: 'CLOSED',
+    priority: 'LOW',
+    created_at_diff: '5 days ago',
+    last_reply: '4 days ago',
+    replies: [
+      { id: 3, message: 'WELCOME10 did not reduce my airtime payment.', sender: ME, created_at_diff: '5 days ago' },
+      {
+        id: 4,
+        message: 'That code is for bill payments only. We have added a one-time credit of BDT 50 to your wallet instead.',
+        
+        sender: { name: 'Rafi from NyZen' },
+        created_at_diff: '4 days ago',
+      },
+    ],
+  },
+];
+
 const serializeDemoRecharges = () =>
   demoRecharges.map((row) => ({
     ...row,
@@ -876,7 +968,7 @@ const handleGet = (path: string, params: Record<string, any>) => {
 
   if (path === UI_ROUTES.app.generalSetting) return ok({ app_name: 'NyZen', currency: 'USD' });
   if (path === UI_ROUTES.app.policies) return ok({ policies: [] });
-  if (path === UI_ROUTES.app.faq) return ok({ faq: [] });
+  if (path === UI_ROUTES.app.faq) return ok({ faq: clone(DEMO_FAQ) });
   if (path === UI_ROUTES.app.moduleSetting) return ok({ module_setting: { maintenance_mode: false } });
 
   if (path === UI_ROUTES.user.dashboard) {
@@ -1563,8 +1655,17 @@ const handleGet = (path: string, params: Record<string, any>) => {
     return ok({ histories: records, top_ups: records, pagination: { total: records.length } });
   }
 
-  if (path === UI_ROUTES.tickets.list) return ok({ tickets: [], pagination: { total: 0 } });
-  if (path.startsWith('/ticket/view/')) return ok({ ticket: { id: path.split('/').pop(), status: 'OPEN' }, replies: [] });
+  if (path === UI_ROUTES.tickets.list) {
+    const tickets = DEMO_TICKETS.map(({ replies, ...ticket }) => ticket);
+    return ok({ tickets, pagination: { total: tickets.length } });
+  }
+  if (path.startsWith('/ticket/view/')) {
+    const id = path.split('/').pop();
+    const found = DEMO_TICKETS.find((ticket) => ticket.ticket === id);
+    if (!found) return ok({ ticket: { ticket: id, subject: 'Support request', status: 'OPEN' }, replies: [] });
+    const { replies, ...ticket } = found;
+    return ok({ ticket, replies: clone(replies) });
+  }
   if (path === UI_ROUTES.virtualCard.list) {
     return ok({ cards: clone(DEMO_CARDS), available_networks: ['visa', 'mastercard'] });
   }
@@ -2496,13 +2597,37 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
       receipt: simpleReceipt(tx.reference).receipt,
     });
   }
-  if (path === UI_ROUTES.tickets.create) return ok({ ticket: { id: `ticket-${Date.now()}`, subject: payload.subject ?? 'Support', status: 'OPEN' } });
+  if (path === UI_ROUTES.tickets.create) {
+    const ticket = {
+      ticket: String(482100 + DEMO_TICKETS.length),
+      subject: String(payload.subject ?? 'Support request'),
+      status: 'OPEN',
+      priority: String(payload.priority ?? 'MEDIUM'),
+      created_at_diff: 'Just now',
+      last_reply: 'Just now',
+      replies: [{ id: Date.now(), message: String(payload.message ?? ''), sender: ME, created_at_diff: 'Just now' }],
+    };
+    DEMO_TICKETS.unshift(ticket);
+    return ok({ ticket: { id: ticket.ticket, ticket: ticket.ticket, subject: ticket.subject, status: ticket.status } });
+  }
   if (path === UI_ROUTES.tickets.upload) {
     if (config?.onUploadProgress) config.onUploadProgress({ loaded: 1, total: 1 });
     return ok({ file: { name: `attachment-${Date.now()}.png`, url: 'nyzen-ui://uploads/attachment.png' } });
   }
-  if (path.startsWith('/ticket/reply/')) return ok({ ok: true });
-  if (path.startsWith('/ticket/close/')) return ok({ ok: true });
+  if (path.startsWith('/ticket/reply/')) {
+    const found = DEMO_TICKETS.find((ticket) => ticket.ticket === path.split('/').pop());
+    if (found) {
+      found.replies.push({ id: Date.now(), message: String(payload.message ?? ''), sender: ME, created_at_diff: 'Just now' });
+      found.status = 'REPLIED';
+      found.last_reply = 'Just now';
+    }
+    return ok({ ok: true });
+  }
+  if (path.startsWith('/ticket/close/')) {
+    const found = DEMO_TICKETS.find((ticket) => ticket.ticket === path.split('/').pop());
+    if (found) found.status = 'CLOSED';
+    return ok({ ok: true });
+  }
   if (path === UI_ROUTES.virtualCard.store) {
     const issueFee = toNumber(payload.issue_fee, 10);
     const prefund = toNumber(payload.prefund_amount, 5);

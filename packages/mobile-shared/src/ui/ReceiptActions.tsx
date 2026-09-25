@@ -7,7 +7,7 @@ import { AppIcon } from './AppIcon';
 import ViewShot, { captureScreen } from 'react-native-view-shot';
 import { useTheme } from '../lib/hooks/useTheme';
 import { userService } from '../lib/api/user';
-import { Button } from './Button';
+import { ActionButton } from './ServiceKit';
 import type { SuccessDetail } from './SuccessDetailsCard';
 import { fonts, spacing } from './theme';
 
@@ -240,10 +240,11 @@ export function ReceiptActions({
       ) : (
       <View style={styles.actions}>
         {!hideShareButton ? (
-          <Button
-            label={isSharing ? 'Sharing Receipt...' : 'Share Receipt'}
-            variant="secondary"
-            disabled={isSharing}
+          <ActionButton
+            label="Share receipt"
+            tone="secondary"
+            loading={isSharing}
+            loadingLabel="Preparing receipt…"
             onPress={() => void handleShareReceipt()}
           />
         ) : null}

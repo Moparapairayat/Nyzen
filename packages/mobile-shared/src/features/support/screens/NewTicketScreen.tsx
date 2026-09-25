@@ -1,16 +1,26 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '../../../ui/AppIcon';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { getApiMessage } from '../../../lib/api/helpers';
 import { userService } from '../../../lib/api/user';
-import { Button, Card, Input, TopBar, fonts, radius, spacing } from '../../../ui';
+import {
+  ActionButton,
+  ChoiceChip,
+  FormField,
+  Panel,
+  SectionLabel,
+  ServicePage,
+  fonts,
+  radius,
+  spacing,
+} from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 
 type Priority = 'LOW' | 'MEDIUM' | 'HIGH';
+const PRIORITY_LABEL: Record<Priority, string> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High' };
 type UploadedAttachment = {
   key: string;
   name?: string;
@@ -300,46 +310,56 @@ export function NewTicketScreen() {
   const usedAttachmentSlots = attachments.length + uploadQueue.length;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="New Ticket"
-        subtitle="Contact support with your issue"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-      />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card title="Ticket Details">
-          <Input
-            label="Subject"
-            placeholder="Enter subject"
-            value={subject}
-            onChangeText={setSubject}
-            maxLength={160}
+    <ServicePage
+      title="New ticket"
+      onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+      footer={
+        <>
+          {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
+          <ActionButton
+            label={hasActiveUploads ? 'Waiting for uploads…' : 'Send to support'}
+            loading={createMutation.isPending}
+            loadingLabel="Sending…"
+            onPress={handleSubmit}
+            disabled={hasActiveUploads}
           />
-          <Input
-            label="Message"
-            placeholder="Describe your issue"
-            value={message}
-            onChangeText={setMessage}
-            maxLength={4000}
-            autoCapitalize="sentences"
-            autoCorrect
-          />
+        </>
+      }
+    >
+        <Text style={styles.lead}>Tell us what happened. Our team replies in your tickets, usually within a few hours.</Text>
+        <FormField
+          label="Subject"
+          placeholder="e.g. Transfer hasn't arrived"
+          value={subject}
+          onChangeText={setSubject}
+          maxLength={160}
+        />
+        <FormField
+          label="Message"
+          placeholder="Describe the issue, with dates and amounts if you have them"
+          value={message}
+          onChangeText={setMessage}
+          maxLength={4000}
+          autoCapitalize="sentences"
+          autoCorrect
+          multiline
+          style={styles.messageInput}
+          hint={`${message.length}/4000`}
+        />
 
-          <Text style={styles.sectionLabel}>Priority</Text>
-          <View style={styles.priorityRow}>
-            {priorities.map((item) => {
-              const selected = priority === item;
-              return (
-                <Pressable
-                  key={item}
-                  style={[styles.priorityChip, selected && styles.priorityChipActive]}
-                  onPress={() => setPriority(item)}
-                >
-                  <Text style={[styles.priorityChipText, selected && styles.priorityChipTextActive]}>{item}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+        <SectionLabel style={styles.firstLabel}>How urgent is it?</SectionLabel>
+        <View style={styles.priorityRow}>
+          {priorities.map((item) => (
+            <ChoiceChip
+              key={item}
+              label={PRIORITY_LABEL[item]}
+              selected={priority === item}
+              onPress={() => setPriority(item)}
+            />
+          ))}
+        </View>
+
+        <Panel style={styles.attachPanel}>
 
           <View style={styles.attachHeader}>
             <Text style={styles.sectionLabel}>
@@ -434,21 +454,7 @@ export function NewTicketScreen() {
               ))}
             </View>
           ) : null}
-        </Card>
-
-        <Button
-          label={
-            createMutation.isPending
-              ? 'Submitting...'
-              : hasActiveUploads
-                ? 'Please wait for uploads...'
-                : 'Submit Ticket'
-          }
-          onPress={handleSubmit}
-          disabled={createMutation.isPending || hasActiveUploads}
-        />
-        {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-      </ScrollView>
+        </Panel>
 
       <Modal visible={Boolean(previewUri)} transparent animationType="fade" onRequestClose={() => setPreviewUri(null)}>
         <View style={styles.previewBackdrop}>
@@ -458,19 +464,30 @@ export function NewTicketScreen() {
           {previewUri ? <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="contain" /> : null}
         </View>
       </Modal>
-    </SafeAreaView>
+    </ServicePage>
   );
 }
 
 const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
   StyleSheet.create({
-    safe: {
-      flex: 1,
-      backgroundColor: colors.background,
+    lead: {
+      marginTop: spacing.s,
+      marginBottom: spacing.l,
+      fontSize: 14,
+      lineHeight: 20,
+      fontFamily: fonts.regular,
+      color: colors.body,
     },
-    content: {
-      padding: spacing.m,
-      paddingBottom: spacing.xxl,
+    messageInput: {
+      minHeight: 132,
+      paddingTop: spacing.s + 4,
+      textAlignVertical: 'top',
+    },
+    firstLabel: {
+      marginTop: spacing.s,
+    },
+    attachPanel: {
+      marginTop: spacing.l,
     },
     sectionLabel: {
       fontFamily: fonts.bold,
@@ -481,27 +498,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
     priorityRow: {
       flexDirection: 'row',
       gap: spacing.s,
-      marginBottom: spacing.m,
-    },
-    priorityChip: {
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.surface,
-      borderRadius: radius.max,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.xs + 2,
-    },
-    priorityChipActive: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primarySoft,
-    },
-    priorityChipText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.body,
-    },
-    priorityChipTextActive: {
-      color: colors.primary,
     },
     attachHeader: {
       flexDirection: 'row',
@@ -649,7 +645,8 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       backgroundColor: colors.surface,
     },
     errorText: {
-      marginTop: spacing.s,
+      marginBottom: spacing.s,
+      textAlign: 'center',
       fontFamily: fonts.regular,
       fontSize: 12,
       color: colors.danger,

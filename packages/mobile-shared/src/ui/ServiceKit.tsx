@@ -173,6 +173,13 @@ export function HeroAmount({ label, amount, sub, mark }: HeroAmountProps) {
   );
 }
 
+/** A plain card for content that isn't label and value rows. */
+export function Panel({ children, style }: { children?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return <View style={[styles.card, styles.panel, style]}>{children}</View>;
+}
+
 export type DetailRow = { label: string; value: string; free?: boolean; muted?: boolean };
 
 /** Label and value rows in a card; the total, when given, closes it in bold. */
@@ -273,8 +280,8 @@ type ActionButtonProps = {
   disabled?: boolean;
   /** "Secure payment" under the button, for anything that moves money. */
   secure?: boolean;
-  /** Red, for actions that remove something. */
-  tone?: 'primary' | 'danger';
+  /** Red for actions that remove something; secondary for the quieter of two actions. */
+  tone?: 'primary' | 'secondary' | 'danger';
 };
 
 /** The screen's one main action. */
@@ -296,6 +303,7 @@ export function ActionButton({
         style={({ pressed }) => [
           styles.button,
           tone === 'danger' && { backgroundColor: colors.danger },
+          tone === 'secondary' && styles.buttonSecondary,
           inactive && styles.buttonOff,
           pressed && !inactive && styles.pressed,
         ]}
@@ -309,11 +317,13 @@ export function ActionButton({
       >
         {loading ? (
           <View style={styles.buttonRow}>
-            <ActivityIndicator color={colors.white} />
-            {loadingLabel ? <Text style={styles.buttonText}>{loadingLabel}</Text> : null}
+            <ActivityIndicator color={tone === 'secondary' ? colors.primary : colors.white} />
+            {loadingLabel ? (
+              <Text style={[styles.buttonText, tone === 'secondary' && styles.buttonTextSecondary]}>{loadingLabel}</Text>
+            ) : null}
           </View>
         ) : (
-          <Text style={styles.buttonText}>{label}</Text>
+          <Text style={[styles.buttonText, tone === 'secondary' && styles.buttonTextSecondary]}>{label}</Text>
         )}
       </Pressable>
       {secure ? (
@@ -454,6 +464,9 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
+    panel: {
+      paddingVertical: spacing.m,
+    },
     row: {
       minHeight: 52,
       flexDirection: 'row',
@@ -545,6 +558,14 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.primary,
+    },
+    buttonSecondary: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    buttonTextSecondary: {
+      color: colors.primary,
     },
     buttonOff: {
       opacity: 0.45,

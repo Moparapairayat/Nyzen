@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -18,7 +19,21 @@ import * as DocumentPicker from 'expo-document-picker';
 import { getApiMessage } from '../../../lib/api/helpers';
 import { userService } from '../../../lib/api/user';
 import { useAuth } from '../../../app/providers/AuthProvider';
-import { Button, Card, EmptyState, Input, TopBar, fonts, radius, spacing } from '../../../ui';
+import {
+  ActionButton,
+  DetailCard,
+  EmptyState,
+  FormField,
+  HeaderIconButton,
+  PageHeader,
+  Panel,
+  SectionLabel,
+  ServiceNote,
+  fonts,
+  radius,
+  spacing,
+} from '../../../ui';
+import { TICKET_STATUS_LABEL, ticketStatus } from '../supportData';
 import { useTheme } from '../../../lib/hooks/useTheme';
 
 type RouteParams = {
@@ -72,6 +87,12 @@ function isImageAttachment(item: {
   if (mime.startsWith('image/')) return true;
   const source = `${item.name ?? ''} ${item.key ?? ''} ${item.url ?? ''}`.toLowerCase();
   return /\.(png|jpe?g|webp|gif|heic|bmp)(\?|$)/.test(source);
+}
+
+/** "HIGH" or "high" reads as "High". */
+function titleCase(value: unknown) {
+  const text = String(value ?? '').trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : '—';
 }
 
 function isImageFile(mimeType?: string | null, fileName?: string | null) {
@@ -371,14 +392,11 @@ export function TicketDetailsScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
-        title={ticket?.ticket ? `Ticket #${ticket.ticket}` : 'Ticket Details'}
-        subtitle={ticket?.subject ?? 'Support conversation details'}
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+      <PageHeader
+        title={ticket?.ticket ? `Ticket #${ticket.ticket}` : 'Ticket'}
+        onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
         right={
-          <Pressable style={styles.refreshButton} onPress={() => query.refetch()}>
-            <AppIcon ionicon="refresh-outline" size={18} color={colors.text} />
-          </Pressable>
+          <HeaderIconButton icon="refresh" label="Refresh" onPress={() => void query.refetch()} busy={query.isRefetching} />
         }
       />
 
@@ -388,45 +406,33 @@ export function TicketDetailsScreen() {
         refreshControl={<RefreshControl refreshing={query.isFetching} onRefresh={query.refetch} tintColor={colors.primary} />}
       >
         {!ticketId ? (
-          <Card>
-            <Text style={styles.errorText}>Invalid ticket id.</Text>
-          </Card>
+          <ServiceNote tone="danger">This ticket link is incomplete. Open it again from My tickets.</ServiceNote>
         ) : null}
 
-        {query.isLoading ? (
-          <Card>
-            <Text style={styles.loadingText}>Loading ticket details...</Text>
-          </Card>
-        ) : null}
+        {query.isLoading ? <ActivityIndicator style={styles.loader} color={colors.primary} /> : null}
 
         {!query.isLoading && ticket ? (
           <>
-            <Card title="Overview">
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Subject</Text>
-                <Text style={styles.metaValue}>{ticket.subject ?? '-'}</Text>
+            <View style={styles.summary}>
+              <Text style={styles.subject}>{ticket.subject ?? 'Support request'}</Text>
+              <View style={[styles.statusPill, isClosed && styles.statusPillClosed]}>
+                <Text style={[styles.statusPillText, isClosed && styles.statusPillTextClosed]}>
+                  {TICKET_STATUS_LABEL[ticketStatus(ticket.status_text ?? ticket.status)]}
+                </Text>
               </View>
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Priority</Text>
-                <Text style={styles.metaValue}>{ticket.priority_text ?? ticket.priority ?? '-'}</Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Status</Text>
-                <Text style={styles.metaValue}>{ticket.status_text ?? ticket.status ?? '-'}</Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Created</Text>
-                <Text style={styles.metaValue}>{ticket.created_at_diff ?? ticket.created_at ?? '-'}</Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Last Update</Text>
-                <Text style={styles.metaValue}>{ticket.last_reply ?? ticket.last_reply_at ?? '-'}</Text>
-              </View>
-            </Card>
+            </View>
+            <DetailCard
+              rows={[
+                { label: 'Priority', value: titleCase(ticket.priority_text ?? ticket.priority) },
+                { label: 'Opened', value: String(ticket.created_at_diff ?? ticket.created_at ?? '—') },
+                { label: 'Last update', value: String(ticket.last_reply ?? ticket.last_reply_at ?? '—') },
+              ]}
+            />
 
-            <Card title="Conversation">
+            <SectionLabel>Conversation</SectionLabel>
+            <Panel>
               {replies.length === 0 ? (
-                <EmptyState title="No replies yet" subtitle="Support conversation will appear here." />
+                <EmptyState icon="chat" title="No replies yet" subtitle="The answer from our team will appear here." />
               ) : (
                 replies.map((item: any) => {
                   const mine = isMyReply(item);
@@ -482,20 +488,23 @@ export function TicketDetailsScreen() {
                   );
                 })
               )}
-            </Card>
+            </Panel>
 
-            <Card title={isClosed ? 'Ticket Closed' : 'Send Reply'}>
+            <SectionLabel>{isClosed ? 'Ticket closed' : 'Reply'}</SectionLabel>
+            <Panel>
               {isClosed ? (
                 <Text style={styles.helperText}>This ticket is closed. You can open a new ticket for further support.</Text>
               ) : (
                 <>
-                  <Input
+                  <FormField
                     label="Message"
                     placeholder="Write your reply"
                     value={message}
                     onChangeText={setMessage}
                     autoCapitalize="sentences"
                     autoCorrect
+                    multiline
+                    style={styles.messageInput}
                   />
 
                   <View style={styles.attachHeader}>
@@ -602,32 +611,32 @@ export function TicketDetailsScreen() {
                     </View>
                   ) : null}
 
-                  <Button
-                    label={
-                      replyMutation.isPending
-                        ? 'Sending...'
-                        : hasActiveUploads
-                          ? 'Please wait for uploads...'
-                          : 'Send Reply'
-                    }
-                    onPress={handleReply}
-                    disabled={replyMutation.isPending || hasActiveUploads}
-                  />
+                  <View style={styles.actions}>
+                    <ActionButton
+                      label={hasActiveUploads ? 'Waiting for uploads…' : 'Send reply'}
+                      loading={replyMutation.isPending}
+                      loadingLabel="Sending…"
+                      onPress={handleReply}
+                      disabled={hasActiveUploads}
+                    />
+                    <ActionButton
+                      label="Close ticket"
+                      tone="secondary"
+                      loading={closeMutation.isPending}
+                      loadingLabel="Closing…"
+                      onPress={handleClose}
+                    />
+                  </View>
                 </>
               )}
 
-              {!isClosed ? (
-                <Button
-                  label={closeMutation.isPending ? 'Closing...' : 'Close Ticket'}
-                  variant="secondary"
-                  style={styles.closeButton}
-                  onPress={handleClose}
-                  disabled={closeMutation.isPending}
-                />
-              ) : null}
-
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-            </Card>
+            </Panel>
+            {isClosed ? (
+              <View style={styles.actions}>
+                <ActionButton label="Open a new ticket" onPress={() => navigation.navigate('NewTicketScreen')} />
+              </View>
+            ) : null}
           </>
         ) : null}
       </ScrollView>
@@ -660,39 +669,49 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       backgroundColor: colors.background,
     },
     content: {
-      padding: spacing.m,
+      paddingHorizontal: spacing.m,
       paddingBottom: spacing.xxl,
     },
-    refreshButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
+    loader: {
+      marginTop: spacing.xl,
     },
-    metaRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
+    summary: {
+      marginTop: spacing.s,
+      marginBottom: spacing.m,
+      alignItems: 'flex-start',
       gap: spacing.s,
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
     },
-    metaLabel: {
-      flex: 1,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    metaValue: {
-      flex: 1,
-      textAlign: 'right',
+    subject: {
+      fontSize: 22,
+      lineHeight: 28,
       fontFamily: fonts.bold,
-      fontSize: 12,
       color: colors.text,
+    },
+    statusPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: radius.max,
+      backgroundColor: colors.primarySoft,
+    },
+    statusPillClosed: {
+      backgroundColor: colors.surfaceAlt,
+    },
+    statusPillText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    statusPillTextClosed: {
+      color: colors.muted,
+    },
+    messageInput: {
+      minHeight: 96,
+      paddingTop: spacing.s + 4,
+      textAlignVertical: 'top',
+    },
+    actions: {
+      marginTop: spacing.m,
+      gap: spacing.s,
     },
     replyRow: {
       borderWidth: 1,
@@ -760,9 +779,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       fontFamily: fonts.regular,
       fontSize: 12,
       color: colors.text,
-    },
-    closeButton: {
-      marginTop: spacing.s,
     },
     sectionLabel: {
       marginBottom: spacing.xs,
@@ -908,11 +924,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.surface,
-    },
-    loadingText: {
-      fontFamily: fonts.regular,
-      fontSize: 13,
-      color: colors.body,
     },
     helperText: {
       fontFamily: fonts.regular,

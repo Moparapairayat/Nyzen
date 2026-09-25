@@ -4,9 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { AppIcon } from './AppIcon';
 import { formatCurrencyAmount } from '../lib/money/currencyStore';
-import { Card } from './Card';
 import { useTheme } from '../lib/hooks/useTheme';
-import { fonts, spacing } from './theme';
+import { fonts, radius, spacing } from './theme';
 
 export type SuccessDetail = {
   label: string;
@@ -171,10 +170,10 @@ export function SuccessDetailsCard({
   }
 
   return (
-    <Card style={styles.card}>
+    <View style={styles.card}>
       <Text style={styles.title}>{title}</Text>
-      {details.map((row) => (
-        <View key={`${row.label}-${row.value}`} style={styles.row}>
+      {details.map((row, index) => (
+        <View key={`${row.label}-${row.value}`} style={[styles.row, index > 0 && styles.rowBorder]}>
           <Text style={styles.label}>{row.label}</Text>
           <View style={styles.valueRow}>
             <Text style={styles.value}>{row.value}</Text>
@@ -191,7 +190,7 @@ export function SuccessDetailsCard({
           </View>
         </View>
       ))}
-    </Card>
+    </View>
   );
 }
 
@@ -200,19 +199,30 @@ const createStyles = (colors: typeof import('./theme').lightColors) =>
     card: {
       width: '100%',
       marginTop: spacing.m,
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.m,
+      paddingBottom: spacing.xs,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
     },
     title: {
       fontFamily: fonts.bold,
-      fontSize: 14,
+      fontSize: 15,
       color: colors.text,
-      marginBottom: spacing.s,
+      marginBottom: spacing.xs,
     },
     row: {
+      minHeight: 48,
       flexDirection: 'row',
+      alignItems: 'center',
       justifyContent: 'space-between',
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
+      paddingVertical: spacing.s + 2,
+    },
+    rowBorder: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
     },
     label: {
       fontFamily: fonts.regular,

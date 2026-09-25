@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { WebView } from 'react-native-webview';
-import { Button, TopBar, fonts, spacing } from '../../../ui';
+import { ActionButton, PageHeader, fonts, spacing } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { userService } from '../../../lib/api/user';
 import { useAuth } from '../../../app/providers/AuthProvider';
@@ -209,15 +209,13 @@ export function MyWebViewScreen() {
   if (!checkoutUrl) {
     return (
       <SafeAreaView style={styles.safe}>
-        <TopBar
-          title="Payment"
-          subtitle="Instant payment"
-          onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-        />
+        <PageHeader title="Payment" onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined} />
         <View style={styles.stateWrap}>
           <Text style={styles.stateTitle}>Payment link missing</Text>
           <Text style={styles.stateText}>This payment session is incomplete. Start the add money flow again.</Text>
-          <Button label="Back to Review" onPress={() => returnToReview('Payment link missing.')} />
+          <View style={styles.stateAction}>
+            <ActionButton label="Back to review" onPress={() => returnToReview('Payment link missing.')} />
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -225,11 +223,7 @@ export function MyWebViewScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <TopBar
-        title="Payment"
-        subtitle="Instant payment"
-        onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
-      />
+      <PageHeader title="Payment" onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined} />
       <View style={styles.container}>
         <WebView
           source={{ uri: checkoutUrl }}
@@ -330,6 +324,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       color: colors.body,
       textAlign: 'center',
       marginBottom: spacing.s,
+    },
+    stateAction: {
+      alignSelf: 'stretch',
     },
     errorBanner: {
       position: 'absolute',
