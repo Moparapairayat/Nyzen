@@ -6,7 +6,7 @@ export const FAQS = [
   },
   {
     q: 'How do I get paid from abroad?',
-    a: 'Open your own USD, GBP or BDT account details in the app. Share them with a client or employer and their bank transfer lands straight in your NyZen balance. You can also send a payment link that anyone can pay by card.',
+    a: 'Open your own USD, GBP or BDT account details in the app. Share them with a client or employer and their bank transfer lands straight in your NyZen balance. You can also send a payment link that anyone with NyZen can pay in a tap.',
   },
   {
     q: 'What does a virtual card cost?',
@@ -14,7 +14,7 @@ export const FAQS = [
   },
   {
     q: 'Is my money safe if I lose my phone?',
-    a: 'Every payment needs your PIN or fingerprint, and card details stay hidden until you unlock them. From another device you can sign out your lost phone, and freeze or cancel any card.',
+    a: 'Every payment needs your PIN or fingerprint, and card details stay hidden until you unlock them. Change your password from another device and your lost phone is signed out, and you can freeze or cancel any card.',
   },
   {
     q: 'Why do you ask for my ID?',

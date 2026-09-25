@@ -12,6 +12,7 @@ describe('payment link addresses', () => {
     assert.equal(payLinkSlug('https://nyzen.one/pay/abc123'), 'abc123');
     assert.equal(payLinkSlug('nyzen.one/pay/k7p2x'), 'k7p2x');
     assert.equal(payLinkSlug('https://www.nyzen.app/pay/old1'), 'old1');
+    assert.equal(payLinkSlug('nyzen://pay/fromsite'), 'fromsite');
     assert.equal(payLinkSlug('https://example.com/pay/abc123'), null);
   });
 });

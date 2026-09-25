@@ -2,13 +2,7 @@ import { Flag } from './Flag';
 import { Reveal } from './Reveal';
 import { SectionHead } from './SectionHead';
 import { IconBank, IconCard, IconCheck, IconShield, IconSwap } from './icons';
-
-// The prices the app itself charges today (see the backend's account templates and the card fee).
-const ACCOUNTS = [
-  { code: 'USD' as const, name: 'US dollar account', open: '$12', monthly: '$3' },
-  { code: 'GBP' as const, name: 'British pound account', open: '£10', monthly: '£2.50' },
-  { code: 'BDT' as const, name: 'Bangladeshi taka account', open: '৳500', monthly: '৳99' },
-];
+import { ACCOUNTS, CARD } from '../lib/fees';
 
 /** What things cost, stated plainly, with the promise that the app shows the exact figure first. */
 export function Pricing() {
@@ -34,7 +28,7 @@ export function Pricing() {
             </span>
             <b className="price-title">Virtual card</b>
             <div className="price-amount">
-              <b>$5</b>
+              <b>${CARD.issueFee}</b>
               <small>one-time, to issue</small>
             </div>
             <ul className="price-list">
@@ -42,7 +36,7 @@ export function Pricing() {
                 <IconCheck size={16} /> Visa or Mastercard, your choice of six designs
               </li>
               <li>
-                <IconCheck size={16} /> First $5 top-up stays on the card as your money
+                <IconCheck size={16} /> First ${CARD.firstTopUp} top-up stays on the card as your money
               </li>
               <li>
                 <IconCheck size={16} /> Freeze, caps and online switch included

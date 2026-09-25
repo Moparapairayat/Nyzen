@@ -14,11 +14,23 @@ const COLUMNS = [
     ],
   },
   {
-    title: 'Company',
+    title: 'Help',
     links: [
+      ['Help centre', '/help'],
+      ['Fees', '/fees'],
+      ['Verify a statement', '/verify/statement'],
       ['Security', '/#security'],
       ['Contact', '/#contact'],
-      ['FAQ', '/#faq'],
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      ['Terms', '/terms'],
+      ['Privacy', '/privacy'],
+      ['Card terms', '/legal/card-terms'],
+      ['Complaints', '/legal/complaints'],
+      ['All legal', '/legal'],
     ],
   },
 ];

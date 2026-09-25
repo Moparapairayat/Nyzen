@@ -106,6 +106,6 @@ export function shareMessage(link: PaymentLink, name: string, amountText: string
 export function payLinkSlug(text: string): string | null {
   const match = String(text ?? '')
     .trim()
-    .match(/^(?:https?:\/\/)?(?:www\.)?nyzen\.(?:one|app)\/pay\/([A-Za-z0-9@_-]+)/i);
+    .match(/^(?:nyzen:\/\/pay\/|(?:https?:\/\/)?(?:www\.)?nyzen\.(?:one|app)\/pay\/)([A-Za-z0-9@_-]+)/i);
   return match ? match[1] : null;
 }
