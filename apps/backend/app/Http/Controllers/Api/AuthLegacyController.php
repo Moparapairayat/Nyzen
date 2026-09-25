@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Models\UserNotificationSetting;
 use App\Models\UserSecuritySetting;
 use App\Services\ResendMailService;
+use App\Support\Sessions;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +22,10 @@ class AuthLegacyController extends Controller
 {
     private const LOGIN_CHALLENGE_SECONDS = 300;
 
-    private const QUICK_OTP_SECONDS = 300;
+    /** Wrong codes allowed on one sign-in before it has to start over. */
+    private const LOGIN_OTP_MAX_ATTEMPTS = 5;
+
+    private const LOGIN_OTP_MAX_RESENDS = 5;
 
     private const REFRESH_TOKEN_SECONDS = 2592000; // 30 days
 
@@ -56,6 +61,8 @@ class AuthLegacyController extends Controller
                 'email' => $email,
                 'otp_hash' => hash('sha256', $code),
                 'email_verified' => false,
+                'attempts' => 0,
+                'resends' => 0,
                 'expires_at' => now()->addSeconds(self::LOGIN_CHALLENGE_SECONDS)->timestamp,
             ],
             now()->addSeconds(self::LOGIN_CHALLENGE_SECONDS),
@@ -85,9 +92,20 @@ class AuthLegacyController extends Controller
             'code' => ['required', 'digits:6'],
         ]);
 
-        $state = $this->loadLoginChallenge((string) $validated['challenge_id']);
+        $challengeId = (string) $validated['challenge_id'];
+        $state = $this->loadLoginChallenge($challengeId);
         $candidate = hash('sha256', trim((string) $validated['code']));
         if (! hash_equals((string) ($state['otp_hash'] ?? ''), $candidate)) {
+            $state['attempts'] = (int) ($state['attempts'] ?? 0) + 1;
+            if ($state['attempts'] >= self::LOGIN_OTP_MAX_ATTEMPTS) {
+                Cache::forget($this->loginChallengeKey($challengeId));
+
+                throw ValidationException::withMessages([
+                    'code' => ['Too many incorrect codes. Please sign in again.'],
+                ]);
+            }
+            $this->saveLoginChallenge($challengeId, $state);
+
             throw ValidationException::withMessages([
                 'code' => ['The OTP code is incorrect.'],
             ]);
@@ -117,8 +135,16 @@ class AuthLegacyController extends Controller
             ]);
         }
 
+        $resends = (int) ($state['resends'] ?? 0);
+        if ($resends >= self::LOGIN_OTP_MAX_RESENDS) {
+            throw ValidationException::withMessages([
+                'challenge_id' => ['Too many codes sent. Please sign in again.'],
+            ]);
+        }
+
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $state['otp_hash'] = hash('sha256', $code);
+        $state['resends'] = $resends + 1;
         $this->saveLoginChallenge((string) $validated['challenge_id'], $state);
 
         try {
@@ -132,8 +158,8 @@ class AuthLegacyController extends Controller
             'email' => $email,
             'expires_in_seconds' => max(1, ((int) ($state['expires_at'] ?? time())) - time()),
             'resend_in_seconds' => 30,
-            'remaining_resends' => 5,
-            'remaining_attempts' => 5,
+            'remaining_resends' => max(0, self::LOGIN_OTP_MAX_RESENDS - (int) $state['resends']),
+            'remaining_attempts' => max(0, self::LOGIN_OTP_MAX_ATTEMPTS - (int) ($state['attempts'] ?? 0)),
             'next_step' => 'email_otp',
         ]);
     }
@@ -159,10 +185,8 @@ class AuthLegacyController extends Controller
             ]);
         }
 
-        if ($user->transaction_pin && ! Hash::check((string) $validated['pin'], (string) $user->transaction_pin)) {
-            throw ValidationException::withMessages([
-                'pin' => ['Invalid transaction pin.'],
-            ]);
+        if ($user->transaction_pin) {
+            TransactionPin::verify($user, (string) $validated['pin']);
         }
 
         Cache::forget($this->loginChallengeKey((string) $validated['challenge_id']));
@@ -192,6 +216,15 @@ class AuthLegacyController extends Controller
         }
 
         Cache::forget($this->refreshTokenKey((string) $validated['refresh_token']));
+
+        // Signed out, or signed out everywhere after a password change: the refresh token died with it.
+        $session = PersonalAccessToken::query()->find((int) ($state['access_token_id'] ?? 0));
+        if (! $session || (int) $session->tokenable_id !== (int) $user->id) {
+            throw ValidationException::withMessages([
+                'refresh_token' => ['Refresh token is invalid or expired.'],
+            ]);
+        }
+        $session->delete();
 
         return response()->json($this->createAuthPayload($user));
     }
@@ -242,6 +275,7 @@ class AuthLegacyController extends Controller
         $user->update([
             'password' => (string) $validated['new_password'],
         ]);
+        Sessions::revokeAll($user, Sessions::currentTokenId($user));
 
         return response()->json([
             'ok' => true,
@@ -261,10 +295,12 @@ class AuthLegacyController extends Controller
         ]);
 
         $user = $request->user();
-        if ($user->transaction_pin && ! Hash::check((string) $validated['current_pin'], (string) $user->transaction_pin)) {
-            throw ValidationException::withMessages([
-                'current_pin' => ['Current PIN is incorrect.'],
-            ]);
+        if ($user->transaction_pin) {
+            try {
+                TransactionPin::verify($user, (string) $validated['current_pin']);
+            } catch (ValidationException $e) {
+                throw ValidationException::withMessages(['current_pin' => $e->errors()['pin'] ?? ['Current PIN is incorrect.']]);
+            }
         }
 
         $user->update([
@@ -315,98 +351,6 @@ class AuthLegacyController extends Controller
         ]);
     }
 
-    public function authentication(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'email' => ['nullable', 'email', 'max:190'],
-            'phone' => ['nullable', 'string', 'max:25'],
-            'mobile_number' => ['nullable', 'string', 'max:25'],
-            'channel' => ['nullable', 'in:sms,email,whatsapp'],
-        ]);
-
-        $channel = (string) ($validated['channel'] ?? 'email');
-        $identifier = strtolower(trim((string) ($validated['email'] ?? '')));
-        if ($identifier === '') {
-            $identifier = trim((string) ($validated['phone'] ?? $validated['mobile_number'] ?? ''));
-        }
-        if ($identifier === '') {
-            throw ValidationException::withMessages([
-                'email' => ['Email or phone is required.'],
-            ]);
-        }
-
-        $user = $this->resolveUserByIdentifier($identifier);
-        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        Cache::put(
-            $this->quickOtpKey($identifier),
-            [
-                'user_id' => $user?->id,
-                'token_hash' => hash('sha256', $otp),
-                'identifier' => $identifier,
-                'channel' => $channel,
-                'expires_at' => now()->addSeconds(self::QUICK_OTP_SECONDS)->timestamp,
-            ],
-            now()->addSeconds(self::QUICK_OTP_SECONDS),
-        );
-
-        if ($channel === 'email' && str_contains($identifier, '@')) {
-            try {
-                $this->mailService->sendOtp($identifier, 'authentication', $otp, self::QUICK_OTP_SECONDS);
-            } catch (\Throwable) {
-                // Keep auth challenge resilient if provider has temporary outage.
-            }
-        }
-
-        return response()->json([
-            'sent_to' => $identifier,
-            'channel' => $channel,
-        ]);
-    }
-
-    public function verifyOtp(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'email' => ['nullable', 'email', 'max:190'],
-            'phone' => ['nullable', 'string', 'max:25'],
-            'mobile_number' => ['nullable', 'string', 'max:25'],
-            'token' => ['required', 'digits:6'],
-        ]);
-
-        $identifier = strtolower(trim((string) ($validated['email'] ?? '')));
-        if ($identifier === '') {
-            $identifier = trim((string) ($validated['phone'] ?? $validated['mobile_number'] ?? ''));
-        }
-        if ($identifier === '') {
-            throw ValidationException::withMessages([
-                'email' => ['Email or phone is required.'],
-            ]);
-        }
-
-        $state = Cache::get($this->quickOtpKey($identifier));
-        if (! is_array($state)) {
-            throw ValidationException::withMessages([
-                'token' => ['OTP is invalid or expired.'],
-            ]);
-        }
-
-        $candidate = hash('sha256', trim((string) $validated['token']));
-        if (! hash_equals((string) ($state['token_hash'] ?? ''), $candidate)) {
-            throw ValidationException::withMessages([
-                'token' => ['The OTP code is incorrect.'],
-            ]);
-        }
-
-        Cache::forget($this->quickOtpKey($identifier));
-        $user = User::query()->find((int) ($state['user_id'] ?? 0));
-        if (! $user) {
-            throw ValidationException::withMessages([
-                'token' => ['Account not found for this OTP challenge.'],
-            ]);
-        }
-
-        return response()->json($this->createAuthPayload($user));
-    }
-
     public function checkToken(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -435,12 +379,14 @@ class AuthLegacyController extends Controller
      */
     private function createAuthPayload(User $user): array
     {
-        $accessToken = $user->createToken('mobile')->plainTextToken;
+        $newToken = $user->createToken('mobile');
+        $accessToken = $newToken->plainTextToken;
         $refreshToken = Str::random(80);
         Cache::put(
             $this->refreshTokenKey($refreshToken),
             [
                 'user_id' => $user->id,
+                'access_token_id' => $newToken->accessToken->getKey(),
                 'issued_at' => now()->timestamp,
             ],
             now()->addSeconds(self::REFRESH_TOKEN_SECONDS),
@@ -494,31 +440,5 @@ class AuthLegacyController extends Controller
     private function refreshTokenKey(string $token): string
     {
         return 'auth:refresh:'.trim($token);
-    }
-
-    private function quickOtpKey(string $identifier): string
-    {
-        return 'auth:quick-otp:'.hash('sha256', strtolower(trim($identifier)));
-    }
-
-    private function resolveUserByIdentifier(string $identifier): ?User
-    {
-        $value = trim($identifier);
-        if ($value === '') {
-            return null;
-        }
-
-        $email = strtolower($value);
-        $plainPhone = ltrim($value, '+');
-        $username = strtolower(ltrim($value, '@'));
-
-        return User::query()
-            ->where(function ($builder) use ($email, $plainPhone, $value, $username): void {
-                $builder->where('email', $email)
-                    ->orWhere('phone', $value)
-                    ->orWhereRaw("REPLACE(phone, '+', '') = ?", [$plainPhone])
-                    ->orWhereRaw('LOWER(username) = ?', [$username]);
-            })
-            ->first();
     }
 }

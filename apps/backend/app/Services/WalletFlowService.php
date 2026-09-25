@@ -47,10 +47,12 @@ class WalletFlowService
 
     /**
      * @return array{
+     *   wallet:array<string, mixed>,
      *   active_currency:string,
      *   total_balance:float,
      *   wallets:list<array<string, mixed>>,
-     *   supported_currencies:list<array<string, mixed>>
+     *   supported_currencies:list<array<string, mixed>>,
+     *   fx:array<string, mixed>
      * }
      */
     public function summarizeWallets(User $user, ?string $displayCurrency = null): array

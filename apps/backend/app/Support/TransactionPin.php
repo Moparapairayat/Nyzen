@@ -56,6 +56,12 @@ final class TransactionPin
         RateLimiter::clear($key);
     }
 
+    /** A PIN that has just been reset through email starts with a clean slate. */
+    public static function clearLock(User $user): void
+    {
+        RateLimiter::clear(self::key($user));
+    }
+
     private static function key(User $user): string
     {
         return 'transaction-pin:'.$user->getKey();

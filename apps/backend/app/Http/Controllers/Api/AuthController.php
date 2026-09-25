@@ -15,6 +15,8 @@ use App\Models\Wallet;
 use App\Services\ResendMailService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\Sessions;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -698,11 +700,15 @@ class AuthController extends Controller
             ]);
         }
 
+        // Taken once: a second request with the same token finds nothing.
+        Cache::forget($tokenKey);
+
         $user->update([
             'password' => $validated['password'],
         ]);
 
-        Cache::forget($tokenKey);
+        // A reset usually means someone else may have the password: end every session.
+        Sessions::revokeAll($user);
 
         try {
             $this->mailService->sendSecurityNotice(
@@ -830,11 +836,13 @@ class AuthController extends Controller
             ]);
         }
 
+        Cache::forget($tokenKey);
+
         $user->update([
             'transaction_pin' => $validated['pin'],
         ]);
 
-        Cache::forget($tokenKey);
+        TransactionPin::clearLock($user);
 
         try {
             $this->mailService->sendSecurityNotice(
@@ -879,8 +887,8 @@ class AuthController extends Controller
     private function serializeAuthUser(User $user): array
     {
         $walletSummary = $this->walletFlow->summarizeWallets($user);
-        $activeCurrency = (string) ($walletSummary['active_currency'] ?? 'USD');
-        $wallet = is_array($walletSummary['wallet'] ?? null) ? $walletSummary['wallet'] : [];
+        $activeCurrency = $walletSummary['active_currency'];
+        $wallet = $walletSummary['wallet'];
         $latestKycStatus = $this->resolveEffectiveKycStatus((int) $user->id);
         $kv = $this->resolveKycFlag(is_string($latestKycStatus) ? $latestKycStatus : null);
         $sv = trim((string) $user->phone) !== '' ? 1 : 0;
@@ -933,6 +941,11 @@ class AuthController extends Controller
             $token->delete();
         }
 
+        $refreshToken = trim((string) $request->input('refresh_token', ''));
+        if ($refreshToken !== '') {
+            Cache::forget('auth:refresh:'.$refreshToken);
+        }
+
         return response()->json([
             'message' => 'Logged out successfully',
         ]);
@@ -945,7 +958,13 @@ class AuthController extends Controller
         ?string $existingId = null,
         ?array $draft = null,
     ): array {
-        $id = (is_string($existingId) && trim($existingId) !== '') ? trim($existingId) : (string) Str::uuid();
+        $id = (string) Str::uuid();
+        if (is_string($existingId) && trim($existingId) !== '') {
+            $previous = Cache::get($this->otpCacheKey($scope, trim($existingId)));
+            if (is_array($previous) && strtolower((string) ($previous['email'] ?? '')) === strtolower($email)) {
+                $id = trim($existingId);
+            }
+        }
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $expiresAt = now()->addSeconds(self::OTP_EXPIRY_SECONDS)->timestamp;
 

@@ -169,18 +169,6 @@ function post(path: string, payload: Record<string, any>, config?: RequestConfig
   }
   if (path === UI_ROUTES.v2Auth.passwordResetConfirm || path === UI_ROUTES.v2Auth.pinResetConfirm)
     return ok({ ok: true });
-  if (path === UI_ROUTES.v2Auth.authentication)
-    return ok({
-      sent_to: String(payload.phone ?? payload.email ?? payload.mobile_number ?? 'demo@nyzen.app'),
-      channel: payload.channel ?? 'email',
-    });
-  if (path === UI_ROUTES.v2Auth.verifyOtp)
-    return ok({
-      access_token: state.token,
-      refresh_token: state.refreshToken,
-      token_type: 'Bearer',
-      user: clone(state.user),
-    });
   if (path === UI_ROUTES.v2Auth.checkToken)
     return ok({ token: String(payload.token ?? state.token), user: clone(state.user) });
   if (path === UI_ROUTES.v2Auth.securityChangePassword || path === UI_ROUTES.v2Auth.securityChangePin)

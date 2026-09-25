@@ -291,22 +291,6 @@ export type SetBiometricPayload = {
   enabled: boolean;
 };
 
-type OtpStartPayload = {
-  phone?: string;
-  email?: string;
-  country?: number | string;
-  mobile_number?: string;
-  channel?: 'sms' | 'email' | 'whatsapp';
-};
-type OtpStartData = { sent_to: string; channel: 'sms' | 'email' | 'whatsapp' };
-type OtpVerifyPayload = {
-  phone?: string;
-  email?: string;
-  mobile_number?: string;
-  token: string;
-  type?: 'sms' | 'email' | 'whatsapp';
-};
-type OtpVerifyData = { access_token?: string; token_type?: string; user?: Record<string, any> };
 
 type BackendAuthResponse = {
   token?: string;
@@ -999,12 +983,6 @@ export const authService = {
       );
     }
     return post<{ ok: true }>(UI_ROUTES.v2Auth.pinResetConfirm, payload, apiV2);
-  },
-  async startOtp(payload: OtpStartPayload) {
-    return post<OtpStartData>(UI_ROUTES.v2Auth.authentication, payload, apiV2);
-  },
-  async verifyOtp(payload: OtpVerifyPayload) {
-    return post<OtpVerifyData>(UI_ROUTES.v2Auth.verifyOtp, payload, apiV2);
   },
   async checkTokenV2(token: string) {
     return post<{ token: string; user?: Record<string, any> }>(UI_ROUTES.v2Auth.checkToken, { token }, apiV2);

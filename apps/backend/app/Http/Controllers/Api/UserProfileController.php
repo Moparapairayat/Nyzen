@@ -14,6 +14,7 @@ use App\Models\UserPrivacyPreference;
 use App\Services\StatementService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\Sessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -209,6 +210,7 @@ class UserProfileController extends Controller
         $user->update([
             'password' => (string) $validated['new_password'],
         ]);
+        Sessions::revokeAll($user, Sessions::currentTokenId($user));
 
         return response()->json([
             'message' => 'Password changed successfully.',

@@ -38,8 +38,6 @@
     securityChangePin: '/auth/security/change-pin',
     securityBiometric: '/auth/security/biometric',
     securityTwoFactor: '/auth/security/two-factor',
-    authentication: '/auth/authentication',
-    verifyOtp: '/auth/verify-otp',
     checkToken: '/auth/check-token',
   },
   user: {
