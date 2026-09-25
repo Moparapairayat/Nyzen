@@ -1058,11 +1058,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: radius.max,
       backgroundColor: 'rgba(96,165,250,0.35)',
     },
-    frozenText: {
-      fontSize: 10,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
     addCardTile: {
       width: 112,
       alignItems: 'center',

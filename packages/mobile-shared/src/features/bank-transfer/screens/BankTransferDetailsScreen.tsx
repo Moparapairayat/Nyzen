@@ -483,12 +483,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       fontFamily: fonts.regular,
       color: colors.muted,
     },
-    chips: {
-      marginTop: spacing.s + 4,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s,
-    },
     segment: {
       marginTop: spacing.m,
       marginBottom: spacing.m,

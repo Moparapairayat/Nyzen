@@ -926,18 +926,4 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       gap: 6,
     },
-    note: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.s,
-      paddingHorizontal: spacing.xs,
-    },
-    noteText: {
-      flex: 1,
-      fontSize: 12,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
   });

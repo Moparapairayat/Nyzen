@@ -232,11 +232,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 10,
   },
-  wordmark: {
-    fontFamily: WORDMARK_FONT,
-    color: CARD_INK,
-    ...legible,
-  },
   kind: {
     marginTop: 2,
     fontFamily: WORDMARK_FONT,

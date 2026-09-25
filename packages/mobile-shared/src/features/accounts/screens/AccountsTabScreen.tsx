@@ -383,89 +383,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontFamily: fonts.regular,
       color: colors.body,
     },
-    accountCard: {
-      borderRadius: radius.xl + 4,
-      padding: spacing.l - 4,
-    },
-    accountTop: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    currencyTag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: spacing.s + 2,
-      paddingVertical: 5,
-      borderRadius: radius.max,
-      backgroundColor: 'rgba(255,255,255,0.14)',
-    },
-    currencyTagFlag: {
-      fontSize: 15,
-    },
-    currencyTagText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
-    mainPill: {
-      paddingHorizontal: spacing.s + 2,
-      paddingVertical: 4,
-      borderRadius: radius.max,
-      backgroundColor: 'rgba(232,182,90,0.22)',
-    },
-    mainPillText: {
-      fontSize: 11,
-      fontFamily: fonts.bold,
-      color: colors.accent,
-    },
-    accountLabel: {
-      marginTop: spacing.l,
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.72)',
-    },
-    accountBalanceRow: {
-      marginTop: 2,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.m,
-    },
-    accountBalance: {
-      flex: 1,
-      fontSize: 34,
-      fontFamily: fonts.bold,
-      color: colors.white,
-      letterSpacing: -0.5,
-    },
-    balanceSkeleton: {
-      width: '55%',
-      height: 36,
-      borderRadius: radius.m,
-      backgroundColor: 'rgba(255,255,255,0.18)',
-    },
-    accountFooter: {
-      marginTop: spacing.l,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-    },
-    footerRight: {
-      alignItems: 'flex-end',
-    },
-    footerLabel: {
-      fontSize: 11,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.65)',
-    },
-    footerValue: {
-      marginTop: 2,
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.white,
-      letterSpacing: 0.3,
-    },
     actionsRow: {
       marginTop: spacing.m,
       flexDirection: 'row',
@@ -501,12 +418,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontFamily: fonts.bold,
       color: colors.text,
     },
-    sectionHint: {
-      marginTop: 4,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
     listCard: {
       marginTop: spacing.s + 4,
       borderRadius: radius.xl,
@@ -519,41 +430,9 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderTopWidth: 1,
       borderTopColor: colors.borderLight,
     },
-    currencyRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 4,
-      paddingVertical: spacing.m - 4,
-    },
-    flagCircle: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
-    flagText: {
-      fontSize: 22,
-    },
     currencyText: {
       flex: 1,
       gap: 2,
-    },
-    currencyName: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    currencyRate: {
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    currencyAmount: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
     },
     detailFlags: {
       marginTop: spacing.s + 2,
@@ -630,19 +509,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     soonText: {
       flex: 1,
-    },
-    soonPill: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: spacing.s,
-      paddingVertical: 2,
-      borderRadius: radius.max,
-      backgroundColor: colors.accentSoft,
-      marginBottom: 6,
-    },
-    soonPillText: {
-      fontSize: 11,
-      fontFamily: fonts.bold,
-      color: isDark ? colors.accent : '#8A5A00',
     },
     soonTitle: {
       fontSize: 15,

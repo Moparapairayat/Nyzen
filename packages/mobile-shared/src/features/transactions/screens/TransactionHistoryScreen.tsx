@@ -881,9 +881,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
-    headerSpacer: {
-      width: 44,
-    },
     headerSide: {
       width: 96,
       flexDirection: 'row',
