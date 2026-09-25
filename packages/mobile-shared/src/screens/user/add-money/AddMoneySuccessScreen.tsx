@@ -8,6 +8,7 @@ import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
 import { ReceiptActions, buildSuccessDetails, fonts, radius, spacing } from '../../../components/ui';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
+import { refreshMoneyData } from '../../../services/ui/queryClient';
 import { MethodMark, currencyFlag, normalizeTopUpCurrency } from './addMoneyMethods';
 
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
@@ -53,7 +54,7 @@ export function AddMoneySuccessScreen() {
 
   // Balances changed, so every screen that shows one should reload it.
   useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: ['wallet-summary'] });
+    refreshMoneyData(queryClient);
   }, [queryClient]);
 
   const goHome = () => navigation.navigate('DashboardScreen');

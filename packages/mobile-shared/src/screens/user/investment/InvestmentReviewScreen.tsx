@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,7 @@ import { Button, Card, ListItem, TopBar, fonts, spacing } from '../../../compone
 import { useTheme } from '../../../hooks/useTheme';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useAuth } from '../../../auth/AuthProvider';
 import { launchTransactionProcessing } from '../system/transactionProcessing';
@@ -26,6 +27,7 @@ export function InvestmentReviewScreen() {
   const [principalInput, setPrincipalInput] = useState(String(Math.max(0, product.minAmountBdt || 0)));
   const [note, setNote] = useState('');
   const [pin, setPin] = useState('');
+  const idempotencyKeyRef = useRef(newIdempotencyKey('investment'));
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const principalBdt = Number(String(principalInput).replace(/[^0-9.]/g, ''));
@@ -82,7 +84,7 @@ export function InvestmentReviewScreen() {
           currency: activeCurrency,
           note: note.trim() || undefined,
           pin: pin.trim(),
-        });
+        }, idempotencyKeyRef.current);
 
         const newBalance = Number(response?.wallet?.new_balance ?? NaN);
         if (!Number.isNaN(newBalance) && session?.user) {

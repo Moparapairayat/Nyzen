@@ -29,8 +29,12 @@ import { SetupBiometricScreen } from '../screens/shared/auth/SetupBiometricScree
 import { OnboardScreen } from '../screens/shared/onboard/OnboardScreen';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthTheme } from '../hooks/useTheme';
+import { screenErrorLayout } from '../components/ui/ErrorBoundary';
 
 const Stack = createNativeStackNavigator();
+
+// A screen that throws while rendering shows a way out instead of blanking the app.
+const screenLayout = screenErrorLayout('OnboardScreen');
 
 // Auth flow mirrors Flutter logic and keeps screens centralized.
 export function AuthStack() {
@@ -44,6 +48,7 @@ export function AuthStack() {
     <Stack.Navigator
       key={initialRoute}
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#021A17' } }}
+      screenLayout={screenLayout}
       initialRouteName={initialRoute}
     >
       <Stack.Screen name="OnboardScreen" component={OnboardScreen} />

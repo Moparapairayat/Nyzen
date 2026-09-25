@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -8,6 +8,8 @@ import { useTheme } from '../../../hooks/useTheme';
 import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
+import { refreshMoneyData } from '../../../services/ui/queryClient';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { ApplyFlowHeader } from './components/ApplyFlowHeader';
 import { VirtualCardView } from './components/VirtualCardView';
 import {
@@ -18,7 +20,6 @@ import {
   networkFromApi,
 } from './components/cardTheme';
 import { useQueryClient } from '@tanstack/react-query';
-import { refreshCardData } from './cardData';
 
 type RouteParams = {
   cardType?: 'virtual' | 'physical';
@@ -47,6 +48,7 @@ export function VirtualCardReviewScreen() {
 
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const idempotencyKeyRef = useRef(newIdempotencyKey('card-create'));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const cardName = String(params.cardName ?? 'NyZen Card').trim() || 'NyZen Card';
@@ -76,9 +78,9 @@ export function VirtualCardReviewScreen() {
         prefund_amount: prefundAmount,
         theme,
         network,
-      });
+      }, idempotencyKeyRef.current);
 
-      refreshCardData(queryClient);
+      refreshMoneyData(queryClient);
       const createdCard = response?.card ?? {};
       navigation.replace('VirtualCardSuccessScreen', {
         cardId: String(createdCard?.card_id ?? createdCard?.id ?? ''),

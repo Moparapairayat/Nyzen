@@ -2,6 +2,7 @@
 import { api, apiV2 } from './client';
 import { UI_ROUTES } from './routes';
 import { getAuthToken } from './sessionHolder';
+import { bindIdempotencyKey } from './idempotency';
 import { apiFetch } from '../demo/demoFetch';
 import { ensureSuccess } from './helpers';
 import type { ApiResponse, DashboardData, StatementPreferences, StatementResponse } from './types';
@@ -138,6 +139,8 @@ async function backendPost<T>(
     }
     headers.Authorization = `Bearer ${token}`;
   }
+
+  bindIdempotencyKey(headers, options?.body ?? {});
 
   const response = await apiFetch(endpoint, {
     method: 'POST',
@@ -716,10 +719,11 @@ export const userService = {
     });
   },
   /** Pays a payment link from your wallet. */
-  payPayLink(slug: string, body: { amount?: number; pin: string }) {
+  payPayLink(slug: string, body: { amount?: number; pin: string }, idempotencyKey?: string) {
     return backendPost<Record<string, any>>(`${UI_ROUTES.user.payLinks}/${encodeURIComponent(slug)}/pay`, {
       requiresAuth: true,
       body,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     });
   },
   /** Stops a payment link from taking any more payments. */
@@ -1606,10 +1610,11 @@ export const userService = {
       (payload) => (payload && typeof payload === 'object' ? payload : {}),
     );
   },
-  createVirtualCard(payload: Record<string, any>) {
+  createVirtualCard(payload: Record<string, any>, idempotencyKey?: string) {
     return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.store, {
       requiresAuth: true,
       body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     });
   },
   addVirtualCardFund(id: string | number, payload: Record<string, any>, idempotencyKey?: string) {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -16,9 +16,10 @@ import {
 import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { userService } from '../../../services/ui/user';
+import { refreshMoneyData } from '../../../services/ui/queryClient';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { useTheme } from '../../../hooks/useTheme';
 import { useQueryClient } from '@tanstack/react-query';
-import { refreshCardData } from './cardData';
 
 const TOP_UPS = [10, 25, 50, 100];
 
@@ -42,6 +43,7 @@ export function CardMoveMoneyScreen() {
   const [amountText, setAmountText] = useState(params.amount ? String(params.amount) : '');
   const [pinOpen, setPinOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const idempotencyKeyRef = useRef(newIdempotencyKey('card-move'));
   const [pinError, setPinError] = useState<string | null>(null);
 
   const available = funding ? walletBalance : cardBalance;
@@ -55,10 +57,10 @@ export function CardMoveMoneyScreen() {
     setPinError(null);
     try {
       const payload = { amount, pin };
-      if (funding) await userService.addVirtualCardFund(cardId, payload);
-      else await userService.withdrawVirtualCardFund(cardId, payload);
+      if (funding) await userService.addVirtualCardFund(cardId, payload, idempotencyKeyRef.current);
+      else await userService.withdrawVirtualCardFund(cardId, payload, idempotencyKeyRef.current);
 
-      refreshCardData(queryClient);
+      refreshMoneyData(queryClient);
       const moved = formatCurrencyAmount(amount, currency);
       setPinOpen(false);
       // The card's own screen reloads whenever it comes back into view.

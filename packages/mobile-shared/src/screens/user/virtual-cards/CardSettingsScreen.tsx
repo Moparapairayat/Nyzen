@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -33,6 +33,7 @@ import { formatCurrencyAmount } from '../../../services/currencyStore';
 import { haptics } from '../../../services/haptics';
 import { extractApiErrorMessage, extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { newIdempotencyKey } from '../../../services/ui/idempotency';
 import { refreshCardData, toCard } from './cardData';
 import { cardDesignLabel, cardDesigns, faceForTheme, mapThemeFromApi } from './components/cardTheme';
 
@@ -64,6 +65,7 @@ export function CardSettingsScreen() {
   const [banner, setBanner] = useState<Banner | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
+  const idempotencyKeyRef = useRef(newIdempotencyKey('card-limit'));
   const [pinError, setPinError] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [dailyDraft, setDailyDraft] = useState<number | null>(null);
@@ -207,7 +209,7 @@ export function CardSettingsScreen() {
     setBusy('limit');
     setPinError(null);
     try {
-      await userService.upgradeVirtualCardLimit(card.cardId, { pin });
+      await userService.upgradeVirtualCardLimit(card.cardId, { pin }, idempotencyKeyRef.current);
       haptics.success();
       setPinOpen(false);
       setUpgradeSent(true);

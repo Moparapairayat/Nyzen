@@ -5,8 +5,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
-import { View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import {
+  ErrorBoundary,
   applyLanguage,
   applyThemeMode,
   getLanguage,
@@ -17,6 +18,29 @@ import {
   useCurrency,
   useTheme,
 } from '@nyzen/mobile-shared';
+
+// Last line of defence: an error outside any screen (a provider, the navigator)
+// still shows a way back instead of a blank app. It uses no theme or fonts, as
+// those may be what failed.
+function AppCrashed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: '#021A17', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
+        Something went wrong
+      </Text>
+      <Text style={{ color: '#B7CCC8', fontSize: 14, lineHeight: 20, marginTop: 8, textAlign: 'center' }}>
+        NyZen hit a problem. Try again, or close and reopen the app.
+      </Text>
+      <Pressable
+        onPress={onRetry}
+        accessibilityRole="button"
+        style={{ marginTop: 24, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 999, backgroundColor: '#FFFFFF' }}
+      >
+        <Text style={{ color: '#021A17', fontSize: 15, fontWeight: '700' }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function App() {
   const GestureRoot = GestureHandlerRootView as unknown as React.ComponentType<any>;
@@ -64,16 +88,18 @@ export default function App() {
   const { AuthProvider, RootNavigator, UserStack, queryClient } = shared;
 
   return (
-    <GestureRoot style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <AuthProvider>
-            <RootNavigator AppStack={UserStack} />
-            <StatusBar style={isDark ? 'light' : 'dark'} />
-          </AuthProvider>
-        </QueryClientProvider>
-      </SafeAreaProvider>
-    </GestureRoot>
+    <ErrorBoundary fallback={(reset) => <AppCrashed onRetry={reset} />}>
+      <GestureRoot style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <RootNavigator AppStack={UserStack} />
+              <StatusBar style={isDark ? 'light' : 'dark'} />
+            </AuthProvider>
+          </QueryClientProvider>
+        </SafeAreaProvider>
+      </GestureRoot>
+    </ErrorBoundary>
   );
 }
 
