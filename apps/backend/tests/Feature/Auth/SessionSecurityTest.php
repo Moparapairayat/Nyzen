@@ -107,3 +107,14 @@ test('changing the PIN shares the payment PIN lock', function () {
         ->assertStatus(422)
         ->assertJsonPath('errors.current_pin.0', fn ($message) => str_starts_with($message, 'Too many wrong PINs'));
 });
+
+test('a reserved username cannot be taken by changing the profile', function () {
+    App\Models\UsernameReservation::query()->create(['username' => 'support', 'reason' => 'staff', 'is_active' => true]);
+    $user = User::factory()->create(['username' => 'someone']);
+
+    $this->actingAs($user, 'sanctum')
+        ->postJson('/api/v1/profile-setting', ['username' => 'support'])
+        ->assertStatus(422);
+
+    expect($user->fresh()->username)->toBe('someone');
+});

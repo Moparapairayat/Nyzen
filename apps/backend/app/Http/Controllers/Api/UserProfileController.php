@@ -8,6 +8,8 @@ use App\Models\KycSubmission;
 use App\Models\User;
 use App\Models\UserAppPreference;
 use App\Models\UserDeviceToken;
+use App\Models\UsernamePolicy;
+use App\Models\UsernameReservation;
 use App\Models\UserNotification;
 use App\Models\UserNotificationSetting;
 use App\Models\UserPrivacyPreference;
@@ -65,10 +67,21 @@ class UserProfileController extends Controller
         if (array_key_exists('username', $validated)) {
             $username = strtolower(trim((string) $validated['username']));
             if ($username !== '') {
+                // The same rules as signing up: the policy's length, and no reserved names.
+                $policy = UsernamePolicy::current();
+                if (strlen($username) < (int) $policy->min_length || strlen($username) > (int) $policy->max_length) {
+                    throw ValidationException::withMessages([
+                        'username' => ["Usernames are {$policy->min_length} to {$policy->max_length} characters."],
+                    ]);
+                }
                 $exists = User::query()
                     ->whereRaw('LOWER(username) = ?', [$username])
                     ->where('id', '!=', $user->id)
-                    ->exists();
+                    ->exists()
+                    || UsernameReservation::query()
+                        ->where('is_active', true)
+                        ->whereRaw('LOWER(username) = ?', [$username])
+                        ->exists();
                 if ($exists) {
                     throw ValidationException::withMessages([
                         'username' => ['This username is already in use.'],
