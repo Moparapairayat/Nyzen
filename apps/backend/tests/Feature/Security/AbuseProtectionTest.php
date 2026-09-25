@@ -90,3 +90,25 @@ test('send money needs the PIN; a "fingerprint said yes" flag is not enough', fu
 
     expect($wallets->displayBalance($wallets->walletFor($recipient, 'USD'), 'USD'))->toBe(0.0);
 });
+
+test('nobody can credit their own wallet without paying', function () {
+    $user = User::factory()->create(['transaction_pin' => '482915']);
+    $wallets = app(WalletFlowService::class);
+
+    $this->actingAs($user, 'sanctum')->postJson('/api/v1/transactions', [
+        'type' => 'deposit', 'direction' => 'credit', 'amount' => 1000000, 'apply_to_wallet' => true,
+    ])->assertStatus(405);
+    $this->actingAs($user, 'sanctum')->postJson('/api/v1/wallet/top-up', ['amount' => 1000000])->assertNotFound();
+
+    expect($wallets->displayBalance($wallets->walletFor($user, 'USD'), 'USD'))->toBe(0.0);
+});
+
+test('test money exists only on a developer machine', function () {
+    $user = User::factory()->create();
+
+    app()->detectEnvironment(fn () => 'production');
+    $this->actingAs($user, 'sanctum')->postJson('/api/v1/wallet/dev/fund', ['amount' => 500])->assertNotFound();
+
+    app()->detectEnvironment(fn () => 'testing');
+    $this->actingAs($user, 'sanctum')->postJson('/api/v1/wallet/dev/fund', ['amount' => 500, 'currency' => 'USD'])->assertOk();
+});

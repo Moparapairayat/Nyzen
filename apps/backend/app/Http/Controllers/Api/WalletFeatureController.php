@@ -688,6 +688,9 @@ class WalletFeatureController extends Controller
 
     public function devFund(Request $request): JsonResponse
     {
+        // Free money for trying the app locally; on any real server the route does not exist.
+        abort_unless(app()->environment(['local', 'testing']), 404);
+
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'note' => ['nullable', 'string', 'max:200'],
