@@ -1,0 +1,23 @@
+<?php
+
+use App\Http\Controllers\Api\AppConfigController;
+use App\Http\Controllers\Api\CountryController;
+use App\Http\Controllers\Api\WaitlistController;
+use Illuminate\Support\Facades\Route;
+
+// Open to anyone: the launch waitlist, app settings and the country list.
+
+// The landing page's launch waitlist; public, and throttled against spam.
+Route::post('/waitlist', [WaitlistController::class, 'join'])->middleware('throttle:10,1');
+Route::get('/waitlist/stats', [WaitlistController::class, 'stats'])->middleware('throttle:60,1');
+Route::get('/waitlist/{code}', [WaitlistController::class, 'show'])
+    ->where('code', '[A-Za-z0-9]{4,16}')
+    ->middleware('throttle:30,1');
+Route::get('/general-setting', [AppConfigController::class, 'generalSetting']);
+Route::get('/policies', [AppConfigController::class, 'policies']);
+Route::get('/faq', [AppConfigController::class, 'faq']);
+Route::get('/module-setting', [AppConfigController::class, 'moduleSetting']);
+Route::get('/language/{key}', [AppConfigController::class, 'language']);
+Route::get('/limit-charge', [AppConfigController::class, 'limitCharge']);
+Route::get('/countries', [CountryController::class, 'index']);
+Route::get('/get-countries', [CountryController::class, 'index']);
