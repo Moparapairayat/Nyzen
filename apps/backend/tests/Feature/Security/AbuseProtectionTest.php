@@ -112,3 +112,33 @@ test('test money exists only on a developer machine', function () {
     app()->detectEnvironment(fn () => 'testing');
     $this->actingAs($user, 'sanctum')->postJson('/api/v1/wallet/dev/fund', ['amount' => 500, 'currency' => 'USD'])->assertOk();
 });
+
+test('if the recipient cannot be credited, the sender is not charged', function () {
+    $sender = User::factory()->create(['transaction_pin' => '482915']);
+    User::factory()->create(['username' => 'payee']);
+    $wallets = app(WalletFlowService::class);
+    $wallets->record($sender, $wallets->walletFor($sender, 'USD'), 'add_money', 'credit', 100, 0, 100);
+
+    // The credit to the recipient fails after the sender's debit has been written.
+    $failing = new class(app(App\Services\WalletCurrencyService::class), app(App\Services\UserNotificationService::class), app(App\Services\TransactionDomainSyncService::class), app(App\Services\Ledger\LedgerService::class)) extends WalletFlowService
+    {
+        public function record(...$args): App\Models\Transaction
+        {
+            if ($args[2] === 'transfer_receive') {
+                throw new RuntimeException('Credit failed.');
+            }
+
+            return parent::record(...$args);
+        }
+    };
+    $this->instance(WalletFlowService::class, $failing);
+
+    $this->actingAs($sender, 'sanctum')
+        ->postJson('/api/v1/wallet/transfer', [
+            'recipient' => '@payee', 'amount' => 30, 'currency' => 'USD', 'pin' => '482915', 'safety_confirmed' => true,
+        ])
+        ->assertServerError();
+
+    expect($wallets->displayBalance($wallets->walletFor($sender, 'USD'), 'USD'))->toBe(100.0)
+        ->and(App\Models\Transaction::query()->where('type', 'transfer')->count())->toBe(0);
+});

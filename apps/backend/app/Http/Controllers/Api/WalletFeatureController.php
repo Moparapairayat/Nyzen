@@ -15,6 +15,7 @@ use App\Support\PublicAsset;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class WalletFeatureController extends Controller
@@ -577,63 +578,68 @@ class WalletFeatureController extends Controller
             'fx_rate_to_receiver' => $fxRateToRecipient,
         ];
 
-        $senderTx = $this->walletFlow->record(
-            $user,
-            $wallet,
-            'transfer',
-            'debit',
-            $amount,
-            0,
-            -$amount,
-            $validated['note'] ?? 'Wallet transfer',
-            [
-                'note' => $validated['note'] ?? null,
-                'counterparty' => [
-                    'id' => $recipient->id,
-                    'name' => $recipient->name,
-                    'username' => $recipient->username,
-                    'mobile' => $recipient->phone,
-                    'type' => 'USER',
-                    'is_verified' => $recipientIsVerified,
-                    'verification_state' => $recipientIsVerified ? 'verified' : 'basic',
+        // Both sides or neither: a failed credit must not leave the sender charged.
+        $senderTx = DB::transaction(function () use ($user, $wallet, $amount, $validated, $recipient, $recipientIsVerified, $riskMeta, $authMethod, $senderBalanceBefore, $senderBalanceAfter, $transferCurrency, $settledAt, $recipientWallet, $recipientReceivesAmount, $recipientBalanceBefore, $recipientBalanceAfter, $recipientCurrency) {
+            $senderTx = $this->walletFlow->record(
+                $user,
+                $wallet,
+                'transfer',
+                'debit',
+                $amount,
+                0,
+                -$amount,
+                $validated['note'] ?? 'Wallet transfer',
+                [
+                    'note' => $validated['note'] ?? null,
+                    'counterparty' => [
+                        'id' => $recipient->id,
+                        'name' => $recipient->name,
+                        'username' => $recipient->username,
+                        'mobile' => $recipient->phone,
+                        'type' => 'USER',
+                        'is_verified' => $recipientIsVerified,
+                        'verification_state' => $recipientIsVerified ? 'verified' : 'basic',
+                    ],
+                    'risk' => $riskMeta,
+                    'auth_method' => $authMethod,
+                    'recipient_verification_state' => $recipientIsVerified ? 'verified' : 'basic',
+                    'wallet_balance_before' => $senderBalanceBefore,
+                    'wallet_balance_after' => $senderBalanceAfter,
+                    'wallet_balance_currency' => strtoupper($transferCurrency),
+                    'processing_at' => $settledAt,
+                    'settled_at' => $settledAt,
                 ],
-                'risk' => $riskMeta,
-                'auth_method' => $authMethod,
-                'recipient_verification_state' => $recipientIsVerified ? 'verified' : 'basic',
-                'wallet_balance_before' => $senderBalanceBefore,
-                'wallet_balance_after' => $senderBalanceAfter,
-                'wallet_balance_currency' => strtoupper($transferCurrency),
-                'processing_at' => $settledAt,
-                'settled_at' => $settledAt,
-            ],
-        );
+            );
 
-        $this->walletFlow->record(
-            $recipient,
-            $recipientWallet,
-            'transfer_receive',
-            'credit',
-            $recipientReceivesAmount,
-            0,
-            $recipientReceivesAmount,
-            'Received money',
-            [
-                'counterparty' => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'username' => $user->username,
-                    'mobile' => $user->phone,
-                    'type' => 'USER',
+            $this->walletFlow->record(
+                $recipient,
+                $recipientWallet,
+                'transfer_receive',
+                'credit',
+                $recipientReceivesAmount,
+                0,
+                $recipientReceivesAmount,
+                'Received money',
+                [
+                    'counterparty' => [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'username' => $user->username,
+                        'mobile' => $user->phone,
+                        'type' => 'USER',
+                    ],
+                    'risk' => $riskMeta,
+                    'auth_method' => $authMethod,
+                    'wallet_balance_before' => $recipientBalanceBefore,
+                    'wallet_balance_after' => $recipientBalanceAfter,
+                    'wallet_balance_currency' => strtoupper($recipientCurrency),
+                    'processing_at' => $settledAt,
+                    'settled_at' => $settledAt,
                 ],
-                'risk' => $riskMeta,
-                'auth_method' => $authMethod,
-                'wallet_balance_before' => $recipientBalanceBefore,
-                'wallet_balance_after' => $recipientBalanceAfter,
-                'wallet_balance_currency' => strtoupper($recipientCurrency),
-                'processing_at' => $settledAt,
-                'settled_at' => $settledAt,
-            ],
-        );
+            );
+
+            return $senderTx;
+        });
 
         $freshWallet = $wallet->fresh();
         $newBalance = (float) ($freshWallet?->balance ?? 0);

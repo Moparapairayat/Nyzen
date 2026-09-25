@@ -178,17 +178,14 @@ class WalletFlowService
             $status
         ): Transaction {
             $ledgerWallet = $this->openedLedgerWallet($user, $currency);
-            // Until each flow posts its own counter-accounts (fees, provider
-            // float, the other user), the other side of a wallet movement is
-            // the per-currency clearing account.
-            $clearing = $this->ledger->system(LedgerService::PURPOSE_CLEARING, $currency);
+            $counter = $this->ledger->system(self::counterPurposeFor($type), $currency);
 
             try {
                 $entry = $this->ledger->post(
                     'wallet_'.$type,
                     $direction === 'debit'
-                        ? [Leg::debit($ledgerWallet, $moved), Leg::credit($clearing, $moved)]
-                        : [Leg::debit($clearing, $moved), Leg::credit($ledgerWallet, $moved)],
+                        ? $this->debitLegs($ledgerWallet, $counter, $moved, $this->moneyFromLegacyFloat(max($fee, 0), $currency))
+                        : [Leg::debit($counter, $moved), Leg::credit($ledgerWallet, $moved)],
                     $user,
                     null,
                     $description,
@@ -402,6 +399,41 @@ class WalletFlowService
      * Callers still pass float amounts; this is the one place they become
      * exact. Removed once every flow builds Money itself (plan 2.6/2.8).
      */
+    /**
+     * The account on the other side of a wallet movement, by what the movement is. Anything not
+     * listed lands in clearing, which reconciliation expects to be empty.
+     */
+    public static function counterPurposeFor(string $type): string
+    {
+        return match ($type) {
+            'add_money', 'deposit' => LedgerService::PURPOSE_PROVIDER_FLOAT,
+            'transfer', 'transfer_receive', 'request_money_paid', 'request_money_received' => LedgerService::PURPOSE_P2P_TRANSIT,
+            'bill_pay', 'airtime', 'airtime_refund', 'mfs', 'mfs_refund', 'education_fee', 'make_payment', 'bank_transfer' => LedgerService::PURPOSE_PROVIDER_PAYABLE,
+            'virtual_card_fund', 'virtual_card_withdraw' => LedgerService::PURPOSE_CARD_FLOAT,
+            'virtual_card_issue', 'bank_account_setup_fee', 'bank_account_monthly_fee' => LedgerService::PURPOSE_FEES,
+            'rewards_cashback' => LedgerService::PURPOSE_REWARDS_EXPENSE,
+            default => LedgerService::PURPOSE_CLEARING,
+        };
+    }
+
+    /**
+     * Money leaving a wallet: the fee to NyZen's fee account, the rest to the counter-account.
+     *
+     * @return list<Leg>
+     */
+    private function debitLegs(LedgerAccount $wallet, LedgerAccount $counter, Money $moved, Money $fee): array
+    {
+        $fee = $fee->compare($moved) > 0 ? $moved : $fee;
+        $principal = $moved->minus($fee);
+        $fees = $this->ledger->system(LedgerService::PURPOSE_FEES, $moved->currency());
+
+        return array_values(array_filter([
+            Leg::debit($wallet, $moved),
+            $principal->isPositive() ? Leg::credit($counter, $principal) : null,
+            $fee->isPositive() ? Leg::credit($fees, $fee) : null,
+        ]));
+    }
+
     private function moneyFromLegacyFloat(float $amount, string $currency): Money
     {
         return Money::of(number_format($amount, IsoCurrencies::exponent($currency), '.', ''), $currency);

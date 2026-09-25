@@ -4,16 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
-use App\Services\WalletFlowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class TransactionController extends Controller
 {
-    public function __construct(
-        private readonly WalletFlowService $walletFlow,
-    ) {}
-
     public function index(Request $request): JsonResponse
     {
         $items = Transaction::query()

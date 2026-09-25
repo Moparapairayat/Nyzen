@@ -39,6 +39,18 @@ class LedgerService
 
     public const PURPOSE_SUSPENSE = 'suspense';
 
+    /** What NyZen owes a provider for bills, top-ups, wallet and bank payouts it has taken payment for. */
+    public const PURPOSE_PROVIDER_PAYABLE = 'provider_payable';
+
+    /** Money moved onto cards, held with the card issuer. */
+    public const PURPOSE_CARD_FLOAT = 'card_float';
+
+    /** Money between two NyZen users; both sides post together, so it always returns to zero. */
+    public const PURPOSE_P2P_TRANSIT = 'p2p_transit';
+
+    /** Cashback and rewards NyZen pays out of its own pocket. */
+    public const PURPOSE_REWARDS_EXPENSE = 'rewards_expense';
+
     /** Other side of wallet movements whose flow has not yet been given its own accounts. */
     public const PURPOSE_CLEARING = 'clearing';
 
@@ -75,6 +87,9 @@ class LedgerService
                 self::PURPOSE_PROVIDER_FLOAT,
                 self::PURPOSE_SUSPENSE,
                 self::PURPOSE_CLEARING,
+                self::PURPOSE_CARD_FLOAT,
+                self::PURPOSE_P2P_TRANSIT,
+                self::PURPOSE_REWARDS_EXPENSE,
             ], true)
                 ? Posting::DEBIT
                 : Posting::CREDIT,

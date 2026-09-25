@@ -68,19 +68,53 @@ test('every transaction points at its journal entry', function () {
         ->and((string) $transaction->net_amount)->toBe('12.50');
 });
 
-test('money sent between users is conserved', function () {
+test('money sent between users is conserved, and passes through transit', function () {
     $receiver = User::factory()->create();
     credit($this->wallets, $this->user, 50, 'USD');
 
     debit($this->wallets, $this->user, 20, 'USD');
-    credit($this->wallets, $receiver, 20, 'USD');
+    $this->wallets->record($receiver, $this->wallets->walletFor($receiver, 'USD'), 'transfer_receive', 'credit', 20, 0, 20);
 
-    $clearing = $this->ledger->system(LedgerService::PURPOSE_CLEARING, 'USD')->fresh();
-    // The top-up came in through clearing; the transfer passed through it and
-    // left it where the top-up had put it.
+    $system = fn (string $purpose) => $this->ledger->system($purpose, 'USD')->fresh()->balance()->toDecimal();
     expect($this->ledger->userWallet($this->user, 'USD')->fresh()->balance()->toDecimal())->toBe('30.00')
         ->and($this->ledger->userWallet($receiver, 'USD')->fresh()->balance()->toDecimal())->toBe('20.00')
-        ->and($clearing->balance()->toDecimal())->toBe('50.00');
+        // The top-up is money the gateway owes NyZen; the transfer left nothing behind.
+        ->and($system(LedgerService::PURPOSE_PROVIDER_FLOAT))->toBe('50.00')
+        ->and($system(LedgerService::PURPOSE_P2P_TRANSIT))->toBe('0.00')
+        ->and($system(LedgerService::PURPOSE_CLEARING))->toBe('0.00');
+});
+
+test('a fee goes to fee income and the rest to what is owed the provider', function () {
+    credit($this->wallets, $this->user, 100, 'USD');
+    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USD'), 'bill_pay', 'debit', 40, 1.5, -41.5);
+
+    $system = fn (string $purpose) => $this->ledger->system($purpose, 'USD')->fresh()->balance()->toDecimal();
+    expect($this->ledger->userWallet($this->user, 'USD')->fresh()->balance()->toDecimal())->toBe('58.50')
+        ->and($system(LedgerService::PURPOSE_PROVIDER_PAYABLE))->toBe('40.00')
+        ->and($system(LedgerService::PURPOSE_FEES))->toBe('1.50');
+});
+
+test('every kind of wallet movement the app makes has its own counter-account', function () {
+    $types = ['add_money', 'transfer', 'transfer_receive', 'request_money_paid', 'request_money_received', 'bill_pay',
+        'airtime', 'airtime_refund', 'mfs', 'mfs_refund', 'education_fee', 'make_payment', 'bank_transfer',
+        'virtual_card_fund', 'virtual_card_withdraw', 'virtual_card_issue', 'bank_account_setup_fee',
+        'bank_account_monthly_fee', 'rewards_cashback'];
+
+    foreach ($types as $type) {
+        expect(WalletFlowService::counterPurposeFor($type))->not->toBe(LedgerService::PURPOSE_CLEARING, $type);
+    }
+});
+
+test('debits and credits across the whole ledger always cancel out', function () {
+    credit($this->wallets, $this->user, 100, 'USD');
+    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USD'), 'bill_pay', 'debit', 40, 1.5, -41.5);
+    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USD'), 'virtual_card_fund', 'debit', 10, 0, -10);
+
+    $net = App\Models\Posting::query()
+        ->selectRaw("SUM(CASE WHEN direction = 'debit' THEN amount_minor ELSE -amount_minor END) as net")
+        ->value('net');
+
+    expect((int) $net)->toBe(0);
 });
 
 test('a balance from before the ledger is carried over exactly once', function () {

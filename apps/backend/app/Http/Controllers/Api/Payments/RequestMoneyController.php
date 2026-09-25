@@ -11,6 +11,7 @@ use App\Services\WalletFlowService;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -252,49 +253,54 @@ class RequestMoneyController extends Controller
         $amount = (float) $item->amount;
 
         $payerWallet = $this->walletFlow->walletFor($user, (string) $item->currency);
-        $debitTx = $this->walletFlow->record(
-            $user,
-            $payerWallet,
-            'request_money_paid',
-            'debit',
-            $amount,
-            0,
-            -$amount,
-            $validated['note'] ?? 'Request money payment',
-            [
-                'request_id' => $item->id,
-                'counterparty' => [
-                    'type' => 'USER',
-                    'name' => optional($item->requester)->name,
-                    'username' => optional($item->requester)->username,
-                    'mobile' => optional($item->requester)->phone,
-                ],
-            ],
-        );
-
-        $creditTx = null;
-        if ($item->requester) {
-            $requesterWallet = $this->walletFlow->walletFor($item->requester, (string) $item->currency);
-            $creditTx = $this->walletFlow->record(
-                $item->requester,
-                $requesterWallet,
-                'request_money_received',
-                'credit',
+        // Both sides or neither: a failed credit must not leave the payer charged.
+        [$debitTx, $creditTx] = DB::transaction(function () use ($user, $payerWallet, $amount, $validated, $item) {
+            $debitTx = $this->walletFlow->record(
+                $user,
+                $payerWallet,
+                'request_money_paid',
+                'debit',
                 $amount,
                 0,
-                $amount,
-                'Request money received',
+                -$amount,
+                $validated['note'] ?? 'Request money payment',
                 [
                     'request_id' => $item->id,
                     'counterparty' => [
                         'type' => 'USER',
-                        'name' => $user->name,
-                        'username' => $user->username,
-                        'mobile' => $user->phone,
+                        'name' => optional($item->requester)->name,
+                        'username' => optional($item->requester)->username,
+                        'mobile' => optional($item->requester)->phone,
                     ],
                 ],
             );
-        }
+
+            $creditTx = null;
+            if ($item->requester) {
+                $requesterWallet = $this->walletFlow->walletFor($item->requester, (string) $item->currency);
+                $creditTx = $this->walletFlow->record(
+                    $item->requester,
+                    $requesterWallet,
+                    'request_money_received',
+                    'credit',
+                    $amount,
+                    0,
+                    $amount,
+                    'Request money received',
+                    [
+                        'request_id' => $item->id,
+                        'counterparty' => [
+                            'type' => 'USER',
+                            'name' => $user->name,
+                            'username' => $user->username,
+                            'mobile' => $user->phone,
+                        ],
+                    ],
+                );
+            }
+
+            return [$debitTx, $creditTx];
+        });
 
         $meta = is_array($item->meta) ? $item->meta : [];
         $meta['response_action'] = 'approve';

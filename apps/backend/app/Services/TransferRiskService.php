@@ -72,14 +72,14 @@ class TransferRiskService
             ->where('user_id', $sender->id)
             ->where('type', 'transfer')
             ->where('direction', 'debit')
-            ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(meta, '$.counterparty.id')) = ?", [(string) $recipient->id])
+            ->where('meta->counterparty->id', $recipient->id)
             ->count();
 
         $recipientLastTransfer = Transaction::query()
             ->where('user_id', $sender->id)
             ->where('type', 'transfer')
             ->where('direction', 'debit')
-            ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(meta, '$.counterparty.id')) = ?", [(string) $recipient->id])
+            ->where('meta->counterparty->id', $recipient->id)
             ->latest('id')
             ->first(['created_at']);
 
