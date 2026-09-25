@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "workspaces": [
     "apps/user",
-    "apps/merchant",
     "apps/landing",
     "packages/*"
   ],
@@ -13,7 +12,6 @@
   },
   "scripts": {
     "dev:user": "npm run start --workspace nyzen-user",
-    "dev:merchant": "npm run start --workspace nyzen-merchant",
     "android:user": "npm run android --workspace nyzen-user",
     "typecheck": "npm run typecheck:shared && npm run typecheck:user",
     "typecheck:shared": "tsc --noEmit -p packages/mobile-shared/tsconfig.json",
