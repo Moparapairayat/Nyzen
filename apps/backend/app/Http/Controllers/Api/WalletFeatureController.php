@@ -6,11 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\RecipientFavorite;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Ledger\LedgerService;
+use App\Services\Ledger\Leg;
 use App\Services\TransactionContextService;
 use App\Services\TransactionReportingService;
 use App\Services\TransactionTaxonomyService;
 use App\Services\TransferRiskService;
 use App\Services\WalletFlowService;
+use App\Support\Money\Money;
 use App\Support\PublicAsset;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
@@ -558,7 +561,7 @@ class WalletFeatureController extends Controller
         $fxRateToRecipient = round($this->walletFlow->convertAmount(1, $transferCurrency, $recipientCurrency), 8);
         $senderBalanceBefore = $availableBalance;
         $senderBalanceAfter = round(max($senderBalanceBefore - $amount, 0), 2);
-        $recipientWallet = $this->walletFlow->walletFor($recipient, $transferCurrency);
+        $recipientWallet = $this->walletFlow->walletFor($recipient, $recipientCurrency);
         $recipientBalanceBefore = round($this->walletFlow->displayBalance($recipientWallet, $recipientCurrency), 2);
         $recipientBalanceAfter = round($recipientBalanceBefore + $recipientReceivesAmount, 2);
         $recipientIsVerified = $this->isRecipientVerified($recipient);
@@ -579,7 +582,7 @@ class WalletFeatureController extends Controller
         ];
 
         // Both sides or neither: a failed credit must not leave the sender charged.
-        $senderTx = DB::transaction(function () use ($user, $wallet, $amount, $validated, $recipient, $recipientIsVerified, $riskMeta, $authMethod, $senderBalanceBefore, $senderBalanceAfter, $transferCurrency, $settledAt, $recipientWallet, $recipientReceivesAmount, $recipientBalanceBefore, $recipientBalanceAfter, $recipientCurrency) {
+        $senderTx = DB::transaction(function () use ($user, $wallet, $amount, $validated, $recipient, $recipientIsVerified, $riskMeta, $authMethod, $senderBalanceBefore, $senderBalanceAfter, $transferCurrency, $settledAt, $recipientWallet, $recipientReceivesAmount, $recipientBalanceBefore, $recipientBalanceAfter, $recipientCurrency, $fxRateToRecipient) {
             $senderTx = $this->walletFlow->record(
                 $user,
                 $wallet,
@@ -637,6 +640,27 @@ class WalletFeatureController extends Controller
                     'settled_at' => $settledAt,
                 ],
             );
+
+            // Sent in one currency, received in another: NyZen's FX position takes the one and
+            // gives the other, so each currency's transit account still nets to zero.
+            if (strtoupper($transferCurrency) !== strtoupper($recipientCurrency)) {
+                $sent = Money::of(number_format($amount, 2, '.', ''), $transferCurrency);
+                $received = Money::of(number_format($recipientReceivesAmount, 2, '.', ''), $recipientCurrency);
+                $ledger = app(LedgerService::class);
+                $ledger->post(
+                    'p2p_fx',
+                    [
+                        Leg::debit($ledger->system(LedgerService::PURPOSE_P2P_TRANSIT, $sent->currency()), $sent),
+                        Leg::credit($ledger->system(LedgerService::PURPOSE_FX_POSITION, $sent->currency()), $sent),
+                        Leg::debit($ledger->system(LedgerService::PURPOSE_FX_POSITION, $received->currency()), $received),
+                        Leg::credit($ledger->system(LedgerService::PURPOSE_P2P_TRANSIT, $received->currency()), $received),
+                    ],
+                    $user,
+                    'p2p-fx:'.$senderTx->tx_ref,
+                    "Transfer converted from {$sent->currency()} to {$received->currency()}",
+                    ['transaction' => $senderTx->tx_ref, 'rate' => $fxRateToRecipient],
+                );
+            }
 
             return $senderTx;
         });
