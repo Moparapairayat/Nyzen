@@ -202,6 +202,7 @@ class WalletFlowService
             $transaction = Transaction::create([
                 'user_id' => $user->id,
                 'wallet_id' => $currencyWallet->id,
+                'journal_entry_id' => $entry->id,
                 'tx_ref' => $this->makeRef('TXN'),
                 'type' => $type,
                 'direction' => $direction,
@@ -253,6 +254,7 @@ class WalletFlowService
         $transaction = Transaction::create([
             'user_id' => $user->id,
             'wallet_id' => $currencyWallet->id,
+            'journal_entry_id' => $entry->id,
             'tx_ref' => $this->makeRef('TXN'),
             'type' => $type,
             'direction' => $direction,

@@ -64,6 +64,7 @@ test('every transaction points at its journal entry', function () {
 
     expect($reference)->not->toBeNull()
         ->and(JournalEntry::where('reference', $reference)->exists())->toBeTrue()
+        ->and($transaction->journalEntry?->reference)->toBe($reference)
         ->and($transaction->currency)->toBe('GBP')
         ->and((string) $transaction->net_amount)->toBe('12.50');
 });
