@@ -65,6 +65,7 @@ trait ManagesAddMoneyIntents
                 'payment_id' => $paymentId !== '' ? $paymentId : null,
                 'trx_id' => $trxId,
             ],
+            idempotencyKey: 'add-money:'.$intent->intent_id,
         );
 
         $meta = $this->mergeBkashMeta($meta, $providerPayload);

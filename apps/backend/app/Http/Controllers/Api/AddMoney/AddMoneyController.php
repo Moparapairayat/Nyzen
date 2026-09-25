@@ -397,6 +397,9 @@ class AddMoneyController extends Controller
             return $this->confirmBkashPaymentIntent($request, $intent, $validated, $meta);
         }
 
+        // Every real gateway confirmed above; anything else is a test intent with no payment behind it.
+        abort_unless(app()->environment(['local', 'testing']), 422, 'This top-up has no payment to confirm.');
+
         $user = $request->user();
         $wallet = $this->walletFlow->walletFor($user, $intent->currency);
         $amount = (float) $intent->amount;
@@ -418,6 +421,7 @@ class AddMoneyController extends Controller
                     'name' => $intent->method_code,
                 ],
             ],
+            idempotencyKey: 'add-money:'.$intent->intent_id,
         );
 
         $meta['transaction_ref'] = $tx->tx_ref;
@@ -586,6 +590,7 @@ class AddMoneyController extends Controller
                 'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : null,
                 'payment_id' => $resolvedPaymentId !== '' ? $resolvedPaymentId : null,
             ],
+            idempotencyKey: 'add-money:'.$intent->intent_id,
         );
 
         $meta['transaction_ref'] = $tx->tx_ref;
@@ -768,6 +773,12 @@ class AddMoneyController extends Controller
                     'wallet_credit_currency' => $currency,
                     'payable_currency' => 'BDT',
                 ];
+            }
+
+            // Without a card processor, a card top-up could only be confirmed on trust; offer it
+            // only where that is harmless.
+            if (! $usesDodoSdk && ! $usesDodoCheckout && ! app()->environment(['local', 'testing'])) {
+                continue;
             }
 
             $methods[] = [

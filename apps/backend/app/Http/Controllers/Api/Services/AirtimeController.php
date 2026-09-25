@@ -933,6 +933,7 @@ class AirtimeController extends Controller
                     ],
                 ],
                 'success',
+                idempotencyKey: 'refund:'.$tx->tx_ref,
             );
 
             $meta['reversal_transaction_ref'] = $refund->tx_ref;

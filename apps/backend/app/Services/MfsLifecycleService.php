@@ -388,6 +388,7 @@ class MfsLifecycleService
                         ],
                     ],
                     'success',
+                    idempotencyKey: 'refund:'.$transaction->getAttribute('tx_ref'),
                 );
                 $meta['reversal_transaction_ref'] = $refund->tx_ref;
                 $meta['refunded_at'] = $failedAt->toIso8601String();

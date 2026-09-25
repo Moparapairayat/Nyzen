@@ -149,7 +149,17 @@ class WalletFlowService
         ?string $description = null,
         array $meta = [],
         string $status = 'success',
+        ?string $idempotencyKey = null,
     ): Transaction {
+        // The same payment reported twice (a callback, a webhook and the app confirming at once)
+        // credits once: a key already posted returns the transaction it produced.
+        if ($idempotencyKey !== null) {
+            $existing = $this->transactionForKey($idempotencyKey);
+            if ($existing instanceof Transaction) {
+                return $existing;
+            }
+        }
+
         if ($direction === 'debit' && $walletDelta >= 0) {
             throw ValidationException::withMessages([
                 'amount' => ['Invalid debit transaction configuration.'],
@@ -175,7 +185,8 @@ class WalletFlowService
             $moved,
             $description,
             $meta,
-            $status
+            $status,
+            $idempotencyKey
         ): Transaction {
             $ledgerWallet = $this->openedLedgerWallet($user, $currency);
             $counter = $this->ledger->system(self::counterPurposeFor($type), $currency);
@@ -187,7 +198,7 @@ class WalletFlowService
                         ? $this->debitLegs($ledgerWallet, $counter, $moved, $this->moneyFromLegacyFloat(max($fee, 0), $currency))
                         : [Leg::debit($counter, $moved), Leg::credit($ledgerWallet, $moved)],
                     $user,
-                    null,
+                    $idempotencyKey,
                     $description,
                     ['type' => $type],
                 );
@@ -195,6 +206,11 @@ class WalletFlowService
                 throw ValidationException::withMessages([
                     'amount' => ['Insufficient balance.'],
                 ]);
+            }
+
+            $replayed = Transaction::query()->where('journal_entry_id', $entry->id)->first();
+            if ($replayed instanceof Transaction) {
+                return $replayed;
             }
 
             $currencyWallet = $this->syncWalletMirror($user, $currency);
@@ -434,6 +450,13 @@ class WalletFlowService
             $principal->isPositive() ? Leg::credit($counter, $principal) : null,
             $fee->isPositive() ? Leg::credit($fees, $fee) : null,
         ]));
+    }
+
+    private function transactionForKey(string $idempotencyKey): ?Transaction
+    {
+        $entryId = JournalEntry::query()->where('idempotency_key', $idempotencyKey)->value('id');
+
+        return $entryId === null ? null : Transaction::query()->where('journal_entry_id', $entryId)->first();
     }
 
     private function moneyFromLegacyFloat(float $amount, string $currency): Money

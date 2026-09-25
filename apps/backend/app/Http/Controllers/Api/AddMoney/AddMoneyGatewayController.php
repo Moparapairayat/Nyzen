@@ -137,6 +137,7 @@ class AddMoneyGatewayController extends Controller
                     'name' => $intent->method_code,
                 ],
             ],
+            idempotencyKey: 'add-money:'.$intent->intent_id,
         );
 
         $meta['transaction_ref'] = $tx->tx_ref;
@@ -536,6 +537,7 @@ class AddMoneyGatewayController extends Controller
                 'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : null,
                 'payment_id' => $paymentId !== '' ? $paymentId : null,
             ],
+            idempotencyKey: 'add-money:'.$intent->intent_id,
         );
 
         $meta['transaction_ref'] = $tx->tx_ref;
