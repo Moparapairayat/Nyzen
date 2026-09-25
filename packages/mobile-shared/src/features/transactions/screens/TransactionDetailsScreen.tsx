@@ -10,7 +10,8 @@ import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/curr
 import { walletApi } from '../../../lib/api/wallet';
 import type { TransactionItem } from '../../../lib/api/types';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { TransactionLook, TransactionVisual, parseTxDate, statusLabel, statusTone, txDateTime } from '../components/TransactionRow';
+import { TransactionVisual } from '../components/TransactionRow';
+import { type TransactionLook, parseTxDate, statusLabel, statusTone, txDateTime } from '../txFormat';
 import { railLabel } from '../../accounts/accountKit';
 
 type RouteParams = {

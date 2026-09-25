@@ -12,7 +12,7 @@ import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { linkFromMeta } from '../../../app/navigation/notificationLinks';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { parseTxDate, txClock, txDayLabel } from '../../transactions/components/TransactionRow';
+import { parseTxDate, txClock, txDayLabel } from '../../transactions/txFormat';
 import { railLabel } from '../../accounts/accountKit';
 
 type FilterKey = 'all' | 'unread' | 'money' | 'security' | 'offers' | 'updates';

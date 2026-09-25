@@ -17,12 +17,9 @@ import {
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
 import { walletApi } from '../../../lib/api/wallet';
-import {
-  type HistoryTransaction,
-  buildTransactionRouteParams,
-  mapHistoryTransaction,
-} from '../../transactions/screens/TransactionHistoryScreen';
-import { TransactionRow, parseTxDate, txDayLabel } from '../../transactions/components/TransactionRow';
+import { type HistoryTransaction, buildTransactionRouteParams, mapHistoryTransaction } from '../../transactions/history';
+import { TransactionRow } from '../../transactions/components/TransactionRow';
+import { parseTxDate, txDayLabel } from '../../transactions/txFormat';
 import { CURRENCY_NAMES, SUPPORTED_CURRENCIES, flagForCurrency } from '../accountKit';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;

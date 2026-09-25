@@ -1,6 +1,6 @@
 import { extractApiErrorMessage } from '../../lib/api/helpers';
 import type { StatementEntry } from '../../lib/api/types';
-import type { TransactionRowData } from '../transactions/components/TransactionRow';
+import { type TransactionRowData } from '../transactions/txFormat';
 
 /** What a statement can be narrowed to, and how each choice reads. */
 export type Direction = 'all' | 'credit' | 'debit';

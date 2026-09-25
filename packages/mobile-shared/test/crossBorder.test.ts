@@ -45,7 +45,10 @@ describe('reading a quote', () => {
   });
 
   it('keeps the hold time only when it is a real date', () => {
-    assert.equal(typeof readTransferQuote({ quote: { expires_at: '2026-09-25T12:00:00Z' } }, 'send', 1)?.expiresAt, 'number');
+    assert.equal(
+      typeof readTransferQuote({ quote: { expires_at: '2026-09-25T12:00:00Z' } }, 'send', 1)?.expiresAt,
+      'number',
+    );
     assert.equal(readTransferQuote({ quote: { expires_at: 'soon' } }, 'send', 1)?.expiresAt, undefined);
   });
 

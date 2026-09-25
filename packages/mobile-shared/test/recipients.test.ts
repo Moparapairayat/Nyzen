@@ -14,7 +14,13 @@ import {
 } from '../src/features/send-money/recipients';
 
 const BD = { id: 1, code: 'BD', name: 'Bangladesh', dial_code: '+880', mobile_number_digit: 11 } as unknown as Country;
-const GB = { id: 2, code: 'GB', name: 'United Kingdom', dial_code: '+44', mobile_number_digit: 10 } as unknown as Country;
+const GB = {
+  id: 2,
+  code: 'GB',
+  name: 'United Kingdom',
+  dial_code: '+44',
+  mobile_number_digit: 10,
+} as unknown as Country;
 const COUNTRIES = [BD, GB];
 
 describe('reading what was typed', () => {

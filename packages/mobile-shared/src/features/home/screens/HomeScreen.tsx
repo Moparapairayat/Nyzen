@@ -25,10 +25,7 @@ import {
   getCurrencySnapshot,
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
-import {
-  buildTransactionRouteParams,
-  mapHistoryTransaction,
-} from '../../transactions/screens/TransactionHistoryScreen';
+import { buildTransactionRouteParams, mapHistoryTransaction } from '../../transactions/history';
 import { TransactionRow } from '../../transactions/components/TransactionRow';
 import { SetupChecklist } from '../components/SetupChecklist';
 import { AccountReadyBanner } from '../../accounts/components/AccountReadyBanner';

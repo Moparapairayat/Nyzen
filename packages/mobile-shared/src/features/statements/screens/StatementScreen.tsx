@@ -40,7 +40,8 @@ import {
   toIsoDate,
   toRow,
 } from '../statementEntries';
-import { TransactionRow, parseTxDate, txDayLabel } from '../../transactions/components/TransactionRow';
+import { TransactionRow } from '../../transactions/components/TransactionRow';
+import { parseTxDate, txDayLabel } from '../../transactions/txFormat';
 
 type Sheet = 'custom' | 'delivery' | 'filters' | null;
 

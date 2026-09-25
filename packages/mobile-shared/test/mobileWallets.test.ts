@@ -59,7 +59,8 @@ describe('wallet corridors', () => {
 
   it('has sensible fees: cash-out and incentive are percentages', () => {
     for (const corridor of WALLET_CORRIDORS) {
-      if (corridor.incentivePercent !== undefined) assert.ok(corridor.incentivePercent > 0 && corridor.incentivePercent < 10);
+      if (corridor.incentivePercent !== undefined)
+        assert.ok(corridor.incentivePercent > 0 && corridor.incentivePercent < 10);
       for (const wallet of corridor.wallets) {
         if (wallet.cashOutPercent !== undefined) {
           assert.ok(wallet.cashOutPercent >= 0 && wallet.cashOutPercent < 10, `${wallet.id} cash-out`);
@@ -69,7 +70,9 @@ describe('wallet corridors', () => {
   });
 
   it('picks the wallet from the number where networks decide it', () => {
-    const withPrefixes = WALLET_CORRIDORS.find((corridor) => corridor.wallets.some((wallet) => wallet.prefixes?.length));
+    const withPrefixes = WALLET_CORRIDORS.find((corridor) =>
+      corridor.wallets.some((wallet) => wallet.prefixes?.length),
+    );
     if (!withPrefixes) return;
     const wallet = withPrefixes.wallets.find((item) => item.prefixes?.length)!;
     const number = `${wallet.prefixes![0]}1234567`;

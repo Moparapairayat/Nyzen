@@ -20,7 +20,8 @@ import { extractApiErrorMessage, extractCardApiErrorMessage } from '../../../lib
 import { cardsApi } from '../api';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { TransactionRow, parseTxDate, txDayLabel } from '../../transactions/components/TransactionRow';
+import { TransactionRow } from '../../transactions/components/TransactionRow';
+import { parseTxDate, txDayLabel } from '../../transactions/txFormat';
 
 type CardTransaction = {
   id: string;

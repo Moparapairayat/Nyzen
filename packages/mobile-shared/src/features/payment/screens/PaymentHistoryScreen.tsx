@@ -9,7 +9,7 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { paymentApi } from '../api';
-import { parseTxDate, txClock } from '../../transactions/components/TransactionRow';
+import { parseTxDate, txClock } from '../../transactions/txFormat';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 

@@ -15,11 +15,7 @@ import { accountsApi } from '../api';
 import { walletApi } from '../../../lib/api/wallet';
 import { useTabBarSpace } from '../../home/tabBarSpace';
 import { useBalancesHidden } from '../../../lib/storage/balancePrivacy';
-import {
-  type HistoryTransaction,
-  buildTransactionRouteParams,
-  mapHistoryTransaction,
-} from '../../transactions/screens/TransactionHistoryScreen';
+import { type HistoryTransaction, buildTransactionRouteParams, mapHistoryTransaction } from '../../transactions/history';
 import { TransactionRow } from '../../transactions/components/TransactionRow';
 import { AccountCards } from '../components/AccountCards';
 import { type AccountDetailsState, DETAIL_CURRENCIES, accountDetailsState } from '../accountKit';

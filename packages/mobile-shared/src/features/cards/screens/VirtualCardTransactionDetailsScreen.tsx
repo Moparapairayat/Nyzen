@@ -11,7 +11,8 @@ import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { extractCardApiErrorMessage } from '../../../lib/api/helpers';
 import { cardsApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { TransactionVisual, parseTxDate, statusLabel, statusTone, txDateTime } from '../../transactions/components/TransactionRow';
+import { TransactionVisual } from '../../transactions/components/TransactionRow';
+import { parseTxDate, statusLabel, statusTone, txDateTime } from '../../transactions/txFormat';
 
 type RouteParams = {
   transactionId?: string;
