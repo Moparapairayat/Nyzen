@@ -501,11 +501,8 @@ class AddMoneyController extends Controller
         array $meta,
     ): JsonResponse {
         $gateway = (string) ($meta['gateway'] ?? 'dodo_payments_sdk');
-        $paymentId = trim((string) (
-            $validated['provider_reference']
-            ?? data_get($meta, 'dodo.payment_id')
-            ?? ''
-        ));
+        $storedPaymentId = trim((string) data_get($meta, 'dodo.payment_id', ''));
+        $paymentId = $storedPaymentId !== '' ? $storedPaymentId : trim((string) ($validated['provider_reference'] ?? ''));
         $checkoutSessionId = trim((string) data_get($meta, 'dodo.checkout_session_id', ''));
 
         if ($paymentId === '' && $checkoutSessionId === '') {
@@ -521,6 +518,22 @@ class AddMoneyController extends Controller
         $paymentStatus = $this->dodoPayments->extractPaymentStatus($providerPayload);
         $resolvedPaymentId = $this->dodoPayments->extractPaymentId($providerPayload) ?? $paymentId;
         $providerReference = $resolvedPaymentId ?: $checkoutSessionId;
+
+        // A payment counts only for the top-up it was opened for, and only once.
+        $paidFor = trim((string) (data_get($providerPayload, 'metadata.intent_id')
+            ?? data_get($providerPayload, 'data.metadata.intent_id')
+            ?? data_get($providerPayload, 'payment.metadata.intent_id')
+            ?? ''));
+        $namedByApp = $storedPaymentId === '' && $checkoutSessionId === '';
+        $usedElsewhere = $resolvedPaymentId !== '' && AddMoneyIntent::query()
+            ->whereKeyNot($intent->getKey())
+            ->where('provider_reference', $resolvedPaymentId)
+            ->exists();
+        if (($paidFor !== '' && $paidFor !== $intent->intent_id) || ($paidFor === '' && $namedByApp) || $usedElsewhere) {
+            throw ValidationException::withMessages([
+                'provider_reference' => ['This payment does not belong to this top-up.'],
+            ]);
+        }
 
         $meta['gateway'] = $gateway;
         $meta['dodo'] = array_filter([
@@ -626,12 +639,7 @@ class AddMoneyController extends Controller
         array $validated,
         array $meta,
     ): JsonResponse {
-        $paymentId = trim((string) (
-            $validated['provider_reference']
-            ?? data_get($meta, 'bkash.payment_id')
-            ?? $intent->provider_reference
-            ?? ''
-        ));
+        $paymentId = trim((string) (data_get($meta, 'bkash.payment_id') ?? ''));
 
         if ($paymentId === '') {
             throw ValidationException::withMessages([

@@ -237,7 +237,9 @@ class AddMoneyGatewayController extends Controller
             ]));
         }
 
-        if ($paymentId === '') {
+        // The payment bKash sends back must be the one opened for this top-up.
+        $openedPaymentId = trim((string) data_get($meta, 'bkash.payment_id', ''));
+        if ($paymentId === '' || $openedPaymentId === '' || ! hash_equals($openedPaymentId, $paymentId)) {
             return redirect()->to($this->publicRoute('wallet.add-money.bkash.return', [
                 'intent_id' => $intent->intent_id,
                 'status' => 'failed',
@@ -272,7 +274,15 @@ class AddMoneyGatewayController extends Controller
         $meta = $this->mergeBkashMeta($meta, $providerPayload);
 
         if ($this->bkashPayments->isSuccessfulStatus($providerPayload)) {
-            $result = $this->finalizeBkashPaymentIntent($intent, $providerPayload, $meta, 'bkash_callback');
+            try {
+                $result = $this->finalizeBkashPaymentIntent($intent, $providerPayload, $meta, 'bkash_callback');
+            } catch (ValidationException) {
+                return redirect()->to($this->publicRoute('wallet.add-money.bkash.return', [
+                    'intent_id' => $intent->intent_id,
+                    'status' => 'failed',
+                    'payment_id' => $paymentId,
+                ]));
+            }
 
             return redirect()->to($this->publicRoute('wallet.add-money.bkash.return', [
                 'intent_id' => $result['intent']->intent_id,

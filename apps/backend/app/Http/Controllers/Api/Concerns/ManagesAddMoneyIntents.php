@@ -39,6 +39,8 @@ trait ManagesAddMoneyIntents
             ]);
         }
 
+        $this->assertBkashPaymentIsForIntent($intent, $providerPayload);
+
         $wallet = $this->walletFlow->walletFor($user, $intent->currency);
         $paymentId = $this->bkashPayments->extractPaymentId($providerPayload);
         $trxId = $this->bkashPayments->extractTransactionId($providerPayload);
@@ -90,6 +92,40 @@ trait ManagesAddMoneyIntents
      * @param  array<string, mixed>  $providerPayload
      * @return array<string, mixed>
      */
+    /**
+     * A completed bKash payment is only good for the top-up it was opened for: the same payment
+     * id, invoice and amount that were saved when checkout began. Without this, a small payment
+     * of one's own could be presented against a much larger top-up.
+     *
+     * @param  array<string, mixed>  $providerPayload
+     */
+    private function assertBkashPaymentIsForIntent(AddMoneyIntent $intent, array $providerPayload): void
+    {
+        $opened = is_array(data_get($intent->getOriginal('meta'), 'bkash'))
+            ? (array) data_get($intent->getOriginal('meta'), 'bkash')
+            : [];
+        $expectedId = trim((string) ($opened['payment_id'] ?? ''));
+        $paidId = $this->bkashPayments->extractPaymentId($providerPayload);
+
+        $invoice = trim((string) ($providerPayload['merchantInvoiceNumber'] ?? ''));
+        $expectedInvoice = trim((string) ($opened['merchant_invoice'] ?? ''));
+
+        $paid = $providerPayload['amount'] ?? null;
+        $expectedAmount = $opened['payable_amount'] ?? null;
+        $currency = strtoupper(trim((string) ($providerPayload['currency'] ?? 'BDT')));
+
+        $matches = $expectedId !== '' && hash_equals($expectedId, $paidId)
+            && ($invoice === '' || $expectedInvoice === '' || hash_equals($expectedInvoice, $invoice))
+            && ($paid === null || ($expectedAmount !== null && abs((float) $paid - (float) $expectedAmount) < 0.005))
+            && $currency === 'BDT';
+
+        if (! $matches) {
+            throw ValidationException::withMessages([
+                'provider_reference' => ['This payment does not belong to this top-up.'],
+            ]);
+        }
+    }
+
     private function mergeBkashMeta(array $meta, array $providerPayload): array
     {
         $meta['gateway'] = 'bkash_pgw';
