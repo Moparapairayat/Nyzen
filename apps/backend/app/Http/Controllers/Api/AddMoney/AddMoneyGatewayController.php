@@ -641,8 +641,9 @@ class AddMoneyGatewayController extends Controller
     private function assertAddMoneyWebhookSecret(Request $request): void
     {
         $configured = trim((string) config('services.add_money.webhook_secret', ''));
+        // No secret means nobody can prove they are the provider, so nobody gets in.
         if ($configured === '') {
-            return;
+            abort(503, 'Add money webhook secret is not configured.');
         }
 
         $incoming = trim((string) $request->header('X-Webhook-Secret'));

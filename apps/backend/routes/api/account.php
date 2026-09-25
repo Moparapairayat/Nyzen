@@ -10,8 +10,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/auth/me', [AuthController::class, 'me']);
 Route::post('/auth/logout', [AuthController::class, 'logout']);
 Route::get('/auth/security/status', [AuthLegacyController::class, 'securityStatus']);
-Route::post('/auth/security/change-password', [AuthLegacyController::class, 'securityChangePassword']);
-Route::post('/auth/security/change-pin', [AuthLegacyController::class, 'securityChangePin']);
+Route::post('/auth/security/change-password', [AuthLegacyController::class, 'securityChangePassword'])
+    ->middleware('throttle:auth');
+Route::post('/auth/security/change-pin', [AuthLegacyController::class, 'securityChangePin'])
+    ->middleware('throttle:auth');
 Route::post('/auth/security/biometric', [AuthLegacyController::class, 'securityBiometric']);
 Route::post('/auth/security/two-factor', [AuthLegacyController::class, 'securityTwoFactor']);
 Route::get('/user-info', [UserProfileController::class, 'userInfo']);

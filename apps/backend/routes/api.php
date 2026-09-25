@@ -29,7 +29,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__."/api/{$area}.php";
     }
 
-    Route::middleware(['auth:sanctum', 'module.guard', 'idempotency'])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'throttle:api', 'module.guard', 'idempotency'])->group(function (): void {
         foreach (['account', 'statements', 'wallet', 'add-money', 'payments', 'benefits', 'banking', 'services', 'support', 'kyc', 'cards'] as $area) {
             require __DIR__."/api/{$area}.php";
         }

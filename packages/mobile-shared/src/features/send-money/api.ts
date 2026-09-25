@@ -28,7 +28,6 @@ export const sendMoneyApi = {
       note?: string;
       currency?: string;
       safety_confirmed?: boolean;
-      biometric_confirmed?: boolean;
     },
     idempotencyKey?: string,
   ) {

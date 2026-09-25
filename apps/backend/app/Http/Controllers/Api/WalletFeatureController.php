@@ -486,8 +486,7 @@ class WalletFeatureController extends Controller
         $validated = $request->validate([
             'recipient' => ['required', 'string', 'max:190'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'pin' => ['nullable', 'string', 'min:4', 'max:12'],
-            'biometric_confirmed' => ['nullable', 'boolean'],
+            'pin' => ['required', 'string', 'min:4', 'max:12'],
             'note' => ['nullable', 'string', 'max:200'],
             'currency' => ['nullable', 'string', 'size:3'],
             'safety_confirmed' => ['nullable', 'boolean'],
@@ -505,11 +504,9 @@ class WalletFeatureController extends Controller
                 'recipient' => ['You cannot transfer money to yourself.'],
             ]);
         }
-        $authMethod = $this->assertTransferAuthorization(
-            $user,
-            isset($validated['pin']) ? (string) $validated['pin'] : '',
-            (bool) ($validated['biometric_confirmed'] ?? false),
-        );
+        // A fingerprint on the phone unlocks the stored PIN, which arrives here like a typed one.
+        TransactionPin::verify($user, (string) $validated['pin']);
+        $authMethod = 'pin';
 
         $amount = round((float) $validated['amount'], 2);
         $transferCurrency = $this->walletFlow->resolveCurrency(
@@ -1038,28 +1035,6 @@ class WalletFeatureController extends Controller
             'message' => $message,
             'meta' => $extra,
         ], 422);
-    }
-
-    private function assertTransferAuthorization(User $user, string $pin, bool $biometricConfirmed): string
-    {
-        if ($biometricConfirmed) {
-            if ($user->biometric_enabled) {
-                return 'biometric';
-            }
-
-            throw ValidationException::withMessages([
-                'biometric' => ['Biometric is not enabled for this account.'],
-            ]);
-        }
-
-        if (trim($pin) === '') {
-            throw ValidationException::withMessages([
-                'pin' => ['Transaction pin is required.'],
-            ]);
-        }
-        TransactionPin::verify($user, $pin);
-
-        return 'pin';
     }
 
     /**
