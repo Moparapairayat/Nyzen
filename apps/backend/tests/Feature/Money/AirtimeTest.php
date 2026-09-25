@@ -1,11 +1,11 @@
 <?php
 
-use App\Http\Controllers\Api\ServiceModuleController;
+use App\Http\Controllers\Api\Services\AirtimeController;
 
 /** Call the controller's private wallet-limit helper with a made-up operator. */
 function operatorLimits(array $operator, string $walletCurrency, array $supported): array
 {
-    $controller = app(ServiceModuleController::class);
+    $controller = app(AirtimeController::class);
     $method = new ReflectionMethod($controller, 'operatorLimitsInWalletCurrency');
     $method->setAccessible(true);
 
