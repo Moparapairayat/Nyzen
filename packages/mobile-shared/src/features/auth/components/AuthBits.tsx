@@ -20,18 +20,6 @@ export function AuthError({ message }: { message?: string | null }) {
   );
 }
 
-/** A quiet informational note, e.g. what happens next. */
-export function AuthNote({ icon = 'info', children }: { icon?: AppIconName; children: React.ReactNode }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  return (
-    <View style={styles.note}>
-      <AppIcon name={icon} size={16} color={colors.primaryLight} />
-      <Text style={styles.noteText}>{children}</Text>
-    </View>
-  );
-}
-
 function clock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }

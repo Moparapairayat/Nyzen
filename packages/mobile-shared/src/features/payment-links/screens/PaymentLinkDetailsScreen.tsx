@@ -12,7 +12,7 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { PageHeader, UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { nyzenMarkDataUri } from '../../../assets/nyzenMarkBase64';
+import { userImages } from '../../../assets/userImages';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
@@ -182,7 +182,7 @@ export function PaymentLinkDetailsScreen() {
                 color="#023730"
                 backgroundColor="#FFFFFF"
                 ecl="H"
-                logo={{ uri: nyzenMarkDataUri }}
+                logo={userImages.logo}
                 logoSize={36}
                 logoBackgroundColor="#FFFFFF"
                 logoMargin={4}

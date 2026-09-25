@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { currencyDecimals, formatMoney } from '../src/lib/money/money';
+import { formatCurrencyAmount, formatMoney as formatAnyCurrency } from '../src/lib/money/currencyStore';
 import { applyAmountKey, type AmountKey } from '../src/lib/money/amountInput';
 
 describe('formatMoney', () => {
@@ -61,5 +62,27 @@ describe('amount keypad', () => {
   it('deletes one character at a time', () => {
     assert.equal(type(['1', '2', 'back']), '1');
     assert.equal(type(['back']), '');
+  });
+});
+
+describe('wallet amounts in any currency', () => {
+  it('keeps the four wallet currencies as they were', () => {
+    assert.equal(formatCurrencyAmount(12000, 'USD'), '$12,000.00');
+    assert.equal(formatCurrencyAmount(5, 'bdt'), '৳5.00');
+    assert.equal(formatCurrencyAmount(-3.5, 'EUR'), '-€3.50');
+  });
+
+  it('shows another currency as itself, never as dollars', () => {
+    assert.equal(formatCurrencyAmount(4120, 'INR'), '₹4,120.00');
+    // A no-break space keeps the code and the amount on one line.
+    assert.equal(formatCurrencyAmount(500, 'AED'), 'AED 500.00');
+    assert.equal(formatCurrencyAmount(1500, 'JPY'), '¥1,500');
+    assert.equal(formatCurrencyAmount(10, 'NGN'), 'NGN 10.00');
+  });
+
+  it('agrees with formatMoney for every code', () => {
+    for (const code of ['USD', 'EUR', 'GBP', 'BDT', 'INR', 'AED', 'JPY', 'KWD']) {
+      assert.equal(formatCurrencyAmount(1234.5, code), formatAnyCurrency(1234.5, code), code);
+    }
   });
 });

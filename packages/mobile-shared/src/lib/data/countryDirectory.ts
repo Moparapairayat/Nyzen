@@ -1601,13 +1601,6 @@ export function getPreferredCountry(
   return countries[0] ?? null;
 }
 
-export function getDefaultCountryList(): CountryOption[] {
-  return COUNTRY_SEED.map((country) => ({
-    ...country,
-    flag: getCountryFlag(country.code),
-  }));
-}
-
 export function buildCountryList(
   apiCountries: Country[] = [],
   options: { includeSeed?: boolean } = {},

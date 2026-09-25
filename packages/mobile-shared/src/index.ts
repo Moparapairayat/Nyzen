@@ -11,4 +11,3 @@ export { useLanguage, useLanguageCode } from './lib/hooks/useLanguage';
 export { applyThemeMode, getThemeMode, resolveThemeMode } from './lib/storage/themeStore';
 export { applyCurrency, getCurrency, getCurrencySnapshot, resolveCurrency } from './lib/money/currencyStore';
 export { applyLanguage, getLanguage, getLanguageSnapshot, resolveLanguage } from './lib/storage/languageStore';
-export const sharedOk = 'shared ok';

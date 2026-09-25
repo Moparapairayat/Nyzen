@@ -69,12 +69,6 @@ export type AuthUser = {
   role?: Role;
 };
 
-export type AuthPayload = {
-  country: number | string;
-  mobile_number: string;
-  pin?: string;
-};
-
 export type AuthData = {
   access_token: string;
   refresh_token?: string;
@@ -95,8 +89,6 @@ export type AuthData = {
     };
   };
 };
-
-export type AuthResponse = ApiResponse<AuthData>;
 
 export type DashboardData = {
   user: AuthUser;
@@ -162,15 +154,6 @@ export type TransactionItem = {
     note?: string;
     message?: string;
   };
-};
-
-export type HistoryItem = {
-  id?: number | string;
-  trx?: string;
-  amount?: number | string;
-  created_at?: string;
-  status?: string | number;
-  details?: string;
 };
 
 export type StatementSummary = {

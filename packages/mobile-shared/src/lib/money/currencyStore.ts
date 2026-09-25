@@ -65,19 +65,28 @@ export function getCurrencySymbol(code?: CurrencyCode): string {
   }
 }
 
-export function formatCurrencyAmount(amount: number | string, code?: CurrencyCode): string {
-  const value =
-    typeof amount === 'string'
-      ? Number(amount.replace(/[^0-9.-]/g, ''))
-      : Number(amount);
-  const safe = Number.isFinite(value) ? value : 0;
-  const resolved = resolveCurrency(code ?? getActiveCurrency());
-  const decimals = currencyDecimals(resolved);
-  const [whole, fraction] = Math.abs(safe).toFixed(decimals).split('.');
-  // Group thousands (12000 -> 12,000); toFixed alone printed "$12000.00".
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const sign = safe < 0 ? '-' : '';
-  return `${sign}${getCurrencySymbol(code)}${grouped}${fraction ? `.${fraction}` : ''}`;
+const toNumber = (amount: number | string) => {
+  const value = typeof amount === 'string' ? Number(amount.replace(/[^0-9.-]/g, '')) : Number(amount);
+  return Number.isFinite(value) ? value : 0;
+};
+
+/** Groups thousands (12000 -> 12,000); toFixed alone printed "$12000.00". */
+const grouped = (value: number, decimals: number) => {
+  const [whole, fraction] = Math.abs(value).toFixed(decimals).split('.');
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? `.${fraction}` : ''}`;
+};
+
+/**
+ * An amount in one of the wallet's currencies, or the active one when none is given.
+ * A code outside the four (a payout in INR, a card in AED) is shown in its own currency
+ * rather than falling back to dollars.
+ */
+export function formatCurrencyAmount(amount: number | string, code?: CurrencyCode | string | null): string {
+  const upper = String(code ?? '').trim().toUpperCase();
+  if (upper && !(allowedCurrencies as string[]).includes(upper)) return formatMoney(amount, upper);
+  const safe = toNumber(amount);
+  const resolved = resolveCurrency((upper || getActiveCurrency()) as CurrencyCode);
+  return `${safe < 0 ? '-' : ''}${getCurrencySymbol(resolved)}${grouped(safe, currencyDecimals(resolved))}`;
 }
 
 // Currencies money can be paid out in abroad, beyond the four the app holds.
@@ -94,22 +103,10 @@ const PAYOUT_SYMBOLS: Record<string, string> = {
 
 /** Any currency, not just the four balances: "AED 500.00", "₹4,120.00", "$12.00". */
 export function formatMoney(amount: number | string, code: string): string {
-  const upper = String(code ?? '').toUpperCase();
-  if ((allowedCurrencies as string[]).includes(upper)) return formatCurrencyAmount(amount, upper as CurrencyCode);
-  const value = typeof amount === 'string' ? Number(amount.replace(/[^0-9.-]/g, '')) : Number(amount);
-  const safe = Number.isFinite(value) ? value : 0;
-  const [whole, fraction] = Math.abs(safe).toFixed(currencyDecimals(upper)).split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const symbol = PAYOUT_SYMBOLS[upper] ?? `${upper} `;
-  return `${safe < 0 ? '-' : ''}${symbol}${grouped}${fraction ? `.${fraction}` : ''}`;
+  const upper = String(code ?? '').trim().toUpperCase();
+  if ((allowedCurrencies as string[]).includes(upper)) return formatCurrencyAmount(amount, upper);
+  const safe = toNumber(amount);
+  const symbol = PAYOUT_SYMBOLS[upper] ?? `${upper} `;
+  return `${safe < 0 ? '-' : ''}${symbol}${grouped(safe, currencyDecimals(upper))}`;
 }
 
-export function formatSignedAmount(amount: number | string, code?: CurrencyCode): string {
-  const value =
-    typeof amount === 'string'
-      ? Number(amount.replace(/[^0-9.-]/g, ''))
-      : Number(amount);
-  const safe = Number.isFinite(value) ? value : 0;
-  const sign = safe < 0 ? '-' : '+';
-  return `${sign}${formatCurrencyAmount(Math.abs(safe), code)}`;
-}

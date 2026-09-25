@@ -5,7 +5,7 @@ import { AppIcon } from '../../../ui/AppIcon';
 import { CARD_INK, CardFace, CardFaceName } from '../../../ui/CardFace';
 import { BrandWordmark } from '../../../ui/BrandWordmark';
 import { fonts } from '../../../ui/theme';
-import { nyzenMarkDataUri } from '../../../assets/nyzenMarkBase64';
+import { userImages } from '../../../assets/userImages';
 
 /**
  * The onboarding's hero card: a tall NyZen card that catches the light and
@@ -189,7 +189,7 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
             </Text>
             <View style={styles.backFooter}>
               <Image
-                source={{ uri: nyzenMarkDataUri }}
+                source={userImages.logo}
                 style={{ width: width * 0.13, height: width * 0.13, borderRadius: 6 }}
               />
               <Text style={[styles.backBrand, { fontSize: Math.round(width * 0.07) }]}>NYZEN</Text>

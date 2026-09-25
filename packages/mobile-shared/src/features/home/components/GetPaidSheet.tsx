@@ -6,7 +6,7 @@ import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { qrApi } from '../../qr/api';
-import { nyzenMarkDataUri } from '../../../assets/nyzenMarkBase64';
+import { userImages } from '../../../assets/userImages';
 
 type GetPaidSheetProps = {
   visible: boolean;
@@ -112,7 +112,7 @@ export function GetPaidSheet({
                 color="#023730"
                 backgroundColor="#FFFFFF"
                 ecl="H"
-                logo={{ uri: nyzenMarkDataUri }}
+                logo={userImages.logo}
                 logoSize={40}
                 logoBackgroundColor="#FFFFFF"
                 logoMargin={4}

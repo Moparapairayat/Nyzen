@@ -16,7 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { AppIcon, AppIconName } from '../../../ui/AppIcon';
 import { fonts } from '../../../ui/theme';
-import { nyzenMarkDataUri } from '../../../assets/nyzenMarkBase64';
+import { userImages } from '../../../assets/userImages';
 import { PortraitCard } from '../components/PortraitCard';
 
 /**
@@ -201,7 +201,7 @@ function ServicesHero({ active }: { active: boolean }) {
           return tile === 'core' ? (
             <AnimatedView key="core" style={motion}>
               <LinearGradient colors={['#14B8A0', '#00705F']} style={[styles.tile, styles.tileCore]}>
-                <Image source={{ uri: nyzenMarkDataUri }} style={styles.tileMark} resizeMode="contain" />
+                <Image source={userImages.logo} style={styles.tileMark} resizeMode="contain" />
               </LinearGradient>
             </AnimatedView>
           ) : (
@@ -334,7 +334,7 @@ export function OnboardScreen() {
 
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View style={styles.brand}>
-          <Image source={{ uri: nyzenMarkDataUri }} style={styles.brandMark} resizeMode="contain" />
+          <Image source={userImages.logo} style={styles.brandMark} resizeMode="contain" />
           <Text style={styles.brandName}>NyZen</Text>
         </View>
         <Pressable onPress={() => leaveFor('LoginScreen')} accessibilityRole="button" hitSlop={10}>

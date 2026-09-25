@@ -20,10 +20,6 @@ export function ensureSuccess<T>(response: ApiResponse<T>): ApiResponse<T> {
   return response;
 }
 
-export function unwrapData<T>(response: ApiResponse<T>): T | undefined {
-  return response.data;
-}
-
 export function extractList<T>(data: any, key: string): T[] {
   if (!data || typeof data !== 'object') return [];
   const container = data[key];
@@ -76,31 +72,6 @@ export function extractApiErrorReasonCode(error: unknown): string | undefined {
   if (typeof nested === 'string' && nested.trim()) return nested.trim().toUpperCase();
 
   return undefined;
-}
-
-export function extractSendMoneyApiErrorMessage(
-  error: unknown,
-  fallback = 'Transfer failed. Please try again.',
-): string {
-  const reasonCode = extractApiErrorReasonCode(error);
-  if (reasonCode) {
-    const mapped: Record<string, string> = {
-      INSUFFICIENT_BALANCE: 'Insufficient balance for this transfer.',
-      TRANSFER_SAFETY_CONFIRMATION_REQUIRED: 'Please confirm recipient details before sending.',
-      TRANSFER_SINGLE_LIMIT_EXCEEDED: 'Amount exceeds single transfer limit. Try a smaller amount.',
-      TRANSFER_DAILY_LIMIT_EXCEEDED: 'Daily transfer amount limit reached. Try again later.',
-      TRANSFER_DAILY_COUNT_LIMIT: 'Daily transfer count limit reached. Try again tomorrow.',
-      TRANSFER_NEW_RECIPIENT_LIMIT: 'New recipient limit exceeded. Send a smaller first transfer.',
-      TRANSFER_COOLDOWN_ACTIVE: 'Too many transfers in a short time. Please wait and retry.',
-      BIOMETRIC_NOT_ENABLED: 'Biometric authentication is not enabled for your account.',
-      AUTHORIZATION_REQUIRED: 'Authorization is required to continue this transfer.',
-    };
-    if (mapped[reasonCode]) {
-      return mapped[reasonCode];
-    }
-  }
-
-  return extractApiErrorMessage(error, fallback);
 }
 
 type CardErrorContext =

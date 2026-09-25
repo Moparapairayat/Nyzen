@@ -1,5 +1,5 @@
 import type { CardFaceName } from '../../../ui/CardFace';
-import type { VirtualCardPalette } from './VirtualCardView';
+import type { } from './VirtualCardView';
 
 export type CardPreviewTheme = 'nebula' | 'sunset' | 'signature' | 'pulse' | 'marble' | 'aurora';
 
@@ -28,10 +28,6 @@ export function mapThemeFromApi(theme: string | undefined | null): CardPreviewTh
     .trim()
     .toLowerCase();
   return isCardTheme(normalized) ? normalized : 'nebula';
-}
-
-export function mapThemeToPalette(theme: CardPreviewTheme): VirtualCardPalette {
-  return theme;
 }
 
 export function cardDesignLabel(theme: CardPreviewTheme): string {

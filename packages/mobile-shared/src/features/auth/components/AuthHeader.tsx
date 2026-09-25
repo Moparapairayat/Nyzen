@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Image, ImageSourcePropType, StyleSheet, Text, View } from 'react-native';
-import { nyzenMarkDataUri } from '../../../assets/nyzenMarkBase64';
+import { userImages } from '../../../assets/userImages';
 import { useLanguage } from '../../../lib/hooks/useLanguage';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { fonts, spacing } from '../../../ui';
@@ -22,7 +22,7 @@ export function AuthHeader({ title, subtitle }: AuthHeaderProps) {
   return (
     <View style={styles.container}>
       <View style={styles.markTile}>
-        <Image source={{ uri: nyzenMarkDataUri }} style={styles.mark} resizeMode="contain" fadeDuration={0} />
+        <Image source={userImages.logo} style={styles.mark} resizeMode="contain" fadeDuration={0} />
       </View>
       <Text style={styles.title}>{t(title)}</Text>
       {subtitle ? <Text style={styles.subtitle}>{t(subtitle)}</Text> : null}

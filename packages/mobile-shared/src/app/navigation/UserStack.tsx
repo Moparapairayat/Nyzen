@@ -2,10 +2,6 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as UserScreens from './userScreens';
 
-// Route names are derived from the screen module's exports, so adding a screen
-// to userScreens.ts is all that is needed to register it.
-export type UserRouteName = keyof typeof UserScreens;
-
 const Stack = createNativeStackNavigator();
 
 // react-navigation's Screen prop type does not declare React's `key`, so the

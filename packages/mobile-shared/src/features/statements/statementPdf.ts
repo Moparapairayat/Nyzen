@@ -470,9 +470,6 @@ export async function loadStatementLogo(): Promise<string | undefined> {
   }
 }
 
-/** True when this build of the app can make a PDF file. */
-export const canMakePdf = () => Platform.OS === 'web' || Boolean(printModule?.printToFileAsync);
-
 /**
  * Makes the PDF and hands it to the share sheet (save to Files, send, print).
  * In the browser it opens the print dialog, where "Save as PDF" is one of the choices.
