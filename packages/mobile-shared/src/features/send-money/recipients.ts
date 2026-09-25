@@ -1,5 +1,5 @@
 import type { Country } from '../../lib/api/types';
-import { getCountryFlag } from '../../lib/data/countryDirectory';
+import { countryFlag } from '../../lib/data/countryDirectory';
 
 /** Who money can go to: people found by name, ZenTag or number, and how a typed number is read. */
 
@@ -156,10 +156,7 @@ export const matchesQuery = (contact: Contact, rawQuery: string) => {
   return queryDigits.length >= 3 && digitsOnly(contact.phone).includes(queryDigits);
 };
 
-export const flagOf = (code?: string | null) => {
-  const flag = getCountryFlag(code ?? undefined);
-  return flag === '--' ? '' : flag;
-};
+export const flagOf = countryFlag;
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 

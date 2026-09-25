@@ -1496,6 +1496,12 @@ const COUNTRY_SEED: Country[] = [
 const REGION_LETTER_A = 0x1f1e6;
 const ASCII_A = 65;
 
+/** A country's flag emoji, or '' when the code isn't a country. */
+export const countryFlag = (code?: string | null) => {
+  const flag = getCountryFlag(code ?? undefined);
+  return flag === '--' ? '' : flag;
+};
+
 export function getCountryFlag(code?: string): string {
   const normalized = String(code ?? '').trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(normalized)) return '--';

@@ -14,19 +14,15 @@ import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
-import { CardFace, CardFaceName } from '../../../ui/CardFace';
-import { faceForTheme } from '../../cards/components/cardTheme';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { UserAvatar, fonts, radius, spacing } from '../../../ui';
 import {
-  CurrencyCode,
   applyCurrency,
   formatCurrencyAmount,
   getCurrencySnapshot,
   subscribeCurrency,
 } from '../../../lib/money/currencyStore';
 import { buildTransactionRouteParams, mapHistoryTransaction } from '../../transactions/history';
-import { TransactionRow } from '../../transactions/components/TransactionRow';
 import { SetupChecklist } from '../components/SetupChecklist';
 import { AccountReadyBanner } from '../../accounts/components/AccountReadyBanner';
 import { HomeActionGlyph, type HomeActionGlyphName } from '../components/HomeActionGlyph';
@@ -42,32 +38,21 @@ import { homeApi } from '../api';
 import { walletApi } from '../../../lib/api/wallet';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { useTabBarSpace } from '../tabBarSpace';
-import { type Card, cardsFrom, cardsQueryOptions } from '../../cards/cardData';
-
-type Contact = {
-  key: string;
-  name: string;
-  username?: string;
-  mobile?: string;
-  avatarUrl?: string;
-  countryCode?: string;
-};
-
-type HomeCard = {
-  id: string;
-  cardId: string;
-  face: CardFaceName;
-  last4: string;
-  balance: number;
-  currency: string;
-  brand: 'visa' | 'mastercard';
-  kind: 'Virtual' | 'Physical';
-  frozen: boolean;
-};
+import { CardsStrip, QuickTransferRow, RecentActivity, SectionHeader } from '../components/HomeSections';
+import {
+  currencyChips,
+  greetingFor,
+  hiddenBalance,
+  kycStatusOf,
+  quickContactsFrom,
+  sendParamsFor,
+  toHomeCard,
+  type HomeCard,
+} from '../homeData';
+import { flagForCurrency } from '../../accounts/accountKit';
+import { cardsFrom, cardsQueryOptions } from '../../cards/cardData';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
-
-const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
 
 // The hero ribbons fill the free space on the right: under the currency chips, above the
 // action buttons and clear of the eye beside the balance, keeping these gaps.
@@ -75,67 +60,6 @@ const RIBBON_GAP = 6;
 const RIBBON_TOP_GAP = 8;
 const RIBBON_EYE_GAP = 14;
 const RIBBON_MAX_SIZE = 1.2;
-
-// Card faces cycle through these so several cards stay easy to tell apart.
-const CARD_TILE = { width: 164, height: 104 };
-const PROMO_GRADIENT = ['#062B27', '#00695D', '#14A58E'];
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** Flag emoji for an ISO country code ("US") — regional indicator letters. */
-function flagEmoji(countryCode?: string): string {
-  const code = String(countryCode ?? '')
-    .trim()
-    .toUpperCase();
-  if (!/^[A-Z]{2}$/.test(code)) return '';
-  return String.fromCodePoint(...[...code].map((char) => 127397 + char.charCodeAt(0)));
-}
-
-// ISO 4217 codes start with the issuing country's code (EUR → EU).
-const flagForCurrency = (currency: string) => flagEmoji(currency.slice(0, 2));
-
-function parseDate(value?: string): Date | null {
-  if (!value) return null;
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function dayLabel(date: Date | null): string {
-  if (!date) return 'Earlier';
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const diff = Math.round((today - day) / 86400000);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  return `${MONTHS[date.getMonth()]} ${date.getDate()}`;
-}
-
-function toHomeCard(card: Card): HomeCard {
-  return {
-    id: card.id,
-    cardId: card.cardId,
-    face: faceForTheme(card.theme),
-    last4: card.last4,
-    balance: card.balance,
-    currency: card.currency,
-    brand: card.brand,
-    kind: card.formFactor,
-    frozen: card.frozen,
-  };
-}
-
-/** Mastercard's two overlapping circles, drawn rather than shipped as an image. */
-function MastercardMark() {
-  return (
-    <View style={{ flexDirection: 'row' }}>
-      <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#EB001B' }} />
-      <View
-        style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#F79E1B', marginLeft: -7, opacity: 0.92 }}
-      />
-    </View>
-  );
-}
 
 export function HomeScreen() {
   const tabBarSpace = useTabBarSpace();
@@ -220,7 +144,7 @@ export function HomeScreen() {
     'Guest User';
   const firstName = String(dashboardData?.user?.firstname ?? displayName.split(' ')[0] ?? '').trim();
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greeting = greetingFor(hour);
 
   const username = String(user?.username ?? '')
     .trim()
@@ -232,7 +156,7 @@ export function HomeScreen() {
   );
   const walletBalance = formatCurrencyAmount(walletBalanceValue, activeCurrency);
   // About as wide as the amount it covers, so the eye beside it barely moves.
-  const hiddenBalance = '•'.repeat(Math.min(10, Math.max(5, walletBalance.replace(/\D/g, '').length)));
+  const hiddenAmount = hiddenBalance(walletBalance);
   // Every currency balance valued in the selected one; shown when the user
   // holds more than one currency.
   const totalBalanceValue = Number(walletSummaryData?.total_balance ?? walletBalanceValue) || 0;
@@ -242,50 +166,16 @@ export function HomeScreen() {
   const isBalanceLoading = (isDashboardLoading || isSummaryLoading) && !walletSummaryData && !dashboardData;
 
   // One balance shown in the currency the user picks; the chips switch it.
-  const currencyOptions = useMemo(() => {
-    const fromApi = [
-      ...(Array.isArray(walletSummaryData?.wallets) ? walletSummaryData.wallets : []),
-      ...(Array.isArray(walletSummaryData?.supported_currencies) ? walletSummaryData.supported_currencies : []),
-    ]
-      .map((item: any) =>
-        String(item?.currency ?? item?.code ?? item ?? '')
-          .trim()
-          .toUpperCase(),
-      )
-      .filter((code: string): code is CurrencyCode => SUPPORTED_CURRENCIES.includes(code as CurrencyCode));
-    const list = [...new Set<CurrencyCode>([activeCurrency, ...fromApi, ...SUPPORTED_CURRENCIES])];
-    return SUPPORTED_CURRENCIES.filter((code) => list.includes(code));
-  }, [walletSummaryData?.wallets, walletSummaryData?.supported_currencies, activeCurrency]);
+  const currencyOptions = useMemo(
+    () => currencyChips(walletSummaryData, activeCurrency),
+    [walletSummaryData, activeCurrency],
+  );
 
   const cards: HomeCard[] = useMemo(() => {
     return cardsFrom(cardsData).map(toHomeCard);
   }, [cardsData]);
 
-  const contacts: Contact[] = useMemo(() => {
-    const rows = Array.isArray(recipientsData?.recipients) ? recipientsData.recipients : [];
-    return rows
-      .map((row: any, index: number) => {
-        const rowUsername = String(row?.username ?? '')
-          .trim()
-          .replace(/^@+/, '');
-        const rowMobile = String(row?.mobile ?? '').trim();
-        const name =
-          String(row?.display_name ?? row?.name ?? '').trim() || (rowUsername ? `@${rowUsername}` : rowMobile);
-        return {
-          key: rowUsername || rowMobile || `contact-${index}`,
-          name,
-          username: rowUsername || undefined,
-          mobile: rowMobile || undefined,
-          avatarUrl: String(row?.avatar_url ?? '').trim() || undefined,
-          countryCode:
-            String(row?.country_code ?? '')
-              .trim()
-              .toUpperCase() || undefined,
-        };
-      })
-      .filter((contact: Contact) => contact.name !== '' && (contact.username || contact.mobile))
-      .slice(0, 8);
-  }, [recipientsData?.recipients]);
+  const contacts = useMemo(() => quickContactsFrom(recipientsData?.recipients), [recipientsData?.recipients]);
 
   const recentTransactions = useMemo(
     () =>
@@ -298,8 +188,7 @@ export function HomeScreen() {
   const kycValueRaw = dashboardData?.user?.kv ?? session?.user?.kv;
   const hasKycValue = kycValueRaw !== null && kycValueRaw !== undefined && String(kycValueRaw).trim() !== '';
   const kycValue = hasKycValue ? Number(kycValueRaw) : 0;
-  const kycStatus: 'required' | 'pending' | 'rejected' | 'approved' =
-    kycValue === 1 ? 'approved' : kycValue === 2 ? 'pending' : kycValue === 3 ? 'rejected' : 'required';
+  const kycStatus = kycStatusOf(kycValue);
   // New accounts see their first steps until all three are done.
   const showSetup = !isDashboardLoading && !isCardsLoading && hasKycValue;
   const kycReason = String(
@@ -328,22 +217,6 @@ export function HomeScreen() {
   function openServices() {
     navigation.navigate('AllServicesScreen');
   }
-
-  const sendToContact = (contact: Contact) => {
-    const identifier = contact.username ? `@${contact.username}` : (contact.mobile ?? '');
-    navigation.navigate('SendMoneyAmountScreen', {
-      recipient: {
-        name: contact.name,
-        phone: contact.mobile ?? identifier,
-        identifier,
-        username: contact.username,
-        avatar_url: contact.avatarUrl,
-      },
-      recipientIdentifier: identifier,
-    });
-  };
-
-  let lastDay = '';
 
   return (
     <View style={styles.screen}>
@@ -453,7 +326,7 @@ export function HomeScreen() {
                 adjustsFontSizeToFit
                 accessibilityLabel={showBalance ? `Balance ${walletBalance}` : 'Balance hidden'}
               >
-                {showBalance ? walletBalance : hiddenBalance}
+                {showBalance ? walletBalance : hiddenAmount}
               </Text>
             )}
             {/* Right beside the amount, so it's clear what it hides. */}
@@ -517,228 +390,43 @@ export function HomeScreen() {
 
           <AccountReadyBanner />
 
-          {/* Cards */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>My Cards</Text>
-            <Pressable
-              style={styles.seeAll}
-              onPress={() => navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() })}
-              accessibilityRole="button"
-              accessibilityLabel="See all cards"
-              hitSlop={10}
-            >
-              <Text style={styles.seeAllText}>See all</Text>
-              <AppIcon name="chevronRight" size={14} color={colors.body} weight="bold" />
-            </Pressable>
-          </View>
+          <SectionHeader
+            title="My Cards"
+            seeAllLabel="See all cards"
+            onSeeAll={() => navigation.navigate('DashboardScreen', { tab: 'Cards', at: Date.now() })}
+          />
+          <CardsStrip
+            cards={cards}
+            loading={isCardsLoading}
+            showBalance={showBalance}
+            onOpen={(card) => navigation.navigate('SingleCardsScreen', { cardId: card.cardId })}
+            onGetCard={() => navigation.navigate('VirtualCardsScreen')}
+          />
 
-          {isCardsLoading ? (
-            <View style={styles.cardsRow}>
-              <View style={[styles.cardTile, styles.skeleton]} />
-              <View style={[styles.cardTile, styles.skeleton]} />
-            </View>
-          ) : cards.length ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.cardsRow}
-              style={styles.bleedRow}
-            >
-              {cards.map((card, index) => (
-                <Pressable
-                  key={card.id || `card-${index}`}
-                  onPress={() => navigation.navigate('SingleCardsScreen', { cardId: card.cardId })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${card.brand === 'visa' ? 'Visa' : 'Mastercard'} ${card.kind.toLowerCase()} card ending ${card.last4}, balance ${formatCurrencyAmount(card.balance, card.currency as CurrencyCode)}${card.frozen ? ', frozen' : ''}`}
-                  style={({ pressed }) => [pressed && styles.pressed]}
-                >
-                  <View style={styles.cardTile}>
-                    <CardFace
-                      width={CARD_TILE.width}
-                      height={CARD_TILE.height}
-                      face={card.face}
-                      dimmed={card.frozen}
-                      compact
-                      style={StyleSheet.absoluteFill}
-                    />
-                    {/* The sunburst fills the right half, so text stays on the left. */}
-                    <View style={styles.cardTop}>
-                      {card.brand === 'visa' ? <Text style={styles.visaMark}>VISA</Text> : <MastercardMark />}
-                    </View>
-                    <View>
-                      <Text style={styles.cardBalance} numberOfLines={1}>
-                        {showBalance ? formatCurrencyAmount(card.balance, card.currency as CurrencyCode) : '••••'}
-                      </Text>
-                      <View style={styles.cardMetaRow}>
-                        <Text style={styles.cardKind}>
-                          •• {card.last4} · {card.kind}
-                        </Text>
-                        {card.frozen ? (
-                          <View style={styles.frozenBadge}>
-                            <AppIcon name="snow" size={10} color={colors.white} weight="bold" />
-                          </View>
-                        ) : null}
-                      </View>
-                    </View>
-                  </View>
-                </Pressable>
-              ))}
-              <Pressable
-                style={({ pressed }) => [styles.cardTile, styles.addCardTile, pressed && styles.pressed]}
-                onPress={() => navigation.navigate('VirtualCardsScreen')}
-                accessibilityRole="button"
-                accessibilityLabel="Get a new card"
-              >
-                <View style={styles.addCardIcon}>
-                  <AppIcon name="addMoney" size={20} color={colors.primary} weight="bold" />
-                </View>
-                <Text style={styles.addCardText}>Get a card</Text>
-              </Pressable>
-            </ScrollView>
-          ) : (
-            <Pressable
-              style={({ pressed }) => [pressed && styles.pressed]}
-              onPress={() => navigation.navigate('VirtualCardsScreen')}
-              accessibilityRole="button"
-              accessibilityLabel="Get your NyZen card"
-            >
-              <LinearGradient
-                colors={PROMO_GRADIENT}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.cardPromo}
-              >
-                <View style={styles.cardPromoText}>
-                  <Text style={styles.cardPromoTitle}>Get your NyZen card</Text>
-                  <Text style={styles.cardPromoSubtitle}>
-                    A virtual card in minutes. Pay online worldwide in any currency.
-                  </Text>
-                  <View style={styles.cardPromoButton}>
-                    <Text style={styles.cardPromoButtonText}>Get a card</Text>
-                    <AppIcon name="arrowRight" size={14} color="#0E1B1F" weight="bold" />
-                  </View>
-                </View>
-                <View style={styles.cardPromoArt}>
-                  <AppIcon name="card" size={44} color={colors.white} duotoneOpacity={0.3} />
-                </View>
-              </LinearGradient>
-            </Pressable>
-          )}
+          <SectionHeader
+            spaced
+            title="Quick Transfer"
+            seeAllLabel="See all contacts"
+            onSeeAll={() => navigation.navigate('SendMoneyScreen')}
+          />
+          <QuickTransferRow
+            contacts={contacts}
+            loading={isContactsLoading}
+            onNew={() => navigation.navigate('SendMoneyScreen')}
+            onPick={(contact) => navigation.navigate('SendMoneyAmountScreen', sendParamsFor(contact))}
+          />
 
-          {/* Quick transfer */}
-          <View style={[styles.sectionHeader, styles.sectionSpacing]}>
-            <Text style={styles.sectionTitle}>Quick Transfer</Text>
-            <Pressable
-              style={styles.seeAll}
-              onPress={() => navigation.navigate('SendMoneyScreen')}
-              accessibilityRole="button"
-              accessibilityLabel="See all contacts"
-              hitSlop={10}
-            >
-              <Text style={styles.seeAllText}>See all</Text>
-              <AppIcon name="chevronRight" size={14} color={colors.body} weight="bold" />
-            </Pressable>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.contactsRow}
-            style={styles.bleedRow}
-          >
-            <Pressable
-              style={styles.contactItem}
-              onPress={() => navigation.navigate('SendMoneyScreen')}
-              accessibilityRole="button"
-              accessibilityLabel="Send to someone new"
-            >
-              <View style={styles.newContact}>
-                <AppIcon name="arrowRight" size={22} color={colors.white} weight="bold" />
-              </View>
-              <Text style={styles.contactName}>New</Text>
-            </Pressable>
-            {isContactsLoading
-              ? [0, 1, 2, 3].map((key) => (
-                  <View key={key} style={styles.contactItem}>
-                    <View style={[styles.contactSkeleton, styles.skeleton]} />
-                  </View>
-                ))
-              : contacts.map((contact) => {
-                  const flag = flagEmoji(contact.countryCode);
-                  return (
-                    <Pressable
-                      key={contact.key}
-                      style={styles.contactItem}
-                      onPress={() => sendToContact(contact)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Send money to ${contact.name}`}
-                    >
-                      <View>
-                        <UserAvatar
-                          user={{ avatar: contact.avatarUrl }}
-                          name={contact.name}
-                          size={52}
-                          imageSize={52}
-                          preferInitials
-                        />
-                        {flag ? (
-                          <View style={styles.flagBadge}>
-                            <Text style={styles.flagBadgeText}>{flag}</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Text style={styles.contactName} numberOfLines={1}>
-                        {contact.name.split(' ')[0]}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-          </ScrollView>
-
-          {/* Transactions */}
-          <View style={[styles.sectionHeader, styles.sectionSpacing]}>
-            <Text style={styles.sectionTitle}>Transactions</Text>
-            <Pressable
-              style={styles.seeAll}
-              onPress={() => navigation.navigate('TransactionHistoryScreen')}
-              accessibilityRole="button"
-              accessibilityLabel="See all transactions"
-              hitSlop={10}
-            >
-              <Text style={styles.seeAllText}>See all</Text>
-              <AppIcon name="chevronRight" size={14} color={colors.body} weight="bold" />
-            </Pressable>
-          </View>
-
-          {isRecentLoading ? (
-            [0, 1, 2].map((key) => (
-              <View key={key} style={styles.txRow}>
-                <View style={[styles.txIcon, styles.skeleton]} />
-                <View style={styles.txText}>
-                  <View style={[styles.skeletonLine, styles.skeleton, { width: '55%' }]} />
-                  <View style={[styles.skeletonLine, styles.skeleton, { width: '35%' }]} />
-                </View>
-              </View>
-            ))
-          ) : recentTransactions.length ? (
-            recentTransactions.map((tx) => {
-              const date = parseDate(tx.createdAt);
-              const day = dayLabel(date);
-              const showDay = day !== lastDay;
-              lastDay = day;
-              return (
-                <View key={tx.id}>
-                  {showDay ? <Text style={styles.dayLabel}>{day}</Text> : null}
-                  <TransactionRow
-                    tx={tx}
-                    timeStyle="clock"
-                    onPress={() => navigation.navigate(tx.detailScreen, buildTransactionRouteParams(tx))}
-                  />
-                </View>
-              );
-            })
-          ) : (
-            <Text style={styles.emptyText}>No transactions yet. Your activity will show up here.</Text>
-          )}
+          <SectionHeader
+            spaced
+            title="Transactions"
+            seeAllLabel="See all transactions"
+            onSeeAll={() => navigation.navigate('TransactionHistoryScreen')}
+          />
+          <RecentActivity
+            transactions={recentTransactions}
+            loading={isRecentLoading}
+            onOpen={(tx) => navigation.navigate(tx.detailScreen, buildTransactionRouteParams(tx))}
+          />
         </View>
       </ScrollView>
       {/* Keeps the light status bar icons readable once the sheet scrolls under them. */}
@@ -973,243 +661,12 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       paddingTop: spacing.m + 4,
       paddingHorizontal: spacing.m,
     },
-    bleedRow: {
-      marginHorizontal: -spacing.m,
-    },
-    sectionHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.s + 4,
-    },
-    sectionSpacing: {
-      marginTop: spacing.l,
-    },
-    sectionTitle: {
-      fontSize: 17,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    seeAll: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-    },
-    seeAllText: {
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
 
     // Cards
-    cardsRow: {
-      flexDirection: 'row',
-      gap: spacing.s + 4,
-      paddingHorizontal: spacing.m,
-    },
-    cardTile: {
-      width: CARD_TILE.width,
-      height: CARD_TILE.height,
-      borderRadius: radius.l + 2,
-      padding: spacing.m - 4,
-      justifyContent: 'space-between',
-      overflow: 'hidden',
-    },
-    cardTop: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    visaMark: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      fontStyle: 'italic',
-      color: colors.white,
-      letterSpacing: 0.5,
-    },
-    cardBalance: {
-      fontSize: 17,
-      fontFamily: fonts.bold,
-      color: colors.white,
-      textShadowColor: 'rgba(0,0,0,0.35)',
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 3,
-    },
-    cardMetaRow: {
-      marginTop: 2,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    cardKind: {
-      fontSize: 11,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.72)',
-    },
-    frozenBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 3,
-      paddingHorizontal: 6,
-      paddingVertical: 1,
-      borderRadius: radius.max,
-      backgroundColor: 'rgba(96,165,250,0.35)',
-    },
-    addCardTile: {
-      width: 112,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.s,
-      borderWidth: 1.5,
-      borderStyle: 'dashed',
-      borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
-    },
-    addCardIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-    },
-    addCardText: {
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    cardPromo: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderRadius: radius.xl,
-      padding: spacing.m,
-      overflow: 'hidden',
-    },
-    cardPromoText: {
-      flex: 1,
-    },
-    cardPromoTitle: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
-    cardPromoSubtitle: {
-      marginTop: 4,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.78)',
-    },
-    cardPromoButton: {
-      marginTop: spacing.s + 4,
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: spacing.m - 2,
-      height: 34,
-      borderRadius: radius.max,
-      backgroundColor: colors.accent,
-    },
-    cardPromoButtonText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: '#0E1B1F',
-    },
-    cardPromoArt: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
-      marginLeft: spacing.s,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(255,255,255,0.10)',
-    },
 
     // Quick transfer
-    contactsRow: {
-      flexDirection: 'row',
-      gap: spacing.m - 2,
-      paddingHorizontal: spacing.m,
-    },
-    contactItem: {
-      width: 58,
-      alignItems: 'center',
-    },
-    newContact: {
-      width: 52,
-      height: 52,
-      borderRadius: 26,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
-    },
-    contactName: {
-      marginTop: 6,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.body,
-      maxWidth: 60,
-    },
-    contactSkeleton: {
-      width: 52,
-      height: 52,
-      borderRadius: 26,
-    },
-    flagBadge: {
-      position: 'absolute',
-      right: -2,
-      bottom: -2,
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-    },
-    flagBadgeText: {
-      fontSize: 12,
-    },
 
     // Transactions
-    dayLabel: {
-      marginTop: spacing.s,
-      marginBottom: 2,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    txRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: spacing.s + 2,
-      gap: spacing.s + 4,
-    },
-    txIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.m + 2,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
-    txText: {
-      flex: 1,
-      gap: 3,
-    },
-    emptyText: {
-      marginTop: spacing.m,
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-      textAlign: 'center',
-    },
-    skeleton: {
-      backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : colors.border,
-    },
-    skeletonLine: {
-      height: 10,
-      borderRadius: 5,
-    },
 
     // Services sheet
   });
