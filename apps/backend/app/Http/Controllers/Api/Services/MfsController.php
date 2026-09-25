@@ -271,6 +271,36 @@ class MfsController extends Controller
         return $this->historyByType($request, 'mfs', 'mfs_transfers');
     }
 
+    /**
+     * Whose name a wallet number or UPI ID is registered to. No wallet provider that answers this
+     * is connected yet, so it says so plainly rather than inventing a name.
+     */
+    public function mfsVerifyAccount(Request $request): JsonResponse
+    {
+        $request->validate([
+            'country' => ['required', 'string', 'size:2'],
+            'provider_id' => ['required', 'string', 'max:60'],
+            'account_number' => ['required', 'string', 'max:80'],
+        ]);
+
+        return response()->json([
+            'status' => 'unavailable',
+            'message' => 'This wallet cannot confirm the account holder\'s name yet.',
+        ]);
+    }
+
+    public function mfsCancel(Request $request, string $id): JsonResponse
+    {
+        $transaction = $request->user()->transactions()
+            ->where('type', 'mfs')
+            ->where(fn ($query) => $query->where('tx_ref', urldecode($id))->orWhere('id', $id))
+            ->firstOrFail();
+
+        $this->mfsLifecycle->cancelByUser($transaction);
+
+        return $this->detailsByType($request, 'mfs', (string) $transaction->tx_ref, 'mfs');
+    }
+
     public function mfsDetails(Request $request, string $id): JsonResponse
     {
         $this->mfsLifecycle->processDueTransfersForUser($request->user());

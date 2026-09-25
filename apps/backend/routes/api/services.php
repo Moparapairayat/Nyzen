@@ -18,6 +18,10 @@ Route::get('/mfs/preview', [MfsController::class, 'mfsPreview']);
 Route::post('/mfs/store', [MfsController::class, 'mfsStore']);
 Route::get('/mfs/history', [MfsController::class, 'mfsHistory']);
 Route::get('/mfs/details/{id}', [MfsController::class, 'mfsDetails']);
+Route::post('/mfs/verify-account', [MfsController::class, 'mfsVerifyAccount'])
+    ->middleware('throttle:auth-lookup');
+Route::post('/mfs/{id}/cancel', [MfsController::class, 'mfsCancel'])
+    ->middleware('throttle:auth');
 Route::get('/education-fee/create', [EducationFeeController::class, 'educationCreate']);
 Route::get('/education-fee/preview', [EducationFeeController::class, 'educationPreview']);
 Route::post('/education-fee/store', [EducationFeeController::class, 'educationStore']);

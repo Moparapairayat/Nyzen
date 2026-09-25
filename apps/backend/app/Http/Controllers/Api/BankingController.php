@@ -10,6 +10,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\UserBankAccount;
 use App\Services\BankAccountBillingService;
+use App\Services\Banking\BankDirectory;
 use App\Services\PiiProtectionService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
@@ -321,6 +322,176 @@ class BankingController extends Controller
 
         return response()->json([
             'transfer' => $this->serializeTransfer($tx),
+        ]);
+    }
+
+    /**
+     * The sender stops a transfer operations have not released yet; the whole amount, fee
+     * included, goes back to the balance.
+     */
+    public function cancel(Request $request, string $id): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $tx = DB::transaction(function () use ($user, $id): Transaction {
+            $tx = $user->transactions()
+                ->where('type', 'bank_transfer')
+                ->where('direction', 'debit')
+                ->where(fn ($query) => $query->where('tx_ref', urldecode($id))->orWhere('id', ctype_digit($id) ? (int) $id : 0))
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (strtolower((string) $tx->status) !== 'pending_review') {
+                throw ValidationException::withMessages([
+                    'transfer' => ['This transfer is already on its way and can no longer be cancelled.'],
+                ]);
+            }
+
+            $meta = is_array($tx->meta) ? $tx->meta : [];
+            $total = (float) ($meta['total_debit'] ?? ((float) $tx->amount + (float) $tx->fee));
+            $refund = $this->walletFlow->record(
+                $user,
+                $this->walletFlow->walletFor($user, (string) $tx->currency),
+                'bank_transfer',
+                'credit',
+                $total,
+                min((float) $tx->fee, $total),
+                $total,
+                'Bank transfer cancelled: '.$tx->tx_ref,
+                [
+                    'reversal_for' => $tx->tx_ref,
+                    'counterparty' => ['type' => 'SYSTEM', 'name' => 'NyZen'],
+                ],
+                'success',
+                idempotencyKey: 'refund:'.$tx->tx_ref,
+            );
+
+            $now = now()->toIso8601String();
+            $timeline = collect((array) data_get($meta, 'bank_transfer.status_timeline', []))
+                ->map(fn ($step) => is_array($step) && ($step['state'] ?? '') === 'active'
+                    ? array_merge($step, ['state' => 'failed', 'description' => 'You cancelled this transfer.', 'at' => $now])
+                    : $step)
+                ->values()
+                ->all();
+            data_set($meta, 'bank_transfer.status_timeline', $timeline);
+            data_set($meta, 'bank_transfer.current_step', 'cancelled');
+            $meta['cancelled_at'] = $now;
+            $meta['reversal_transaction_ref'] = $refund->tx_ref;
+
+            $tx->update(['status' => 'cancelled', 'meta' => $meta]);
+
+            return $tx->fresh();
+        });
+
+        return response()->json([
+            'transfer' => $this->serializeTransfer($tx),
+            'wallet' => [
+                'new_balance' => (float) $this->walletFlow->displayBalance(
+                    $this->walletFlow->walletFor($user, (string) $tx->currency),
+                    (string) $tx->currency,
+                ),
+            ],
+        ]);
+    }
+
+    /** Which bank a sort code, routing number, IFSC, BSB, SWIFT code or IBAN belongs to. */
+    public function lookup(Request $request, BankDirectory $directory): JsonResponse
+    {
+        $validated = $request->validate([
+            'country' => ['required', 'string', 'size:2'],
+            'field' => ['required', 'string', 'max:40'],
+            'value' => ['required', 'string', 'max:64'],
+        ]);
+
+        $bank = $directory->lookup(
+            (string) $validated['country'],
+            (string) $validated['field'],
+            (string) $validated['value'],
+            $this->availableTransferBanks(),
+        );
+
+        if ($bank === null) {
+            return response()->json(['message' => 'We could not tell which bank this is.', 'bank' => null], 404);
+        }
+
+        return response()->json([
+            'bank' => ['name' => $bank['name'], 'branch' => $bank['branch']],
+            'bank_name' => $bank['name'],
+            'branch' => $bank['branch'],
+            'source' => $bank['source'],
+        ]);
+    }
+
+    /**
+     * Whether the name matches the account at the recipient's bank. NyZen has no name-checking
+     * service connected yet, so this says so plainly rather than claiming a match.
+     */
+    public function verifyName(Request $request): JsonResponse
+    {
+        $request->validate([
+            'country' => ['required', 'string', 'size:2'],
+            'account_name' => ['required', 'string', 'max:140'],
+            'recipient_type' => ['nullable', 'string', 'in:person,business'],
+            'details' => ['nullable', 'array'],
+        ]);
+
+        return response()->json([
+            'result' => 'unavailable',
+            'message' => 'The recipient\'s bank name check is not available for this transfer.',
+        ]);
+    }
+
+    /**
+     * Everyone who has paid into this currency's account details, with totals and their latest
+     * payments. Payments in carry the payer's name and bank from the bank that sent them.
+     */
+    public function accountPayers(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'currency' => ['required', 'string', 'size:3'],
+        ]);
+        $currency = strtoupper((string) $validated['currency']);
+
+        $payers = $request->user()->transactions()
+            ->where('type', 'deposit')
+            ->where('direction', 'credit')
+            ->whereRaw('UPPER(currency) = ?', [$currency])
+            ->latest('id')
+            ->limit(1000)
+            ->get()
+            ->groupBy(function (Transaction $tx): string {
+                $payer = (array) data_get($tx->meta, 'payer', []);
+
+                return strtolower(trim((string) ($payer['account_number_hash'] ?? $payer['name'] ?? 'unknown')));
+            })
+            ->map(function ($rows, string $key): array {
+                /** @var Transaction $latest */
+                $latest = $rows->first();
+                $payer = (array) data_get($latest->meta, 'payer', []);
+
+                return [
+                    'id' => substr(hash('sha256', $key), 0, 16),
+                    'name' => (string) ($payer['name'] ?? 'Unknown payer'),
+                    'bank' => (string) ($payer['bank'] ?? ''),
+                    'rail' => (string) ($payer['rail'] ?? data_get($latest->meta, 'rail', '')),
+                    'total' => round((float) $rows->sum('amount'), 2),
+                    'count' => $rows->count(),
+                    'last_paid_at' => $latest->created_at?->toIso8601String(),
+                    'payments' => $rows->take(10)->map(fn (Transaction $tx): array => [
+                        'reference' => $tx->tx_ref,
+                        'amount' => (float) $tx->amount,
+                        'created_at' => $tx->created_at?->toIso8601String(),
+                        'rail' => (string) data_get($tx->meta, 'payer.rail', data_get($tx->meta, 'rail', '')),
+                    ])->values()->all(),
+                ];
+            })
+            ->sortByDesc('total')
+            ->values();
+
+        return response()->json([
+            'currency' => $currency,
+            'payers' => $payers,
         ]);
     }
 
@@ -1081,6 +1252,7 @@ class BankingController extends Controller
             'pending_review' => 'Pending Review',
             'pending', 'processing' => 'Processing',
             'failed', 'rejected' => 'Failed',
+            'cancelled' => 'Cancelled',
             default => ucfirst(str_replace('_', ' ', $status)),
         };
         $details = trim(implode(' | ', array_filter([
@@ -1115,6 +1287,8 @@ class BankingController extends Controller
             'fx_label' => (string) ($meta['fx_label'] ?? ''),
             'status' => $tx->status,
             'status_text' => $statusText,
+            // Until operations release it, the transfer has not left NyZen and can be stopped.
+            'can_cancel' => $status === 'pending_review',
             'direction' => $tx->direction,
             'bank_name' => $bankName !== '' ? $bankName : null,
             'bank_code' => $meta['bank_code'] ?? null,

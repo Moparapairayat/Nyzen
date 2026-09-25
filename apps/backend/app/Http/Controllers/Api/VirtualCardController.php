@@ -447,6 +447,132 @@ class VirtualCardController extends Controller
         ]);
     }
 
+    /** A card's own preferences: its name, design, spending caps and alerts. */
+    public function settings(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'card_name' => ['nullable', 'string', 'min:1', 'max:22'],
+            'theme' => ['nullable', 'string', 'in:'.implode(',', self::CARD_THEMES)],
+            'daily_limit' => ['nullable', 'numeric', 'min:1', 'max:100000'],
+            'monthly_limit' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
+            'spend_alerts' => ['nullable', 'boolean'],
+            'decline_alerts' => ['nullable', 'boolean'],
+        ]);
+
+        $card = $this->findUserCard($request, $id);
+        if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
+            throw ValidationException::withMessages(['card' => ['Canceled card cannot be updated.']]);
+        }
+
+        $meta = (array) $card->meta;
+        $settings = $this->cardSettings($card);
+        // A cap sent as null means "no cap"; one left out stays as it was.
+        foreach (['daily_limit', 'monthly_limit'] as $cap) {
+            if ($request->exists($cap)) {
+                $settings[$cap] = isset($validated[$cap]) ? round((float) $validated[$cap], 2) : null;
+            }
+        }
+        foreach (['spend_alerts', 'decline_alerts'] as $alert) {
+            if (array_key_exists($alert, $validated) && $validated[$alert] !== null) {
+                $settings[$alert] = (bool) $validated[$alert];
+            }
+        }
+        if ($settings['daily_limit'] !== null && $settings['monthly_limit'] !== null
+            && $settings['daily_limit'] > $settings['monthly_limit']) {
+            throw ValidationException::withMessages(['daily_limit' => ['The daily cap cannot be more than the monthly cap.']]);
+        }
+
+        $meta['settings'] = $settings;
+        if (! empty($validated['theme'])) {
+            $meta['theme'] = $validated['theme'];
+        }
+        $updates = ['meta' => $meta];
+        if (! empty($validated['card_name'])) {
+            $updates['name'] = trim((string) $validated['card_name']);
+        }
+        $card->update($updates);
+
+        return response()->json([
+            'message' => 'Card settings saved.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+            'settings' => $settings,
+        ]);
+    }
+
+    /**
+     * @return array{daily_limit: ?float, monthly_limit: ?float, spend_alerts: bool, decline_alerts: bool}
+     */
+    private function cardSettings(VirtualCard $card): array
+    {
+        $saved = (array) data_get($card->meta, 'settings', []);
+
+        return [
+            'daily_limit' => isset($saved['daily_limit']) ? (float) $saved['daily_limit'] : null,
+            'monthly_limit' => isset($saved['monthly_limit']) ? (float) $saved['monthly_limit'] : null,
+            'spend_alerts' => ($saved['spend_alerts'] ?? true) !== false,
+            'decline_alerts' => ($saved['decline_alerts'] ?? true) !== false,
+        ];
+    }
+
+    /**
+     * Tells the holder about card payments that have just come in from the provider, as their
+     * settings ask, and warns when spending passes a cap. The provider cannot hold a payment
+     * at NyZen's caps, so a cap is a warning, not a block.
+     *
+     * @param  list<VirtualCardTransaction>  $fresh
+     */
+    private function alertOnNewCardPayments(VirtualCard $card, array $fresh): void
+    {
+        $user = $card->user()->first();
+        if (! $user instanceof User || $fresh === []) {
+            return;
+        }
+        $settings = $this->cardSettings($card);
+
+        foreach ($fresh as $row) {
+            $declined = (bool) preg_match('/declin|fail|reject/', strtolower((string) $row->status));
+            if ($declined && $settings['decline_alerts']) {
+                $this->notifyCardEvent($user, $card, 'Card payment declined',
+                    sprintf('%.2f %s at %s was declined%s.', (float) $row->amount, $row->currency, $row->merchant ?: 'a merchant',
+                        ($reason = data_get($row->meta, 'decline_reason')) ? ': '.$reason : ''),
+                    'virtual_card_declined');
+            } elseif (! $declined && $row->direction === 'debit' && $settings['spend_alerts']) {
+                $this->notifyCardEvent($user, $card, 'Card payment',
+                    sprintf('%.2f %s at %s.', (float) $row->amount, $row->currency, $row->merchant ?: 'a merchant'),
+                    'virtual_card_spend');
+            }
+        }
+
+        $spentSince = fn ($from): float => (float) VirtualCardTransaction::query()
+            ->where('virtual_card_id', $card->id)
+            ->where('direction', 'debit')
+            ->whereNotIn('type', ['withdraw'])
+            ->whereRaw("LOWER(status) NOT LIKE '%declin%' AND LOWER(status) NOT LIKE '%fail%'")
+            ->where('posted_at', '>=', $from)
+            ->sum('amount');
+        $caps = [
+            ['daily_limit', now()->startOfDay(), 'today'],
+            ['monthly_limit', now()->startOfMonth(), 'this month'],
+        ];
+        $meta = (array) $card->meta;
+        foreach ($caps as [$key, $from, $period]) {
+            $cap = $settings[$key];
+            $warnedKey = 'cap_warned_'.$key;
+            $periodId = $from->toDateString();
+            if ($cap === null || ($meta[$warnedKey] ?? null) === $periodId) {
+                continue;
+            }
+            $spent = $spentSince($from);
+            if ($spent > $cap) {
+                $this->notifyCardEvent($user, $card, 'Spending cap passed',
+                    sprintf('You have spent %.2f %s on this card %s, over your %.2f cap.', $spent, $card->currency, $period, $cap),
+                    'virtual_card_cap_passed');
+                $meta[$warnedKey] = $periodId;
+            }
+        }
+        $card->update(['meta' => $meta]);
+    }
+
     public function controls(
         Request $request,
         string $id,
@@ -1314,6 +1440,7 @@ class VirtualCardController extends Controller
             'kind' => strtoupper(trim((string) ($meta['card_kind'] ?? 'DEBIT'))) ?: 'DEBIT',
             // Cards issued before designs were saved have none; the app picks one for them.
             'theme' => in_array($meta['theme'] ?? null, self::CARD_THEMES, true) ? $meta['theme'] : null,
+            'settings' => $this->cardSettings($card),
             'controls' => [
                 'freeze_card' => (bool) ($controls['freeze_card'] ?? false),
                 'online_enabled' => (bool) ($controls['online_enabled'] ?? true),
@@ -1797,6 +1924,9 @@ class VirtualCardController extends Controller
 
         $rows = $this->normalizeProviderTransactions($providerPayload);
         $syncedCount = 0;
+        // The first sync brings the card's whole history; only payments after it are news.
+        $firstSync = empty(data_get($card->meta, 'provider_transactions_sync_at'));
+        $fresh = [];
         foreach ($rows as $row) {
             $postedAt = null;
             if (trim((string) $row['posted_at']) !== '') {
@@ -1807,7 +1937,7 @@ class VirtualCardController extends Controller
                 }
             }
 
-            VirtualCardTransaction::query()->updateOrCreate(
+            $synced = VirtualCardTransaction::query()->updateOrCreate(
                 [
                     'virtual_card_id' => $card->id,
                     'transaction_id' => (string) $row['transaction_id'],
@@ -1829,6 +1959,9 @@ class VirtualCardController extends Controller
                     'posted_at' => $postedAt ?? now(),
                 ],
             );
+            if ($synced->wasRecentlyCreated && ! $firstSync) {
+                $fresh[] = $synced;
+            }
             $syncedCount++;
         }
 
@@ -1838,6 +1971,8 @@ class VirtualCardController extends Controller
                 'provider_transactions_synced_count' => $syncedCount,
             ]),
         ]);
+
+        $this->alertOnNewCardPayments($card, $fresh);
     }
 
     /**

@@ -10,6 +10,13 @@ Route::get('/bank-transfer/preview', [BankingController::class, 'preview']);
 Route::post('/bank-transfer/store', [BankingController::class, 'store']);
 Route::get('/bank-transfer/history', [BankingController::class, 'history']);
 Route::get('/bank-transfer/details/{id}', [BankingController::class, 'details']);
+Route::post('/bank-transfer/{id}/cancel', [BankingController::class, 'cancel'])
+    ->middleware('throttle:auth');
+Route::get('/bank-transfer/lookup', [BankingController::class, 'lookup'])
+    ->middleware('throttle:auth-lookup');
+Route::post('/bank-transfer/verify-name', [BankingController::class, 'verifyName'])
+    ->middleware('throttle:auth-lookup');
+Route::get('/wallet/account-details/payers', [BankingController::class, 'accountPayers']);
 Route::get('/bank-transfer/account', [BankingController::class, 'accountIndex']);
 Route::post('/bank-transfer/account', [BankingController::class, 'accountStore']);
 Route::get('/bank-transfer/account-details/{id}', [BankingController::class, 'accountDetails']);

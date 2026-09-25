@@ -12,6 +12,7 @@ Route::post('/virtual-card/add/fund/{id}', [VirtualCardController::class, 'addFu
 Route::post('/virtual-card/withdraw/{id}', [VirtualCardController::class, 'withdraw']);
 Route::post('/virtual-card/upgrade-limit/{id}', [VirtualCardController::class, 'upgradeLimit']);
 Route::post('/virtual-card/controls/{id}', [VirtualCardController::class, 'controls']);
+Route::post('/virtual-card/settings/{id}', [VirtualCardController::class, 'settings']);
 Route::post('/virtual-card/cancel/{id}', [VirtualCardController::class, 'cancel']);
 Route::post('/virtual-card/confidential/{id}', [VirtualCardController::class, 'confidential']);
 Route::post('/virtual-card/refresh/{id}', [VirtualCardController::class, 'refresh']);

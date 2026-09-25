@@ -198,7 +198,7 @@ class WalletFlowService
                     'wallet_'.$type,
                     $direction === 'debit'
                         ? $this->debitLegs($ledgerWallet, $counter, $moved, $this->moneyFromLegacyFloat(max($fee, 0), $currency))
-                        : [Leg::debit($counter, $moved), Leg::credit($ledgerWallet, $moved)],
+                        : $this->creditLegs($ledgerWallet, $counter, $moved, $this->moneyFromLegacyFloat(max($fee, 0), $currency)),
                     $user,
                     $idempotencyKey,
                     $description,
@@ -427,13 +427,33 @@ class WalletFlowService
     {
         return match ($type) {
             'add_money', 'deposit' => LedgerService::PURPOSE_PROVIDER_FLOAT,
-            'transfer', 'transfer_receive', 'request_money_paid', 'request_money_received' => LedgerService::PURPOSE_P2P_TRANSIT,
+            'transfer', 'transfer_receive', 'request_money_paid', 'request_money_received',
+            'payment_link_paid', 'payment_link_received' => LedgerService::PURPOSE_P2P_TRANSIT,
             'bill_pay', 'airtime', 'airtime_refund', 'mfs', 'mfs_refund', 'education_fee', 'make_payment', 'bank_transfer' => LedgerService::PURPOSE_PROVIDER_PAYABLE,
             'virtual_card_fund', 'virtual_card_withdraw' => LedgerService::PURPOSE_CARD_FLOAT,
             'virtual_card_issue', 'bank_account_setup_fee', 'bank_account_monthly_fee' => LedgerService::PURPOSE_FEES,
             'rewards_cashback' => LedgerService::PURPOSE_REWARDS_EXPENSE,
             default => LedgerService::PURPOSE_CLEARING,
         };
+    }
+
+    /**
+     * Money arriving in a wallet: from the counter-account, except a fee being handed back
+     * (a cancelled or failed payment), which returns from NyZen's fee account.
+     *
+     * @return list<Leg>
+     */
+    private function creditLegs(LedgerAccount $wallet, LedgerAccount $counter, Money $moved, Money $feeReturned): array
+    {
+        $feeReturned = $feeReturned->compare($moved) > 0 ? $moved : $feeReturned;
+        $principal = $moved->minus($feeReturned);
+        $fees = $this->ledger->system(LedgerService::PURPOSE_FEES, $moved->currency());
+
+        return array_values(array_filter([
+            $principal->isPositive() ? Leg::debit($counter, $principal) : null,
+            $feeReturned->isPositive() ? Leg::debit($fees, $feeReturned) : null,
+            Leg::credit($wallet, $moved),
+        ]));
     }
 
     /**

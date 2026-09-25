@@ -95,6 +95,31 @@ class MfsLifecycleService
     }
 
     /**
+     * The sender stops a transfer that is still being checked: it has not left NyZen, so the
+     * whole amount, fee included, goes back to the balance. Once it is with the wallet provider
+     * it can no longer be stopped.
+     */
+    public function cancelByUser(Transaction $transaction): Transaction
+    {
+        // Bring the status up to date first, so a transfer already released cannot be stopped.
+        $this->processSingle($transaction, now());
+
+        return DB::transaction(function () use ($transaction): Transaction {
+            $transfer = $this->resolveTransferForUpdate($transaction);
+            $status = strtolower(trim((string) $transfer->status));
+            if (! in_array($status, ['pending', 'pending_review'], true)) {
+                throw ValidationException::withMessages([
+                    'transfer' => ['This transfer is already on its way and can no longer be cancelled.'],
+                ]);
+            }
+
+            $this->applyFailedState($transfer, now(), 'You cancelled this transfer.', 'user', 'cancelled');
+
+            return $transfer->transaction()->firstOrFail()->fresh();
+        });
+    }
+
+    /**
      * @param  iterable<int, MfsTransfer>  $rows
      * @return array{processed:int,pending_review:int,processing:int,completed:int,failed:int,skipped:int}
      */
@@ -138,7 +163,7 @@ class MfsLifecycleService
         }
 
         $status = strtolower(trim((string) $transfer->status));
-        if (in_array($status, ['success', 'completed', 'failed'], true)) {
+        if (in_array($status, ['success', 'completed', 'failed', 'cancelled'], true)) {
             return ['bucket' => 'skipped', 'transfer' => $transfer];
         }
 
@@ -360,9 +385,11 @@ class MfsLifecycleService
         Carbon $failedAt,
         string $note,
         string $actor = 'ops',
+        string $finalStatus = 'failed',
     ): void {
         $previousStatus = strtolower(trim((string) $transfer->status));
         $meta = is_array($transfer->meta) ? $transfer->meta : [];
+        $cancelled = $finalStatus === 'cancelled';
 
         if (empty($meta['reversal_transaction_ref'])) {
             $user = $transfer->user()->first();
@@ -370,13 +397,14 @@ class MfsLifecycleService
             $transaction = $transfer->transaction()->first();
             if ($user instanceof User && $wallet && $transaction) {
                 $refundAmount = (float) ($transfer->source_total_debit ?: abs((float) $transaction->net_amount));
+                $feeReturned = min((float) ($transfer->source_fee ?: $transaction->fee), $refundAmount);
                 $refund = $this->walletFlow->record(
                     $user,
                     $wallet,
                     'mfs_refund',
                     'credit',
                     $refundAmount,
-                    0,
+                    $feeReturned,
                     $refundAmount,
                     'MFS transfer refund for '.$transaction->tx_ref,
                     [
@@ -412,8 +440,8 @@ class MfsLifecycleService
                 'state' => 'done',
             ],
             [
-                'code' => 'processing',
-                'label' => 'Wallet Processing',
+                'code' => $cancelled ? 'cancelled' : 'processing',
+                'label' => $cancelled ? 'Cancelled' : 'Wallet Processing',
                 'description' => $note,
                 'at' => $failedAt->toIso8601String(),
                 'state' => 'failed',
@@ -421,15 +449,17 @@ class MfsLifecycleService
             [
                 'code' => 'completed',
                 'label' => 'Completed',
-                'description' => 'The MFS transfer could not be completed.',
+                'description' => $cancelled
+                    ? 'The transfer was stopped and the full amount returned to your balance.'
+                    : 'The MFS transfer could not be completed.',
                 'at' => null,
                 'state' => 'todo',
             ],
         ];
 
-        $this->persistState($transfer, 'failed', $timeline, $actor, $note, $meta);
+        $this->persistState($transfer, $finalStatus, $timeline, $actor, $note, $meta);
 
-        if ($previousStatus !== 'failed') {
+        if ($previousStatus !== $finalStatus && ! $cancelled) {
             $this->notifyStatusChange($transfer, 'failed', $note);
         }
     }
