@@ -17,11 +17,12 @@
     "typecheck:shared": "tsc --noEmit -p packages/mobile-shared/tsconfig.json && tsc --noEmit -p packages/mobile-shared/test/tsconfig.json",
     "typecheck:user": "tsc --noEmit -p apps/user/tsconfig.json",
     "test:shared": "node packages/mobile-shared/test/run.cjs",
+    "lint:landing": "npm run lint --workspace nyzen-landing",
     "lint:backend": "cd apps/backend && vendor/bin/pint --test",
     "fix:backend": "cd apps/backend && vendor/bin/pint",
     "analyse:backend": "cd apps/backend && vendor/bin/phpstan analyse --memory-limit=1G",
     "test:backend": "cd apps/backend && vendor/bin/pest",
-    "check": "npm run typecheck && npm run test:shared && npm run lint:backend && npm run analyse:backend && npm run test:backend"
+    "check": "npm run typecheck && npm run test:shared && npm run lint:landing && npm run lint:backend && npm run analyse:backend && npm run test:backend"
   },
   "devDependencies": {
     "typescript": "~5.9.3"

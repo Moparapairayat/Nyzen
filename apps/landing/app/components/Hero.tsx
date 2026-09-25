@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import Image from 'next/image';
 import type { PointerEvent, ReactNode } from 'react';
 import {
@@ -144,10 +145,10 @@ export function Hero() {
             </m.p>
 
             <m.div className="hero-ctas" {...rise(0.72)}>
-              <a className="cta-primary" href="/#download">
+              <Link className="cta-primary" href="/#download">
                 Join the waitlist
                 <IconArrow size={16} />
-              </a>
+              </Link>
               <a className="cta-secondary" href="#tour">
                 See how it works
               </a>

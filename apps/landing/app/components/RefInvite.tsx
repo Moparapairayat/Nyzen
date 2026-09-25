@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { STORE_KEY, cleanCode, fetchSpot, readStore } from '../lib/waitlist';
 import { IconArrow, IconClose } from './icons';
@@ -35,9 +36,9 @@ export function RefInvite() {
         <b>{inviter} invited you to NyZen</b>
         <small>Join the waitlist and you both move up the line.</small>
       </span>
-      <a className="ref-join" href="/#download" onClick={() => setOpen(false)} tabIndex={open ? 0 : -1}>
+      <Link className="ref-join" href="/#download" onClick={() => setOpen(false)} tabIndex={open ? 0 : -1}>
         Join <IconArrow size={14} />
-      </a>
+      </Link>
       <button
         type="button"
         className="ref-close"

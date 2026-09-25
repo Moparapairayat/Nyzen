@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion, useScroll, useSpring } from 'framer-motion';
@@ -94,9 +95,9 @@ export function Header() {
         transition={{ duration: 0.5, ease: EASE }}
       >
         <div className="header-shell">
-          <a href="/#top" className="brand" aria-label="NyZen home" onClick={() => setOpen(false)}>
+          <Link href="/#top" className="brand" aria-label="NyZen home" onClick={() => setOpen(false)}>
             <Image src="/brand/nyzen-wordmark.png" alt="NyZen" width={486} height={143} priority />
-          </a>
+          </Link>
 
           <nav className="header-links" aria-label="Main" onMouseLeave={() => setHovered(null)}>
             {LINKS.map((link) => (
@@ -119,12 +120,12 @@ export function Header() {
             ))}
           </nav>
 
-          <a className="header-cta" href="/#download">
+          <Link className="header-cta" href="/#download">
             <span>Join waitlist</span>
             <span className="header-cta-icon">
               <IconArrow size={16} />
             </span>
-          </a>
+          </Link>
 
           <button
             type="button"
@@ -170,9 +171,9 @@ export function Header() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.45, ease: EASE }}
             >
-              <a className="btn btn-light btn-lg" href="/#download" onClick={() => setOpen(false)}>
+              <Link className="btn btn-light btn-lg" href="/#download" onClick={() => setOpen(false)}>
                 Join the waitlist <IconArrow />
-              </a>
+              </Link>
               <div className="mobile-stores">
                 <span className="store-badge">
                   <AppleLogo size={20} />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, useSyncExternalStore } from 'react';
 import {
   DEFAULT_DESIGN,
   DESIGN_KEY,
@@ -26,15 +26,28 @@ import {
 import { IconArrow, IconCheck, IconLink, IconSparkle } from './icons';
 import { NyzenCard, type CardDesign } from './NyzenCard';
 
+// The card design someone picked, kept in the browser so it survives a reload.
+const designListeners = new Set<() => void>();
+const subscribeDesign = (listener: () => void) => {
+  designListeners.add(listener);
+  return () => {
+    designListeners.delete(listener);
+  };
+};
+const readDesign = (): CardDesign => {
+  const saved = readStore(DESIGN_KEY);
+  return isDesign(saved) ? saved : DEFAULT_DESIGN;
+};
+
 /** Counts up to a number once, so the live figures arrive with a little life. */
 function useCountUp(target: number) {
   const [value, setValue] = useState(0);
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setValue(target);
-      return undefined;
-    }
     let frame = 0;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      frame = requestAnimationFrame(() => setValue(target));
+      return () => cancelAnimationFrame(frame);
+    }
     const start = performance.now();
     const from = 0;
     const step = (now: number) => {
@@ -295,7 +308,8 @@ export function Waitlist() {
   const [spot, setSpot] = useState<Spot | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [inviter, setInviter] = useState<string | null>(null);
-  const [design, setDesign] = useState<CardDesign>(DEFAULT_DESIGN);
+  // The chosen design lives in the browser; the server renders the default.
+  const design = useSyncExternalStore(subscribeDesign, readDesign, () => DEFAULT_DESIGN);
   const [status, setStatus] = useState<'idle' | 'sending' | 'error'>('idle');
   const [error, setError] = useState('');
 
@@ -304,8 +318,6 @@ export function Waitlist() {
     // A friend's link is remembered, so it still counts if they come back and join later.
     const ref = cleanCode(params.get('ref'));
     if (ref) writeStore(REF_KEY, ref);
-    const saved = readStore(DESIGN_KEY);
-    if (isDesign(saved)) setDesign(saved);
 
     const invitedBy = cleanCode(readStore(REF_KEY));
     const mine = cleanCode(readStore(STORE_KEY));
@@ -317,8 +329,8 @@ export function Waitlist() {
   }, []);
 
   const pickDesign = (next: CardDesign) => {
-    setDesign(next);
     writeStore(DESIGN_KEY, next);
+    designListeners.forEach((listener) => listener());
   };
 
   const join = async (event: FormEvent) => {
