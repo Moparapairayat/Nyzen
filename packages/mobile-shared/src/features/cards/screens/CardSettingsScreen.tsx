@@ -1,32 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
+import { AppIcon } from '../../../ui/AppIcon';
 import { CardFace } from '../../../ui/CardFace';
-import {
-  ActionButton,
-  PageHeader,
-  PinSheet,
-  SettingsGroup,
-  SettingsRow,
-  fonts,
-  radius,
-  spacing,
-} from '../../../ui';
+import { PageHeader, PinSheet, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
@@ -34,28 +13,32 @@ import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage, extractCardApiErrorMessage } from '../../../lib/api/helpers';
 import { cardsApi } from '../api';
 import { refreshCardData, toCard } from '../cardData';
-import { cardDesignLabel, cardDesigns, faceForTheme, mapThemeFromApi } from '../components/cardTheme';
+import {
+  capsLine,
+  lostCardSteps,
+  readCardSettings,
+  tierLine,
+  upgradeProfileChecks,
+  upgradeStatusOf } from '../cardSettings';
+import {
+  CancelCardSheet,
+  CapsSheet,
+  CardSheet,
+  DesignSheet,
+  LostCardSheet,
+  RenameSheet,
+  UpgradeSheet } from '../components/CardSettingsSheets';
+import { cardDesignLabel, faceForTheme } from '../components/cardTheme';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 type Sheet = 'rename' | 'design' | 'limits' | 'upgrade' | 'lost' | 'cancel' | null;
 type Banner = { tone: 'ok' | 'bad'; text: string };
-
-const NAME_LIMIT = 22;
-const DAILY_CAPS: Array<number | null> = [null, 50, 100, 250, 500];
-const MONTHLY_CAPS: Array<number | null> = [null, 500, 1000, 2500, 5000];
-
-const numberOrNull = (value: unknown) => {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? number : null;
-};
 
 /** Everything you can change about one card: security, limits, how it looks, alerts, and closing it. */
 export function CardSettingsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const queryClient = useQueryClient();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const cardId = String(route.params?.cardId ?? '').trim();
@@ -78,82 +61,17 @@ export function CardSettingsScreen() {
   const cardQuery = useQuery({
     queryKey: ['virtual-card', cardId],
     queryFn: () => cardsApi.getVirtualCardDetails(cardId),
-    enabled: Boolean(cardId),
-  });
+    enabled: Boolean(cardId) });
   const raw = cardQuery.data?.card ?? null;
   const card = raw ? toCard(raw) : null;
-  const saved = (raw?.settings ?? raw?.meta?.settings ?? {}) as Record<string, any>;
-  const settings = {
-    name: String(local.card_name ?? card?.name ?? ''),
-    theme: mapThemeFromApi(String(local.theme ?? card?.theme ?? '')),
-    daily: 'daily_limit' in local ? local.daily_limit : numberOrNull(saved.daily_limit),
-    monthly: 'monthly_limit' in local ? local.monthly_limit : numberOrNull(saved.monthly_limit),
-    spendAlerts: local.spend_alerts ?? saved.spend_alerts !== false,
-    declineAlerts: local.decline_alerts ?? saved.decline_alerts !== false,
-  };
+  const settings = readCardSettings(raw, card, local);
   const isCanceled = canceled || /cancel|terminat/.test(card?.status ?? '');
 
   // The limit upgrade: a verified profile sent to the card provider, who moves the card up a tier.
-  const upgradedTier = /upgrad|premium|tier_?2|high/.test(String(raw?.limit_tier ?? '').toLowerCase());
-  const upgradeStatus = upgradedTier
-    ? 'approved'
-    : upgradeSent
-      ? 'pending'
-      : String(raw?.upgrade_status ?? 'none').toLowerCase();
+  const upgradeStatus = upgradeStatusOf(raw, upgradeSent);
   const upgradeReason = String(raw?.upgrade_failure_reason ?? '').trim();
   const tierLimits = (raw?.limits ?? {}) as Record<string, any>;
-  const user = (session?.user ?? {}) as Record<string, any>;
-  const text = (value: unknown) => String(value ?? '').trim();
-  const profileChecks: Array<{ key: string; label: string; value: string; ok: boolean; fix: 'profile' | 'kyc' }> = [
-    {
-      key: 'name',
-      label: 'Full name',
-      value: [text(user.firstname), text(user.lastname)].filter(Boolean).join(' ') || text(user.name),
-      ok: Boolean(text(user.firstname) && text(user.lastname)) || text(user.name).includes(' '),
-      fix: 'profile',
-    },
-    {
-      key: 'dob',
-      label: 'Date of birth',
-      value: Number(user.kv) === 1 ? 'From your verified ID' : '',
-      ok: Number(user.kv) === 1,
-      fix: 'kyc',
-    },
-    {
-      key: 'address',
-      label: 'Home address',
-      value: [text(user.address), text(user.city), text(user.zip)].filter(Boolean).join(', '),
-      ok: Boolean(text(user.address) && text(user.city) && text(user.zip)),
-      fix: 'profile',
-    },
-    {
-      key: 'country',
-      label: 'Country',
-      value: text(user.country_name ?? user.country_code ?? user.country),
-      ok: Boolean(text(user.country_code ?? user.country)),
-      fix: 'profile',
-    },
-    {
-      key: 'phone',
-      label: 'Mobile number',
-      value: text(user.mobile ?? user.phone),
-      ok: Boolean(text(user.mobile ?? user.phone)),
-      fix: 'profile',
-    },
-    { key: 'email', label: 'Email', value: text(user.email), ok: Boolean(text(user.email)), fix: 'profile' },
-  ];
-  const missing = profileChecks.filter((check) => !check.ok);
-  const tierLine = (tier: 'standard' | 'upgraded') => {
-    const limits = tierLimits?.[tier] ?? {};
-    const spend = Number(limits.spend ?? limits.monthly_spend ?? limits.transaction ?? 0);
-    const hold = Number(limits.balance ?? limits.max_balance ?? 0);
-    return [
-      spend > 0 ? `Spend up to ${formatCurrencyAmount(spend, (card?.currency ?? 'USD') as any)}` : '',
-      hold > 0 ? `Hold up to ${formatCurrencyAmount(hold, (card?.currency ?? 'USD') as any)}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-  };
+  const profileChecks = upgradeProfileChecks((session?.user ?? {}) as Record<string, any>);
   const money = (value: number) => formatCurrencyAmount(value, (card?.currency ?? 'USD') as any);
 
   // Money moved off the card comes back here with a note.
@@ -233,8 +151,7 @@ export function CardSettingsScreen() {
       cardBalance: card.balance,
       walletBalance: null,
       amount: card.balance,
-      returnTo: 'CardSettingsScreen',
-    });
+      returnTo: 'CardSettingsScreen' });
   };
 
   const cancelCard = async () => {
@@ -286,46 +203,8 @@ export function CardSettingsScreen() {
   }
 
   const hasBalance = card.balance > 0.004;
-  const limitsLine =
-    settings.daily || settings.monthly
-      ? [
-          settings.daily ? `${money(settings.daily)} a day` : '',
-          settings.monthly ? `${money(settings.monthly)} a month` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : 'No caps set';
-  const lostSteps: Array<{ key: string; title: string; body: string; done: boolean; icon: AppIconName }> = [
-    {
-      key: 'freeze',
-      title: 'Freeze the card',
-      body: 'Stops every new payment straight away.',
-      done: card.frozen || isCanceled,
-      icon: 'snow',
-    },
-    {
-      key: 'move',
-      title: hasBalance ? `Move ${money(card.balance)} to your wallet` : 'Card balance is empty',
-      body: 'Keeps your money safe before the card is closed.',
-      done: !hasBalance,
-      icon: 'incoming',
-    },
-    {
-      key: 'cancel',
-      title: 'Cancel the card',
-      body: 'The card number stops working for good.',
-      done: isCanceled,
-      icon: 'closeCircle',
-    },
-    {
-      key: 'new',
-      title: 'Get a new card',
-      body: 'A fresh number for your online shopping.',
-      done: false,
-      icon: 'card',
-    },
-  ];
-  const nextLostStep = lostSteps.find((step) => !step.done)?.key;
+  const limitsLine = capsLine(settings.daily, settings.monthly, money);
+  const lostSteps = lostCardSteps(card, isCanceled, money);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -398,8 +277,7 @@ export function CardSettingsScreen() {
                 toggle={{
                   value: card.frozen,
                   onChange: (value) => void setControl('freeze', value),
-                  disabled: busy !== null,
-                }}
+                  disabled: busy !== null }}
               />
               <SettingsRow
                 icon="laptop"
@@ -409,8 +287,7 @@ export function CardSettingsScreen() {
                 toggle={{
                   value: card.controls.online_enabled,
                   onChange: (value) => void setControl('online_enabled', value),
-                  disabled: busy !== null,
-                }}
+                  disabled: busy !== null }}
               />
               <SettingsRow
                 icon="shieldHalf"
@@ -484,8 +361,7 @@ export function CardSettingsScreen() {
                 toggle={{
                   value: settings.spendAlerts,
                   onChange: (value) => void saveSettings({ spend_alerts: value }),
-                  disabled: busy !== null,
-                }}
+                  disabled: busy !== null }}
               />
               <SettingsRow
                 icon="alertCircle"
@@ -494,8 +370,7 @@ export function CardSettingsScreen() {
                 toggle={{
                   value: settings.declineAlerts,
                   onChange: (value) => void saveSettings({ decline_alerts: value }),
-                  disabled: busy !== null,
-                }}
+                  disabled: busy !== null }}
               />
             </SettingsGroup>
 
@@ -523,352 +398,97 @@ export function CardSettingsScreen() {
         onSubmit={(pin) => void raiseLimit(pin)}
       />
 
-      <Modal
-        visible={sheet !== null}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => (busy ? undefined : setSheet(null))}
-      >
-        <KeyboardAvoidingView style={styles.modalRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <Pressable
-            style={styles.backdrop}
-            onPress={() => (busy ? undefined : setSheet(null))}
-            accessibilityLabel="Close"
+      <CardSheet visible={sheet !== null} locked={busy !== null} onClose={() => setSheet(null)}>
+        {sheet === 'rename' ? (
+          <RenameSheet
+            draft={nameDraft}
+            onDraft={setNameDraft}
+            current={settings.name}
+            onSave={(name) => {
+              setSheet(null);
+              void saveSettings({ card_name: name }, 'Card name updated.');
+            }}
           />
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.m }]}>
-            <View style={styles.sheetHandle} />
-
-            {sheet === 'rename' ? (
-              <>
-                <Text style={styles.sheetTitle}>Card name</Text>
-                <Text style={styles.sheetBody}>Only you see this name, to tell your cards apart.</Text>
-                <TextInput
-                  style={styles.input}
-                  value={nameDraft}
-                  onChangeText={setNameDraft}
-                  maxLength={NAME_LIMIT}
-                  autoFocus
-                  placeholder="e.g. Subscriptions"
-                  placeholderTextColor={colors.muted}
-                  accessibilityLabel="Card name"
-                />
-                <Text style={styles.counter}>
-                  {nameDraft.length}/{NAME_LIMIT}
-                </Text>
-                <ActionButton
-                  label="Save"
-                  disabled={!nameDraft.trim() || nameDraft.trim() === settings.name}
-                  onPress={() => {
-                    setSheet(null);
-                    void saveSettings({ card_name: nameDraft.trim() }, 'Card name updated.');
-                  }}
-                />
-              </>
-            ) : sheet === 'design' ? (
-              <>
-                <Text style={styles.sheetTitle}>Design</Text>
-                <Text style={styles.sheetBody}>How the card looks in the app. The card number stays the same.</Text>
-                <View style={styles.designs}>
-                  {cardDesigns.map((design) => {
-                    const on = settings.theme === design.id;
-                    const tileWidth = (Math.min(width, 480) - spacing.m * 2 - 8 - spacing.s * 2) / 3;
-                    return (
-                      <Pressable
-                        key={design.id}
-                        style={styles.design}
-                        onPress={() => {
-                          setSheet(null);
-                          if (!on) void saveSettings({ theme: design.id }, `Design changed to ${design.label}.`);
-                        }}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: on }}
-                      >
-                        <View style={[styles.designFrame, on && styles.designFrameOn]}>
-                          <CardFace
-                            width={tileWidth}
-                            height={Math.round(tileWidth * 0.63)}
-                            face={design.face}
-                            compact
-                          />
-                        </View>
-                        <Text style={[styles.designLabel, on && styles.designLabelOn]}>{design.label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </>
-            ) : sheet === 'limits' ? (
-              <>
-                <Text style={styles.sheetTitle}>Spending caps</Text>
-                <Text style={styles.sheetBody}>Set your own ceiling. Payments that would go over it are declined.</Text>
-                {[
-                  { label: 'Each day', caps: DAILY_CAPS, value: dailyDraft, set: setDailyDraft },
-                  { label: 'Each month', caps: MONTHLY_CAPS, value: monthlyDraft, set: setMonthlyDraft },
-                ].map((row) => (
-                  <View key={row.label}>
-                    <Text style={styles.capLabel}>{row.label}</Text>
-                    <View style={styles.caps}>
-                      {row.caps.map((cap) => {
-                        const on = row.value === cap;
-                        return (
-                          <Pressable
-                            key={String(cap)}
-                            style={[styles.cap, on && styles.capOn]}
-                            onPress={() => {
-                              haptics.select();
-                              row.set(cap);
-                            }}
-                            accessibilityRole="radio"
-                            accessibilityState={{ selected: on }}
-                          >
-                            <Text style={[styles.capText, on && styles.capTextOn]}>
-                              {cap === null ? 'No cap' : money(cap).replace(/\.00$/, '')}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                ))}
-                <View style={styles.sheetAction}>
-                  <ActionButton
-                    label="Save caps"
-                    onPress={() => {
-                      setSheet(null);
-                      void saveSettings(
-                        { daily_limit: dailyDraft, monthly_limit: monthlyDraft },
-                        'Spending caps saved.',
-                      );
-                    }}
-                  />
-                </View>
-              </>
-            ) : sheet === 'upgrade' ? (
-              <>
-                <Text style={styles.sheetTitle}>Raise your card limit</Text>
-                <Text style={styles.sheetBody}>
-                  The card provider checks your details once, then moves this card to a higher limit.
-                </Text>
-                <View style={styles.tiers}>
-                  <View style={styles.tier}>
-                    <Text style={styles.tierName}>Standard</Text>
-                    <Text style={styles.tierBody}>{tierLine('standard') || 'Everyday limit'}</Text>
-                  </View>
-                  <AppIcon name="arrowRight" size={16} color={colors.muted} weight="bold" />
-                  <View style={[styles.tier, styles.tierUp]}>
-                    <View style={styles.nameRow}>
-                      <AppIcon name="lightning" size={13} color={colors.primary} weight="fill" />
-                      <Text style={[styles.tierName, { color: colors.primary }]}>Upgraded</Text>
-                    </View>
-                    <Text style={styles.tierBody}>
-                      {tierLine('upgraded') || 'Spend more and hold a bigger balance'}
-                    </Text>
-                  </View>
-                </View>
-                {upgradeStatus === 'failed' && upgradeReason ? (
-                  <View style={[styles.banner, styles.bannerBad, styles.sheetBanner]}>
-                    <AppIcon name="alertCircle" size={16} color={colors.danger} weight="fill" />
-                    <Text style={styles.bannerText}>Last time: {upgradeReason}</Text>
-                  </View>
-                ) : null}
-                <Text style={styles.capLabel}>We'll share these with the card provider</Text>
-                <View style={styles.checks}>
-                  {profileChecks.map((check) => (
-                    <View key={check.key} style={styles.check}>
-                      <AppIcon
-                        name={check.ok ? 'checkCircle' : 'closeCircle'}
-                        size={18}
-                        color={check.ok ? colors.success : colors.danger}
-                        weight="fill"
-                      />
-                      <Text style={styles.checkLabel}>{check.label}</Text>
-                      <Text style={[styles.checkValue, !check.ok && styles.checkMissing]} numberOfLines={1}>
-                        {check.ok ? check.value : 'Missing'}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-                <View style={styles.sheetAction}>
-                  {missing.length ? (
-                    <ActionButton
-                      label={
-                        missing.some((check) => check.fix === 'kyc') && missing.length === 1
-                          ? 'Verify your identity'
-                          : 'Complete your profile'
-                      }
-                      onPress={() => {
-                        setSheet(null);
-                        navigation.navigate(
-                          missing.every((check) => check.fix === 'kyc') ? 'KycScreen' : 'ProfileInformationScreen',
-                        );
-                      }}
-                    />
-                  ) : (
-                    <ActionButton
-                      label="Continue"
-                      onPress={() => {
-                        setSheet(null);
-                        setPinError(null);
-                        setPinOpen(true);
-                      }}
-                    />
-                  )}
-                </View>
-                {missing.length ? (
-                  <Text style={[styles.muted, styles.centerText]}>
-                    {missing.length === 1 ? '1 detail is' : `${missing.length} details are`} missing. The provider turns
-                    requests down without them.
-                  </Text>
-                ) : null}
-              </>
-            ) : sheet === 'lost' ? (
-              <>
-                <Text style={styles.sheetTitle}>Lost or compromised card</Text>
-                <Text style={styles.sheetBody}>Work through these in order. It only takes a minute.</Text>
-                {lostSteps.map((step, index) => {
-                  const current = step.key === nextLostStep;
-                  return (
-                    <View key={step.key} style={styles.lostRow}>
-                      <View style={[styles.lostDot, step.done && styles.lostDotDone, current && styles.lostDotNow]}>
-                        {step.done ? (
-                          <AppIcon name="check" size={13} color="#FFFFFF" weight="bold" />
-                        ) : (
-                          <Text style={[styles.lostNumber, current && styles.lostNumberNow]}>{index + 1}</Text>
-                        )}
-                      </View>
-                      <View style={styles.flex}>
-                        <Text style={[styles.lostTitle, step.done && styles.lostTitleDone]}>{step.title}</Text>
-                        <Text style={styles.muted}>{step.body}</Text>
-                      </View>
-                      {current ? (
-                        <Pressable
-                          style={[styles.lostButton, step.key === 'cancel' && styles.lostButtonDanger]}
-                          disabled={busy !== null}
-                          onPress={() => {
-                            if (step.key === 'freeze') void setControl('freeze', true);
-                            else if (step.key === 'move') moveBalanceOff();
-                            else if (step.key === 'cancel') void cancelCard();
-                            else {
-                              setSheet(null);
-                              navigation.navigate('VirtualCardsScreen');
-                            }
-                          }}
-                          accessibilityRole="button"
-                        >
-                          {busy === 'freeze' || busy === 'cancel' ? (
-                            <ActivityIndicator size="small" color="#FFFFFF" />
-                          ) : (
-                            <Text style={styles.lostButtonText}>
-                              {step.key === 'freeze'
-                                ? 'Freeze'
-                                : step.key === 'move'
-                                  ? 'Move'
-                                  : step.key === 'cancel'
-                                    ? 'Cancel'
-                                    : 'Start'}
-                            </Text>
-                          )}
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  );
-                })}
-                <Pressable
-                  style={styles.help}
-                  onPress={() => {
-                    setSheet(null);
-                    navigation.navigate('NewTicketScreen', {
-                      subject: `Card ending ${card.last4} lost or compromised`,
-                      message: 'I think my card details were lost or used by someone else.',
-                    });
-                  }}
-                  accessibilityRole="button"
-                >
-                  <AppIcon name="headset" size={15} color={colors.primary} />
-                  <Text style={styles.link}>See a payment you don't recognise? Tell us</Text>
-                </Pressable>
-              </>
-            ) : sheet === 'cancel' ? (
-              canceled ? (
-                <View style={styles.doneWrap}>
-                  <View style={styles.doneIcon}>
-                    <AppIcon name="check" size={30} color="#FFFFFF" weight="bold" />
-                  </View>
-                  <Text style={styles.sheetTitle}>Card canceled</Text>
-                  <Text style={[styles.sheetBody, styles.centerText]}>
-                    The card ending {card.last4} no longer works. Subscriptions on it will fail from now on.
-                  </Text>
-                  <View style={styles.sheetAction}>
-                    <ActionButton
-                      label="Get a new card"
-                      onPress={() => {
-                        setSheet(null);
-                        navigation.navigate('VirtualCardsScreen');
-                      }}
-                    />
-                  </View>
-                  <Pressable style={styles.secondary} onPress={goToCards} accessibilityRole="button">
-                    <Text style={styles.link}>Back to cards</Text>
-                  </Pressable>
-                </View>
-              ) : hasBalance ? (
-                <>
-                  <Text style={styles.sheetTitle}>Move your money first</Text>
-                  <Text style={styles.sheetBody}>
-                    This card still holds {money(card.balance)}. Move it to your wallet, then come back to cancel the
-                    card.
-                  </Text>
-                  <View style={styles.sheetAction}>
-                    <ActionButton label={`Move ${money(card.balance)} to wallet`} onPress={moveBalanceOff} />
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.sheetTitle}>Cancel this card?</Text>
-                  <Text style={styles.sheetBody}>
-                    The card ending {card.last4} will stop working for good. Subscriptions and saved payments on it will
-                    fail. This can't be undone.
-                  </Text>
-                  <Pressable
-                    style={styles.confirm}
-                    onPress={() => {
-                      haptics.select();
-                      setUnderstood((value) => !value);
-                    }}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: understood }}
-                  >
-                    <View style={[styles.checkbox, understood && styles.checkboxOn]}>
-                      {understood ? <AppIcon name="check" size={13} color="#FFFFFF" weight="bold" /> : null}
-                    </View>
-                    <Text style={styles.confirmText}>I understand this card can't be used again.</Text>
-                  </Pressable>
-                  <View style={styles.sheetAction}>
-                    <ActionButton
-                      label="Cancel card"
-                      tone="danger"
-                      loading={busy === 'cancel'}
-                      disabled={!understood}
-                      onPress={() => void cancelCard()}
-                    />
-                  </View>
-                  <Pressable
-                    style={styles.secondary}
-                    onPress={() => {
-                      setSheet(null);
-                      void setControl('freeze', true);
-                    }}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.link}>Just freeze it for now</Text>
-                  </Pressable>
-                </>
-              )
-            ) : null}
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        ) : sheet === 'design' ? (
+          <DesignSheet
+            current={settings.theme}
+            onPick={(design) => {
+              setSheet(null);
+              if (design.id !== settings.theme) {
+                void saveSettings({ theme: design.id }, `Design changed to ${design.label}.`);
+              }
+            }}
+          />
+        ) : sheet === 'limits' ? (
+          <CapsSheet
+            daily={dailyDraft}
+            monthly={monthlyDraft}
+            onDaily={setDailyDraft}
+            onMonthly={setMonthlyDraft}
+            money={money}
+            onSave={() => {
+              setSheet(null);
+              void saveSettings({ daily_limit: dailyDraft, monthly_limit: monthlyDraft }, 'Spending caps saved.');
+            }}
+          />
+        ) : sheet === 'upgrade' ? (
+          <UpgradeSheet
+            standard={tierLine(tierLimits.standard, money)}
+            upgraded={tierLine(tierLimits.upgraded, money)}
+            lastFailure={upgradeStatus === 'failed' ? upgradeReason : undefined}
+            checks={profileChecks}
+            onFix={(where) => {
+              setSheet(null);
+              navigation.navigate(where === 'kyc' ? 'KycScreen' : 'ProfileInformationScreen');
+            }}
+            onContinue={() => {
+              setSheet(null);
+              setPinError(null);
+              setPinOpen(true);
+            }}
+          />
+        ) : sheet === 'lost' ? (
+          <LostCardSheet
+            steps={lostSteps}
+            busy={busy}
+            onStep={(step) => {
+              if (step === 'freeze') void setControl('freeze', true);
+              else if (step === 'move') moveBalanceOff();
+              else if (step === 'cancel') void cancelCard();
+              else {
+                setSheet(null);
+                navigation.navigate('VirtualCardsScreen');
+              }
+            }}
+            onReport={() => {
+              setSheet(null);
+              navigation.navigate('NewTicketScreen', {
+                subject: `Card ending ${card.last4} lost or compromised`,
+                message: 'I think my card details were lost or used by someone else.' });
+            }}
+          />
+        ) : sheet === 'cancel' ? (
+          <CancelCardSheet
+            last4={card.last4}
+            canceled={canceled}
+            balance={hasBalance ? money(card.balance) : undefined}
+            understood={understood}
+            onUnderstood={() => setUnderstood((value) => !value)}
+            cancelling={busy === 'cancel'}
+            onCancel={() => void cancelCard()}
+            onMoveBalance={moveBalanceOff}
+            onFreezeInstead={() => {
+              setSheet(null);
+              void setControl('freeze', true);
+            }}
+            onNewCard={() => {
+              setSheet(null);
+              navigation.navigate('VirtualCardsScreen');
+            }}
+            onBackToCards={goToCards}
+          />
+        ) : null}
+      </CardSheet>
     </SafeAreaView>
   );
 }
@@ -877,36 +497,27 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     safe: {
       flex: 1,
-      backgroundColor: colors.background,
-    },
+      backgroundColor: colors.background },
     flex: {
-      flex: 1,
-    },
+      flex: 1 },
     content: {
       paddingHorizontal: spacing.m,
-      paddingBottom: spacing.xl,
-    },
+      paddingBottom: spacing.xl },
     center: {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: spacing.l,
-    },
-    centerText: {
-      textAlign: 'center',
-    },
+      paddingHorizontal: spacing.l },
     muted: {
       marginTop: 2,
       fontSize: 12,
       lineHeight: 17,
       fontFamily: fonts.regular,
-      color: colors.muted,
-    },
+      color: colors.muted },
     link: {
       fontSize: 13,
       fontFamily: fonts.bold,
-      color: colors.primary,
-    },
+      color: colors.primary },
     cardRow: {
       marginTop: spacing.s,
       flexDirection: 'row',
@@ -916,121 +527,48 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: radius.xl,
       backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
+      borderColor: colors.borderLight },
     nameRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-    },
+      gap: 6 },
     boltBadge: {
       width: 18,
       height: 18,
       borderRadius: 9,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#FEF3C7',
-    },
+      backgroundColor: '#FEF3C7' },
     tierPill: {
       paddingHorizontal: 8,
       paddingVertical: 3,
-      borderRadius: radius.max,
-    },
+      borderRadius: radius.max },
     tierPillWait: {
-      backgroundColor: isDark ? 'rgba(251,191,36,0.14)' : '#FEF3C7',
-    },
+      backgroundColor: isDark ? 'rgba(251,191,36,0.14)' : '#FEF3C7' },
     tierPillOk: {
-      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
-    },
+      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8' },
     tierPillBad: {
-      backgroundColor: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC',
-    },
+      backgroundColor: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC' },
     tierPillText: {
       fontSize: 11,
-      fontFamily: fonts.bold,
-    },
-    tiers: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-    },
-    tier: {
-      flex: 1,
-      padding: spacing.s + 4,
-      borderRadius: radius.l,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.background,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    tierUp: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primarySoft,
-    },
-    tierName: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    tierBody: {
-      marginTop: 4,
-      fontSize: 12,
-      lineHeight: 16,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    sheetBanner: {
-      marginTop: spacing.m,
-    },
-    checks: {
-      paddingHorizontal: spacing.s + 4,
-      borderRadius: radius.l,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.background,
-    },
-    check: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingVertical: 9,
-    },
-    checkLabel: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    checkValue: {
-      flex: 1,
-      textAlign: 'right',
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    checkMissing: {
-      color: colors.danger,
-      fontFamily: fonts.bold,
-    },
+      fontFamily: fonts.bold },
     cardName: {
       fontSize: 15,
       fontFamily: fonts.bold,
-      color: colors.text,
-    },
+      color: colors.text },
     status: {
       paddingHorizontal: 8,
       paddingVertical: 3,
-      borderRadius: radius.max,
-    },
+      borderRadius: radius.max },
     statusOk: {
-      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
-    },
+      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8' },
     statusFrozen: {
-      backgroundColor: isDark ? 'rgba(96,165,250,0.14)' : '#E3ECFF',
-    },
+      backgroundColor: isDark ? 'rgba(96,165,250,0.14)' : '#E3ECFF' },
     statusBad: {
-      backgroundColor: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC',
-    },
+      backgroundColor: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC' },
     statusText: {
       fontSize: 11,
-      fontFamily: fonts.bold,
-    },
+      fontFamily: fonts.bold },
     banner: {
       marginTop: spacing.m,
       flexDirection: 'row',
@@ -1038,245 +576,18 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       gap: spacing.s,
       padding: spacing.s + 4,
       borderRadius: radius.m,
-      backgroundColor: isDark ? 'rgba(52,211,153,0.12)' : '#E3F4E8',
-    },
+      backgroundColor: isDark ? 'rgba(52,211,153,0.12)' : '#E3F4E8' },
     bannerBad: {
-      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
-    },
+      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC' },
     bannerText: {
       flex: 1,
       fontSize: 13,
       lineHeight: 18,
       fontFamily: fonts.regular,
-      color: colors.text,
-    },
+      color: colors.text },
     canceledNote: {
       marginTop: spacing.l,
       alignItems: 'center',
-      gap: spacing.s,
-    },
+      gap: spacing.s },
     group: {
-      marginTop: spacing.l,
-    },
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.backdrop,
-    },
-    sheet: {
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
-      backgroundColor: colors.surface,
-      paddingHorizontal: spacing.m + 4,
-      paddingTop: spacing.s + 2,
-    },
-    sheetHandle: {
-      alignSelf: 'center',
-      width: 44,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.border,
-      marginBottom: spacing.m,
-    },
-    sheetTitle: {
-      fontSize: 20,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    sheetBody: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.m,
-      fontSize: 14,
-      lineHeight: 20,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    sheetAction: {
-      marginTop: spacing.m,
-      alignSelf: 'stretch',
-    },
-    secondary: {
-      alignSelf: 'center',
-      paddingVertical: spacing.s + 4,
-    },
-    input: {
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 6,
-      borderRadius: radius.l,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.background,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      fontSize: 16,
-      fontFamily: fonts.regular,
-      color: colors.text,
-    },
-    counter: {
-      marginTop: 4,
-      marginBottom: spacing.m,
-      alignSelf: 'flex-end',
-      fontSize: 11,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    designs: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s,
-      marginBottom: spacing.s,
-    },
-    design: {
-      alignItems: 'center',
-    },
-    designFrame: {
-      padding: 3,
-      borderRadius: 12,
-      borderWidth: 2,
-      borderColor: 'transparent',
-    },
-    designFrameOn: {
-      borderColor: colors.primary,
-    },
-    designLabel: {
-      marginTop: 4,
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    designLabelOn: {
-      color: colors.primary,
-    },
-    capLabel: {
-      marginTop: spacing.s,
-      marginBottom: spacing.s,
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    caps: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s,
-    },
-    cap: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: radius.max,
-      borderWidth: 1.5,
-      borderColor: colors.borderLight,
-    },
-    capOn: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primarySoft,
-    },
-    capText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    capTextOn: {
-      color: colors.primary,
-    },
-    lostRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 4,
-      paddingVertical: spacing.s + 2,
-    },
-    lostDot: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 2,
-      borderColor: colors.border,
-    },
-    lostDotDone: {
-      borderColor: colors.success,
-      backgroundColor: colors.success,
-    },
-    lostDotNow: {
-      borderColor: colors.primary,
-    },
-    lostNumber: {
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    lostNumberNow: {
-      color: colors.primary,
-    },
-    lostTitle: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    lostTitleDone: {
-      color: colors.muted,
-      textDecorationLine: 'line-through',
-    },
-    lostButton: {
-      minWidth: 70,
-      alignItems: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: radius.max,
-      backgroundColor: colors.primary,
-    },
-    lostButtonDanger: {
-      backgroundColor: colors.danger,
-    },
-    lostButtonText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: '#FFFFFF',
-    },
-    help: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      paddingVertical: spacing.s,
-    },
-    confirm: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 2,
-    },
-    checkbox: {
-      width: 22,
-      height: 22,
-      borderRadius: 7,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 2,
-      borderColor: colors.border,
-    },
-    checkboxOn: {
-      borderColor: colors.danger,
-      backgroundColor: colors.danger,
-    },
-    confirmText: {
-      flex: 1,
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.text,
-    },
-    doneWrap: {
-      alignItems: 'center',
-    },
-    doneIcon: {
-      width: 64,
-      height: 64,
-      borderRadius: 32,
-      marginBottom: spacing.m,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.success,
-    },
-  });
+      marginTop: spacing.l } });
