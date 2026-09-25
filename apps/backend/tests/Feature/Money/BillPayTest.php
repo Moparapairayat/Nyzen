@@ -63,6 +63,18 @@ test('a wrong PIN pays nothing', function () {
     expect(BillPayment::query()->count())->toBe(0);
 });
 
+test('an account without a PIN cannot pay, whatever PIN it sends', function () {
+    $this->user->forceFill(['transaction_pin' => null])->save();
+
+    foreach (['', '482915', '000000'] as $pin) {
+        ($this->payBill)(['pin' => $pin])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['pin']);
+    }
+
+    expect(BillPayment::query()->count())->toBe(0);
+});
+
 test('billers carry a logo once one is set, and none before', function () {
     config(['bill_pay.logos' => ['dpdc' => 'https://cdn.example.com/billers/dpdc.png']]);
 

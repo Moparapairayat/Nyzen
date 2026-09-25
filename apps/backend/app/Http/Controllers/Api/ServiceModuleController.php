@@ -13,11 +13,11 @@ use App\Services\MfsLifecycleService;
 use App\Services\ReloadlyAirtimeService;
 use App\Services\TransactionDomainSyncService;
 use App\Services\WalletFlowService;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -279,7 +279,7 @@ class ServiceModuleController extends Controller
         }
 
         $user = $request->user();
-        $this->assertPin((string) $user->transaction_pin, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
 
         $wallet = $this->walletFlow->walletFor($user);
         $amount = round((float) $validated['amount'], 2);
@@ -594,7 +594,7 @@ class ServiceModuleController extends Controller
         ]);
 
         $user = $request->user();
-        $this->assertPin((string) $user->transaction_pin, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
         $quote = $this->buildMfsQuote($user, $validated, true);
         $wallet = $quote['wallet_model'];
         $provider = $quote['provider'];
@@ -1107,7 +1107,7 @@ class ServiceModuleController extends Controller
         ]);
 
         $user = $request->user();
-        $this->assertPin((string) $user->transaction_pin, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
         $quote = $this->buildEducationQuote($user, $validated, true);
         $wallet = $quote['wallet_model'];
         $institution = $quote['institution'];
@@ -1618,19 +1618,6 @@ class ServiceModuleController extends Controller
             'education_fee' => $row instanceof EducationFeePayment ? $this->serializeEducationFeePaymentRecord($row) : null,
             default => $row?->transaction instanceof Transaction ? $this->serializeTransaction($row->transaction) : null,
         };
-    }
-
-    private function assertPin(string $hashedPin, string $pin): void
-    {
-        if ($hashedPin === '') {
-            return;
-        }
-
-        if ($pin === '' || ! Hash::check($pin, $hashedPin)) {
-            throw ValidationException::withMessages([
-                'pin' => ['Invalid transaction pin.'],
-            ]);
-        }
     }
 
     /**

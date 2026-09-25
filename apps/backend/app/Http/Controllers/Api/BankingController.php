@@ -13,10 +13,10 @@ use App\Services\BankAccountBillingService;
 use App\Services\PiiProtectionService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class BankingController extends Controller
@@ -135,7 +135,7 @@ class BankingController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $this->assertPin($user->transaction_pin, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
         $quote = $this->buildTransferQuote($user, $validated, true);
         /** @var \App\Models\Wallet $wallet */
         $wallet = $quote['wallet'];
@@ -907,19 +907,6 @@ class BankingController extends Controller
                 'swift_code' => 'CMNBUS33',
             ],
         };
-    }
-
-    private function assertPin(?string $hashedPin, string $pin): void
-    {
-        if (! $hashedPin) {
-            return;
-        }
-
-        if ($pin === '' || ! Hash::check($pin, $hashedPin)) {
-            throw ValidationException::withMessages([
-                'pin' => ['Invalid transaction pin.'],
-            ]);
-        }
     }
 
     /**

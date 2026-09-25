@@ -12,12 +12,12 @@ use App\Models\VirtualCardTransaction;
 use App\Services\StrowalletVirtualCardService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -317,7 +317,7 @@ class VirtualCardController extends Controller
                 'card' => ['Canceled card cannot be funded.'],
             ]);
         }
-        $this->assertPin($user, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
 
         $amount = round((float) $validated['amount'], 2);
         $wallet = $this->walletFlow->walletFor($user, 'USD');
@@ -542,7 +542,7 @@ class VirtualCardController extends Controller
                 'card' => ['Canceled card cannot be used for withdrawal.'],
             ]);
         }
-        $this->assertPin($user, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
 
         $amount = round((float) $validated['amount'], 2);
         $providerCardId = trim((string) $card->provider_card_id);
@@ -672,7 +672,7 @@ class VirtualCardController extends Controller
             ]);
         }
 
-        $this->assertPin($user, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
 
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
@@ -778,7 +778,7 @@ class VirtualCardController extends Controller
             'pin' => ['required', 'string', 'min:4', 'max:12'],
         ]);
 
-        $this->assertPin($request->user(), (string) $validated['pin']);
+        TransactionPin::verify($request->user(), (string) $validated['pin']);
         $card = $this->findUserCard($request, $id);
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
@@ -1077,21 +1077,6 @@ class VirtualCardController extends Controller
         abort_unless($card instanceof VirtualCard, 404);
 
         return $card;
-    }
-
-    private function assertPin($user, string $pin): void
-    {
-        if (! $user->transaction_pin) {
-            throw ValidationException::withMessages([
-                'pin' => ['Transaction PIN is not set for this account.'],
-            ]);
-        }
-
-        if ($pin === '' || ! Hash::check($pin, (string) $user->transaction_pin)) {
-            throw ValidationException::withMessages([
-                'pin' => ['Invalid transaction PIN.'],
-            ]);
-        }
     }
 
     /**

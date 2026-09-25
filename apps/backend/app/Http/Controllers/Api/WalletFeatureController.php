@@ -12,9 +12,9 @@ use App\Services\TransactionTaxonomyService;
 use App\Services\TransferRiskService;
 use App\Services\WalletFlowService;
 use App\Support\PublicAsset;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class WalletFeatureController extends Controller
@@ -1057,7 +1057,7 @@ class WalletFeatureController extends Controller
                 'pin' => ['Transaction pin is required.'],
             ]);
         }
-        $this->assertPin($user, $pin);
+        TransactionPin::verify($user, $pin);
 
         return 'pin';
     }
@@ -1128,19 +1128,6 @@ class WalletFeatureController extends Controller
             ->where('user_id', $viewer->id)
             ->where('recipient_user_id', $recipient->id)
             ->exists();
-    }
-
-    private function assertPin(User $user, string $pin): void
-    {
-        if (! $user->transaction_pin) {
-            return;
-        }
-
-        if ($pin === '' || ! Hash::check($pin, (string) $user->transaction_pin)) {
-            throw ValidationException::withMessages([
-                'pin' => ['Invalid transaction pin.'],
-            ]);
-        }
     }
 
     /**

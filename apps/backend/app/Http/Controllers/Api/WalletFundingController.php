@@ -14,10 +14,10 @@ use App\Services\DodoPaymentsService;
 use App\Services\SavedBillerService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
@@ -889,7 +889,7 @@ class WalletFundingController extends Controller
         ]);
 
         $user = $request->user();
-        $this->assertPin($user, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
         $wallet = $this->walletFlow->walletFor(
             $user,
             isset($validated['currency']) ? (string) $validated['currency'] : null,
@@ -1055,7 +1055,7 @@ class WalletFundingController extends Controller
         ]);
 
         $user = $request->user();
-        $this->assertPin($user, (string) $validated['pin']);
+        TransactionPin::verify($user, (string) $validated['pin']);
         $quote = $this->buildBillPayQuote($user, $validated, true);
         /** @var \App\Models\Wallet $wallet */
         $wallet = $quote['wallet_model'];
@@ -1421,7 +1421,7 @@ class WalletFundingController extends Controller
         }
 
         $user = $request->user();
-        $this->assertPin($user, (string) ($validated['pin'] ?? ''));
+        TransactionPin::verify($user, (string) ($validated['pin'] ?? ''));
         $amount = (float) $item->amount;
 
         $payerWallet = $this->walletFlow->walletFor($user, (string) $item->currency);
@@ -2758,19 +2758,6 @@ HTML;
         $path = '/'.ltrim($path, '/');
 
         return $baseUrl !== '' ? $baseUrl.$path : route($name, $parameters);
-    }
-
-    private function assertPin(User $user, string $pin): void
-    {
-        if (! $user->transaction_pin) {
-            return;
-        }
-
-        if ($pin === '' || ! Hash::check($pin, (string) $user->transaction_pin)) {
-            throw ValidationException::withMessages([
-                'pin' => ['Invalid transaction pin.'],
-            ]);
-        }
     }
 
     /**
