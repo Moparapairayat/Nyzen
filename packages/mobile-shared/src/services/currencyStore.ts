@@ -80,6 +80,30 @@ export function formatCurrencyAmount(amount: number | string, code?: CurrencyCod
   return `${sign}${getCurrencySymbol(code)}${grouped}${fraction ? `.${fraction}` : ''}`;
 }
 
+// Currencies money can be paid out in abroad, beyond the four the app holds.
+const PAYOUT_SYMBOLS: Record<string, string> = {
+  INR: '₹',
+  AUD: 'A$',
+  CAD: 'CA$',
+  SGD: 'S$',
+  AED: 'AED ',
+  PKR: 'Rs ',
+  CHF: 'CHF ',
+  JPY: '¥',
+};
+
+/** Any currency, not just the four balances: "AED 500.00", "₹4,120.00", "$12.00". */
+export function formatMoney(amount: number | string, code: string): string {
+  const upper = String(code ?? '').toUpperCase();
+  if ((allowedCurrencies as string[]).includes(upper)) return formatCurrencyAmount(amount, upper as CurrencyCode);
+  const value = typeof amount === 'string' ? Number(amount.replace(/[^0-9.-]/g, '')) : Number(amount);
+  const safe = Number.isFinite(value) ? value : 0;
+  const [whole, fraction] = Math.abs(safe).toFixed(currencyDecimals(upper)).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const symbol = PAYOUT_SYMBOLS[upper] ?? `${upper} `;
+  return `${safe < 0 ? '-' : ''}${symbol}${grouped}${fraction ? `.${fraction}` : ''}`;
+}
+
 export function formatSignedAmount(amount: number | string, code?: CurrencyCode): string {
   const value =
     typeof amount === 'string'

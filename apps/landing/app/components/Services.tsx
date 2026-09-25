@@ -25,7 +25,8 @@ import {
 } from './icons';
 
 // The same groups as the app's All services screen.
-const GROUPS: Array<{ title: string; tint: string; items: Array<{ icon: ReactNode; label: string }> }> = [
+// `soon` marks services that keep their place but aren't open yet, as in the app.
+const GROUPS: Array<{ title: string; tint: string; items: Array<{ icon: ReactNode; label: string; soon?: boolean }> }> = [
   {
     title: 'Move money',
     tint: '#007A6C',
@@ -61,25 +62,25 @@ const GROUPS: Array<{ title: string; tint: string; items: Array<{ icon: ReactNod
     title: 'Save & grow',
     tint: '#7C3AED',
     items: [
-      { icon: <IconPiggy />, label: 'Savings' },
-      { icon: <IconTrend />, label: 'Investment' },
-      { icon: <IconCash />, label: 'Loans' },
-      { icon: <IconUsers />, label: 'Microfinance' },
+      { icon: <IconPiggy />, label: 'Savings', soon: true },
+      { icon: <IconTrend />, label: 'Investment', soon: true },
+      { icon: <IconCash />, label: 'Loans', soon: true },
+      { icon: <IconUsers />, label: 'Microfinance', soon: true },
     ],
   },
   {
     title: 'Send abroad',
     tint: '#0891B2',
-    items: [{ icon: <IconGlobe />, label: 'Remittance' }],
+    items: [{ icon: <IconGlobe />, label: 'Remittance', soon: true }],
   },
   {
     title: 'Rewards & giving',
     tint: '#DB2777',
     items: [
       { icon: <IconTrophy />, label: 'Rewards' },
-      { icon: <IconTag />, label: 'Coupons' },
-      { icon: <IconGift />, label: 'Gift cards' },
-      { icon: <IconHeart />, label: 'Donations' },
+      { icon: <IconTag />, label: 'Promo codes' },
+      { icon: <IconGift />, label: 'Gift cards', soon: true },
+      { icon: <IconHeart />, label: 'Donations', soon: true },
     ],
   },
 ];
@@ -95,10 +96,10 @@ export function Services() {
           center
           title={
             <>
-              Twenty-plus services. <em>One calm app.</em>
+              Every way to move money. <em>One calm app.</em>
             </>
           }
-          sub="From paying a shop to paying school fees, sending home or growing your savings, it's all a tap away."
+          sub="From paying a shop to paying school fees or sending money home, it's all a tap away. More is on the way."
         />
         <div className="services-grid">
           {GROUPS.map((group, index) => (
@@ -115,9 +116,10 @@ export function Services() {
               </div>
               <div className="service-items">
                 {group.items.map((item) => (
-                  <span key={item.label} className="service-item">
+                  <span key={item.label} className={`service-item${item.soon ? ' is-soon' : ''}`}>
                     <i style={{ color: group.tint, background: `${group.tint}14` }}>{item.icon}</i>
                     {item.label}
+                    {item.soon ? <small className="service-soon">Soon</small> : null}
                   </span>
                 ))}
               </div>

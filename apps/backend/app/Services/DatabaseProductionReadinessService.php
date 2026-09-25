@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Loan;
 use App\Models\ReconciliationIssue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -142,15 +141,6 @@ class DatabaseProductionReadinessService
             ];
         }
 
-        $loansWithoutInstallments = $this->loansWithoutInstallments();
-        if ($loansWithoutInstallments > 0) {
-            $blockers[] = [
-                'code' => 'loans_without_installments',
-                'message' => 'Active or settled loans exist without installment schedules.',
-                'context' => ['count' => $loansWithoutInstallments],
-            ];
-        }
-
         $duplicateReferences = $this->duplicateReferences();
         if ($duplicateReferences['total_duplicates'] > 0) {
             $blockers[] = [
@@ -169,7 +159,6 @@ class DatabaseProductionReadinessService
                 'missing_operational_rows_total' => $missingOperationalRowsTotal,
                 'orphan_operational_rows' => $orphanOperationalRows,
                 'orphan_operational_rows_total' => $orphanOperationalRowsTotal,
-                'loans_without_installments' => $loansWithoutInstallments,
                 'duplicate_references' => $duplicateReferences,
             ],
         ];
@@ -291,18 +280,6 @@ class DatabaseProductionReadinessService
         ];
     }
 
-    private function loansWithoutInstallments(): int
-    {
-        if (! Schema::hasTable('loans') || ! Schema::hasTable('loan_installments')) {
-            return 0;
-        }
-
-        return (int) Loan::query()
-            ->whereIn('status', ['active', 'overdue', 'paid', 'closed'])
-            ->whereDoesntHave('installments')
-            ->count();
-    }
-
     /**
      * @return array<string, mixed>
      */
@@ -409,15 +386,10 @@ class DatabaseProductionReadinessService
     private function operationalMappings(): array
     {
         return [
-            'loan' => ['table' => 'loans', 'type' => 'loan'],
-            'loan_repayment' => ['table' => 'loan_repayments', 'type' => 'loan_repayment'],
             'mfs' => ['table' => 'mfs_transfers', 'type' => 'mfs'],
             'bill_pay' => ['table' => 'bill_payments', 'type' => 'bill_pay'],
-            'gift_card' => ['table' => 'gift_card_orders', 'type' => 'gift_card'],
             'airtime' => ['table' => 'airtime_topups', 'type' => 'airtime'],
             'education_fee' => ['table' => 'education_fee_payments', 'type' => 'education_fee'],
-            'microfinance' => ['table' => 'microfinance_payments', 'type' => 'microfinance'],
-            'donation' => ['table' => 'donation_payments', 'type' => 'donation'],
         ];
     }
 
@@ -429,15 +401,10 @@ class DatabaseProductionReadinessService
         return [
             ['table' => 'mfs_transfers', 'base' => 'recipient_mobile', 'companions' => ['recipient_mobile_encrypted', 'recipient_mobile_hash', 'recipient_mobile_last4']],
             ['table' => 'bill_payments', 'base' => 'account_number', 'companions' => ['account_number_encrypted', 'account_number_hash', 'account_number_last4']],
-            ['table' => 'gift_card_orders', 'base' => 'recipient_email', 'companions' => ['recipient_email_encrypted', 'recipient_email_hash', 'recipient_email_masked']],
             ['table' => 'airtime_topups', 'base' => 'recipient_mobile', 'companions' => ['recipient_mobile_encrypted', 'recipient_mobile_hash', 'recipient_mobile_last4']],
             ['table' => 'education_fee_payments', 'base' => 'student_identifier', 'companions' => ['student_identifier_encrypted', 'student_identifier_hash', 'student_identifier_last4']],
-            ['table' => 'microfinance_payments', 'base' => 'member_identifier', 'companions' => ['member_identifier_encrypted', 'member_identifier_hash', 'member_identifier_last4']],
-            ['table' => 'microfinance_payments', 'base' => 'registered_mobile', 'companions' => ['registered_mobile_encrypted', 'registered_mobile_hash', 'registered_mobile_last4']],
-            ['table' => 'donation_payments', 'base' => 'donor_email', 'companions' => ['donor_email_encrypted', 'donor_email_hash', 'donor_email_masked']],
             ['table' => 'bank_beneficiaries', 'base' => 'account_number', 'companions' => ['account_number_encrypted', 'account_number_hash', 'account_number_last4']],
             ['table' => 'user_bank_accounts', 'base' => 'account_number', 'companions' => ['account_number_encrypted', 'account_number_hash', 'account_number_last4']],
-            ['table' => 'savings_plans', 'base' => 'account_number', 'companions' => ['account_number_encrypted', 'account_number_hash', 'account_number_last4']],
         ];
     }
 
@@ -479,28 +446,15 @@ class DatabaseProductionReadinessService
             'user_bank_accounts',
             'virtual_cards',
             'virtual_card_transactions',
-            'remittance_beneficiaries',
-            'remittance_quotes',
-            'remittance_status_logs',
-            'savings_plans',
-            'savings_plan_events',
-            'investment_positions',
-            'investment_position_events',
             'benefit_coupons',
             'benefit_coupon_user_states',
             'reward_events',
             'financial_operation_audits',
             'reconciliation_issues',
-            'loans',
-            'loan_installments',
-            'loan_repayments',
             'mfs_transfers',
             'bill_payments',
-            'gift_card_orders',
             'airtime_topups',
             'education_fee_payments',
-            'microfinance_payments',
-            'donation_payments',
         ];
     }
 

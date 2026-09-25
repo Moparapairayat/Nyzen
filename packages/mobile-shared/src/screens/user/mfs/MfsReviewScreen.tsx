@@ -1,329 +1,381 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
-import { extractApiErrorMessage } from '../../../services/ui/helpers';
+import { useQueryClient } from '@tanstack/react-query';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { PinSheet, ProviderMark, ServicePage, fonts, radius, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
 import { useAuth } from '../../../auth/AuthProvider';
-import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
+import { formatMoney } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
 import { launchTransactionProcessing } from '../system/transactionProcessing';
+import { SlideToConfirm } from '../send-money/SendMoneyReviewScreen';
+import { flagForCurrency } from '../accounts/accountKit';
+import { TransferSteps } from '../bank-transfer/TransferSteps';
+import type { MfsQuote } from './MfsAmountScreen';
+import { type MfsDraft, useMfsCatalog } from './mfsCatalog';
+import { fullNumber, walletCorridorFor } from './mfsCorridors';
 
-type Provider = {
-  id: string;
-  code?: string;
-  name: string;
-  location?: string;
-  color?: string;
-  icon?: string;
-  currency?: string;
-  field_hint?: string;
-};
-
-type RouteParams = {
-  provider?: Provider;
-  serviceType?: string;
-  walletType?: string;
-  purpose?: string;
-  accountNumber?: string;
-  recipientName?: string;
-  amount?: number;
-  currency?: string;
-};
-
+/** Send to a mobile wallet, step 4: the whole transfer on one ticket, a caution for new numbers, then the PIN. */
 export function MfsReviewScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const queryClient = useQueryClient();
   const { session, updateSession } = useAuth();
-  const { colors, isDark } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  const params = (route.params ?? {}) as RouteParams;
-  const provider = params.provider ?? { id: 'bkash', name: 'bKash', location: 'Bangladesh', color: colors.primary, icon: 'phone-portrait-outline' };
-  const serviceType = 'Send';
-  const walletType = 'Personal';
-  const purpose = String(params.purpose ?? 'Personal').trim() || 'Personal';
-  const accountNumber = String(params.accountNumber ?? '').trim();
-  const recipientName = String(params.recipientName ?? '').trim();
-  const activeCurrency = String(params.currency ?? getActiveCurrency()).trim().toUpperCase() || getActiveCurrency();
-  const [pin, setPin] = useState('');
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const idempotencyKeyRef = useRef(`mfs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const catalog = useMfsCatalog();
+  const draft = route.params?.draft as MfsDraft;
+  const quote = route.params?.quote as MfsQuote;
+  const source = String(route.params?.source ?? 'USD').toUpperCase();
+  const coverCashOut = Boolean(route.params?.coverCashOut);
+  const cashOutCost = Number(route.params?.cashOutCost ?? 0);
+  const incentive = Number(route.params?.incentive ?? 0);
+  const corridor = walletCorridorFor(draft?.country);
+  const wallet = corridor?.wallets.find((item) => item.id === draft?.walletId);
+  const payout = corridor?.currency ?? source;
+  const [pinOpen, setPinOpen] = useState(false);
+  const idempotencyKey = useRef(`mfs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
-  const previewQuery = useQuery({
-    queryKey: ['mfs-preview', provider.id, serviceType, walletType, accountNumber, purpose, params.amount, activeCurrency],
-    queryFn: () =>
-      userService.getMfsPreview({
-        provider_id: provider.id,
-        provider_name: provider.name,
-        service_type: serviceType,
-        wallet_type: walletType,
-        account_number: accountNumber,
-        recipient_name: recipientName || undefined,
-        purpose,
-        amount: Number(params.amount ?? 0),
-        currency: activeCurrency,
-      }),
-    enabled: Boolean(provider.name) && Boolean(purpose) && Boolean(accountNumber) && Number(params.amount ?? 0) > 0,
-    staleTime: 20_000,
-    retry: false,
-  });
+  const money = (value: number, code: string) => formatMoney(value, code);
+  const upi = wallet?.address === 'upi';
+  const addressShown = upi || !corridor ? draft?.address : fullNumber(draft.address, corridor.dialCode);
+  const name = draft?.recipientName || draft?.verifiedName || addressShown;
+  const firstTime = !catalog.recipients.some(
+    (item) => item.walletId === draft?.walletId && item.address === draft?.address,
+  );
 
-  const preview = previewQuery.data?.quote ?? {};
-  const recipient = previewQuery.data?.recipient ?? {};
-  const sourceCurrency = String(preview.source_currency ?? activeCurrency).trim().toUpperCase() || activeCurrency;
-  const payoutCurrency = String(preview.payout_currency ?? 'BDT').trim().toUpperCase() || 'BDT';
-  const payoutAmount = Number(preview.payout_amount ?? params.amount ?? 0);
-  const sourceAmount = Number(preview.source_amount ?? 0);
-  const sourceFee = Number(preview.source_fee ?? 0);
-  const totalDebit = Number(preview.total_debit ?? 0);
-  const availableBalance = Number(preview.available_balance ?? 0);
-  const reviewError = previewQuery.isError
-    ? extractApiErrorMessage(previewQuery.error, 'Failed to prepare your MFS transfer preview.')
-    : null;
+  const rate = quote?.rate ?? 1;
+  const lines: Array<[string, string]> = [
+    ...(source !== payout
+      ? ([['Rate', `1 ${source} = ${rate.toFixed(rate >= 10 ? 2 : 4)} ${payout}`]] as Array<[string, string]>)
+      : []),
+    ['Our fee', (quote?.fee ?? 0) > 0 ? money(quote.fee, source) : 'Free'],
+    ...(coverCashOut && cashOutCost
+      ? ([['Cash-out fee', `covered · ${money(cashOutCost, payout)}`]] as Array<[string, string]>)
+      : []),
+    ...(incentive > 0 ? ([['Govt incentive', `+ ${money(incentive, payout)}`]] as Array<[string, string]>) : []),
+    ['Arrives', `In seconds · ${wallet?.name}`],
+  ];
+
+  const send = (pin: string) => {
+    if (!corridor || !wallet) return;
+    setPinOpen(false);
+    launchTransactionProcessing(navigation, {
+      title: `Sending to ${wallet.name}`,
+      subtitle: `Sending ${money(quote.receive, payout)} to ${name}.`,
+      accent: colors.primary,
+      icon: 'send',
+      summary: { amount: money(quote.receive, payout), name: String(name) },
+      steps: [
+        'Securing the transfer',
+        source !== payout ? 'Locking your rate' : 'Checking the wallet',
+        `Sending to ${wallet.name}`,
+      ],
+      minDurationMs: 1800,
+      execute: async () => {
+        const response = await userService.createMfs(
+          {
+            quote_id: quote.id,
+            country: corridor.country,
+            provider_id: wallet.id,
+            provider_name: wallet.name,
+            service_type: 'Send',
+            wallet_type: 'Personal',
+            account_number: upi ? draft.address : `+${corridor.dialCode}${draft.address}`,
+            recipient_name: draft.recipientName || draft.verifiedName,
+            purpose: draft.purpose ?? 'Personal',
+            // What they get, as priced on the amount step.
+            amount: Number(quote.receive.toFixed(2)),
+            amount_side: 'receive',
+            currency: source,
+            payout_currency: payout,
+            cover_cash_out: coverCashOut,
+            notify_sms: Boolean(draft.notifySms),
+            pin,
+            note: `${wallet.name} transfer`,
+          },
+          idempotencyKey.current,
+        );
+        const newBalance = Number(response?.new_balance);
+        if (!Number.isNaN(newBalance) && session?.user) {
+          await updateSession({ user: { ...session.user, balance: newBalance } });
+        }
+        queryClient.invalidateQueries({ queryKey: ['mfs-catalog'] }).catch(() => undefined);
+        queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }).catch(() => undefined);
+        const mfs = response?.mfs ?? {};
+        const transaction = response?.transaction ?? {};
+        return {
+          nextScreen: 'MfsSuccessScreen',
+          nextParams: {
+            providerName: wallet.name,
+            providerColor: wallet.color,
+            country: corridor.country,
+            accountNumber: addressShown,
+            recipientName: name,
+            purpose: draft.purpose,
+            amount: Number(mfs.amount ?? quote.receive),
+            payoutCurrency: payout,
+            walletDebitAmount: Number(mfs.wallet_debit_amount ?? quote.total),
+            walletDebitCurrency: source,
+            charge: Number(mfs.charge ?? quote.fee),
+            status: mfs.status ?? transaction.status ?? 'PROCESSING',
+            statusText: mfs.status_text ?? transaction.status_text ?? 'Processing',
+            created_at: mfs.created_at ?? transaction.created_at ?? new Date().toISOString(),
+            reference: transaction.reference ?? transaction.trx ?? mfs.reference ?? mfs.mfs_id,
+            timeline: mfs.timeline ?? transaction.timeline ?? [],
+            new_balance: response?.new_balance,
+            settlementEta: 'Usually arrives in seconds',
+          },
+        };
+      },
+    });
+  };
+
+  if (!corridor || !wallet || !quote) return null;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <TopBar title="MFS" subtitle="Review and submit" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card>
-          <Text style={styles.sectionTitle}>Transfer Channel</Text>
-          <View style={styles.identityRow}>
-            <View style={[styles.identityIcon, { borderColor: provider.color ?? colors.primary, backgroundColor: `${provider.color ?? colors.primary}1A` }]}>
-              <AppIcon ionicon={(provider.icon || 'phone-portrait-outline') as any} size={18} color={provider.color ?? colors.primary} />
-            </View>
-            <View style={styles.identityBody}>
-              <Text style={styles.identityTitle}>{provider.name}</Text>
-              <Text style={styles.identitySubtitle}>Personal wallet transfer</Text>
-              {provider.location ? <Text style={styles.identityMeta}>{provider.location}</Text> : null}
-            </View>
-          </View>
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Recipient Wallet</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Wallet Number</Text>
-            <Text style={styles.summaryValue}>{String(recipient.masked_account_number ?? accountNumber)}</Text>
-          </View>
-          {recipient.recipient_name || recipientName ? (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Recipient Name</Text>
-              <Text style={styles.summaryValue}>{String(recipient.recipient_name ?? recipientName)}</Text>
-            </View>
-          ) : null}
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Purpose</Text>
-            <Text style={styles.summaryValue}>{purpose}</Text>
-          </View>
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Transfer Quote</Text>
-          {previewQuery.isLoading ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.helperText}>Preparing live MFS quote...</Text>
-            </View>
-          ) : null}
-          {reviewError ? <Text style={styles.errorText}>{reviewError}</Text> : null}
-          {!previewQuery.isLoading && !reviewError ? (
-            <>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Recipient Gets</Text>
-                <Text style={styles.summaryValue}>{formatCurrencyAmount(payoutAmount, payoutCurrency as any)}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Wallet Debit</Text>
-                <Text style={styles.summaryValue}>{formatCurrencyAmount(sourceAmount, sourceCurrency as any)}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Service Fee</Text>
-                <Text style={styles.summaryValue}>{formatCurrencyAmount(sourceFee, sourceCurrency as any)}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Total Debit</Text>
-                <Text style={styles.summaryValue}>{formatCurrencyAmount(totalDebit, sourceCurrency as any)}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Available Balance</Text>
-                <Text style={styles.summaryValue}>{formatCurrencyAmount(availableBalance, sourceCurrency as any)}</Text>
-              </View>
-              {preview.post_transfer_balance !== undefined ? (
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Balance After Transfer</Text>
-                  <Text style={styles.summaryValue}>{formatCurrencyAmount(Number(preview.post_transfer_balance ?? 0), sourceCurrency as any)}</Text>
-                </View>
-              ) : null}
-              {preview.fx_label ? (
-                <View style={styles.noteRow}>
-                  <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.body} />
-                  <Text style={styles.noteText}>{String(preview.fx_label)}</Text>
-                </View>
-              ) : null}
-              <View style={styles.noteRow}>
-                <AppIcon ionicon="time-outline" size={16} color={colors.body} />
-                <Text style={styles.noteText}>{String(preview.settlement_eta ?? 'Processing within 10 minutes')}</Text>
-              </View>
-              <View style={styles.processingCard}>
-                <Text style={styles.processingTitle}>Manual Wallet Workflow</Text>
-                <Text style={styles.processingText}>
-                  NyZen validates the recipient wallet first. After that, the selected MFS channel processes the transfer and updates the final settlement status.
-                </Text>
-              </View>
-            </>
-          ) : null}
-        </Card>
-
-        <Card>
-          <Text style={styles.sectionTitle}>Authorize with PIN</Text>
-          <TextInput
-            style={styles.pinInput}
-            placeholder="Enter your PIN"
-            placeholderTextColor={colors.muted}
-            secureTextEntry
-            keyboardType="numeric"
-            value={pin}
-            onChangeText={setPin}
+    <ServicePage
+      title="Review"
+      onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+      footer={
+        <View>
+          <SlideToConfirm
+            label={`Slide to send ${money(quote.total, source)}`}
+            colors={colors}
+            onComplete={() => setPinOpen(true)}
           />
-          <Text style={styles.helperText}>This transfer will be submitted for secure wallet validation and manual channel processing.</Text>
-          {submitError ? <Text style={styles.errorText}>{submitError}</Text> : null}
-        </Card>
+          <View style={styles.secure}>
+            <AppIcon name="lock" size={12} color={colors.muted} weight="fill" />
+            <Text style={styles.secureText}>Protected by your PIN</Text>
+          </View>
+        </View>
+      }
+    >
+      <TransferSteps step={4} />
 
-        <Button
-          label={isSubmitting ? 'Submitting...' : 'Submit MFS Transfer'}
-          disabled={isSubmitting || previewQuery.isLoading || Boolean(reviewError)}
-          onPress={() => {
-            if (!pin.trim()) {
-              setSubmitError('Enter your transaction PIN.');
-              return;
-            }
+      <View style={styles.ticket}>
+        <View style={styles.legs}>
+          <View style={styles.leg}>
+            <Text style={styles.legFlag}>{flagForCurrency(source)}</Text>
+            <Text style={styles.legLabel}>You send</Text>
+            <Text style={styles.legAmount} numberOfLines={1} adjustsFontSizeToFit>
+              {money(quote.total, source)}
+            </Text>
+          </View>
+          <View style={styles.arrow}>
+            <AppIcon name="arrowRight" size={16} color={colors.primary} weight="bold" />
+          </View>
+          <View style={[styles.leg, styles.legEnd]}>
+            <Text style={styles.legFlag}>{corridor.flag}</Text>
+            <Text style={styles.legLabel}>They get</Text>
+            <Text style={[styles.legAmount, styles.legAmountTo]} numberOfLines={1} adjustsFontSizeToFit>
+              {money(quote.receive, payout)}
+            </Text>
+          </View>
+        </View>
 
-            setSubmitError(null);
-            setIsSubmitting(true);
-            setIsSubmitting(false);
-            launchTransactionProcessing(navigation, {
-              title: 'Submitting MFS Transfer',
-              subtitle: 'NyZen is validating the recipient wallet and securing this mobile financial transfer.',
-              accent: colors.primary,
-              steps: ['Securing request', 'Validating wallet', 'Submitting transfer'],
-              minDurationMs: 1800,
-              execute: async () => {
-                const response = await userService.createMfs(
-                  {
-                    provider_id: provider.id,
-                    provider_name: provider.name,
-                    service_type: serviceType,
-                    wallet_type: walletType,
-                    account_number: accountNumber,
-                    recipient_name: recipientName || undefined,
-                    purpose,
-                    amount: Number(params.amount ?? 0),
-                    currency: activeCurrency,
-                    pin: pin.trim(),
-                    note: `Personal wallet transfer via ${provider.name}`,
-                  },
-                  idempotencyKeyRef.current,
-                );
+        <View style={styles.cut} />
 
-                const newBalance = Number(response?.new_balance);
-                if (!Number.isNaN(newBalance) && session?.user) {
-                  await updateSession({
-                    user: {
-                      ...session.user,
-                      balance: newBalance,
-                    },
-                  });
-                }
+        <View style={styles.who}>
+          <ProviderMark name={wallet.name} color={wallet.color} size={40} />
+          <View style={styles.flex}>
+            <Text style={styles.name} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.account} selectable>
+              {addressShown} · {wallet.name}
+            </Text>
+            {draft.verifiedName ? <Text style={styles.verified}>✓ Registered to {draft.verifiedName}</Text> : null}
+          </View>
+        </View>
+        {draft.purpose ? <Text style={styles.meta}>For {draft.purpose.toLowerCase()}</Text> : null}
 
-                queryClient.invalidateQueries({ queryKey: ['mfs-catalog'] }).catch(() => undefined);
-                queryClient.invalidateQueries({ queryKey: ['mfs-history'] }).catch(() => undefined);
+        <View style={styles.cut} />
 
-                return {
-                  nextScreen: 'MfsSuccessScreen',
-                  nextParams: {
-                    mfs: response?.mfs ?? {},
-                    transaction: response?.transaction ?? {},
-                    preview: response?.preview ?? preview,
-                    provider,
-                    recipient: response?.transaction ?? recipient,
-                    serviceType: 'Send',
-                    walletType: 'Personal',
-                    purpose,
-                    accountNumber,
-                    recipientName,
-                    currency: sourceCurrency,
-                    payoutCurrency,
-                    new_balance: response?.new_balance,
-                  },
-                };
-              },
-            });
-          }}
-        />
-      </ScrollView>
-    </SafeAreaView>
+        {lines.map(([label, value]) => (
+          <View key={label} style={styles.line}>
+            <Text style={styles.lineLabel}>{label}</Text>
+            <Text style={[styles.lineValue, label === 'Govt incentive' && styles.lineGood]}>{value}</Text>
+          </View>
+        ))}
+      </View>
+
+      {firstTime ? (
+        <View style={styles.caution}>
+          <AppIcon name="shieldCheck" size={18} color={colors.warning} weight="fill" />
+          <Text style={styles.cautionText}>
+            <Text style={styles.cautionTitle}>New number. </Text>
+            Wallet transfers land instantly and can’t be pulled back. Check the {upi ? 'UPI ID' : 'number'} with them.
+          </Text>
+        </View>
+      ) : null}
+
+      <Text style={styles.footnote}>
+        {[
+          source !== payout && quote.expiresAt ? 'Your rate is held while you confirm.' : '',
+          draft.notifySms ? 'We’ll text them when it arrives.' : '',
+          'If the wallet can’t take it, the money comes straight back to you.',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      </Text>
+
+      <PinSheet
+        visible={pinOpen}
+        title={`Send to ${wallet.name}`}
+        summary={`${money(quote.receive, payout)} → ${name}`}
+        icon="send"
+        onClose={() => setPinOpen(false)}
+        onSubmit={send}
+      />
+    </ServicePage>
   );
 }
 
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.background },
-    content: { padding: spacing.m, paddingBottom: spacing.xxl },
-    sectionTitle: { fontFamily: fonts.bold, fontSize: 14, color: colors.text, marginBottom: spacing.s },
-    identityRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
-    identityIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 14,
+    flex: {
+      flex: 1,
+    },
+    ticket: {
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
       borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    legs: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+    },
+    leg: {
+      flex: 1,
+    },
+    legEnd: {
+      alignItems: 'flex-end',
+    },
+    legFlag: {
+      fontSize: 24,
+    },
+    legLabel: {
+      marginTop: 4,
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    legAmount: {
+      marginTop: 2,
+      fontSize: 20,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    legAmountTo: {
+      color: colors.primary,
+    },
+    arrow: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
-    identityBody: { flex: 1 },
-    identityTitle: { fontFamily: fonts.bold, fontSize: 14, color: colors.text },
-    identitySubtitle: { marginTop: spacing.xs, fontFamily: fonts.regular, fontSize: 12, color: colors.body },
-    identityMeta: { marginTop: spacing.xs, fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
-    summaryRow: {
+    cut: {
+      marginVertical: spacing.m - 2,
+      borderTopWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: colors.border,
+    },
+    who: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+    },
+    name: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    account: {
+      marginTop: 2,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.body,
+    },
+    verified: {
+      marginTop: 2,
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.success,
+    },
+    meta: {
+      marginTop: spacing.s,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    line: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      alignItems: 'flex-start',
       gap: spacing.s,
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? colors.border : colors.borderLight,
+      paddingVertical: 5,
     },
-    summaryLabel: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.body },
-    summaryValue: { flex: 1, textAlign: 'right', fontFamily: fonts.bold, fontSize: 13, color: colors.text },
-    loadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
-    helperText: { marginTop: spacing.s, fontFamily: fonts.regular, fontSize: 12, color: colors.body, lineHeight: 18 },
-    errorText: { marginTop: spacing.s, fontFamily: fonts.regular, fontSize: 12, color: colors.danger, lineHeight: 18 },
-    noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, marginTop: spacing.s },
-    noteText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.body, lineHeight: 18 },
-    processingCard: {
-      marginTop: spacing.m,
-      borderRadius: 16,
-      padding: spacing.m,
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(245,158,11,0.24)' : 'rgba(245,158,11,0.18)',
-      backgroundColor: isDark ? 'rgba(245,158,11,0.08)' : 'rgba(245,158,11,0.06)',
-    },
-    processingTitle: { fontFamily: fonts.bold, fontSize: 13, color: colors.text, marginBottom: spacing.xs },
-    processingText: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.body },
-    pinInput: {
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.border,
-      borderRadius: 12,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 2,
+    lineLabel: {
+      fontSize: 13,
       fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    lineValue: {
+      flexShrink: 1,
+      textAlign: 'right',
+      fontSize: 13,
+      fontFamily: fonts.bold,
       color: colors.text,
-      backgroundColor: isDark ? colors.surface : colors.white,
+    },
+    lineGood: {
+      color: colors.success,
+    },
+    caution: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 2,
+      padding: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: 'rgba(251,191,36,0.14)',
+    },
+    cautionTitle: {
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    cautionText: {
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    footnote: {
+      marginTop: spacing.m,
+      marginBottom: spacing.m,
+      paddingHorizontal: 2,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    secure: {
+      marginTop: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+    },
+    secureText: {
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
     },
   });

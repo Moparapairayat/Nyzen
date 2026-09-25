@@ -82,26 +82,6 @@ return [
         'sender_phone' => env('RELOADLY_SENDER_PHONE'),
     ],
 
-    'reloadly_giftcards' => [
-        'client_id' => env('RELOADLY_GIFTCARDS_CLIENT_ID', env('RELOADLY_CLIENT_ID')),
-        'client_secret' => env('RELOADLY_GIFTCARDS_CLIENT_SECRET', env('RELOADLY_CLIENT_SECRET')),
-        'environment' => env('RELOADLY_GIFTCARDS_ENVIRONMENT', env('RELOADLY_ENVIRONMENT', 'sandbox')),
-        'auth_url' => env('RELOADLY_GIFTCARDS_AUTH_URL', env('RELOADLY_AUTH_URL', 'https://auth.reloadly.com/oauth/token')),
-        'base_url' => env(
-            'RELOADLY_GIFTCARDS_BASE_URL',
-            env('RELOADLY_GIFTCARDS_ENVIRONMENT', env('RELOADLY_ENVIRONMENT', 'sandbox')) === 'live'
-                ? 'https://giftcards.reloadly.com'
-                : 'https://giftcards-sandbox.reloadly.com',
-        ),
-        'audience' => env(
-            'RELOADLY_GIFTCARDS_AUDIENCE',
-            env('RELOADLY_GIFTCARDS_ENVIRONMENT', env('RELOADLY_ENVIRONMENT', 'sandbox')) === 'live'
-                ? 'https://giftcards.reloadly.com'
-                : 'https://giftcards-sandbox.reloadly.com',
-        ),
-        'timeout_seconds' => (int) env('RELOADLY_GIFTCARDS_TIMEOUT_SECONDS', env('RELOADLY_TIMEOUT_SECONDS', 20)),
-    ],
-
     'didit' => [
         'environment' => env('DIDIT_ENVIRONMENT', 'live'),
         'api_key' => env('DIDIT_API_KEY'),

@@ -1,325 +1,363 @@
-﻿import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
+import React, { useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { useQuery } from '@tanstack/react-query';
-import { Button, Card, TopBar, fonts, spacing } from '../../../components/ui';
-import { extractApiErrorMessage } from '../../../services/ui/helpers';
+import { useQueryClient } from '@tanstack/react-query';
+import { AppIcon } from '../../../components/ui/AppIcon';
+import { PinSheet, ServicePage, fonts, radius, spacing } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
 import { useAuth } from '../../../auth/AuthProvider';
-import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
+import { formatMoney } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
 import { launchTransactionProcessing } from '../system/transactionProcessing';
+import { SlideToConfirm } from '../send-money/SendMoneyReviewScreen';
+import { flagForCurrency } from '../accounts/accountKit';
+import type { BankQuote } from './BankTransferAmountScreen';
+import { type BankDraft, accountNumberOf } from './bankTransferCatalog';
+import { TransferSteps } from './TransferSteps';
+import { OTHER_CORRIDOR, type Rail, arrivalLabel, corridorFor, groupIban } from './corridors';
 
-type Bank = {
-  id?: string;
-  name: string;
-  code?: string;
-  country?: string;
-  countryCode?: string;
-};
-
+/** Send to a bank, step 4: everything once more, a word of caution for new recipients, then the PIN. */
 export function BankTransferReviewScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const queryClient = useQueryClient();
   const { session, updateSession } = useAuth();
-  const { colors, isDark } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-  const bank: Bank = route.params?.bank ?? { name: 'Bank' };
-  const accountName: string = route.params?.accountName ?? '';
-  const accountNumber: string = route.params?.accountNumber ?? '';
-  const routingNumber: string = route.params?.routingNumber ?? '';
-  const swiftCode: string = route.params?.swiftCode ?? '';
-  const amount: string = route.params?.amount ?? '0';
-  const sourceCurrency: string = route.params?.currency ?? getActiveCurrency();
-  const payoutCurrency: string = route.params?.payoutCurrency ?? sourceCurrency;
-  const transferType: string = route.params?.transferType ?? 'standard';
-  const transferTypeLabel: string = route.params?.transferTypeLabel ?? 'Standard';
-  const reference: string = route.params?.reference ?? '';
-  const note: string = route.params?.note ?? '';
-  const beneficiaryId = route.params?.beneficiaryId;
-  const saveBeneficiary = Boolean(route.params?.saveBeneficiary ?? false);
-  const beneficiaryNickname = route.params?.beneficiaryNickname;
-  const [pin, setPin] = useState('');
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const bankTransferIdempotencyKeyRef = useRef(`bank-transfer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const draft = route.params?.draft as BankDraft;
+  const rail = route.params?.rail as Rail;
+  const quote = route.params?.quote as BankQuote;
+  const source = String(route.params?.source ?? 'USD').toUpperCase();
+  const corridor = corridorFor(draft?.country) ?? OTHER_CORRIDOR;
+  const payout = String(draft?.currency ?? source).toUpperCase();
+  const accountNumber = accountNumberOf(draft?.fields ?? {});
+  const [pinOpen, setPinOpen] = useState(false);
+  const idempotencyKey = useRef(`bank-transfer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
-  const previewParams = useMemo(() => ({
-    beneficiary_id: beneficiaryId,
-    bank_id: bank.id,
-    bank_name: bank.name,
-    bank_code: bank.code,
-    country_code: bank.countryCode,
-    account_number: accountNumber,
-    account_name: accountName,
-    routing_number: routingNumber || undefined,
-    swift_code: swiftCode || undefined,
-    amount,
-    currency: sourceCurrency,
-    payout_currency: payoutCurrency,
-    transfer_type: transferType,
-  }), [accountName, accountNumber, amount, bank.code, bank.countryCode, bank.id, bank.name, beneficiaryId, payoutCurrency, routingNumber, sourceCurrency, swiftCode, transferType]);
+  const money = (value: number, code: string) => formatMoney(value, code);
+  const firstTime = !draft?.savedId;
+  const bankName = draft?.bankName ?? draft?.fields?.bank_name ?? '';
 
-  const previewQuery = useQuery({
-    queryKey: ['bank-transfer-preview', previewParams],
-    queryFn: () => userService.getBankTransferPreview(previewParams),
-    enabled: Boolean(accountName && accountNumber && amount && Number(amount) > 0),
-    retry: false,
-  });
+  // Easier to read back: IBANs in groups of four.
+  const accountShown = draft?.fields?.iban ? groupIban(accountNumber) : accountNumber;
+  const rateText = `1 ${source} = ${(quote?.rate ?? 1).toFixed((quote?.rate ?? 1) >= 10 ? 2 : 4)} ${payout}`;
+  const lines: Array<[string, string]> = [
+    ...(source !== payout ? ([['Rate', rateText]] as Array<[string, string]>) : []),
+    ['Our fee', (quote?.fee ?? 0) > 0 ? money(quote.fee, source) : 'Free'],
+    ['Arrives', `${arrivalLabel(rail?.days ?? 1)} · ${rail?.label}`],
+  ];
+  const extras = [
+    draft?.purpose ? `For ${draft.purpose.toLowerCase()}` : '',
+    draft?.reference ? `Ref “${draft.reference}”` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
-  const quote = previewQuery.data?.quote ?? null;
-  const source = previewQuery.data?.source ?? null;
-  const beneficiary = previewQuery.data?.beneficiary ?? null;
+  const send = (pin: string) => {
+    setPinOpen(false);
+    launchTransactionProcessing(navigation, {
+      title: `Sending to ${corridor.name === 'Another country' ? 'the bank' : corridor.name}`,
+      subtitle: `Sending ${money(quote.receive, payout)} to ${draft.accountName}.`,
+      accent: colors.primary,
+      icon: 'bankAccount',
+      summary: { amount: money(quote.receive, payout), name: draft.accountName },
+      steps: [
+        'Securing the transfer',
+        source !== payout ? 'Locking your rate' : 'Checking the account',
+        'Sending to the bank',
+      ],
+      minDurationMs: 1800,
+      execute: async () => {
+        const response = await userService.createBankTransfer(
+          {
+            quote_id: quote.id,
+            country_code: draft.country,
+            bank_name: bankName || undefined,
+            account_name: draft.accountName,
+            account_number: accountNumber,
+            routing_number: draft.fields.routing_number ?? draft.fields.sort_code ?? draft.fields.bsb,
+            swift_code: draft.fields.swift_code,
+            recipient_type: draft.recipientType,
+            details: draft.fields,
+            // The amount they get, as priced on the amount step.
+            amount: Number(quote.receive.toFixed(2)),
+            amount_side: 'receive',
+            currency: source,
+            payout_currency: payout,
+            transfer_type: rail.code,
+            rail: rail.code,
+            purpose: draft.purpose,
+            reference: draft.reference,
+            note: draft.note,
+            pin,
+            save_beneficiary: Boolean(draft.save),
+            beneficiary_nickname: draft.nickname,
+          },
+          idempotencyKey.current,
+        );
+        const transfer = response?.transfer ?? {};
+        const newBalance = response?.wallet?.new_balance;
+        if (typeof newBalance === 'number' && session?.user) {
+          await updateSession({ user: { ...session.user, balance: newBalance } });
+        }
+        if (draft.save) {
+          queryClient.invalidateQueries({ queryKey: ['bank-transfer-beneficiaries'] }).catch(() => undefined);
+        }
+        queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }).catch(() => undefined);
+        return {
+          nextScreen: 'BankTransferSuccessScreen',
+          nextParams: {
+            country: draft.country,
+            bankName: transfer.bank_name ?? bankName,
+            accountName: transfer.account_name ?? draft.accountName,
+            accountNumber: transfer.masked_account_number ?? transfer.account_number ?? accountNumber,
+            amount: Number(transfer.recipient_gets ?? transfer.payout_amount ?? quote.receive),
+            payoutCurrency: String(transfer.payout_currency ?? payout),
+            walletDebitAmount: Number(transfer.source_total_debit ?? transfer.total_amount ?? quote.total),
+            walletDebitCurrency: source,
+            charge: Number(transfer.fee ?? quote.fee),
+            speedLabel: rail.label,
+            reference: transfer.reference ?? '',
+            status: transfer.status ?? 'PENDING',
+            statusText: transfer.status_text ?? 'In review',
+            created_at: transfer.created_at ?? new Date().toISOString(),
+            timeline: transfer.timeline ?? [],
+            note: transfer.note ?? draft.note,
+            new_balance: newBalance,
+            settlementEta: `Arrives ${arrivalLabel(rail.days)}`,
+          },
+        };
+      },
+    });
+  };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <TopBar title="Bank Transfer" subtitle="Step 3 of 3" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card>
-          <Text style={styles.sectionTitle}>Source Wallet</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Wallet</Text>
-            <Text style={styles.summaryValue}>{sourceCurrency} Wallet</Text>
+    <ServicePage
+      title="Review"
+      onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+      footer={
+        <View>
+          <SlideToConfirm
+            label={`Slide to send ${money(quote?.total ?? 0, source)}`}
+            disabled={!quote}
+            colors={colors}
+            onComplete={() => setPinOpen(true)}
+          />
+          <View style={styles.secure}>
+            <AppIcon name="lock" size={12} color={colors.muted} weight="fill" />
+            <Text style={styles.secureText}>Protected by your PIN</Text>
           </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Available Balance</Text>
-            <Text style={styles.summaryValue}>
-              {formatCurrencyAmount(source?.wallet?.available_balance ?? 0, sourceCurrency as any)}
+        </View>
+      }
+    >
+      <TransferSteps step={4} />
+
+      <View style={styles.ticket}>
+        <View style={styles.legs}>
+          <View style={styles.leg}>
+            <Text style={styles.legFlag}>{flagForCurrency(source)}</Text>
+            <Text style={styles.legLabel}>You send</Text>
+            <Text style={styles.legAmount} numberOfLines={1} adjustsFontSizeToFit>
+              {money(quote?.total ?? 0, source)}
             </Text>
           </View>
-        </Card>
+          <View style={styles.arrow}>
+            <AppIcon name="arrowRight" size={16} color={colors.primary} weight="bold" />
+          </View>
+          <View style={[styles.leg, styles.legEnd]}>
+            <Text style={styles.legFlag}>{corridor.flag}</Text>
+            <Text style={styles.legLabel}>They get</Text>
+            <Text style={[styles.legAmount, styles.legAmountTo]} numberOfLines={1} adjustsFontSizeToFit>
+              {money(quote?.receive ?? 0, payout)}
+            </Text>
+          </View>
+        </View>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Recipient</Text>
-          <View style={styles.bankRow}>
-            <View style={styles.bankIcon}>
-              <AppIcon ionicon="business-outline" size={18} color={colors.primary} />
-            </View>
-            <View>
-              <Text style={styles.bankName}>{bank.name}</Text>
-              <Text style={styles.bankCode}>{beneficiary?.masked_account_number ?? accountNumber}</Text>
-            </View>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Account Name</Text>
-            <Text style={styles.summaryValue}>{(beneficiary?.account_name ?? accountName) || '-'}</Text>
-          </View>
-          {routingNumber ? (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Routing / Sort</Text>
-              <Text style={styles.summaryValue}>{routingNumber}</Text>
-            </View>
-          ) : null}
-          {swiftCode ? (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>SWIFT</Text>
-              <Text style={styles.summaryValue}>{swiftCode}</Text>
-            </View>
-          ) : null}
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Transfer Speed</Text>
-            <Text style={styles.summaryValue}>{previewQuery.data?.transfer_type?.label ?? transferTypeLabel}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Payout Currency</Text>
-            <Text style={styles.summaryValue}>{payoutCurrency}</Text>
-          </View>
-        </Card>
+        <View style={styles.cut} />
 
-        <Card>
-          <Text style={styles.sectionTitle}>Transfer Summary</Text>
-          {previewQuery.isLoading ? <Text style={styles.helperText}>Calculating live transfer quote...</Text> : null}
-          {!previewQuery.isLoading && previewQuery.isError ? (
-            <Text style={styles.errorText}>{extractApiErrorMessage(previewQuery.error, 'Unable to calculate transfer quote.')}</Text>
-          ) : null}
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Recipient Gets</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(quote?.recipient_gets ?? quote?.payout_amount ?? amount, payoutCurrency as any)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Payout Fee</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(quote?.payout_fee ?? 0, payoutCurrency as any)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>You Pay</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(quote?.total_debit ?? amount, sourceCurrency as any)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Balance After Transfer</Text>
-            <Text style={styles.summaryValue}>{formatCurrencyAmount(source?.wallet?.post_transfer_balance ?? 0, sourceCurrency as any)}</Text>
-          </View>
-          <View style={styles.noteRow}>
-            <AppIcon ionicon="time-outline" size={16} color={colors.body} />
-            <Text style={styles.noteText}>{quote?.settlement_eta ?? 'Same day'} settlement expected.</Text>
-          </View>
-          {quote?.fx_label ? (
-            <View style={styles.noteRow}>
-              <AppIcon ionicon="swap-horizontal-outline" size={16} color={colors.body} />
-              <Text style={styles.noteText}>{quote.fx_label}</Text>
-            </View>
-          ) : null}
-          {quote?.fee_note ? (
-            <View style={styles.noteRow}>
-              <AppIcon ionicon="information-circle-outline" size={16} color={colors.body} />
-              <Text style={styles.noteText}>{quote.fee_note}</Text>
-            </View>
-          ) : null}
-          {reference ? (
-            <View style={styles.noteRow}>
-              <AppIcon ionicon="document-text-outline" size={16} color={colors.body} />
-              <Text style={styles.noteText}>{reference}</Text>
-            </View>
-          ) : null}
-          {note ? (
-            <View style={styles.noteRow}>
-              <AppIcon ionicon="create-outline" size={16} color={colors.body} />
-              <Text style={styles.noteText}>{note}</Text>
-            </View>
-          ) : null}
-        </Card>
+        <Text style={styles.name}>{draft?.accountName}</Text>
+        <Text style={styles.account} selectable>
+          {accountShown}
+        </Text>
+        <Text style={styles.meta} numberOfLines={2}>
+          {[bankName, corridor.name === 'Another country' ? 'Abroad' : corridor.name].filter(Boolean).join(' · ')}
+          {extras ? `\n${extras}` : ''}
+        </Text>
 
-        <Card>
-          <Text style={styles.sectionTitle}>Authorization</Text>
-          <TextInput
-            style={styles.pinInput}
-            placeholder="Enter your PIN"
-            placeholderTextColor={colors.muted}
-            secureTextEntry
-            keyboardType="numeric"
-            value={pin}
-            onChangeText={setPin}
-          />
-          <Text style={styles.helperText}>After PIN confirmation, this payout enters manual review before bank release.</Text>
-          {submitError ? <Text style={styles.errorText}>{submitError}</Text> : null}
-        </Card>
+        <View style={styles.cut} />
 
-        <Button
-          label={isSubmitting ? 'Submitting...' : 'Submit Transfer Request'}
-          disabled={isSubmitting || previewQuery.isLoading || previewQuery.isError}
-          onPress={async () => {
-            if (!pin.trim()) {
-              setSubmitError('Enter your transaction PIN.');
-              return;
-            }
+        {lines.map(([label, value]) => (
+          <View key={label} style={styles.line}>
+            <Text style={styles.lineLabel}>{label}</Text>
+            <Text style={styles.lineValue}>{value}</Text>
+          </View>
+        ))}
+      </View>
 
-            setSubmitError(null);
-            setIsSubmitting(true);
-            setIsSubmitting(false);
-            launchTransactionProcessing(navigation, {
-              title: 'Submitting Transfer',
-              subtitle: 'NyZen is validating this beneficiary and queueing the transfer for processing.',
-              accent: colors.primary,
-              steps: ['Securing request', 'Validating beneficiary', 'Queueing for review'],
-              minDurationMs: 1800,
-              execute: async () => {
-                const idempotencyKey = bankTransferIdempotencyKeyRef.current;
-                const response = await userService.createBankTransfer(
-                  {
-                    beneficiary_id: beneficiaryId,
-                    bank_id: bank.id,
-                    bank_name: bank.name,
-                    bank_code: bank.code,
-                    country_code: bank.countryCode,
-                    account_name: accountName.trim(),
-                    account_number: accountNumber.trim(),
-                    routing_number: routingNumber.trim() || undefined,
-                    swift_code: swiftCode.trim() || undefined,
-                    amount: Number(amount),
-                    currency: sourceCurrency,
-                    payout_currency: payoutCurrency,
-                    transfer_type: transferType,
-                    reference: reference.trim() || undefined,
-                    note: note.trim() || undefined,
-                    pin: pin.trim(),
-                    save_beneficiary: saveBeneficiary,
-                    beneficiary_nickname: beneficiaryNickname,
-                  },
-                  idempotencyKey,
-                );
-                const transfer = response?.transfer ?? {};
-                const newBalance = response?.wallet?.new_balance;
-                if (typeof newBalance === 'number' && session?.user) {
-                  await updateSession({
-                    user: {
-                      ...session.user,
-                      balance: newBalance,
-                    },
-                  });
-                }
-                return {
-                  nextScreen: 'BankTransferSuccessScreen',
-                  nextParams: {
-                    transfer,
-                    amount: transfer.amount ?? amount,
-                    charge: transfer.fee ?? quote?.fee ?? 0,
-                    total: transfer.total_amount ?? quote?.total_debit ?? amount,
-                    trx: transfer.reference,
-                    reference: transfer.reference,
-                    status: transfer.status_text ?? transfer.status ?? 'Pending Review',
-                    created_at: transfer.created_at ?? new Date().toISOString(),
-                    note: transfer.note ?? note,
-                    bank: transfer.bank_name ?? bank.name,
-                    recipient: transfer.account_name ?? accountName,
-                    account_number: transfer.masked_account_number ?? transfer.account_number ?? accountNumber,
-                    new_balance: newBalance,
-                    method: previewQuery.data?.transfer_type?.label ?? transferTypeLabel,
-                    transactionType: 'Bank Transfer',
-                    currency: sourceCurrency,
-                    payoutCurrency,
-                  },
-                };
-              },
-            });
-          }}
-        />
-      </ScrollView>
-    </SafeAreaView>
+      {firstTime ? (
+        <View style={styles.caution}>
+          <AppIcon name="shieldCheck" size={18} color={colors.warning} weight="fill" />
+          <Text style={styles.cautionText}>
+            <Text style={styles.cautionTitle}>New recipient. </Text>
+            Check the details with them yourself. If someone is rushing you, stop.
+          </Text>
+        </View>
+      ) : null}
+
+      <Text style={styles.footnote}>
+        {[
+          source !== payout && quote?.expiresAt ? 'Your rate is held while you confirm.' : '',
+          rail?.swift ? 'Banks on the SWIFT route may take a fee.' : '',
+          'You can track it, and cancel while it’s being checked.',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      </Text>
+
+      <PinSheet
+        visible={pinOpen}
+        title="Confirm transfer"
+        summary={`${money(quote?.receive ?? 0, payout)} → ${draft?.accountName}`}
+        icon="bankAccount"
+        onClose={() => setPinOpen(false)}
+        onSubmit={send}
+      />
+    </ServicePage>
   );
 }
 
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
+const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.background },
-    content: { padding: spacing.m, paddingBottom: spacing.xxl },
-    sectionTitle: { fontFamily: fonts.bold, fontSize: 14, color: colors.text, marginBottom: spacing.s },
-    bankRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
-    bankIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: isDark ? colors.surfaceAlt : colors.primarySoft,
+    flex: {
+      flex: 1,
+    },
+    ticket: {
+      marginTop: spacing.xs,
+      padding: spacing.m,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    legs: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+    },
+    leg: {
+      flex: 1,
+    },
+    legEnd: {
+      alignItems: 'flex-end',
+    },
+    legFlag: {
+      fontSize: 24,
+    },
+    legLabel: {
+      marginTop: 4,
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    legAmount: {
+      marginTop: 2,
+      fontSize: 20,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    legAmountTo: {
+      color: colors.primary,
+    },
+    arrow: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
-    bankName: { fontFamily: fonts.bold, color: colors.text },
-    bankCode: { marginTop: spacing.xs, fontFamily: fonts.regular, fontSize: 12, color: colors.body },
-    summaryRow: {
+    cut: {
+      marginVertical: spacing.m - 2,
+      borderTopWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: colors.border,
+    },
+    name: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    account: {
+      marginTop: 4,
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      letterSpacing: 0.5,
+      color: colors.text,
+    },
+    meta: {
+      marginTop: 4,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    line: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      paddingVertical: spacing.s,
-      borderBottomWidth: 1,
-      borderBottomColor: isDark ? colors.border : colors.borderLight,
+      gap: spacing.s,
+      paddingVertical: 5,
     },
-    summaryLabel: { fontFamily: fonts.regular, color: colors.body },
-    summaryValue: { fontFamily: fonts.bold, color: colors.text, flexShrink: 1, textAlign: 'right', marginLeft: spacing.s },
-    noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, marginTop: spacing.s },
-    noteText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.body },
-    pinInput: {
-      borderWidth: 1,
-      borderColor: isDark ? colors.border : colors.border,
-      borderRadius: 12,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 2,
+    lineLabel: {
+      fontSize: 13,
       fontFamily: fonts.regular,
-      color: colors.text,
-      backgroundColor: isDark ? colors.surface : colors.white,
+      color: colors.muted,
     },
-    helperText: { marginTop: spacing.s, fontFamily: fonts.regular, fontSize: 12, color: colors.body },
-    errorText: { marginTop: spacing.s, fontFamily: fonts.regular, fontSize: 12, color: colors.danger },
+    lineValue: {
+      flexShrink: 1,
+      textAlign: 'right',
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    caution: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 2,
+      padding: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: 'rgba(251,191,36,0.14)',
+    },
+    cautionTitle: {
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    cautionText: {
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    footnote: {
+      marginTop: spacing.m,
+      marginBottom: spacing.m,
+      paddingHorizontal: 2,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    secure: {
+      marginTop: spacing.s,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+    },
+    secureText: {
+      fontSize: 12,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
   });
-
-

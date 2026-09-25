@@ -82,20 +82,6 @@ class TransactionReportingService
             'account_number_hash' => $identifierHash,
         ]);
 
-        $this->orWhereExistsOnType($builder, 'gift_card', 'gift_card_orders', [
-            'provider',
-            'provider_reference',
-            'product_id',
-            'product_name',
-            'brand_name',
-            'category_name',
-            'recipient_name',
-            'recipient_email',
-            'reference',
-        ], $like, [
-            'recipient_email_hash' => $emailHash,
-        ]);
-
         $this->orWhereExistsOnType($builder, 'airtime', 'airtime_topups', [
             'provider',
             'provider_reference',
@@ -120,42 +106,6 @@ class TransactionReportingService
             'student_identifier_hash' => $identifierHash,
         ]);
 
-        $this->orWhereExistsOnType($builder, 'microfinance', 'microfinance_payments', [
-            'institution_id',
-            'institution_name',
-            'member_name',
-            'member_identifier',
-            'registered_mobile',
-            'branch_name',
-            'reference',
-        ], $like, [
-            'member_identifier_hash' => $identifierHash,
-            'registered_mobile_hash' => $phoneHash,
-        ]);
-
-        $this->orWhereExistsOnType($builder, 'donation', 'donation_payments', [
-            'campaign_id',
-            'campaign_name',
-            'cause',
-            'donor_name',
-            'donor_email',
-            'reference',
-        ], $like, [
-            'donor_email_hash' => $emailHash,
-        ]);
-
-        $this->orWhereExistsOnType($builder, 'loan', 'loans', [
-            'reference',
-            'offer_id',
-            'offer_label',
-            'status',
-        ], $like);
-
-        $this->orWhereExistsOnType($builder, 'loan_repayment', 'loan_repayments', [
-            'reference',
-            'mode',
-            'status',
-        ], $like);
     }
 
     /**
@@ -275,15 +225,10 @@ class TransactionReportingService
     private function operationalMappings(): array
     {
         return [
-            ['type' => 'loan', 'table' => 'loans'],
-            ['type' => 'loan_repayment', 'table' => 'loan_repayments'],
             ['type' => 'mfs', 'table' => 'mfs_transfers'],
             ['type' => 'bill_pay', 'table' => 'bill_payments'],
-            ['type' => 'gift_card', 'table' => 'gift_card_orders'],
             ['type' => 'airtime', 'table' => 'airtime_topups'],
             ['type' => 'education_fee', 'table' => 'education_fee_payments'],
-            ['type' => 'microfinance', 'table' => 'microfinance_payments'],
-            ['type' => 'donation', 'table' => 'donation_payments'],
         ];
     }
 

@@ -18,7 +18,11 @@ import { type BillerEntry, type SavedBiller, maskAccount, useBillPayCatalog } fr
 
 type MenuSpot = { top: number; right: number };
 
-/** Pay bills: saved billers up top, then every biller to search and filter. */
+// Education fees are a bill like any other, paid through their own flow (institution, student ID).
+const EDUCATION = '__education';
+const EDUCATION_WORDS = 'education school tuition university college fees exam admission';
+
+/** Pay bills: saved billers up top, then every biller (and education fees) to search and filter. */
 export function BillPayScreen() {
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
@@ -29,10 +33,16 @@ export function BillPayScreen() {
   const [menu, setMenu] = useState<MenuSpot | null>(null);
   const filterRef = useRef<View>(null);
 
-  const selectedCategory = catalog.categories.find((item) => item.id === categoryId) ?? null;
+  const selectedCategory =
+    categoryId === EDUCATION
+      ? { id: EDUCATION, name: 'Education' }
+      : (catalog.categories.find((item) => item.id === categoryId) ?? null);
   const needle = query.trim().toLowerCase();
+  const showEducation =
+    (categoryId === 'all' || categoryId === EDUCATION) && (!needle || EDUCATION_WORDS.includes(needle));
   const billers = catalog.allBillers.filter(
     (biller) =>
+      categoryId !== EDUCATION &&
       (categoryId === 'all' || biller.categoryId === categoryId) &&
       (!needle ||
         biller.name.toLowerCase().includes(needle) ||
@@ -176,13 +186,38 @@ export function BillPayScreen() {
       </View>
 
       <View style={styles.list}>
-        {catalog.isLoading ? (
+        {showEducation ? (
+          <Pressable
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+            onPress={() => navigation.navigate('EducationFeeScreen')}
+            accessibilityRole="button"
+            accessibilityLabel="Education fees, school, college and university"
+          >
+            <View style={styles.eduMark}>
+              <AppIcon name="education" size={20} color={colors.primary} weight="fill" />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.rowName} numberOfLines={1}>
+                Education fees
+              </Text>
+              <Text style={styles.rowMeta} numberOfLines={1}>
+                School, college & university
+              </Text>
+            </View>
+            <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+          </Pressable>
+        ) : null}
+        {catalog.isLoading && categoryId !== EDUCATION ? (
           Array.from({ length: 4 }, (_, index) => <View key={index} style={styles.skeleton} />)
         ) : billers.length ? (
           billers.map((biller, index) => (
             <Pressable
               key={`${biller.categoryId}-${biller.id}`}
-              style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}
+              style={({ pressed }) => [
+                styles.row,
+                (index > 0 || showEducation) && styles.rowBorder,
+                pressed && styles.rowPressed,
+              ]}
               onPress={() => payBiller(biller)}
               accessibilityRole="button"
               accessibilityLabel={`${biller.name}, ${biller.categoryName}`}
@@ -204,7 +239,7 @@ export function BillPayScreen() {
               <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
             </Pressable>
           ))
-        ) : (
+        ) : showEducation ? null : (
           <Text style={styles.noMatch}>
             {needle ? `No billers match “${query.trim()}”.` : 'No billers in this category yet.'}
           </Text>
@@ -218,7 +253,11 @@ export function BillPayScreen() {
         {menu ? (
           <View style={[styles.menu, { top: menu.top, right: menu.right }]}>
             <Text style={styles.menuTitle}>Filter billers</Text>
-            {[{ id: 'all', name: 'All billers', color: colors.primary }, ...catalog.categories].map((option) => {
+            {[
+              { id: 'all', name: 'All billers' },
+              ...catalog.categories,
+              { id: EDUCATION, name: 'Education' },
+            ].map((option) => {
               const on = option.id === categoryId;
               return (
                 <Pressable
@@ -228,7 +267,9 @@ export function BillPayScreen() {
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}
                 >
-                  {option.id !== 'all' && hasBillCategoryGlyph(option.id) ? (
+                  {option.id === EDUCATION ? (
+                    <AppIcon name="education" size={16} color={on ? colors.primary : colors.body} />
+                  ) : option.id !== 'all' && hasBillCategoryGlyph(option.id) ? (
                     <BillCategoryGlyph id={option.id} color={on ? colors.primary : colors.body} size={16} />
                   ) : (
                     <AppIcon name="apps" size={16} color={on ? colors.primary : colors.body} />
@@ -270,6 +311,14 @@ const createStyles = (colors: typeof import('../../../components/ui/theme').ligh
       fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.text,
+    },
+    eduMark: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
     savedCard: {
       marginTop: spacing.m,

@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   ActionButton,
   DetailCard,
   HeroAmount,
   PinSheet,
+  PromoCodeField,
   ProviderMark,
   ServiceNote,
   ServicePage,
@@ -13,6 +14,7 @@ import {
   spacing,
 } from '../../../components/ui';
 import { userService } from '../../../services/ui/user';
+import { checkPromoCode, type AppliedPromo } from '../../../services/promoCodes';
 import { useAuth } from '../../../auth/AuthProvider';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
@@ -28,6 +30,7 @@ export function AirtimeReviewScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const params = route.params ?? {};
   const [pinOpen, setPinOpen] = useState(false);
+  const [promo, setPromo] = useState<AppliedPromo | null>(null);
   const idempotencyKeyRef = useRef(`airtime-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
   const operator = (params.operator ?? null) as AirtimeOperator | null;
@@ -159,6 +162,16 @@ export function AirtimeReviewScreen() {
         </ServiceNote>
       )}
 
+      <View style={styles.promo}>
+        <PromoCodeField
+          value={promo}
+          currency={walletCurrency}
+          disabled={amount <= 0}
+          onChange={setPromo}
+          onApply={(code) => checkPromoCode('airtime', code, { amount: amount })}
+        />
+      </View>
+
       <PinSheet
         visible={pinOpen}
         title="Confirm recharge"
@@ -173,6 +186,9 @@ export function AirtimeReviewScreen() {
 
 const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
+    promo: {
+      marginTop: spacing.m,
+    },
     money: {
       marginTop: spacing.m,
     },

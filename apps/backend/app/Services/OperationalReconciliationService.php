@@ -4,13 +4,8 @@ namespace App\Services;
 
 use App\Models\AirtimeTopup;
 use App\Models\BillPayment;
-use App\Models\DonationPayment;
 use App\Models\EducationFeePayment;
-use App\Models\GiftCardOrder;
-use App\Models\Loan;
-use App\Models\LoanRepayment;
 use App\Models\MfsTransfer;
-use App\Models\MicrofinancePayment;
 use App\Models\ReconciliationIssue;
 use App\Models\Transaction;
 use Illuminate\Database\Eloquent\Model;
@@ -191,15 +186,6 @@ class OperationalReconciliationService
     private function mappings(): array
     {
         return [
-            'loan' => [
-                'model' => Loan::class,
-                'transaction_type' => 'loan',
-                'compare_status' => false,
-            ],
-            'loan_repayment' => [
-                'model' => LoanRepayment::class,
-                'transaction_type' => 'loan_repayment',
-            ],
             'mfs' => [
                 'model' => MfsTransfer::class,
                 'transaction_type' => 'mfs',
@@ -207,11 +193,6 @@ class OperationalReconciliationService
             'bill_pay' => [
                 'model' => BillPayment::class,
                 'transaction_type' => 'bill_pay',
-            ],
-            'gift_card' => [
-                'model' => GiftCardOrder::class,
-                'transaction_type' => 'gift_card',
-                'require_provider_reference' => true,
             ],
             'airtime' => [
                 'model' => AirtimeTopup::class,
@@ -221,14 +202,6 @@ class OperationalReconciliationService
             'education_fee' => [
                 'model' => EducationFeePayment::class,
                 'transaction_type' => 'education_fee',
-            ],
-            'microfinance' => [
-                'model' => MicrofinancePayment::class,
-                'transaction_type' => 'microfinance',
-            ],
-            'donation' => [
-                'model' => DonationPayment::class,
-                'transaction_type' => 'donation',
             ],
         ];
     }

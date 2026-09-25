@@ -14,6 +14,7 @@ export { TopBar } from './TopBar';
 export { Chip } from './Chip';
 export { UserAvatar } from './UserAvatar';
 export { PinSheet } from './PinSheet';
+export { PromoCodeField } from './PromoCodeField';
 export { PinPad, usePinPolicy } from './PinPad';
 export { PageHeader, HeaderIconButton, SettingsGroup, SettingsRow } from './SettingsKit';
 export { FormField } from './FormField';

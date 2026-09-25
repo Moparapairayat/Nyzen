@@ -229,16 +229,6 @@ class WalletFlowService
                 } catch (\Throwable) {
                     // Do not block successful credit flows if bank billing retry fails.
                 }
-                try {
-                    app(LoanBillingService::class)->processDueLoansForUser($user);
-                } catch (\Throwable) {
-                    // Do not block successful credit flows if loan billing retry fails.
-                }
-                try {
-                    app(SavingsService::class)->processDuePlansForUser($user);
-                } catch (\Throwable) {
-                    // Do not block successful credit flows if savings billing retry fails.
-                }
             }
 
             return $transaction;
@@ -491,52 +481,7 @@ class WalletFlowService
                     strtoupper((string) $transaction->currency),
                 ),
             ],
-            'gift_card' => [
-                'Gift card issued',
-                sprintf(
-                    'Your %s gift card for %s was issued and sent to %s.',
-                    (string) ($meta['brand_name'] ?? 'digital'),
-                    number_format((float) ($meta['recipient_total'] ?? $transaction->amount), 2, '.', '').' '
-                    .strtoupper((string) ($meta['recipient_currency'] ?? $transaction->currency)),
-                    (string) ($meta['recipient_email'] ?? 'the selected recipient'),
-                ),
-            ],
-            'donation' => [
-                'Donation committed',
-                sprintf(
-                    'Your donation of %.2f %s was committed to %s.',
-                    (float) $transaction->amount,
-                    $currency,
-                    (string) ($meta['campaign_name'] ?? data_get($meta, 'counterparty.name') ?? 'the selected campaign'),
-                ),
-            ],
             'bank_transfer' => ['Bank transfer submitted', "Your bank transfer request for {$amount} {$currency} is now under manual processing."],
-            'remittance' => [
-                'Remittance submitted',
-                sprintf(
-                    'Your remittance request for %.2f %s to %s has been submitted for manual processing.',
-                    (float) ($meta['recipient_gets'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
-                    (string) ($meta['corridor_country'] ?? $meta['country'] ?? 'the selected country'),
-                ),
-            ],
-            'loan' => [
-                'Loan disbursed',
-                sprintf(
-                    'Your %s loan was approved and %.2f %s was credited to your wallet.',
-                    (string) ($meta['offer_label'] ?? 'NyZen'),
-                    (float) ($meta['wallet_credit_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['wallet_credit_currency'] ?? $transaction->currency)),
-                ),
-            ],
-            'loan_repayment' => [
-                'Loan repayment received',
-                sprintf(
-                    'Your NyZen loan repayment of %.2f %s was recorded successfully.',
-                    (float) ($meta['repayment_bdt'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['repayment_bdt_currency'] ?? 'BDT')),
-                ),
-            ],
             'bank_account_setup_fee' => ['Bank account setup fee charged', "A setup fee of {$amount} {$currency} was charged for your bank account."],
             'bank_account_monthly_fee' => ['Bank account monthly fee charged', "A monthly fee of {$amount} {$currency} was charged for your bank account."],
             'make_payment', 'payment' => ['Payment completed', "Payment of {$amount} {$currency} completed."],
@@ -559,16 +504,6 @@ class WalletFlowService
                     (string) ($meta['institution'] ?? 'the institution'),
                 ),
             ],
-            'microfinance' => [
-                'Microfinance payment submitted',
-                sprintf(
-                    'Your %s request for %.2f %s was submitted to %s for member processing.',
-                    (string) ($meta['payment_type'] ?? 'microfinance payment'),
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
-                    (string) ($meta['provider_name'] ?? $meta['provider'] ?? 'the institution'),
-                ),
-            ],
             'mfs' => [
                 'MFS transfer submitted',
                 sprintf(
@@ -577,77 +512,6 @@ class WalletFlowService
                     (float) ($meta['payout_amount'] ?? $transaction->amount),
                     strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
                     (string) ($meta['provider_name'] ?? $meta['provider'] ?? 'the selected provider'),
-                ),
-            ],
-            'investment' => [
-                'Investment activated',
-                sprintf(
-                    'Your %s investment is active with %.2f %s locked for the selected portfolio.',
-                    (string) ($meta['offer_label'] ?? 'NyZen'),
-                    (float) ($meta['principal_bdt'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['principal_currency'] ?? 'BDT')),
-                ),
-            ],
-            'investment_return' => [
-                'Investment profit paid',
-                sprintf(
-                    'A profit payout of %.2f %s was credited from your %s investment.',
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
-                    (string) ($meta['offer_label'] ?? 'NyZen'),
-                ),
-            ],
-            'investment_maturity' => [
-                'Investment matured',
-                sprintf(
-                    'Your %s investment matured and %.2f %s was released to your wallet.',
-                    (string) ($meta['offer_label'] ?? 'NyZen'),
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
-                ),
-            ],
-            'investment_exit' => [
-                'Investment closed early',
-                sprintf(
-                    'Your %s investment was closed early and %.2f %s was credited back to your wallet.',
-                    (string) ($meta['offer_label'] ?? 'NyZen'),
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
-                ),
-            ],
-            'investment_cancel' => [
-                'Investment cancelled',
-                sprintf(
-                    'Your %s investment was cancelled during cooling-off and %.2f %s was returned to your wallet.',
-                    (string) ($meta['offer_label'] ?? 'NyZen'),
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
-                ),
-            ],
-            'savings' => [
-                'Savings plan opened',
-                sprintf(
-                    'Your %s plan was opened with an opening contribution of %.2f %s.',
-                    (string) ($meta['plan_name'] ?? 'NyZen DPS'),
-                    (float) ($meta['monthly_amount_bdt'] ?? $transaction->amount),
-                    'BDT',
-                ),
-            ],
-            'savings_contribution' => [
-                'Savings contribution received',
-                sprintf(
-                    'Installment %d for %s was collected successfully.',
-                    (int) ($meta['installment_number'] ?? 1),
-                    (string) ($meta['plan_name'] ?? 'your savings plan'),
-                ),
-            ],
-            'savings_maturity' => [
-                'Savings matured',
-                sprintf(
-                    'Your %s plan matured and %.2f %s was credited to your wallet.',
-                    (string) ($meta['plan_name'] ?? 'NyZen DPS'),
-                    (float) ($meta['payout_amount_wallet'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
                 ),
             ],
             default => $direction === 'debit'

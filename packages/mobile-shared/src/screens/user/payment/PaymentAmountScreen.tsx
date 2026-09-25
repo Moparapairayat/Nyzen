@@ -25,13 +25,6 @@ type Merchant = {
   username?: string;
 };
 
-type SelectedCoupon = {
-  id: string;
-  code: string;
-  title: string;
-  minSpend?: string;
-};
-
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'] as const;
 
 // Quick picks sized to the currency.
@@ -40,7 +33,7 @@ const QUICK: Record<string, number[]> = {
 };
 const DEFAULT_QUICK = [10, 25, 50, 100];
 
-/** How much to pay a merchant: a big amount with its own keypad, balance check and coupon progress. */
+/** How much to pay a merchant: a big amount with its own keypad and a balance check. */
 export function PaymentAmountScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -53,14 +46,6 @@ export function PaymentAmountScreen() {
   const merchant: Merchant = route.params?.merchant ?? { name: 'Merchant', phone: '' };
   const merchantIdentifier: string = route.params?.merchantIdentifier ?? merchant.phone;
   const handle = merchant.username ? `@${merchant.username}` : merchant.phone;
-  const coupon: SelectedCoupon | null = route.params?.coupon
-    ? {
-        id: String(route.params.coupon.id ?? ''),
-        code: String(route.params.coupon.code ?? ''),
-        title: String(route.params.coupon.title ?? ''),
-        minSpend: route.params.coupon.minSpend ? String(route.params.coupon.minSpend) : undefined,
-      }
-    : null;
 
   const [currency, setCurrency] = useState<CurrencyCode>(
     SUPPORTED_CURRENCIES.includes(route.params?.currency) ? route.params.currency : activeCurrency,
@@ -88,8 +73,6 @@ export function PaymentAmountScreen() {
 
   const amount = Number(amountInput) || 0;
   const overBalance = balanceKnown && amount > balance;
-  const minSpend = coupon?.minSpend ? Number(coupon.minSpend.replace(/[^0-9.]/g, '')) || 0 : 0;
-  const shortForCoupon = coupon && minSpend > 0 && amount < minSpend ? minSpend - amount : 0;
   const canContinue = amount > 0 && !overBalance;
   const quick = QUICK[currency] ?? DEFAULT_QUICK;
 
@@ -122,7 +105,6 @@ export function PaymentAmountScreen() {
       currency,
       reference: reference.trim(),
       note: note.trim(),
-      coupon,
     });
   };
 
@@ -206,22 +188,6 @@ export function PaymentAmountScreen() {
             );
           })}
         </View>
-
-        {coupon ? (
-          <View style={[styles.coupon, shortForCoupon ? styles.couponWait : styles.couponOk]}>
-            <AppIcon
-              name={shortForCoupon ? 'tag' : 'checkCircle'}
-              size={16}
-              color={shortForCoupon ? (isDark ? colors.accent : '#8A5A00') : colors.success}
-              weight="fill"
-            />
-            <Text style={styles.couponText} numberOfLines={2}>
-              {shortForCoupon
-                ? `Add ${formatCurrencyAmount(shortForCoupon, currency)} more to use ${coupon.code}`
-                : `${coupon.code} applied${coupon.title ? ` · ${coupon.title}` : ''}`}
-            </Text>
-          </View>
-        ) : null}
 
         {extrasOpen ? (
           <View style={styles.extras}>
@@ -454,27 +420,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     quickTextOn: {
       color: colors.primary,
-    },
-    coupon: {
-      marginTop: spacing.m,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 2,
-      borderRadius: radius.l,
-    },
-    couponWait: {
-      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FFF6E0',
-    },
-    couponOk: {
-      backgroundColor: isDark ? 'rgba(52,211,153,0.12)' : '#E3F4E8',
-    },
-    couponText: {
-      flex: 1,
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.text,
     },
     extras: {
       marginTop: spacing.m,

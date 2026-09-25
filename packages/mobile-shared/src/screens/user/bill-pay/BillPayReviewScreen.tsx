@@ -7,6 +7,7 @@ import {
   DetailCard,
   HeroAmount,
   PinSheet,
+  PromoCodeField,
   ProviderMark,
   ServiceNote,
   ServicePage,
@@ -15,6 +16,7 @@ import {
 } from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { checkPromoCode, type AppliedPromo } from '../../../services/promoCodes';
 import { useAuth } from '../../../auth/AuthProvider';
 import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
@@ -50,6 +52,7 @@ export function BillPayReviewScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const params = (route.params ?? {}) as RouteParams;
   const [pinOpen, setPinOpen] = useState(false);
+  const [promo, setPromo] = useState<AppliedPromo | null>(null);
   const activeCurrency = getActiveCurrency();
   const billPayIdempotencyKeyRef = useRef(`bill-pay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
@@ -246,6 +249,16 @@ export function BillPayReviewScreen() {
         <ServiceNote icon="clock">{settlementEta}. We'll let you know when the biller confirms it.</ServiceNote>
       ) : null}
 
+      <View style={styles.promo}>
+        <PromoCodeField
+          value={promo}
+          currency={sourceCurrency as any}
+          disabled={!ready}
+          onChange={setPromo}
+          onApply={(code) => checkPromoCode('bill_pay', code, { amount: totalDebit })}
+        />
+      </View>
+
       <PinSheet
         visible={pinOpen}
         title="Confirm bill payment"
@@ -260,6 +273,9 @@ export function BillPayReviewScreen() {
 
 const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
+    promo: {
+      marginTop: spacing.m,
+    },
     money: {
       marginTop: spacing.m,
     },

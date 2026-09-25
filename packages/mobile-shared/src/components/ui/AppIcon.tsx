@@ -353,7 +353,6 @@ const BY_SCREEN: Record<string, AppIconName> = {
   MfsScreen: 'mfs',
   DonationScreen: 'donation',
   GiftScreen: 'giftCard',
-  CouponsScreen: 'coupons',
   RewardsScreen: 'rewards',
   TransactionHistoryScreen: 'history',
   StatementScreen: 'statement',

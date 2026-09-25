@@ -11,6 +11,7 @@ import { useTheme } from '../../../hooks/useTheme';
 import { haptics } from '../../../services/haptics';
 import { userService } from '../../../services/ui/user';
 import {
+  COMING_SOON,
   NEW_SERVICES,
   SERVICE_GROUPS,
   type ServiceGroupKey,
@@ -36,6 +37,15 @@ export function AllServicesScreen() {
   const [recent, setRecent] = useState<string[]>([]);
   const scrollRef = useRef<ScrollView>(null);
   const sectionY = useRef<Partial<Record<ServiceGroupKey, number>>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
 
   const dashboardQuery = useQuery({
     queryKey: ['dashboard', String(session?.user?.id ?? 'guest')],
@@ -51,6 +61,13 @@ export function AllServicesScreen() {
 
   const open = (item: ServiceItem) => {
     haptics.select();
+    // Not open yet: say so briefly, and leave it out of recents.
+    if (COMING_SOON.has(item.screen)) {
+      setNotice(`${item.label} is coming soon.`);
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      noticeTimer.current = setTimeout(() => setNotice(null), 2200);
+      return;
+    }
     const next = [item.screen, ...recent.filter((screen) => screen !== item.screen)].slice(0, RECENT_MAX);
     setRecent(next);
     SecureStore.setItemAsync(RECENT_KEY, next.join(',')).catch(() => undefined);
@@ -62,7 +79,7 @@ export function AllServicesScreen() {
   const results = needle ? services.filter((item) => serviceMatches(item, needle)) : [];
   const recentItems = recent
     .map((screen) => services.find((item) => item.screen === screen))
-    .filter((item): item is ServiceItem => Boolean(item));
+    .filter((item): item is ServiceItem => Boolean(item) && !COMING_SOON.has(String(item?.screen)));
   const groups = SERVICE_GROUPS.map((group) => ({
     ...group,
     items: services.filter((item) => groupOfService(item.screen) === group.key),
@@ -72,23 +89,30 @@ export function AllServicesScreen() {
 
   const renderTile = (item: ServiceItem, keyPrefix = '') => {
     const tint = tintFor(item.screen);
+    const soon = COMING_SOON.has(item.screen);
     return (
       <Pressable
         key={`${keyPrefix}${item.screen}`}
         style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
         onPress={() => open(item)}
         accessibilityRole="button"
-        accessibilityLabel={item.label}
+        accessibilityLabel={soon ? `${item.label}, coming soon` : item.label}
       >
-        <View style={[styles.tileIcon, { backgroundColor: isDark ? `${tint}33` : `${tint}14` }]}>
+        <View
+          style={[styles.tileIcon, { backgroundColor: isDark ? `${tint}33` : `${tint}14` }, soon && styles.tileSoon]}
+        >
           <AppIcon screen={item.screen} ionicon={item.icon as any} size={24} color={isDark ? colors.text : tint} />
-          {NEW_SERVICES.has(item.screen) ? (
+          {soon ? (
+            <View style={styles.soonBadge}>
+              <Text style={styles.soonText}>Soon</Text>
+            </View>
+          ) : NEW_SERVICES.has(item.screen) ? (
             <View style={styles.newBadge}>
               <Text style={styles.newText}>New</Text>
             </View>
           ) : null}
         </View>
-        <Text style={styles.tileLabel} numberOfLines={2}>
+        <Text style={[styles.tileLabel, soon && styles.tileLabelSoon]} numberOfLines={2}>
           {item.label}
         </Text>
       </Pressable>
@@ -190,6 +214,13 @@ export function AllServicesScreen() {
           </>
         )}
       </ScrollView>
+
+      {notice ? (
+        <View style={styles.notice} pointerEvents="none" accessibilityLiveRegion="polite">
+          <AppIcon name="clock" size={16} color="#FFFFFF" />
+          <Text style={styles.noticeText}>{notice}</Text>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -312,6 +343,47 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       backgroundColor: colors.danger,
       borderWidth: 2,
       borderColor: colors.background,
+    },
+    tileSoon: {
+      opacity: 0.5,
+    },
+    tileLabelSoon: {
+      color: colors.muted,
+    },
+    soonBadge: {
+      position: 'absolute',
+      top: -6,
+      right: -10,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: radius.max,
+      backgroundColor: colors.muted,
+      borderWidth: 2,
+      borderColor: colors.background,
+    },
+    soonText: {
+      fontSize: 9,
+      fontFamily: fonts.bold,
+      color: '#FFFFFF',
+    },
+    notice: {
+      position: 'absolute',
+      left: spacing.m,
+      right: spacing.m,
+      bottom: spacing.xl,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m,
+      paddingVertical: spacing.s + 4,
+      borderRadius: radius.l,
+      backgroundColor: isDark ? '#1E3538' : '#0B1714',
+    },
+    noticeText: {
+      flex: 1,
+      fontSize: 14,
+      fontFamily: fonts.bold,
+      color: '#FFFFFF',
     },
     newText: {
       fontSize: 9,

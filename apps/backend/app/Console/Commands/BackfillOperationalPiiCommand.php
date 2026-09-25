@@ -10,7 +10,7 @@ class BackfillOperationalPiiCommand extends Command
 {
     protected $signature = 'pii:backfill-operational {--chunk=250 : Max rows per table chunk}';
 
-    protected $description = 'Backfill encrypted/hash PII companion columns for operational, banking, and savings tables.';
+    protected $description = 'Backfill encrypted/hash PII companion columns for operational and banking tables.';
 
     public function handle(PiiProtectionService $pii): int
     {
@@ -21,15 +21,10 @@ class BackfillOperationalPiiCommand extends Command
 
         $this->backfill($stats, 'mfs_transfers', 'recipient_mobile', fn ($value) => $pii->phone('recipient_mobile', $value), $chunk);
         $this->backfill($stats, 'bill_payments', 'account_number', fn ($value) => $pii->identifier('account_number', $value), $chunk);
-        $this->backfill($stats, 'gift_card_orders', 'recipient_email', fn ($value) => $pii->email('recipient_email', $value), $chunk);
         $this->backfill($stats, 'airtime_topups', 'recipient_mobile', fn ($value) => $pii->phone('recipient_mobile', $value), $chunk);
         $this->backfill($stats, 'education_fee_payments', 'student_identifier', fn ($value) => $pii->identifier('student_identifier', $value), $chunk);
-        $this->backfill($stats, 'microfinance_payments', 'member_identifier', fn ($value) => $pii->identifier('member_identifier', $value), $chunk);
-        $this->backfill($stats, 'microfinance_payments', 'registered_mobile', fn ($value) => $pii->phone('registered_mobile', $value), $chunk);
-        $this->backfill($stats, 'donation_payments', 'donor_email', fn ($value) => $pii->email('donor_email', $value), $chunk);
         $this->backfill($stats, 'bank_beneficiaries', 'account_number', fn ($value) => $pii->identifier('account_number', $value), $chunk);
         $this->backfill($stats, 'user_bank_accounts', 'account_number', fn ($value) => $pii->identifier('account_number', $value), $chunk);
-        $this->backfill($stats, 'savings_plans', 'account_number', fn ($value) => $pii->identifier('account_number', $value), $chunk);
 
         $this->info(sprintf('PII operational backfill completed. updated=%d', $stats['updated']));
 

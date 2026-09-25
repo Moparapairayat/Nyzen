@@ -1,15 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
-import { PageHeader, PinSheet, UserAvatar, fonts, radius, spacing } from '../../../components/ui';
+import { PageHeader, PinSheet, PromoCodeField, UserAvatar, fonts, radius, spacing } from '../../../components/ui';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useTheme } from '../../../hooks/useTheme';
 import { haptics } from '../../../services/haptics';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { checkPromoCode, type AppliedPromo } from '../../../services/promoCodes';
 import { type CurrencyCode, formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
 import { flagForCurrency } from '../accounts/accountKit';
 import { SlideToConfirm } from '../send-money/SendMoneyReviewScreen';
@@ -22,14 +23,7 @@ type Merchant = {
   username?: string;
 };
 
-type SelectedCoupon = {
-  id: string;
-  code: string;
-  title: string;
-  minSpend?: string;
-};
-
-/** Check a merchant payment before it goes: what's taken, the coupon saving, then slide and PIN. */
+/** Check a merchant payment before it goes: what's taken, any promo code, then slide and PIN. */
 export function PaymentReviewScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -44,27 +38,17 @@ export function PaymentReviewScreen() {
   const amount: string = route.params?.amount ?? '0';
   const reference: string = route.params?.reference ?? '';
   const note: string = route.params?.note ?? '';
-  const routeCoupon: SelectedCoupon | null = route.params?.coupon
-    ? {
-        id: String(route.params.coupon.id ?? ''),
-        code: String(route.params.coupon.code ?? ''),
-        title: String(route.params.coupon.title ?? ''),
-        minSpend: route.params.coupon.minSpend ? String(route.params.coupon.minSpend) : undefined,
-      }
-    : null;
   // The balance chosen on the amount screen, else the one on show.
   const currency = String(route.params?.currency ?? getActiveCurrency()).toUpperCase() as CurrencyCode;
 
-  const [coupon, setCoupon] = useState<SelectedCoupon | null>(routeCoupon);
-  const [discount, setDiscount] = useState(0);
-  const [couponError, setCouponError] = useState<string | null>(null);
-  const [checkingCoupon, setCheckingCoupon] = useState(false);
+  const [promo, setPromo] = useState<AppliedPromo | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const idempotencyKey = useRef(`pay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
   const rawAmount = Math.max(0, Number(amount) || 0);
+  const discount = promo?.discount ?? 0;
   const fee = 0;
   const payable = Math.max(0, Number((rawAmount - discount).toFixed(2)));
   const total = Number((payable + fee).toFixed(2));
@@ -81,41 +65,7 @@ export function PaymentReviewScreen() {
     return row ? Number(row?.available_balance ?? row?.balance ?? 0) || 0 : null;
   }, [summaryQuery.data?.wallets, currency]);
 
-  // The coupon's saving is checked with the server before paying.
-  useEffect(() => {
-    let active = true;
-    setDiscount(0);
-    setCouponError(null);
-    if (!coupon?.id || rawAmount <= 0) {
-      setCheckingCoupon(false);
-      return undefined;
-    }
-    setCheckingCoupon(true);
-    userService
-      .applyBenefitCoupon(coupon.id, {
-        amount: rawAmount,
-        merchant: merchantDisplay,
-        note: `preview:${coupon.code}`,
-        preview: true,
-      })
-      .then((preview: any) => {
-        if (!active) return;
-        const value = Number(preview?.coupon?.discount_amount ?? preview?.coupon_discount ?? 0);
-        if (Number.isFinite(value) && value > 0) setDiscount(value);
-        else setCouponError(`${coupon.code} doesn't give a discount on this payment.`);
-      })
-      .catch((error: any) => {
-        if (active) setCouponError(extractApiErrorMessage(error, `${coupon.code} can't be used for this payment.`));
-      })
-      .finally(() => {
-        if (active) setCheckingCoupon(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [coupon, rawAmount, merchantDisplay]);
-
-  const blocked = rawAmount <= 0 || !merchantIdentifier || checkingCoupon || Boolean(couponError) || submitting;
+  const blocked = rawAmount <= 0 || !merchantIdentifier || submitting;
 
   const pay = async (pin: string) => {
     setSubmitting(true);
@@ -129,8 +79,8 @@ export function PaymentReviewScreen() {
           reference: reference || undefined,
           note: note || undefined,
           currency,
-          coupon_id: coupon ? coupon.id : undefined,
-          coupon_code: coupon ? coupon.code : undefined,
+          coupon_id: promo?.couponId,
+          coupon_code: promo?.code,
         },
         idempotencyKey.current,
       );
@@ -161,8 +111,8 @@ export function PaymentReviewScreen() {
         currency,
         method: 'Merchant Payment',
         transactionType: 'Payment',
-        coupon_code: payment?.coupon?.coupon_code,
-        coupon_discount: payment?.coupon?.coupon_discount,
+        coupon_code: payment?.coupon?.coupon_code ?? promo?.code,
+        coupon_discount: payment?.coupon?.coupon_discount ?? (discount > 0 ? discount : undefined),
         original_amount: rawAmount,
       });
     } catch (error: any) {
@@ -176,12 +126,8 @@ export function PaymentReviewScreen() {
   const rows: Array<{ label: string; value: string; tone?: 'save' | 'free'; icon?: AppIconName }> = [
     { label: 'Amount', value: money(rawAmount) },
   ];
-  if (coupon && !couponError) {
-    rows.push({
-      label: `Coupon ${coupon.code}`,
-      value: checkingCoupon ? 'Checking…' : `−${money(discount)}`,
-      tone: 'save',
-    });
+  if (promo) {
+    rows.push({ label: `Promo ${promo.code}`, value: `−${money(discount)}`, tone: 'save' });
   }
   rows.push({ label: 'Fee', value: fee > 0 ? money(fee) : 'Free', tone: fee > 0 ? undefined : 'free' });
 
@@ -210,30 +156,6 @@ export function PaymentReviewScreen() {
             </View>
           ) : null}
         </View>
-
-        {couponError && coupon ? (
-          <View style={styles.warn}>
-            <View style={styles.warnHead}>
-              <AppIcon name="warning" size={16} color={isDark ? colors.accent : '#8A5A00'} weight="fill" />
-              <Text style={styles.warnText}>{couponError}</Text>
-            </View>
-            <View style={styles.warnActions}>
-              <Pressable
-                style={styles.warnPrimary}
-                onPress={() => {
-                  haptics.select();
-                  setCoupon(null);
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={styles.warnPrimaryText}>Pay without coupon</Text>
-              </Pressable>
-              <Pressable style={styles.warnSecondary} onPress={() => navigation.goBack()} accessibilityRole="button">
-                <Text style={styles.warnSecondaryText}>Change amount</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
 
         <View style={styles.receipt}>
           {rows.map((row) => (
@@ -281,11 +203,21 @@ export function PaymentReviewScreen() {
             </View>
           ) : null}
         </View>
+
+        <View style={styles.promo}>
+          <PromoCodeField
+            value={promo}
+            currency={currency}
+            disabled={submitting}
+            onChange={setPromo}
+            onApply={(code) => checkPromoCode('payment', code, { amount: rawAmount, merchant: merchantDisplay })}
+          />
+        </View>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.s }]}>
         <SlideToConfirm
-          label={submitting ? 'Paying…' : checkingCoupon ? 'Checking coupon…' : `Slide to pay ${money(total)}`}
+          label={submitting ? 'Paying…' : `Slide to pay ${money(total)}`}
           disabled={blocked}
           colors={colors}
           onComplete={() => {
@@ -383,52 +315,8 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontFamily: fonts.bold,
       color: colors.success,
     },
-    warn: {
-      marginBottom: spacing.m,
-      padding: spacing.m,
-      borderRadius: radius.xl,
-      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FFF6E0',
-    },
-    warnHead: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.s,
-    },
-    warnText: {
-      flex: 1,
-      fontSize: 13,
-      lineHeight: 18,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    warnActions: {
-      marginTop: spacing.s + 4,
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
-    warnPrimary: {
-      flex: 1,
-      alignItems: 'center',
-      paddingVertical: spacing.s + 2,
-      borderRadius: radius.max,
-      backgroundColor: colors.primary,
-    },
-    warnPrimaryText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: '#FFFFFF',
-    },
-    warnSecondary: {
-      flex: 1,
-      alignItems: 'center',
-      paddingVertical: spacing.s + 2,
-      borderRadius: radius.max,
-      backgroundColor: colors.surface,
-    },
-    warnSecondaryText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.text,
+    promo: {
+      marginTop: spacing.m,
     },
     receipt: {
       padding: spacing.m,

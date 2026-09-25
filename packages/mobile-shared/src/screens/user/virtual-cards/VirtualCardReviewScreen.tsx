@@ -3,7 +3,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { AppIcon } from '../../../components/ui/AppIcon';
-import { fonts, radius, spacing } from '../../../components/ui';
+import { PromoCodeField, fonts, radius, spacing } from '../../../components/ui';
+import { checkPromoCode, type AppliedPromo } from '../../../services/promoCodes';
 import { useTheme } from '../../../hooks/useTheme';
 import { extractCardApiErrorMessage } from '../../../services/ui/helpers';
 import { formatCurrencyAmount } from '../../../services/currencyStore';
@@ -46,6 +47,7 @@ export function VirtualCardReviewScreen() {
   const queryClient = useQueryClient();
 
   const [accepted, setAccepted] = useState(false);
+  const [promo, setPromo] = useState<AppliedPromo | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -160,6 +162,16 @@ export function VirtualCardReviewScreen() {
           </View>
         </View>
 
+        <View style={styles.promo}>
+          <PromoCodeField
+            value={promo}
+            currency={'USD'}
+            disabled={loading}
+            onChange={setPromo}
+            onApply={(code) => checkPromoCode('virtual_card', code, { amount: issueFee })}
+          />
+        </View>
+
         <Pressable
           style={styles.termsRow}
           onPress={() => setAccepted((previous) => !previous)}
@@ -213,6 +225,9 @@ type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
+    promo: {
+      marginTop: spacing.m,
+    },
     safe: {
       flex: 1,
       backgroundColor: colors.background,

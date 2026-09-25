@@ -8,11 +8,8 @@ use App\Http\Controllers\Api\BenefitsController;
 use App\Http\Controllers\Api\CountryController;
 use App\Http\Controllers\Api\CurrencyConversionController;
 use App\Http\Controllers\Api\DashboardController;
-use App\Http\Controllers\Api\GiftCardController;
-use App\Http\Controllers\Api\InvestmentController;
 use App\Http\Controllers\Api\KycController;
 use App\Http\Controllers\Api\QrCodeController;
-use App\Http\Controllers\Api\SavingsController;
 use App\Http\Controllers\Api\ServiceModuleController;
 use App\Http\Controllers\Api\SupportTicketController;
 use App\Http\Controllers\Api\TransactionController;
@@ -220,68 +217,11 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/mfs/history', [ServiceModuleController::class, 'mfsHistory']);
         Route::get('/mfs/details/{id}', [ServiceModuleController::class, 'mfsDetails']);
 
-        Route::get('/microfinance/create', [ServiceModuleController::class, 'microfinanceCreate']);
-        Route::get('/microfinance/preview', [ServiceModuleController::class, 'microfinancePreview']);
-        Route::post('/microfinance/store', [ServiceModuleController::class, 'microfinanceStore']);
-        Route::get('/microfinance/history', [ServiceModuleController::class, 'microfinanceHistory']);
-        Route::get('/microfinance/details/{id}', [ServiceModuleController::class, 'microfinanceDetails']);
-
         Route::get('/education-fee/create', [ServiceModuleController::class, 'educationCreate']);
         Route::get('/education-fee/preview', [ServiceModuleController::class, 'educationPreview']);
         Route::post('/education-fee/store', [ServiceModuleController::class, 'educationStore']);
         Route::get('/education-fee/history', [ServiceModuleController::class, 'educationHistory']);
         Route::get('/education-fee/details/{id}', [ServiceModuleController::class, 'educationDetails']);
-
-        Route::get('/donation/create', [ServiceModuleController::class, 'donationCreate']);
-        Route::get('/donation/preview', [ServiceModuleController::class, 'donationPreview']);
-        Route::post('/donation/store', [ServiceModuleController::class, 'donationStore']);
-        Route::get('/donation/history', [ServiceModuleController::class, 'donationHistory']);
-        Route::get('/donation/details/{id}', [ServiceModuleController::class, 'donationDetails']);
-
-        Route::get('/remittance/create', [ServiceModuleController::class, 'remittanceCreate']);
-        Route::get('/remittance/preview', [ServiceModuleController::class, 'remittancePreview']);
-        Route::post('/remittance/store', [ServiceModuleController::class, 'remittanceStore']);
-        Route::get('/remittance/history', [ServiceModuleController::class, 'remittanceHistory']);
-        Route::get('/remittance/details/{id}', [ServiceModuleController::class, 'remittanceDetails']);
-        Route::get('/remittance/beneficiaries', [ServiceModuleController::class, 'remittanceBeneficiaries']);
-        Route::post('/remittance/beneficiaries', [ServiceModuleController::class, 'remittanceBeneficiaryStore']);
-        Route::post('/remittance/beneficiaries/{id}', [ServiceModuleController::class, 'remittanceBeneficiaryUpdate']);
-        Route::delete('/remittance/beneficiaries/{id}', [ServiceModuleController::class, 'remittanceBeneficiaryDelete']);
-
-        Route::get('/loan/eligibility', [ServiceModuleController::class, 'loanEligibility']);
-        Route::get('/loan/offers', [ServiceModuleController::class, 'loanOffers']);
-        Route::post('/loan/apply', [ServiceModuleController::class, 'loanApply']);
-        Route::post('/loan/repay', [ServiceModuleController::class, 'loanRepay']);
-        Route::get('/loan/history', [ServiceModuleController::class, 'loanHistory']);
-        Route::get('/loan/details/{id}', [ServiceModuleController::class, 'loanDetails']);
-
-        Route::get('/savings/create', [SavingsController::class, 'create']);
-        Route::post('/savings/calculate', [SavingsController::class, 'calculate']);
-        Route::post('/savings/preview', [SavingsController::class, 'preview']);
-        Route::post('/savings/store', [SavingsController::class, 'store']);
-        Route::post('/savings/pay-due/preview', [SavingsController::class, 'duePreview']);
-        Route::post('/savings/pay-due', [SavingsController::class, 'payDue']);
-        Route::get('/savings/history', [SavingsController::class, 'history']);
-        Route::get('/savings/details/{id}', [SavingsController::class, 'details']);
-
-        Route::get('/investment/plan', [InvestmentController::class, 'plan']);
-        Route::get('/investment/overview', [InvestmentController::class, 'overview']);
-        Route::post('/investment/preview', [InvestmentController::class, 'preview']);
-        Route::post('/investment/store', [InvestmentController::class, 'store']);
-        Route::post('/investment/redeem/preview', [InvestmentController::class, 'redeemPreview']);
-        Route::post('/investment/redeem', [InvestmentController::class, 'redeem']);
-        Route::post('/investment/cancel/preview', [InvestmentController::class, 'cancelPreview']);
-        Route::post('/investment/cancel', [InvestmentController::class, 'cancel']);
-        Route::get('/investment/show/{id}', [InvestmentController::class, 'show']);
-        Route::get('/investment/details/{id}', [InvestmentController::class, 'details']);
-        Route::get('/investment/history', [InvestmentController::class, 'history']);
-
-        Route::get('/gift-card/create', [GiftCardController::class, 'create']);
-        Route::get('/gift-card/preview', [GiftCardController::class, 'preview']);
-        Route::post('/gift-card/purchase/{id}', [GiftCardController::class, 'purchase']);
-        Route::get('/gift-card/history', [GiftCardController::class, 'history']);
-        Route::get('/gift-card/details/{id}', [GiftCardController::class, 'details']);
-        Route::get('/gift-card/pdf/{id}', [GiftCardController::class, 'pdf']);
 
         Route::get('/ticket', [SupportTicketController::class, 'index']);
         Route::post('/ticket/create', [SupportTicketController::class, 'store']);

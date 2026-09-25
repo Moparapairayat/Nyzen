@@ -445,20 +445,6 @@ let state: State = {
     },
     {
       reference: makeMockReference('T'),
-      direction: 'debit',
-      amount: 15,
-      fee: 0,
-      net_amount: 15,
-      type: 'gift_card',
-      status: 'success',
-      created_at: minutesAgo(95),
-      title: 'Netflix',
-      note: 'Gift card purchase',
-      logo_url: demoLogo('netflix.com'),
-      counterparty: { type: 'MERCHANT', name: 'Netflix' },
-    },
-    {
-      reference: makeMockReference('T'),
       direction: 'credit',
       amount: 2500,
       fee: 0,
@@ -501,7 +487,6 @@ let state: State = {
   addMoneyIntents: {},
   nextIntent: 1,
 };
-
 
 const DEMO_CARD_ACTIVITY: Array<Record<string, any>> = [
   { id: 'ctx-1', card_id: 'demo-card-1', merchant: 'Amazon', note: 'online_purchase', direction: 'debit', amount: 42.9, currency: 'USD', created_at: minutesAgo(40) },
@@ -575,6 +560,99 @@ const demoOtherBalances: Record<string, number> = { EUR: 250, GBP: 0, BDT: 0 };
 const demoQuotes: Record<string, Record<string, any>> = {};
 
 const rateBetween = (from: string, to: string) => (DEMO_RATES[to] ?? 1) / (DEMO_RATES[from] ?? 1);
+
+// Bank transfers abroad: payout rates against USD, and the transfers made in this session.
+const DEMO_PAYOUT_RATES: Record<string, number> = {
+  USD: 1,
+  EUR: 0.92,
+  GBP: 0.79,
+  BDT: 121.6,
+  INR: 83.4,
+  AED: 3.67,
+  PKR: 278.5,
+  CAD: 1.36,
+  AUD: 1.52,
+  NPR: 133.4,
+  PHP: 56.2,
+  IDR: 15650,
+  KES: 129.5,
+  TZS: 2600,
+  GHS: 15.1,
+  UGX: 3720,
+  XOF: 603,
+};
+const demoMfsTransfers: Record<string, Record<string, any>> = {};
+const demoBankTransfers: Record<string, Record<string, any>> = {};
+const DEMO_BANKS_BY_CODE: Record<string, { name: string; branch?: string }> = {
+  '200000': { name: 'Barclays', branch: 'London' },
+  '040004': { name: 'Monzo', branch: 'London' },
+  '021000021': { name: 'JPMorgan Chase', branch: 'New York' },
+  '026009593': { name: 'Bank of America', branch: 'New York' },
+  HDFC0001234: { name: 'HDFC Bank', branch: 'Mumbai' },
+  '060271409': { name: 'BRAC Bank', branch: 'Gulshan' },
+};
+const demoRailFee = (rail: string, send: number) =>
+  rail === 'swift' ? 15 : rail === 'wire' ? 12 : /instant|faster|npsb|imps|npp|ibft/.test(rail) ? 1.5 : Math.max(0.75, send * 0.004);
+
+const demoMfsQuote = (params: Record<string, any>) => {
+  const source = String(params.currency ?? 'USD').toUpperCase();
+  const payout = String(params.payout_currency ?? 'BDT').toUpperCase();
+  const spread = source === payout ? 0 : 0.004;
+  const rate = ((DEMO_PAYOUT_RATES[payout] ?? 1) / (DEMO_PAYOUT_RATES[source] ?? DEMO_RATES[source] ?? 1)) * (1 - spread);
+  const typed = toNumber(params.amount, 0);
+  const sendSide = String(params.amount_side ?? 'receive') === 'send';
+  // Covering the cash-out fee: they keep the typed amount, so a little more goes out.
+  const cashOutPercent = payout === 'BDT' ? 1.85 : payout === 'PKR' || payout === 'PHP' ? 2 : payout === 'KES' ? 1.5 : 0;
+  const base = sendSide ? typed * rate : typed;
+  const cashOut = Number(((base * cashOutPercent) / 100).toFixed(2));
+  const receive = base + (params.cover_cash_out === true || params.cover_cash_out === 'true' ? cashOut : 0);
+  const send = sendSide ? typed : receive / rate;
+  const fee = 1.99;
+  return {
+    quote_id: `mq-${Date.now()}`,
+    source_currency: source,
+    payout_currency: payout,
+    rate: Number(rate.toFixed(6)),
+    send_amount: Number(send.toFixed(2)),
+    recipient_gets: Number(receive.toFixed(2)),
+    payout_amount: Number(receive.toFixed(2)),
+    source_fee: fee,
+    total_debit: Number((send + fee).toFixed(2)),
+    cash_out_fee: cashOut,
+    incentive_amount: payout === 'BDT' ? Number((receive * 0.025).toFixed(2)) : 0,
+    limit_remaining: 5000,
+    available_balance: balanceOf(source),
+    expires_at: source === payout ? undefined : new Date(Date.now() + 30_000).toISOString(),
+    settlement_eta: 'Usually arrives in seconds',
+  };
+};
+const demoBankQuote = (params: Record<string, any>) => {
+  const source = String(params.currency ?? 'USD').toUpperCase();
+  const payout = String(params.payout_currency ?? source).toUpperCase();
+  const spread = source === payout ? 0 : 0.005;
+  const rate = ((DEMO_PAYOUT_RATES[payout] ?? 1) / (DEMO_PAYOUT_RATES[source] ?? DEMO_RATES[source] ?? 1)) * (1 - spread);
+  const typed = toNumber(params.amount, 0);
+  const receive = String(params.amount_side ?? 'receive') === 'send' ? typed * rate : typed;
+  const send = String(params.amount_side ?? 'receive') === 'send' ? typed : receive / rate;
+  const fee = Number(demoRailFee(String(params.rail ?? params.transfer_type ?? 'standard'), send).toFixed(2));
+  const total = Number((send + fee).toFixed(2));
+  return {
+    quote_id: `bq-${Date.now()}`,
+    currency: source,
+    payout_currency: payout,
+    rate: Number(rate.toFixed(6)),
+    send_amount: Number(send.toFixed(2)),
+    recipient_gets: Number(receive.toFixed(2)),
+    amount: Number(receive.toFixed(2)),
+    fee,
+    total_debit: total,
+    available_balance: balanceOf(source),
+    limit_remaining: 10000,
+    expires_at: source === payout ? undefined : new Date(Date.now() + 30_000).toISOString(),
+    fx_label: `1 ${source} = ${rate.toFixed(rate >= 10 ? 2 : 4)} ${payout}`,
+    settlement_eta: 'Same day',
+  };
+};
 const balanceOf = (code: string) => (code === 'USD' ? walletBalance() : toNumber(demoOtherBalances[code], 0));
 const setBalanceOf = (code: string, value: number) => {
   if (code === 'USD') return setWalletBalance(value);
@@ -1506,306 +1584,72 @@ const handleGet = (path: string, params: Record<string, any>) => {
     const id = decodeURIComponent(path.split('/').pop() ?? '');
     return ok({ card: clone(DEMO_CARDS.find((card) => card.card_id === id || card.id === id) ?? {}) });
   }
-  if (path === UI_ROUTES.giftCard.create)
-    return ok({
-      countries: [],
-      selected_country: null,
-      gift_cards: [],
-      recent_purchases: [],
-      source: {
-        wallet: { available_balance: 0, currency: getActiveCurrency() },
-        wallets: [],
-        active_currency: getActiveCurrency(),
-        supported_currencies: [],
-      },
-      default_sender: {},
-    });
-  if (path === UI_ROUTES.giftCard.preview)
-    return ok({
-      preview: {
-        source_currency: getActiveCurrency(),
-        source_amount: 0,
-        source_fee: 0,
-        source_total_debit: 0,
-        recipient_total: 0,
-        recipient_currency: 'USD',
-      },
-    });
-  if (path === UI_ROUTES.giftCard.history) return ok({ gift_cards: [], summary: { count: 0, pending: 0, success: 0, total_debit: 0, currency: getActiveCurrency() } });
-  if (path.startsWith('/gift-card/details/')) return ok({ gift_card: {} });
-  if (path === UI_ROUTES.donation.create)
-    return ok({
-      campaigns: [],
-      causes: [],
-      recent_donations: [],
-      source: {
-        wallet: { available_balance: 0, currency: getActiveCurrency() },
-        active_currency: getActiveCurrency(),
-      },
-      summary: {
-        total_donated: 0,
-        total_donated_currency: getActiveCurrency(),
-        campaigns_supported: 0,
-        donations_count: 0,
-      },
-    });
-  if (path === UI_ROUTES.donation.preview)
-    return ok({
-      campaign: {},
-      donor: {},
-      quote: {
-        source_currency: getActiveCurrency(),
-        source_amount: 0,
-        source_fee: 0,
-        total_debit: 0,
-        payout_currency: 'USD',
-        payout_amount: 0,
-        recipient_gets: 0,
-        settlement_eta: 'Committed instantly',
-      },
-    });
-  if (path === UI_ROUTES.donation.history) return ok({ donations: [], pagination: { total: 0 } });
-  if (path.startsWith('/donation/details/')) return ok({ donation: {} });
-  if (path === UI_ROUTES.remittance.create) {
-    const activeCurrency = getActiveCurrency();
-    return ok({
-      corridors: [
-        {
-          id: 'rm-1',
-          name: 'Bangladesh',
-          country: 'Bangladesh',
-          country_code: 'BD',
-          currency: 'BDT',
-          payout_currency: 'BDT',
-          rate: `1 ${activeCurrency} = ${activeCurrency === 'BDT' ? '1.0000' : '122.3500'} BDT`,
-          fx_rate: activeCurrency === 'BDT' ? 1 : 122.35,
-          base_fee: 90,
-          base_fee_currency: 'BDT',
-          base_fee_source_amount: activeCurrency === 'BDT' ? 90 : 0.74,
-          base_fee_source_currency: activeCurrency,
-          eta: 'Processing within 60 minutes',
-          color: '#16A34A',
-          min_amount: 1000,
-          max_amount: 300000,
-          popular: true,
-          fee_note: 'Manual compliance screening applies before payout release.',
-          default_delivery_method: 'MOBILE_WALLET',
-          supported_delivery_methods: ['BANK_DEPOSIT', 'MOBILE_WALLET', 'CASH_PICKUP'],
-        },
-      ],
-      delivery_methods: [
-        {
-          code: 'BANK_DEPOSIT',
-          label: 'Bank Deposit',
-          description: 'Direct payout to the recipient bank account.',
-          account_label: 'Account Number',
-          account_placeholder: 'Enter recipient account number',
-          provider_label: 'Bank Name',
-          provider_placeholder: 'Enter recipient bank name',
-          requires_provider: true,
-          requires_phone: false,
-          requires_address: false,
-        },
-        {
-          code: 'MOBILE_WALLET',
-          label: 'Mobile Wallet',
-          description: 'Manual payout to a supported local wallet.',
-          account_label: 'Wallet Number',
-          account_placeholder: 'Enter recipient wallet number',
-          provider_label: 'Wallet Provider',
-          provider_placeholder: 'Enter wallet provider',
-          requires_provider: true,
-          requires_phone: true,
-          requires_address: false,
-        },
-        {
-          code: 'CASH_PICKUP',
-          label: 'Cash Pickup',
-          description: 'Recipient collects cash after manual payout approval.',
-          account_label: 'Pickup Contact',
-          account_placeholder: 'Enter recipient pickup contact',
-          provider_label: 'Pickup Partner',
-          provider_placeholder: 'Optional payout partner',
-          requires_provider: false,
-          requires_phone: true,
-          requires_address: true,
-        },
-      ],
-      purposes: ['Family Support', 'Salary Support', 'Education', 'Medical'],
-      source: {
-        wallet: {
-          currency: activeCurrency,
-          available_balance: walletBalance(),
-        },
-      },
-      beneficiaries: [],
-    });
-  }
-  if (path === UI_ROUTES.remittance.preview) {
-    const sourceCurrency = String(params?.currency ?? getActiveCurrency()).toUpperCase();
-    const payoutCurrency = 'BDT';
-    const payoutAmount = toNumber(params?.amount, 0);
-    const rate = sourceCurrency === 'BDT' ? 1 : 122.35;
-    const payoutFee = 90 + payoutAmount * 0.0055;
-    const sourceAmount = Number((payoutAmount / rate).toFixed(2));
-    const sourceFee = Number((payoutFee / rate).toFixed(2));
-    const totalDebit = Number((sourceAmount + sourceFee).toFixed(2));
-    const quoteId = `rq-${Date.now()}`;
-    const expiresAt = new Date(Date.now() + 90_000).toISOString();
-    return ok({
-      corridor: {
-        id: 'rm-1',
-        name: 'Bangladesh',
-        country: 'Bangladesh',
-        country_code: 'BD',
-        currency: 'BDT',
-        payout_currency: 'BDT',
-      },
-      delivery_method: {
-        code: String(params?.delivery_method ?? 'MOBILE_WALLET').toUpperCase(),
-        label: String(params?.delivery_method ?? 'Mobile Wallet'),
-        account_label: 'Wallet Number',
-        provider_label: 'Wallet Provider',
-      },
-      recipient: {
-        recipient_name: params?.recipient_name,
-        recipient_phone: params?.recipient_phone,
-        recipient_address: params?.recipient_address,
-        payout_account: params?.payout_account,
-        masked_payout_account: `******${String(params?.payout_account ?? '').slice(-4)}`,
-        payout_provider: params?.payout_provider,
-      },
-      source: {
-        wallet: {
-          currency: sourceCurrency,
-          available_balance: walletBalance(),
-          post_transfer_balance: Number((walletBalance() - totalDebit).toFixed(2)),
-        },
-      },
-      quote: {
-        quote_id: quoteId,
-        expires_at: expiresAt,
-        currency: sourceCurrency,
-        source_currency: sourceCurrency,
-        payout_currency: payoutCurrency,
-        source_amount: sourceAmount,
-        source_fee: sourceFee,
-        total_debit: totalDebit,
-        available_balance: walletBalance(),
-        post_transfer_balance: Number((walletBalance() - totalDebit).toFixed(2)),
-        recipient_gets: payoutAmount,
-        payout_amount: payoutAmount,
-        payout_fee: Number(payoutFee.toFixed(2)),
-        payout_total: Number((payoutAmount + payoutFee).toFixed(2)),
-        fx_rate: rate,
-        fx_label:
-          sourceCurrency === payoutCurrency
-            ? 'No currency conversion required. BDT payout and wallet debit match.'
-            : `1 ${sourceCurrency} = ${rate.toFixed(4)} BDT`,
-        settlement_eta: 'Processing within 60 minutes',
-        fee_note: '90.00 BDT + 0.55% remittance fee applies to this payout.',
-      },
-      quote_id: quoteId,
-      expires_at: expiresAt,
-    });
-  }
-  if (path === UI_ROUTES.remittance.history) return ok({ remittances: [] });
-  if (path.startsWith('/remittance/details/')) return ok({ remittance: {} });
-  if (path === UI_ROUTES.remittance.beneficiaries) return ok({ beneficiaries: [], pagination: { total: 0 } });
-  if (path === UI_ROUTES.loan.eligibility) {
-    const currency = getActiveCurrency();
-    return ok({
-      eligibility: {
-        eligible: true,
-        country_code: 'BD',
-        kyc_status: 'APPROVED',
-        available_limit: 20000,
-        available_limit_currency: 'BDT',
-        wallet_credit_preview_amount: 163.54,
-        wallet_credit_preview_currency: currency,
-        recommended_tenure_months: 6,
-        score: 748,
-        has_active_loan: false,
-        wallet_balance: walletBalance(),
-        wallet_balance_currency: currency,
-        message: 'You are pre-approved for Bangladesh-only NyZen credit offers.',
-        tips: [
-          'Keep wallet activity regular to improve future loan limits.',
-          'Repay the next due amount on time to unlock larger offers.',
-        ],
-        missing_fields: [],
-      },
-    });
-  }
-  if (path === UI_ROUTES.loan.offers) {
-    const currency = getActiveCurrency();
-    return ok({
-      eligibility: {
-        eligible: true,
-        country_code: 'BD',
-        kyc_status: 'APPROVED',
-        available_limit: 20000,
-        available_limit_currency: 'BDT',
-        wallet_credit_preview_amount: 163.54,
-        wallet_credit_preview_currency: currency,
-        recommended_tenure_months: 6,
-        score: 748,
-        has_active_loan: false,
-        wallet_balance: walletBalance(),
-        wallet_balance_currency: currency,
-      },
-      offers: [
-        {
-          id: 'loan_salary_advance_3m',
-          label: 'Salary Advance',
-          amount: 10000,
-          currency: 'BDT',
-          tenure_months: 3,
-          monthly_installment: 3506.67,
-          service_fee: 180,
-          total_repayable: 10520,
-          interest_rate: 1.8,
-          wallet_credit_amount: 81.77,
-          wallet_credit_currency: currency,
-          recommended: true,
-          is_eligible: true,
-        },
-        {
-          id: 'loan_instant_cash_6m',
-          label: 'Instant Cash',
-          amount: 20000,
-          currency: 'BDT',
-          tenure_months: 6,
-          monthly_installment: 3811.67,
-          service_fee: 420,
-          total_repayable: 22870,
-          interest_rate: 2.1,
-          wallet_credit_amount: 163.54,
-          wallet_credit_currency: currency,
-          recommended: true,
-          is_eligible: true,
-        },
-      ],
-    });
-  }
-  if (path === UI_ROUTES.loan.history) return ok({ histories: [] });
-  if (path.startsWith('/loan/details/')) return ok({ loan: {} });
-  if (path === UI_ROUTES.savings.create) {
-    return ok({
-      eligibility: { eligible: true, reason: 'Eligible to open a Bangladesh DPS savings plan.' },
-      partners: [],
-      tenures: [6, 12, 24, 36],
-      active_plans: [],
-      recent_activity: [],
-      summary: { total_saved: 0, next_debit: null, expected_return: 0 },
-    });
-  }
-  if (path === UI_ROUTES.savings.history) return ok({ savings_plans: [], histories: [], recent_activity: [], summary: { total_saved: 0, next_debit: null, expected_return: 0 } });
-  if (path.startsWith('/savings/details/')) return ok({ savings_plan: {}, summary: { total_saved: 0, next_debit: null, expected_return: 0 } });
   if (path === UI_ROUTES.bankTransfer.create) {
     return ok({
       banks: [
-        { id: 'usd-community-bank', name: 'Community Bank', code: 'CMNB', country: 'United States', country_code: 'US', currency: 'USD', swift_code: 'CMNBUS33' },
+        {
+          id: 'usd-community-bank',
+          name: 'Community Bank',
+          code: 'CMNB',
+          country: 'United States',
+          country_code: 'US',
+          currency: 'USD',
+          swift_code: 'CMNBUS33',
+        },
+        {
+          id: 'usd-chase',
+          name: 'Chase Bank',
+          code: 'CHAS',
+          country: 'United States',
+          country_code: 'US',
+          currency: 'USD',
+          swift_code: 'CHASUS33',
+        },
+        {
+          id: 'gbp-barclays',
+          name: 'Barclays',
+          code: 'BARC',
+          country: 'United Kingdom',
+          country_code: 'GB',
+          currency: 'GBP',
+          swift_code: 'BARCGB22',
+        },
+        {
+          id: 'gbp-monzo',
+          name: 'Monzo',
+          code: 'MONZ',
+          country: 'United Kingdom',
+          country_code: 'GB',
+          currency: 'GBP',
+          swift_code: 'MONZGB2L',
+        },
+        {
+          id: 'bdt-brac-bank',
+          name: 'BRAC Bank',
+          code: 'BRAC',
+          country: 'Bangladesh',
+          country_code: 'BD',
+          currency: 'BDT',
+          swift_code: 'BRAKBDDH',
+        },
+        {
+          id: 'bdt-dutch-bangla-bank',
+          name: 'Dutch-Bangla Bank',
+          code: 'DBBL',
+          country: 'Bangladesh',
+          country_code: 'BD',
+          currency: 'BDT',
+          swift_code: 'DBBLBDDH',
+        },
+        {
+          id: 'bdt-city-bank',
+          name: 'The City Bank',
+          code: 'CITY',
+          country: 'Bangladesh',
+          country_code: 'BD',
+          currency: 'BDT',
+          swift_code: 'CIBLBDDH',
+        },
       ],
       channels: ['BANK'],
       beneficiaries: [],
@@ -1818,274 +1662,125 @@ const handleGet = (path: string, params: Record<string, any>) => {
     });
   }
   if (path === UI_ROUTES.bankTransfer.preview) {
-    const amount = toNumber(params.amount, 0);
-    const fee = Math.max(0.75, amount * 0.0015);
-    const totalDebit = Number((amount + fee).toFixed(2));
-    if (totalDebit > walletBalance()) fail('Insufficient balance.', 422);
+    const quote = demoBankQuote(params);
+    if (quote.total_debit > balanceOf(quote.currency)) fail(`Not enough in your ${quote.currency} balance.`, 422);
     return ok({
-      quote: {
-        currency: String(params.currency ?? 'USD').toUpperCase(),
-        amount,
-        fee: Number(fee.toFixed(2)),
-        total_debit: totalDebit,
-        available_balance: walletBalance(),
-        post_transfer_balance: Number((walletBalance() - totalDebit).toFixed(2)),
-        settlement_eta: 'Same day',
-        fee_note: '0.75 USD + 0.15% applied to this transfer.',
-      },
+      quote,
       beneficiary: {
         account_name: params.account_name,
         account_number: params.account_number,
-        masked_account_number: `**** ${String(params.account_number ?? '').slice(-4)}`,
+        masked_account_number: `•••• ${String(params.account_number ?? '').slice(-4)}`,
       },
-      source: {
-        wallet: {
-          currency: String(params.currency ?? 'USD').toUpperCase(),
-          available_balance: walletBalance(),
-          post_transfer_balance: Number((walletBalance() - totalDebit).toFixed(2)),
-        },
-      },
-      transfer_type: {
-        code: String(params.transfer_type ?? 'standard'),
-        label: 'Standard',
-      },
-      bank: {
-        id: params.bank_id,
-        name: params.bank_name,
-        code: params.bank_code,
-      },
+      source: { wallet: { currency: quote.currency, available_balance: balanceOf(quote.currency) } },
+      transfer_type: { code: String(params.rail ?? params.transfer_type ?? 'standard'), label: String(params.rail ?? 'Standard') },
     });
+  }
+  if (path === UI_ROUTES.bankTransfer.lookup) {
+    const value = String(params.value ?? '').toUpperCase();
+    const known = DEMO_BANKS_BY_CODE[value];
+    if (known) return ok({ bank: known });
+    if (/^[A-Z]{2}\d{2}/.test(value)) return ok({ bank: { name: `${value.slice(4, 8)} Bank`, branch: String(params.country ?? '') } });
+    fail('Bank not found.', 404);
   }
   if (path === UI_ROUTES.bankTransfer.history) return ok({ histories: [], pagination: { total: 0 } });
-  if (path.startsWith('/bank-transfer/details/')) return ok({ transfer: {} });
+  if (path.startsWith('/bank-transfer/details/')) {
+    const reference = decodeURIComponent(path.split('/').pop() ?? '');
+    return ok({ transfer: demoBankTransfers[reference] ?? {} });
+  }
   if (path === UI_ROUTES.bankTransfer.account) return ok({ accounts: [] });
   if (path.startsWith('/bank-transfer/account-details/')) return ok({ account: {} });
-  if (path === UI_ROUTES.bankTransfer.beneficiaries) return ok({ beneficiaries: recipientsFromTransactions(), pagination: { total: 1 } });
-  if (path === UI_ROUTES.investment.plan || path === UI_ROUTES.investment.history) return ok({ plans: [], investments: [] });
-  if (path === UI_ROUTES.microfinance.create) {
+  if (path === UI_ROUTES.bankTransfer.beneficiaries) {
     return ok({
-      providers: [
+      beneficiaries: [
         {
-          id: 'brac-mf',
-          code: 'BRAC_MF',
-          name: 'BRAC Microfinance',
-          location: 'Bangladesh',
-          color: '#16A34A',
-          account_label: 'Member ID',
-          account_placeholder: 'Enter BRAC member ID',
-          mobile_label: 'Registered Mobile Number',
-          branch_label: 'Branch / Area Office',
-          field_hint: 'Use the active BRAC member ID linked to the borrower profile.',
-          min_amount: 100,
-          max_amount: 50000,
-          fee_bdt: 15,
-          settlement_eta: 'Processing within 45 minutes',
-          payment_types: ['Loan Installment', 'Savings Deposit', 'Insurance Premium'],
-          quick_amounts: [500, 1000, 2000, 5000],
+          id: 'ben-1',
+          nickname: 'Mum’s savings',
+          bank_name: 'BRAC Bank',
+          bank_code: 'BRAC',
+          country_code: 'BD',
+          currency: 'BDT',
+          account_name: 'Rokeya Begum',
+          account_number: '1501204567821',
+          masked_account_number: '•••• 7821',
+        },
+        {
+          id: 'ben-2',
+          nickname: 'Studio rent',
+          bank_name: 'Barclays',
+          bank_code: 'BARC',
+          country_code: 'GB',
+          currency: 'GBP',
+          account_name: 'Maple Studios Ltd',
+          account_number: '41762093',
+          masked_account_number: '•••• 2093',
+          routing_number: '20-00-00',
         },
       ],
-      recent_profiles: [],
-      payout_currency: 'BDT',
-      active_currency: getActiveCurrency(),
-      source: {
-        wallet: { available_balance: walletBalance(), currency: getActiveCurrency() },
-      },
+      pagination: { total: 2 },
     });
   }
-    if (path === UI_ROUTES.microfinance.history) {
-      const rows = state.transactions
-        .filter((tx) => tx.type === 'microfinance')
-        .map((tx, index) => ({
-          id: index + 1,
-          reference: tx.reference,
-          trx: tx.reference,
-          type: 'microfinance',
-          status: tx.status,
-          status_text: String(tx.status ?? '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()),
-          amount: Number(tx.amount ?? 0),
-          fee: Number(tx.fee ?? 0),
-          charge: Number(tx.fee ?? 0),
-          total_amount: Number(tx.metadata?.source_total_debit ?? tx.net_amount ?? tx.amount ?? 0),
-          source_amount: Number(tx.metadata?.source_amount ?? tx.amount ?? 0),
-          source_fee: Number(tx.metadata?.source_fee ?? tx.fee ?? 0),
-          source_total_debit: Number(tx.metadata?.source_total_debit ?? tx.net_amount ?? tx.amount ?? 0),
-          currency: String(tx.currency ?? getActiveCurrency()),
-          source_currency: String(tx.metadata?.source_currency ?? tx.currency ?? getActiveCurrency()),
-          payout_currency: String(tx.metadata?.payout_currency ?? 'BDT'),
-          payout_amount: Number(tx.metadata?.payout_amount ?? tx.amount ?? 0),
-          recipient_gets: Number(tx.metadata?.recipient_gets ?? tx.metadata?.payout_amount ?? tx.amount ?? 0),
-          provider_name: String(tx.metadata?.provider_name ?? 'BRAC Microfinance'),
-          provider_id: String(tx.metadata?.provider_id ?? 'brac-mf'),
-          provider_location: 'Bangladesh',
-          member_id: String(tx.metadata?.member_id ?? ''),
-          member_name: String(tx.metadata?.member_name ?? ''),
-          mobile_number: String(tx.metadata?.mobile_number ?? ''),
-          masked_mobile_number: String(tx.metadata?.mobile_number ?? '').replace(/.(?=.{4})/g, '*'),
-          national_id: String(tx.metadata?.national_id ?? ''),
-          masked_national_id: String(tx.metadata?.national_id ?? '').replace(/.(?=.{4})/g, '*'),
-          branch_name: String(tx.metadata?.branch_name ?? ''),
-          payment_type: String(tx.metadata?.payment_type ?? 'Loan Installment'),
-          fx_label: String(tx.metadata?.fx_label ?? ''),
-          settlement_eta: String(tx.metadata?.settlement_eta ?? 'Processing within 45 minutes'),
-          last_status_code: String(tx.metadata?.last_status_code ?? ''),
-          last_status_note: String(tx.metadata?.last_status_note ?? ''),
-          last_status_update_at: String(tx.metadata?.last_status_update_at ?? ''),
-          note: tx.note,
-          created_at: tx.created_at,
-          created_at_diff: tx.created_at,
-          timeline:
-            tx.metadata?.timeline ??
-            [
-              {
-                code: 'submitted',
-                label: 'Submitted',
-                description: 'Your microfinance payment request was received.',
-                at: tx.created_at,
-                state: 'done',
-              },
-              {
-                code: 'member_validation',
-                label: 'Member Validation',
-                description: 'The member reference is being validated.',
-                at: null,
-                state: 'active',
-              },
-              {
-                code: 'branch_processing',
-                label: 'Branch Processing',
-                description: 'The institution branch is processing the collection.',
-                at: null,
-                state: 'todo',
-              },
-              {
-                code: 'completed',
-                label: 'Completed',
-                description: 'The payment will be marked settled once confirmed.',
-                at: null,
-                state: 'todo',
-              },
-            ],
-        }));
-      return ok({ micro_finances: clone(rows), pagination: { total: rows.length } });
-    }
-  if (path === UI_ROUTES.microfinance.preview) {
-    const amount = Number(params.amount ?? 0);
-    const feeBdt = 15;
-    const sourceCurrency = String(params.currency ?? getActiveCurrency()).toUpperCase();
-    const fxRate = sourceCurrency === 'BDT' ? 1 : 122.35;
-    const sourceAmount = sourceCurrency === 'BDT' ? amount : Number((amount / fxRate).toFixed(2));
-    const sourceFee = sourceCurrency === 'BDT' ? feeBdt : Number((feeBdt / fxRate).toFixed(2));
-    const totalDebit = Number((sourceAmount + sourceFee).toFixed(2));
+  if (path === UI_ROUTES.mfs.create) {
+    const provider = (id: string, name: string, color: string, fee: number) => ({
+      id,
+      code: id.toUpperCase(),
+      name,
+      location: 'Bangladesh',
+      color,
+      icon: 'phone-portrait-outline',
+      currency: 'BDT',
+      field_hint: `The 11-digit number registered with ${name}.`,
+      wallet_types: ['Personal'],
+      service_types: [
+        { label: 'Send', fee_bdt: fee, min_amount: 50, max_amount: 25000, eta: 'Usually arrives within 10 minutes' },
+      ],
+      quick_amounts: [500, 1000, 2000, 5000],
+    });
     return ok({
-      provider: {
-        id: params.provider_id ?? 'brac-mf',
-        name: params.provider_name ?? 'BRAC Microfinance',
-        location: 'Bangladesh',
-      },
-      member: {
-        member_id: params.member_id,
-        member_name: params.member_name,
-        mobile_number: params.mobile_number,
-        branch_name: params.branch_name,
-        payment_type: params.payment_type,
-      },
-      quote: {
-        source_currency: sourceCurrency,
-        source_amount: sourceAmount,
-        source_fee: sourceFee,
-        total_debit: totalDebit,
-        payout_currency: 'BDT',
-        payout_amount: amount,
-        recipient_gets: amount,
-        fee_bdt: feeBdt,
-        fx_rate: fxRate,
-        fx_label: `1 ${sourceCurrency} = ${fxRate.toFixed(4)} BDT`,
-        settlement_eta: 'Processing within 45 minutes',
-        available_balance: walletBalance(),
-        post_transfer_balance: Number((walletBalance() - totalDebit).toFixed(2)),
-        payment_type: params.payment_type,
-      },
+      providers: [
+        provider('bkash', 'bKash', '#E2136E', 7),
+        provider('nagad', 'Nagad', '#F6921E', 5),
+        provider('rocket', 'Rocket', '#8C3494', 6),
+        provider('upay', 'Upay', '#1B4F9C', 5),
+      ],
+      purposes: ['Personal', 'Family support', 'Business payment'],
+      recent_recipients: [
+        {
+          reference: 'MFS-DEMO-1',
+          provider_id: 'bkash',
+          provider_name: 'bKash',
+          account_number: '01712345678',
+          masked_account_number: '01712•••678',
+          recipient_name: 'Noah Rahman',
+          purpose: 'Family support',
+          payout_amount: 2000,
+          payout_currency: 'BDT',
+        },
+        {
+          reference: 'MFS-DEMO-2',
+          provider_id: 'nagad',
+          provider_name: 'Nagad',
+          account_number: '01898765432',
+          masked_account_number: '01898•••432',
+          recipient_name: 'Mia Hossain',
+          purpose: 'Personal',
+          payout_amount: 1000,
+          payout_currency: 'BDT',
+        },
+      ],
+      source: { wallet: { available_balance: walletBalance(), currency: 'USD' } },
+      active_currency: 'USD',
     });
   }
-    if (path.startsWith('/microfinance/details/')) {
-      const reference = decodeURIComponent(path.split('/').pop() ?? '');
-      const tx = findTransaction(reference);
-      if (!tx) fail('Microfinance payment not found.', 404);
-      const currentTx = tx as Transaction;
-      return ok({
-        micro_finance: {
-          reference: currentTx.reference,
-          trx: currentTx.reference,
-          type: 'microfinance',
-          status: currentTx.status,
-          status_text: String(currentTx.status ?? '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()),
-          amount: Number(currentTx.amount ?? 0),
-          fee: Number(currentTx.fee ?? 0),
-          charge: Number(currentTx.fee ?? 0),
-          total_amount: Number(currentTx.metadata?.source_total_debit ?? currentTx.net_amount ?? currentTx.amount ?? 0),
-          source_amount: Number(currentTx.metadata?.source_amount ?? currentTx.amount ?? 0),
-          source_fee: Number(currentTx.metadata?.source_fee ?? currentTx.fee ?? 0),
-          source_total_debit: Number(currentTx.metadata?.source_total_debit ?? currentTx.net_amount ?? currentTx.amount ?? 0),
-          currency: String(currentTx.currency ?? getActiveCurrency()),
-          source_currency: String(currentTx.metadata?.source_currency ?? currentTx.currency ?? getActiveCurrency()),
-          payout_currency: String(currentTx.metadata?.payout_currency ?? 'BDT'),
-          payout_amount: Number(currentTx.metadata?.payout_amount ?? currentTx.amount ?? 0),
-          recipient_gets: Number(currentTx.metadata?.recipient_gets ?? currentTx.metadata?.payout_amount ?? currentTx.amount ?? 0),
-          provider_name: String(currentTx.metadata?.provider_name ?? 'BRAC Microfinance'),
-          provider_id: String(currentTx.metadata?.provider_id ?? 'brac-mf'),
-          provider_location: 'Bangladesh',
-          member_id: String(currentTx.metadata?.member_id ?? ''),
-          member_name: String(currentTx.metadata?.member_name ?? ''),
-          mobile_number: String(currentTx.metadata?.mobile_number ?? ''),
-          masked_mobile_number: String(currentTx.metadata?.mobile_number ?? '').replace(/.(?=.{4})/g, '*'),
-          national_id: String(currentTx.metadata?.national_id ?? ''),
-          masked_national_id: String(currentTx.metadata?.national_id ?? '').replace(/.(?=.{4})/g, '*'),
-          branch_name: String(currentTx.metadata?.branch_name ?? ''),
-          payment_type: String(currentTx.metadata?.payment_type ?? 'Loan Installment'),
-          payment_type_label: String(currentTx.metadata?.payment_type ?? 'Loan Installment'),
-          fx_label: String(currentTx.metadata?.fx_label ?? ''),
-          settlement_eta: String(currentTx.metadata?.settlement_eta ?? 'Processing within 45 minutes'),
-          last_status_code: String(currentTx.metadata?.last_status_code ?? ''),
-          last_status_note: String(currentTx.metadata?.last_status_note ?? ''),
-          last_status_update_at: String(currentTx.metadata?.last_status_update_at ?? ''),
-          note: currentTx.note,
-          created_at: currentTx.created_at,
-          created_at_diff: currentTx.created_at,
-          timeline:
-            currentTx.metadata?.timeline ??
-            [
-              {
-                code: 'submitted',
-                label: 'Submitted',
-                description: 'Your microfinance payment request was received.',
-                at: currentTx.created_at,
-                state: 'done',
-              },
-              {
-                code: 'member_validation',
-                label: 'Member Validation',
-                description: 'The member reference is being validated.',
-                at: null,
-                state: 'active',
-              },
-              {
-                code: 'branch_processing',
-                label: 'Branch Processing',
-                description: 'The institution branch is processing the collection.',
-                at: null,
-                state: 'todo',
-              },
-              {
-                code: 'completed',
-                label: 'Completed',
-                description: 'The payment will be marked settled once confirmed.',
-                at: null,
-                state: 'todo',
-              },
-            ],
-        },
-      });
-    }
+  if (path === UI_ROUTES.mfs.preview) {
+    const quote = demoMfsQuote(params);
+    if (quote.total_debit > balanceOf(quote.source_currency)) fail(`Not enough in your ${quote.source_currency} balance.`, 422);
+    return ok({ recipient: { account_number: params.account_number, recipient_name: params.recipient_name }, quote });
+  }
+  if (path === UI_ROUTES.mfs.history) return ok({ mfs_transfers: [] });
+  if (path.startsWith('/mfs/details/')) {
+    const reference = decodeURIComponent(path.split('/').pop() ?? '');
+    return ok({ mfs: demoMfsTransfers[reference] ?? {} });
+  }
   if (path === UI_ROUTES.education.create) {
     return ok({
       institutions: [
@@ -2881,303 +2576,142 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
     const prefix = String(card?.brand ?? '').includes('master') ? '5412 7534 0021' : '4111 2032 7788';
     return ok({ card: { card_number: `${prefix} ${last4}`, cvv: '274', valid_thru: String(card?.valid_thru ?? '12/30') } });
   }
-  if (path.startsWith('/gift-card/purchase/'))
-    return ok({
-      gift_card: {
-        id: `gift-${Date.now()}`,
-        reference: makeMockReference('GFT'),
-        transaction_id: makeMockReference('GFT'),
-        status: 'success',
-        status_text: 'Issued',
-      },
-      transaction: {},
-      preview: {
-        source_currency: getActiveCurrency(),
-        source_amount: 0,
-        source_fee: 0,
-        source_total_debit: 0,
-        recipient_total: 0,
-        recipient_currency: 'USD',
-      },
-      new_balance: walletBalance(),
-    });
-  if (path === UI_ROUTES.donation.store)
-    return ok({
-      donation: { id: `donation-${Date.now()}`, status: 'SUCCESS' },
-      transaction: {},
-      preview: {},
-      new_balance: 0,
-    });
-  if (path === UI_ROUTES.remittance.store) {
-    const sourceCurrency = String(payload.currency ?? getActiveCurrency()).toUpperCase();
-    const payoutAmount = toNumber(payload.amount, 0);
-    const rate = sourceCurrency === 'BDT' ? 1 : 122.35;
-    const payoutFee = 90 + payoutAmount * 0.0055;
-    const sourceAmount = Number((payoutAmount / rate).toFixed(2));
-    const sourceFee = Number((payoutFee / rate).toFixed(2));
-    const totalDebit = Number((sourceAmount + sourceFee).toFixed(2));
-    const nextBalance = setWalletBalance(walletBalance() - totalDebit);
-    const reference = makeMockReference('RMT');
-    const timeline = [
-      { code: 'submitted', label: 'Submitted', description: 'NyZen received and secured your remittance request.', state: 'done', at: nowIso() },
-      { code: 'compliance_review', label: 'Compliance Review', description: 'Recipient details and corridor compliance are being reviewed.', state: 'active', at: null },
-      { code: 'partner_processing', label: 'Partner Processing', description: 'The payout partner will prepare the selected delivery method after approval.', state: 'todo', at: null },
-      { code: 'delivered', label: 'Delivered', description: 'Processing within 60 minutes', state: 'todo', at: null },
-    ];
-    return ok({
-      remittance: {
-        remittance_id: `remittance-${Date.now()}`,
-        amount: payoutAmount,
-        payout_currency: 'BDT',
-        wallet_debit_amount: totalDebit,
-        wallet_debit_currency: sourceCurrency,
-        charge: sourceFee,
-        status: 'PENDING_REVIEW',
-        status_text: 'Pending Review',
-        created_at: nowIso(),
-        recipient_name: payload.recipient_name,
-        destination_country: 'Bangladesh',
-        delivery_method: payload.delivery_method,
-        timeline,
-        quote_id: payload.quote_id,
-      },
-      transaction: {
-        reference,
-        trx: reference,
-        timeline,
-        status_logs: timeline,
-      },
-      new_balance: nextBalance,
-      preview: {
-        quote_id: payload.quote_id,
-        source_currency: sourceCurrency,
-        payout_currency: 'BDT',
-        recipient_gets: payoutAmount,
-        total_debit: totalDebit,
-        source_fee: sourceFee,
-        fx_rate: rate,
-        fx_label: sourceCurrency === 'BDT' ? 'No currency conversion required. BDT payout and wallet debit match.' : `1 ${sourceCurrency} = ${rate.toFixed(4)} BDT`,
-        settlement_eta: 'Processing within 60 minutes',
-      },
-      receipt: simpleReceipt(reference).receipt,
-    });
-  }
-  if (path === UI_ROUTES.loan.apply) {
-    const principalBdt = toNumber(payload.amount, 0);
-    const creditCurrency = String(payload.currency ?? getActiveCurrency()).trim().toUpperCase() || 'USD';
-    const creditAmount = creditCurrency === 'BDT' ? principalBdt : Number((principalBdt / 122.35).toFixed(2));
-    const nextBalance = setWalletBalance(walletBalance() + creditAmount);
-    return ok({
-      loan: {
-        id: `loan-${Date.now()}`,
-        reference: makeMockReference('LN'),
-        status: 'ACTIVE',
-        status_text: 'Active',
-        principal_bdt: principalBdt,
-        principal_currency: 'BDT',
-        wallet_credit_amount: creditAmount,
-        wallet_credit_currency: creditCurrency,
-        service_fee_bdt: 420,
-        monthly_installment: 3811.67,
-        total_repayable: 22870,
-        next_due_at: nowIso(),
-        created_at: nowIso(),
-        timeline: [],
-      },
-      wallet: {
-        new_balance: nextBalance,
-      },
-    });
-  }
-  if (path === UI_ROUTES.savings.preview) {
-    const monthlyAmountBdt = toNumber(payload.monthly_amount_bdt, 0);
-    return ok({
-      partner: { id: String(payload.partner_id ?? 'brac-bank'), name: String(payload.partner_name ?? 'BRAC Bank DPS') },
-      quote: {
-        monthly_amount_bdt: monthlyAmountBdt,
-        monthly_amount_wallet: monthlyAmountBdt,
-        wallet_currency: getActiveCurrency(),
-        tenure_months: toNumber(payload.tenure_months, 12),
-        annual_rate: 6.8,
-        total_contribution_bdt: monthlyAmountBdt * toNumber(payload.tenure_months, 12),
-        expected_profit_bdt: Number((monthlyAmountBdt * 0.12).toFixed(2)),
-        estimated_maturity_bdt: Number((monthlyAmountBdt * toNumber(payload.tenure_months, 12) * 1.12).toFixed(2)),
-        opening_debit: monthlyAmountBdt,
-        auto_pay: payload.auto_pay ?? true,
-        start_date: nowIso().slice(0, 10),
-        next_debit_at: nowIso(),
-        maturity_at: nowIso(),
-      },
-    });
-  }
-  if (path === UI_ROUTES.savings.duePreview) {
-    return ok({
-      savings_plan: {},
-      due: {
-        is_due: true,
-        amount_bdt: 1000,
-        source_amount: 1000,
-        source_currency: getActiveCurrency(),
-        installment_number: 2,
-        status: 'payment_due',
-        status_text: 'Payment Due',
-      },
-    });
-  }
-  if (path === UI_ROUTES.savings.payDue) {
-    return ok({
-      savings_plan: { reference: String(payload.reference ?? `SAV${Date.now()}`), status: 'active', status_text: 'Active' },
-      transaction: { reference: makeMockReference('S') },
-      wallet: { new_balance: walletBalance() },
-      payment_mode: 'due',
-    });
-  }
-  if (path === UI_ROUTES.savings.store) return ok({ savings_plan: { reference: `SAV${Date.now()}`, account_number: `DPS-${Date.now()}`, status: 'active', status_text: 'Active' }, transaction: { reference: makeMockReference('S') }, wallet: { new_balance: walletBalance() } });
   if (path === UI_ROUTES.bankTransfer.store) {
-    const amount = toNumber(payload.amount, 0);
-    const fee = Math.max(0.75, amount * 0.0015);
-    const totalDebit = Number((amount + fee).toFixed(2));
-    if (amount <= 0) fail('Amount must be greater than zero.', 422);
-    if (totalDebit > walletBalance()) fail('Insufficient balance.', 422);
-    const nextBalance = setWalletBalance(walletBalance() - totalDebit);
+    const quote = demoBankQuote(payload);
+    if (quote.recipient_gets <= 0) fail('Amount must be greater than zero.', 422);
+    if (quote.total_debit > balanceOf(quote.currency)) fail('Insufficient balance.', 422);
+    const nextBalance = setBalanceOf(quote.currency, balanceOf(quote.currency) - quote.total_debit);
+    const rail = String(payload.rail ?? payload.transfer_type ?? 'standard');
     const tx = pushTx({
-      reference: makeMockReference('T'),
+      reference: makeMockReference('B'),
       direction: 'debit',
-      amount,
-      fee: Number(fee.toFixed(2)),
-      net_amount: totalDebit,
+      amount: quote.send_amount,
+      fee: quote.fee,
+      net_amount: quote.total_debit,
+      currency: quote.currency,
       type: 'bank_transfer',
-      status: 'success',
+      status: 'pending',
       created_at: nowIso(),
       note: payload.note,
-      counterparty: { type: 'BANK', name: payload.bank_name, account_number: payload.account_number },
+      counterparty: { type: 'BANK', name: payload.account_name ?? payload.bank_name, account_number: payload.account_number },
     });
+    // History opens the transfer tracker for this row.
+    Object.assign(tx, { detail_screen: 'BankTransferTransactionDetailsScreen' });
+    const transfer = {
+      id: `bank-transfer-${Date.now()}`,
+      reference: tx.reference,
+      amount: quote.recipient_gets,
+      recipient_gets: quote.recipient_gets,
+      payout_currency: quote.payout_currency,
+      source_currency: quote.currency,
+      source_total_debit: quote.total_debit,
+      fee: quote.fee,
+      fx_label: quote.fx_label,
+      status: 'pending',
+      status_text: 'In review',
+      can_cancel: true,
+      country_code: payload.country_code,
+      bank_name: payload.bank_name,
+      account_name: payload.account_name,
+      account_number: payload.account_number,
+      masked_account_number: `•••• ${String(payload.account_number ?? '').slice(-4)}`,
+      transfer_type_label: rail.replace(/_/g, ' ').toUpperCase(),
+      uetr: rail === 'swift' ? `${Math.random().toString(16).slice(2, 10)}-4e1a-4b7c-9d2f-${Math.random().toString(16).slice(2, 14)}` : undefined,
+      estimated_arrival: rail === 'swift' ? 'in 2–4 working days' : 'today',
+      created_at: tx.created_at,
+      note: payload.note,
+      timeline: [
+        { label: 'Sent from NyZen', description: 'Your balance was charged.', state: 'done', at: tx.created_at },
+        { label: 'Being checked', description: 'Every bank transfer is checked before release.', state: 'active' },
+        { label: `With ${payload.bank_name || 'their bank'}`, description: '', state: 'todo' },
+        { label: 'Arrived', description: '', state: 'todo' },
+      ],
+    };
+    demoBankTransfers[tx.reference] = transfer;
     return ok({
-      transfer: {
-        id: `bank-transfer-${Date.now()}`,
-        reference: tx.reference,
-        amount,
-        fee: Number(fee.toFixed(2)),
-        total_amount: totalDebit,
-        currency: String(payload.currency ?? 'USD').toUpperCase(),
-        status: 'success',
-        status_text: 'Completed',
-        bank_name: payload.bank_name,
-        account_name: payload.account_name,
-        account_number: payload.account_number,
-        masked_account_number: `**** ${String(payload.account_number ?? '').slice(-4)}`,
-        transfer_type_label: String(payload.transfer_type ?? 'standard'),
-        created_at: tx.created_at,
-        note: payload.note,
-      },
-      transaction: { reference: tx.reference, amount, fee: Number(fee.toFixed(2)), total_debit: totalDebit, currency: String(payload.currency ?? 'USD').toUpperCase(), status: 'SUCCESS', created_at: tx.created_at },
+      transfer,
+      transaction: { reference: tx.reference, amount: quote.send_amount, fee: quote.fee, total_debit: quote.total_debit, currency: quote.currency, status: 'PENDING', created_at: tx.created_at },
       wallet: { new_balance: nextBalance },
     });
   }
+  if (path === UI_ROUTES.bankTransfer.verifyName) {
+    const name = String(payload.account_name ?? '').trim();
+    // Demo: a name with a middle initial reads as a close match; "wrong" never matches.
+    if (/wrong/i.test(name)) return ok({ result: 'no_match' });
+    if (/\b[A-Z]\.\s/i.test(name)) return ok({ result: 'close', name: name.replace(/\b([A-Z])\.\s/i, '') });
+    return ok({ result: 'match', name });
+  }
+  if (/^\/bank-transfer\/[^/]+\/cancel$/.test(path)) {
+    const reference = decodeURIComponent(path.split('/')[2] ?? '');
+    const transfer = demoBankTransfers[reference];
+    if (!transfer || !transfer.can_cancel) fail('This transfer can no longer be cancelled.', 422);
+    setBalanceOf(transfer.source_currency, balanceOf(transfer.source_currency) + Number(transfer.source_total_debit ?? 0));
+    Object.assign(transfer, { status: 'cancelled', status_text: 'Cancelled', can_cancel: false, timeline: [] });
+    return ok({ transfer });
+  }
   if (path === UI_ROUTES.bankTransfer.account) return ok({ account: { id: `bank-account-${Date.now()}`, status: 'OPEN' } });
   if (path === UI_ROUTES.bankTransfer.beneficiaries) return ok({ beneficiary: { id: `beneficiary-${Date.now()}`, ...payload } });
-  if (path === UI_ROUTES.remittance.beneficiaries) return ok({ beneficiary: { id: `remit-beneficiary-${Date.now()}`, ...payload } });
-  if (path.startsWith('/remittance/beneficiaries/')) return ok({ beneficiary: { id: path.split('/').pop(), ...payload } });
-  if (path === UI_ROUTES.microfinance.store) {
-    const amount = Number(payload.amount ?? 0);
-    const feeBdt = 15;
-    const sourceCurrency = String(payload.currency ?? getActiveCurrency()).toUpperCase();
-    const fxRate = sourceCurrency === 'BDT' ? 1 : 122.35;
-    const sourceAmount = sourceCurrency === 'BDT' ? amount : Number((amount / fxRate).toFixed(2));
-    const sourceFee = sourceCurrency === 'BDT' ? feeBdt : Number((feeBdt / fxRate).toFixed(2));
-    const totalDebit = Number((sourceAmount + sourceFee).toFixed(2));
-    const nextBalance = setWalletBalance(walletBalance() - totalDebit);
+  if (path === UI_ROUTES.mfs.store) {
+    const quote = demoMfsQuote(payload);
+    if (quote.total_debit > balanceOf(quote.source_currency)) fail('Insufficient balance.', 422);
+    const nextBalance = setBalanceOf(quote.source_currency, balanceOf(quote.source_currency) - quote.total_debit);
     const tx = pushTx({
-      reference: makeMockReference('MF'),
+      reference: makeMockReference('M'),
+      type: 'mfs',
+      amount: quote.send_amount,
+      fee: quote.source_fee,
+      net_amount: quote.total_debit,
+      total_debit: quote.total_debit,
       direction: 'debit',
-      type: 'microfinance',
-      amount: sourceAmount,
-      fee: sourceFee,
-      net_amount: totalDebit,
-      currency: sourceCurrency,
-      status: 'pending_review',
+      currency: quote.source_currency,
+      description: `Sent to ${payload.provider_name ?? 'mobile wallet'}`,
       created_at: nowIso(),
-      note: payload.note ?? 'Microfinance payment submitted',
-      metadata: {
-        provider_name: payload.provider_name ?? 'BRAC Microfinance',
-        provider_id: payload.provider_id ?? 'brac-mf',
-        member_id: payload.member_id,
-        member_name: payload.member_name,
-        mobile_number: payload.mobile_number,
-        branch_name: payload.branch_name,
-        payment_type: payload.payment_type,
-        source_currency: sourceCurrency,
-        source_amount: sourceAmount,
-        source_fee: sourceFee,
-        source_total_debit: totalDebit,
-        payout_currency: 'BDT',
-        payout_amount: amount,
-        recipient_gets: amount,
-        fx_rate: fxRate,
-        fx_label: `1 ${sourceCurrency} = ${fxRate.toFixed(4)} BDT`,
-        settlement_eta: 'Processing within 45 minutes',
-        last_status_code: 'pending_review',
-        last_status_note: 'Awaiting member validation.',
-        last_status_update_at: nowIso(),
-        manual_status_schedule: {
-          submitted_at: nowIso(),
-          member_validation_at: nowIso(),
-          branch_processing_at: nowIso(),
-          completed_at: nowIso(),
-        },
-        timeline: [
-          {
-            code: 'submitted',
-            label: 'Submitted',
-            description: 'Your microfinance payment request was submitted successfully.',
-            at: nowIso(),
-            state: 'done',
-          },
-          {
-            code: 'member_validation',
-            label: 'Member Validation',
-            description: 'NyZen is validating the member profile and repayment reference.',
-            at: null,
-            state: 'active',
-          },
-          {
-            code: 'branch_processing',
-            label: 'Branch Processing',
-            description: 'The selected microfinance institution will process the request through its branch operations team.',
-            at: null,
-            state: 'todo',
-          },
-          {
-            code: 'completed',
-            label: 'Completed',
-            description: 'The microfinance institution confirms the payment as settled.',
-            at: null,
-            state: 'todo',
-          },
-        ],
-      },
+      metadata: { provider: payload.provider_name, account_number: payload.account_number, recipient_name: payload.recipient_name },
+      status: 'PROCESSING',
     });
-    return ok({
-      micro_finance: {
-        id: `micro-${Date.now()}`,
-          status: 'PENDING_REVIEW',
-          status_text: 'Pending Review',
-        provider: payload.provider_name ?? 'BRAC Microfinance',
-        member_id: payload.member_id,
-        member_name: payload.member_name,
-        payment_type: payload.payment_type,
-        amount,
-        wallet_debit_amount: totalDebit,
-        wallet_debit_currency: sourceCurrency,
-        charge: sourceFee,
-      },
-      transaction: tx,
-      new_balance: nextBalance,
-      preview: {
-        settlement_eta: 'Processing within 45 minutes',
-        fx_label: `1 ${sourceCurrency} = ${fxRate.toFixed(4)} BDT`,
-      },
-    });
+    Object.assign(tx, { detail_screen: 'MfsTrackScreen' });
+    const mfs = {
+      mfs_id: `mfs-${Date.now()}`,
+      reference: tx.reference,
+      provider_id: payload.provider_id,
+      provider_name: payload.provider_name,
+      country: payload.country,
+      account_number: payload.account_number,
+      recipient_name: payload.recipient_name,
+      purpose: payload.purpose,
+      amount: quote.recipient_gets,
+      payout_currency: quote.payout_currency,
+      wallet_debit_amount: quote.total_debit,
+      wallet_debit_currency: quote.source_currency,
+      charge: quote.source_fee,
+      status: 'PROCESSING',
+      status_text: 'Processing',
+      can_cancel: true,
+      created_at: tx.created_at,
+      timeline: [
+        { label: 'Sent from NyZen', description: 'Your balance was charged.', state: 'done', at: tx.created_at },
+        { label: 'Checked', description: 'We check it before it’s released.', state: 'active' },
+        { label: `With ${payload.provider_name ?? 'the wallet'}`, description: '', state: 'todo' },
+        { label: 'Arrived', description: '', state: 'todo' },
+      ],
+    };
+    demoMfsTransfers[tx.reference] = mfs;
+    return ok({ mfs, transaction: { reference: tx.reference, trx: tx.reference, created_at: tx.created_at }, new_balance: nextBalance });
+  }
+  if (path === UI_ROUTES.mfs.verifyAccount) {
+    const number = String(payload.account_number ?? '');
+    // Demo: numbers ending 0000 have no wallet; the rest are registered to a sample name.
+    if (/0000$/.test(number)) return ok({ status: 'not_found' });
+    const names = ['NOAH RAHMAN', 'MIA HOSSAIN', 'AYESHA KHAN', 'RAHIM UDDIN'];
+    return ok({ status: 'found', name: names[number.length % names.length] });
+  }
+  if (/^\/mfs\/[^/]+\/cancel$/.test(path)) {
+    const reference = decodeURIComponent(path.split('/')[2] ?? '');
+    const mfs = demoMfsTransfers[reference];
+    if (!mfs || !mfs.can_cancel) fail('This transfer can no longer be cancelled.', 422);
+    setBalanceOf(mfs.wallet_debit_currency, balanceOf(mfs.wallet_debit_currency) + Number(mfs.wallet_debit_amount ?? 0));
+    Object.assign(mfs, { status: 'CANCELLED', status_text: 'Cancelled', can_cancel: false, timeline: [] });
+    return ok({ mfs });
   }
   if (path === UI_ROUTES.education.store) {
     const amount = Number(payload.amount ?? 0);
@@ -3227,7 +2761,6 @@ const handlePost = (path: string, payload: Record<string, any>, config?: Request
 
 const handleDelete = (path: string) => {
   if (path.startsWith('/bank-transfer/beneficiaries/')) return ok({ ok: true });
-  if (path.startsWith('/remittance/beneficiaries/')) return ok({ ok: true });
   return ok({ ok: true });
 };
 

@@ -133,14 +133,7 @@ const QUICK_FILTERS: Array<{ key: string; label: string; direction: string; stat
 const knownDetailScreens = new Set([
   'TransactionDetailsScreen',
   'BankTransferTransactionDetailsScreen',
-  'RemittanceTransactionDetailsScreen',
-  'DonationTransactionDetailsScreen',
-  'GiftDetailsScreen',
-  'MfsTransactionDetailsScreen',
-  'MicroFinanceTransactionDetailsScreen',
-  'LoanDetailsScreen',
-  'SavingsDetailsScreen',
-  'InvestmentDetailsScreen',
+  'MfsTrackScreen',
 ]);
 
 const humanizeRemark = (value?: string) => {

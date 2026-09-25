@@ -1,416 +1,432 @@
-﻿import React, { useMemo, useState } from 'react';
-import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AppIcon } from '../../../components/ui/AppIcon';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Chip, Input, TopBar, fonts, radius, spacing } from '../../../components/ui';
+import {
+  ActionButton,
+  ChoiceChip,
+  SectionLabel,
+  ServiceNote,
+  ServicePage,
+  fonts,
+  radius,
+  spacing,
+} from '../../../components/ui';
 import { extractApiErrorMessage } from '../../../services/ui/helpers';
 import { userService } from '../../../services/ui/user';
+import { formatMoney } from '../../../services/currencyStore';
 import { useTheme } from '../../../hooks/useTheme';
+import { haptics } from '../../../services/haptics';
+import { type RedeemOption, formatPoints, useRewardsRedeem } from './rewardsData';
 
-type RedeemOption = {
-  id: string;
-  title: string;
-  subtitle: string;
-  points: number;
-  value: string;
-  eligible: boolean;
-};
-
-type RedeemPolicy = {
-  can_redeem: boolean;
-  blocked_reason: string | null;
-  min_points_per_redeem: number;
-  max_points_per_redeem: number;
-  daily_remaining_points: number;
-};
-
-const formatPoints = (value: number) => `${Math.abs(Math.round(value)).toLocaleString()} pts`;
-
-const normalizeOption = (row: any, index: number): RedeemOption => ({
-  id: String(row?.id ?? `redeem-${index}`),
-  title: String(row?.title ?? 'Reward option'),
-  subtitle: String(row?.subtitle ?? ''),
-  points: Number(row?.points ?? 0),
-  value: String(row?.value ?? ''),
-  eligible: Boolean(row?.eligible ?? false),
-});
-
-const normalizePolicy = (row: any): RedeemPolicy => ({
-  can_redeem: Boolean(row?.can_redeem ?? false),
-  blocked_reason: typeof row?.blocked_reason === 'string' ? row.blocked_reason : null,
-  min_points_per_redeem: Number(row?.min_points_per_redeem ?? 100),
-  max_points_per_redeem: Number(row?.max_points_per_redeem ?? 5000),
-  daily_remaining_points: Number(row?.daily_remaining_points ?? 0),
-});
-
+/** Turn points into money in your balance: pick a reward or an amount, see what it's worth, redeem. */
 export function RewardsRedeemScreen() {
+  const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
-  const { colors, gradients, shadows, isDark } = useTheme();
-  const styles = useMemo(() => createStyles(colors, gradients, shadows, isDark), [colors, gradients, shadows, isDark]);
-  const [pointsInput, setPointsInput] = useState('');
-  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const redeem = useRewardsRedeem();
+  const { policy } = redeem;
+  const [pointsText, setPointsText] = useState('');
+  const [optionId, setOptionId] = useState<string | null>(null);
+  const [done, setDone] = useState<{ points: number; value: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const key = useRef(`reward-redeem:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`);
 
-  const redeemQuery = useQuery({
-    queryKey: ['rewards-redeem'],
-    queryFn: () => userService.getRewardsRedeemCatalog(),
-  });
+  const points = Number(pointsText) || 0;
+  const option = redeem.options.find((item) => item.id === optionId) ?? null;
+  const value = redeem.ratePerPoint > 0 ? points * redeem.ratePerPoint : 0;
+  const valueText = option?.value || formatMoney(value, redeem.currency);
+  const cap = Math.min(redeem.available, policy.max, policy.dailyLeft || policy.max);
+  const problem =
+    points <= 0
+      ? null
+      : points < policy.min
+        ? `Redeem at least ${formatPoints(policy.min)}.`
+        : points > redeem.available
+          ? `You have ${formatPoints(redeem.available)}.`
+          : points > policy.max
+            ? `Up to ${formatPoints(policy.max)} at a time.`
+            : policy.dailyLeft && points > policy.dailyLeft
+              ? `You can redeem ${formatPoints(policy.dailyLeft)} more today.`
+              : null;
+  const ready = policy.canRedeem && points > 0 && !problem;
 
-  const availablePoints = Number(redeemQuery.data?.available_points ?? 0);
-  const currency = String(redeemQuery.data?.currency ?? 'USD');
-  const rateLabel = String(redeemQuery.data?.rate_label ?? `100 points = 1.00 ${currency}`);
-  const ratePerPoint = Number(redeemQuery.data?.rate_per_point ?? 0);
-  const policy = useMemo(() => normalizePolicy(redeemQuery.data?.policy), [redeemQuery.data?.policy]);
-  const options = useMemo(
-    () => (Array.isArray(redeemQuery.data?.options) ? redeemQuery.data.options.map((row: any, index: number) => normalizeOption(row, index)) : []),
-    [redeemQuery.data?.options],
-  );
-
-  const pointsValue = Number(pointsInput) || 0;
-  const selectedOption = options.find((option) => option.id === selectedOptionId) ?? null;
-  const estimatedValue = selectedOption?.value ?? `${(pointsValue * ratePerPoint).toFixed(2)} ${currency}`;
-  const errorText = redeemQuery.isError
-    ? extractApiErrorMessage(redeemQuery.error, 'Unable to load redeem options right now.')
-    : null;
-
-  const redeemMutation = useMutation({
-    mutationFn: async (payload: { points: number; option?: RedeemOption | null }) =>
-      userService.redeemRewardsPoints(
-        {
-          points: payload.points,
-          option_id: payload.option?.id,
-          option_title: payload.option?.title,
-        },
-        `reward-redeem:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
-      ),
+  const mutation = useMutation({
+    mutationFn: () =>
+      userService.redeemRewardsPoints({ points, option_id: option?.id, option_title: option?.title }, key.current),
     onSuccess: async (data) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['rewards-overview'] }),
-        queryClient.invalidateQueries({ queryKey: ['rewards-history'] }),
-        queryClient.invalidateQueries({ queryKey: ['rewards-redeem'] }),
-        queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }),
-        queryClient.invalidateQueries({ queryKey: ['wallet-transactions-history'] }),
-      ]);
-      setPointsInput('');
-      setSelectedOptionId(null);
-      const cashValue = Number(data?.cash_value ?? 0);
-      const successCredit =
-        cashValue > 0
-          ? `${cashValue.toFixed(2)} ${String(data?.currency ?? currency)}`
-          : estimatedValue;
-      Alert.alert(
-        'Redeem Successful',
-        `${formatPoints(Number(data?.points ?? 0))} redeemed for ${successCredit}.`,
+      haptics.success();
+      const cash = Number(data?.cash_value ?? 0);
+      setDone({
+        points: Number(data?.points ?? points) || points,
+        value: cash > 0 ? formatMoney(cash, String(data?.currency ?? redeem.currency)) : valueText,
+      });
+      key.current = `reward-redeem:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+      await Promise.all(
+        [['rewards-overview'], ['rewards-history'], ['rewards-redeem'], ['wallet-summary']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
       );
     },
-    onError: (error) => {
-      Alert.alert('Redeem Failed', extractApiErrorMessage(error, 'Redeem failed. Please try again.'));
+    onError: (err) => {
+      haptics.error();
+      setError(extractApiErrorMessage(err, 'We couldn’t redeem your points. Please try again.'));
     },
   });
 
-  const canSubmit =
-    policy.can_redeem &&
-    pointsValue >= policy.min_points_per_redeem &&
-    pointsValue <= policy.max_points_per_redeem &&
-    pointsValue <= availablePoints &&
-    pointsValue <= policy.daily_remaining_points;
-
-  const handleSelectOption = (option: RedeemOption) => {
-    setSelectedOptionId(option.id);
-    setPointsInput(String(option.points));
+  const pick = (item: RedeemOption) => {
+    setOptionId(item.id);
+    setPointsText(String(item.points));
+    setError(null);
+  };
+  const type = (raw: string) => {
+    setPointsText(raw.replace(/\D/g, '').slice(0, 7));
+    setOptionId(null);
+    setError(null);
   };
 
-  const handleRedeem = () => {
-    if (!policy.can_redeem) {
-      Alert.alert('Redeem Unavailable', policy.blocked_reason ?? 'Redeem is currently unavailable.');
-      return;
-    }
-    redeemMutation.mutate({ points: pointsValue, option: selectedOption });
-  };
+  if (done) {
+    return (
+      <ServicePage
+        title="Redeemed"
+        onBack={() => navigation.goBack()}
+        footer={<ActionButton label="Back to rewards" onPress={() => navigation.goBack()} />}
+      >
+        <View style={styles.success}>
+          <View style={styles.successBadge}>
+            <AppIcon name="check" size={32} color="#FFFFFF" weight="bold" />
+          </View>
+          <Text style={styles.successValue}>{done.value}</Text>
+          <Text style={styles.successText}>
+            added to your {redeem.currency} balance for {formatPoints(done.points)}.
+          </Text>
+        </View>
+        <Pressable
+          style={styles.again}
+          onPress={() => {
+            setDone(null);
+            setPointsText('');
+            setOptionId(null);
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={styles.againText}>Redeem more</Text>
+        </Pressable>
+      </ServicePage>
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <TopBar title="Redeem Points" subtitle="Convert points into wallet rewards" />
-      {redeemQuery.isLoading && !redeemQuery.data ? (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Loading redeem options</Text>
+    <ServicePage
+      title="Redeem points"
+      onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
+      footer={
+        <ActionButton
+          label={ready ? `Redeem ${formatPoints(points)} for ${valueText}` : 'Redeem'}
+          onPress={() => {
+            setError(null);
+            mutation.mutate();
+          }}
+          loading={mutation.isPending}
+          loadingLabel="Redeeming…"
+          disabled={!ready}
+        />
+      }
+    >
+      {redeem.error ? <ServiceNote tone="danger">{redeem.error}</ServiceNote> : null}
+      {!policy.canRedeem && !redeem.isLoading ? (
+        <ServiceNote tone="warning">{policy.blockedReason ?? 'Redeeming isn’t available right now.'}</ServiceNote>
+      ) : null}
+
+      <View style={styles.balance}>
+        <View style={styles.flex}>
+          <Text style={styles.balanceLabel}>You have</Text>
+          <Text style={styles.balancePoints}>{formatPoints(redeem.available)}</Text>
         </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
-            <View style={styles.heroRow}>
-              <View>
-                <Text style={styles.heroLabel}>Available balance</Text>
-                <Text style={styles.heroValue}>{formatPoints(availablePoints)}</Text>
-                <Text style={styles.heroSubtitle}>{rateLabel}</Text>
-              </View>
-              <View style={styles.heroPill}>
-                <AppIcon ionicon="wallet-outline" size={14} color={colors.white} />
-                <Text style={styles.heroPillText}>{currency} wallet credit</Text>
-              </View>
-            </View>
-          </LinearGradient>
+        {redeem.ratePerPoint > 0 ? (
+          <View style={styles.rate}>
+            <Text style={styles.rateText}>100 pts = {formatMoney(100 * redeem.ratePerPoint, redeem.currency)}</Text>
+          </View>
+        ) : null}
+      </View>
 
-          <Card>
-            <Text style={styles.sectionTitle}>Redeem Rules</Text>
-            {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
-            <View style={styles.ruleRow}>
-              <Text style={styles.ruleLabel}>Minimum</Text>
-              <Text style={styles.ruleValue}>{formatPoints(policy.min_points_per_redeem)}</Text>
-            </View>
-            <View style={styles.ruleRow}>
-              <Text style={styles.ruleLabel}>Maximum</Text>
-              <Text style={styles.ruleValue}>{formatPoints(policy.max_points_per_redeem)}</Text>
-            </View>
-            <View style={styles.ruleRow}>
-              <Text style={styles.ruleLabel}>Daily remaining</Text>
-              <Text style={styles.ruleValue}>{formatPoints(policy.daily_remaining_points)}</Text>
-            </View>
-            {!policy.can_redeem ? <Text style={styles.warningText}>{policy.blocked_reason ?? 'Redeem is currently unavailable.'}</Text> : null}
-          </Card>
+      {redeem.options.length ? (
+        <>
+          <SectionLabel>Pick a reward</SectionLabel>
+          <View style={styles.options}>
+            {redeem.options.map((item) => {
+              const selected = item.id === optionId;
+              const affordable = item.eligible && item.points <= redeem.available;
+              return (
+                <Pressable
+                  key={item.id}
+                  style={({ pressed }) => [
+                    styles.option,
+                    selected && styles.optionOn,
+                    !affordable && styles.optionOff,
+                    pressed && affordable && styles.pressed,
+                  ]}
+                  onPress={() => affordable && pick(item)}
+                  disabled={!affordable}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, disabled: !affordable }}
+                >
+                  <View style={styles.optionIcon}>
+                    <AppIcon name="wallet" size={18} color={colors.primary} weight="fill" />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.optionTitle}>{item.title}</Text>
+                    <Text style={styles.optionBody} numberOfLines={2}>
+                      {affordable ? item.subtitle : `Needs ${formatPoints(item.points)}`}
+                    </Text>
+                  </View>
+                  <View style={styles.optionRight}>
+                    <Text style={styles.optionValue}>{item.value}</Text>
+                    <Text style={styles.optionPoints}>{formatPoints(item.points)}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
 
-          <Card>
-            <Text style={styles.sectionTitle}>Featured Rewards</Text>
-            <View style={styles.optionGrid}>
-              {options.map((option) => {
-                const active = option.id === selectedOptionId;
-                return (
-                  <Pressable
-                    key={option.id}
-                    style={[styles.optionCard, active && styles.optionCardActive, !option.eligible && styles.optionCardDisabled]}
-                    onPress={() => handleSelectOption(option)}
-                    disabled={!option.eligible || redeemMutation.isPending}
-                  >
-                    <View style={styles.optionHeader}>
-                      <Text style={styles.optionTitle}>{option.title}</Text>
-                      {active ? <AppIcon ionicon="checkmark-circle" size={18} color={colors.primary} /> : null}
-                    </View>
-                    <Text style={styles.optionSubtitle} numberOfLines={2}>{option.subtitle || 'Wallet cashback reward'}</Text>
-                    <View style={styles.optionMetaRow}>
-                      <Chip label={formatPoints(option.points)} />
-                      <Chip label={option.value} />
-                    </View>
-                    {!option.eligible ? <Text style={styles.optionHint}>Not enough points</Text> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </Card>
-
-          <Card>
-            <Text style={styles.sectionTitle}>Custom Redeem</Text>
-            <Input
-              label="Points"
-              placeholder="Enter redeem points"
-              keyboardType="numeric"
-              value={pointsInput}
-              onChangeText={(value) => {
-                setSelectedOptionId(null);
-                setPointsInput(value);
-              }}
+      <SectionLabel style={styles.gap}>Or choose how many</SectionLabel>
+      <View style={[styles.amount, problem ? styles.amountError : null]}>
+        <TextInput
+          style={styles.amountInput}
+          value={pointsText}
+          onChangeText={type}
+          placeholder="0"
+          placeholderTextColor={colors.muted}
+          keyboardType="number-pad"
+          accessibilityLabel="Points to redeem"
+        />
+        <Text style={styles.amountUnit}>pts</Text>
+      </View>
+      <Text style={[styles.hint, problem ? styles.hintError : null]}>
+        {problem ??
+          (points > 0
+            ? `You’ll get ${valueText} in your ${redeem.currency} balance`
+            : `From ${formatPoints(policy.min)}`)}
+      </Text>
+      <View style={styles.chips}>
+        {[policy.min, 500, 1000]
+          .filter((item, index, list) => item <= cap && list.indexOf(item) === index)
+          .map((item) => (
+            <ChoiceChip
+              key={String(item)}
+              label={formatPoints(item)}
+              selected={points === item && !optionId}
+              onPress={() => type(String(item))}
             />
-            <View style={styles.estimateRow}>
-              <View>
-                <Text style={styles.estimateLabel}>Estimated wallet credit</Text>
-                <Text style={styles.estimateValue}>{estimatedValue}</Text>
-              </View>
-              <View style={styles.estimatePill}>
-                <Text style={styles.estimatePillText}>{formatPoints(pointsValue)}</Text>
-              </View>
-            </View>
-            <Button
-              label={redeemMutation.isPending ? 'Processing...' : 'Redeem to Wallet'}
-              onPress={handleRedeem}
-              disabled={redeemMutation.isPending || !canSubmit}
-            />
-          </Card>
-        </ScrollView>
-      )}
-    </SafeAreaView>
+          ))}
+        {cap >= policy.min ? (
+          <ChoiceChip
+            label={`All · ${formatPoints(cap)}`}
+            selected={points === cap && !optionId}
+            onPress={() => type(String(cap))}
+          />
+        ) : null}
+      </View>
+
+      {error ? (
+        <ServiceNote tone="danger" style={styles.gap}>
+          {error}
+        </ServiceNote>
+      ) : null}
+      <Text style={styles.rules}>
+        {formatPoints(policy.min)} to {formatPoints(policy.max)} at a time
+        {policy.dailyLeft ? ` · ${formatPoints(policy.dailyLeft)} left today` : ''}. Money lands in your balance
+        straight away.
+      </Text>
+    </ServicePage>
   );
 }
 
-const createStyles = (
-  colors: typeof import('../../../components/ui/theme').lightColors,
-  gradients: typeof import('../../../components/ui/theme').lightGradients,
-  shadows: typeof import('../../../components/ui/theme').lightShadows,
-  isDark: boolean,
-) =>
+const createStyles = (colors: typeof import('../../../components/ui/theme').lightColors) =>
   StyleSheet.create({
-    safe: {
+    flex: {
       flex: 1,
-      backgroundColor: colors.background,
     },
-    loadingWrap: {
-      flex: 1,
+    gap: {
+      marginTop: spacing.m,
+    },
+    pressed: {
+      opacity: 0.85,
+      transform: [{ scale: 0.98 }],
+    },
+    balance: {
+      marginTop: spacing.xs,
+      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
       gap: spacing.s,
-    },
-    loadingText: {
-      fontFamily: fonts.regular,
-      fontSize: 13,
-      color: colors.body,
-    },
-    content: {
       padding: spacing.m,
-      paddingBottom: spacing.xxl,
-    },
-    heroCard: {
       borderRadius: radius.xl,
-      padding: spacing.m,
-      marginBottom: spacing.m,
-      ...shadows.lift,
+      backgroundColor: colors.primarySoft,
     },
-    heroRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: spacing.s,
-    },
-    heroLabel: {
-      fontFamily: fonts.regular,
+    balanceLabel: {
       fontSize: 12,
-      color: 'rgba(255,255,255,0.8)',
-    },
-    heroValue: {
-      marginTop: spacing.xs,
       fontFamily: fonts.bold,
-      fontSize: 24,
-      color: colors.white,
+      color: colors.muted,
     },
-    heroSubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: 'rgba(255,255,255,0.86)',
+    balancePoints: {
+      marginTop: 2,
+      fontSize: 26,
+      fontFamily: fonts.bold,
+      color: colors.text,
     },
-    heroPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.s,
+    rate: {
+      paddingHorizontal: spacing.s + 2,
       paddingVertical: 6,
-      borderRadius: radius.max,
-      backgroundColor: 'rgba(255,255,255,0.18)',
+      borderRadius: radius.m,
+      backgroundColor: colors.surface,
     },
-    heroPillText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.white,
-    },
-    sectionTitle: {
-      fontFamily: fonts.bold,
-      fontSize: 15,
-      color: colors.text,
-      marginBottom: spacing.s,
-    },
-    errorText: {
-      marginBottom: spacing.s,
-      fontFamily: fonts.regular,
+    rateText: {
       fontSize: 12,
-      color: colors.warning,
-    },
-    ruleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.xs + 2,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderLight,
-    },
-    ruleLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    ruleValue: {
       fontFamily: fonts.bold,
-      fontSize: 12,
-      color: colors.text,
+      color: colors.primary,
     },
-    warningText: {
-      marginTop: spacing.s,
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      color: colors.danger,
-    },
-    optionGrid: {
+    options: {
       gap: spacing.s,
     },
-    optionCard: {
+    option: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s + 4,
+      padding: spacing.s + 6,
       borderRadius: radius.l,
-      borderWidth: 1,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
       borderColor: colors.borderLight,
-      backgroundColor: colors.surfaceAlt,
-      padding: spacing.s,
     },
-    optionCardActive: {
+    optionOn: {
       borderColor: colors.primary,
       backgroundColor: colors.primarySoft,
     },
-    optionCardDisabled: {
-      opacity: 0.6,
+    optionOff: {
+      opacity: 0.5,
     },
-    optionHeader: {
-      flexDirection: 'row',
+    optionIcon: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.s,
-    },
-    optionTitle: {
-      flex: 1,
-      fontFamily: fonts.bold,
-      fontSize: 13,
-      color: colors.text,
-    },
-    optionSubtitle: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.regular,
-      fontSize: 11,
-      color: colors.body,
-    },
-    optionMetaRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.xs,
-      marginTop: spacing.s,
-    },
-    optionHint: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      color: colors.warning,
-    },
-    estimateRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.s,
-      marginBottom: spacing.m,
-    },
-    estimateLabel: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.body,
-    },
-    estimateValue: {
-      marginTop: spacing.xs,
-      fontFamily: fonts.bold,
-      fontSize: 16,
-      color: colors.text,
-    },
-    estimatePill: {
-      paddingHorizontal: spacing.s,
-      paddingVertical: 6,
-      borderRadius: radius.max,
+      justifyContent: 'center',
       backgroundColor: colors.primarySoft,
     },
-    estimatePillText: {
+    optionTitle: {
+      fontSize: 14,
       fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    optionBody: {
+      marginTop: 2,
+      fontSize: 12,
+      lineHeight: 17,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    optionRight: {
+      alignItems: 'flex-end',
+    },
+    optionValue: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    optionPoints: {
+      marginTop: 2,
       fontSize: 11,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    amount: {
+      height: 64,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      paddingHorizontal: spacing.m,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+    },
+    amountError: {
+      borderColor: colors.danger,
+    },
+    amountInput: {
+      flex: 1,
+      height: '100%',
+      fontSize: 28,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    amountUnit: {
+      fontSize: 16,
+      fontFamily: fonts.bold,
+      color: colors.muted,
+    },
+    hint: {
+      marginTop: spacing.s,
+      marginLeft: 2,
+      fontSize: 13,
+      fontFamily: fonts.bold,
+      color: colors.primary,
+    },
+    hintError: {
+      color: colors.danger,
+    },
+    chips: {
+      marginTop: spacing.s + 4,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.s,
+    },
+    rules: {
+      marginTop: spacing.m,
+      marginBottom: spacing.m,
+      fontSize: 12,
+      lineHeight: 18,
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    success: {
+      alignItems: 'center',
+      paddingTop: spacing.xl,
+    },
+    successBadge: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.success,
+    },
+    successValue: {
+      marginTop: spacing.m,
+      fontSize: 38,
+      fontFamily: fonts.bold,
+      color: colors.text,
+    },
+    successText: {
+      marginTop: 4,
+      textAlign: 'center',
+      fontSize: 14,
+      lineHeight: 20,
+      fontFamily: fonts.regular,
+      color: colors.body,
+    },
+    again: {
+      alignSelf: 'center',
+      marginTop: spacing.l,
+      paddingVertical: spacing.xs,
+    },
+    againText: {
+      fontSize: 15,
+      fontFamily: fonts.bold,
       color: colors.primary,
     },
   });

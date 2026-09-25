@@ -1,150 +1,96 @@
-import React, { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppIcon } from '../../../components/ui/AppIcon';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import {
-  Button,
-  ReceiptActions,
-  SuccessDetailsCard,
-  TopBar,
-  buildSuccessDetails,
-  fonts,
-  spacing,
-} from '../../../components/ui';
-import { formatCurrencyAmount, getActiveCurrency } from '../../../services/currencyStore';
-import { useTheme } from '../../../hooks/useTheme';
-import { BankTransferTimelineCard, normalizeBankTransferTimeline } from './BankTransferTimelineCard';
+import React from 'react';
+import { useRoute } from '@react-navigation/native';
+import { buildSuccessDetails } from '../../../components/ui';
+import { formatMoney, getActiveCurrency } from '../../../services/currencyStore';
+import { ServiceSuccessView } from '../system/ServiceSuccessView';
+import { maskAccount } from './bankTransferCatalog';
+import { corridorFor } from './corridors';
 
+// Shown when the server sends no steps of its own: bank transfers are checked before release.
+const DEFAULT_STEPS = [
+  { label: 'Sent from NyZen', description: 'Your balance was charged.', state: 'done' },
+  {
+    label: 'Checking the transfer',
+    description: 'We check every bank transfer before it’s released.',
+    state: 'active',
+  },
+  { label: 'With the bank', description: '', state: 'todo' },
+  { label: 'In their account', description: '', state: 'todo' },
+];
+
+/** Send to a bank, done: submitted, where it stands, and a receipt. */
 export function BankTransferSuccessScreen() {
-  const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const { colors, isDark } = useTheme();
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const params = route.params ?? {};
-  const transfer = (params as any).transfer ?? {};
-  const activeCurrency = String((params as any).currency ?? getActiveCurrency()).toUpperCase();
-  const payoutCurrency = String(transfer.payout_currency ?? (params as any).payoutCurrency ?? activeCurrency).toUpperCase();
-  const transactionReference = String(transfer.reference ?? (params as any).reference ?? (params as any).trx ?? '').trim();
-  const sourceTotalDebit = transfer.source_total_debit ?? transfer.total_amount ?? (params as any).total ?? 0;
-  const payoutAmount = transfer.recipient_gets ?? transfer.payout_amount ?? (params as any).amount ?? 0;
-  const formattedPayoutAmount = formatCurrencyAmount(payoutAmount, payoutCurrency as any);
-  const formattedWalletDebit = formatCurrencyAmount(sourceTotalDebit, activeCurrency as any);
-  const timeline = useMemo(
-    () =>
-      normalizeBankTransferTimeline(transfer.timeline).length
-        ? normalizeBankTransferTimeline(transfer.timeline)
-        : [
-            {
-              code: 'submitted',
-              label: 'Submitted',
-              description: 'Your transfer request was created and queued for review.',
-              at: transfer.created_at ?? (params as any).created_at ?? null,
-              state: 'done',
-            },
-            {
-              code: 'manual_review',
-              label: 'Manual Review',
-              description: 'NyZen operations will validate the payout details.',
-              at: null,
-              state: 'active',
-            },
-            {
-              code: 'bank_processing',
-              label: 'Bank Processing',
-              description: 'The payout will be released to the destination bank after approval.',
-              at: null,
-              state: 'todo',
-            },
-            {
-              code: 'completed',
-              label: 'Completed',
-              description: 'The beneficiary bank credits the funds.',
-              at: null,
-              state: 'todo',
-            },
-          ],
-    [params, transfer.created_at, transfer.timeline],
-  );
+  const payoutCurrency = String(params.payoutCurrency ?? getActiveCurrency()).toUpperCase();
+  const debitCurrency = String(params.walletDebitCurrency ?? getActiveCurrency()).toUpperCase();
+  const amount = Number(params.amount ?? 0);
+  const debit = Number(params.walletDebitAmount ?? amount);
+  const charge = Number(params.charge ?? 0);
+  const reference = String(params.reference ?? '').trim();
+  const corridor = corridorFor(String(params.country ?? ''));
+  const bankName = String(params.bankName || corridor?.name || 'the bank');
+  const accountName = String(params.accountName ?? '').trim();
+  const accountNumber = String(params.accountNumber ?? '');
+  const done = /complet|success|paid|settled/i.test(String(params.status ?? ''));
+  const timeline =
+    Array.isArray(params.timeline) && params.timeline.length ? params.timeline : done ? [] : DEFAULT_STEPS;
 
-  const details = buildSuccessDetails(
+  const receipt = buildSuccessDetails(
     {
-      amount: transfer.source_amount ?? transfer.amount ?? sourceTotalDebit,
-      charge: transfer.source_fee ?? transfer.fee ?? (params as any).charge,
-      total: sourceTotalDebit,
-      transactionType: 'Bank Transfer',
-      transaction_id: transactionReference,
-      method: transfer.transfer_type_label ?? (params as any).method,
-      bank: transfer.bank_name ?? (params as any).bank,
-      account: transfer.masked_account_number ?? (params as any).account_number,
-      reference: transfer.reference_note ?? transactionReference,
-      newBalance: (params as any).new_balance,
-      note: transfer.note ?? (params as any).note,
-      status: transfer.status_text ?? (params as any).status ?? 'Pending Review',
-      date: transfer.created_at ?? (params as any).created_at,
+      ...params,
+      amount: formatMoney(debit, debitCurrency),
+      charge: formatMoney(charge, debitCurrency),
+      total_amount: formatMoney(debit, debitCurrency),
+      final_amount: formatMoney(amount, payoutCurrency),
+      reference,
+      account: accountNumber,
+      method: `${bankName} · ${String(params.speedLabel ?? 'Standard')}`,
+      transactionType: 'Bank transfer',
+      status: params.statusText ?? 'Pending review',
+      created_at: params.created_at,
+      note: params.note || undefined,
     },
-    activeCurrency,
+    debitCurrency,
     [
-      { label: 'Recipient', value: String(transfer.account_name ?? (params as any).recipient ?? '').trim() },
-      { label: 'Recipient Gets', value: formattedPayoutAmount },
-      { label: 'Wallet Debit', value: formattedWalletDebit },
-      ...(transfer.fx_label ? [{ label: 'FX Rate', value: String(transfer.fx_label) }] : []),
-      { label: 'Settlement ETA', value: String(transfer.settlement_eta ?? '').trim() || 'Manual processing queue' },
+      { label: 'Bank', value: bankName },
+      { label: 'They get', value: formatMoney(amount, payoutCurrency) },
+      { label: 'Paid from wallet', value: formatMoney(debit, debitCurrency) },
+      ...(accountName ? [{ label: 'Account holder', value: accountName }] : []),
     ],
   );
 
+  const rows = [
+    { label: 'To', value: accountName ? `${accountName} · ${maskAccount(accountNumber)}` : accountNumber },
+    { label: 'Speed', value: String(params.speedLabel ?? 'Standard') },
+    { label: 'Paid from', value: `${debitCurrency} balance · ${formatMoney(debit, debitCurrency)}` },
+    { label: 'Fee', value: formatMoney(charge, debitCurrency), free: charge <= 0 },
+    ...(reference ? [{ label: 'Reference', value: reference }] : []),
+  ];
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <TopBar title="Bank Transfer" subtitle="Submitted" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.iconWrap}>
-          <AppIcon ionicon="time-outline" size={52} color={colors.warning} />
-        </View>
-        <Text style={styles.title}>Transfer Submitted</Text>
-        <Text style={styles.subtitle}>
-          {formattedPayoutAmount} will be delivered to the beneficiary bank. Your wallet debit is {formattedWalletDebit}, and the payout now moves through manual processing.
-        </Text>
-
-        <BankTransferTimelineCard steps={timeline} />
-
-        <SuccessDetailsCard details={details} />
-        <ReceiptActions details={details} transactionReference={transactionReference} />
-        <View style={styles.actionRow}>
-          <Button label="Go to Dashboard" onPress={() => navigation.navigate('DashboardScreen')} />
-          <Button
-            label="Track Transfer"
-            variant="secondary"
-            onPress={() =>
-              navigation.navigate('BankTransferTransactionDetailsScreen', {
-                reference: transactionReference,
-                transfer,
-                currency: activeCurrency,
-                payoutCurrency,
-              })
-            }
-          />
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+    <ServiceSuccessView
+      done={done}
+      doneTitle="Money sent"
+      sentTitle="Transfer submitted"
+      sentIcon="bankAccount"
+      amount={formatMoney(amount, payoutCurrency)}
+      mark={{ name: bankName }}
+      to={`${corridor ? `${corridor.flag} ` : ''}${accountName || bankName} · ${maskAccount(accountNumber)}`}
+      pendingNote={`${String(params.settlementEta ?? 'Arrives soon')} once it’s checked. We'll let you know when it lands.`}
+      timeline={timeline}
+      rows={rows}
+      receipt={receipt}
+      receiptTitle="Bank transfer receipt"
+      filePrefix="nyzen-bank-transfer"
+      reference={reference}
+      again={{ label: 'Send another transfer', screen: 'BankTransferScreen' }}
+      track={
+        reference
+          ? { label: 'Track transfer', screen: 'BankTransferTransactionDetailsScreen', params: { reference } }
+          : undefined
+      }
+      refresh={[['bank-transfer-create'], ['bank-transfer-beneficiaries']]}
+    />
   );
 }
-
-type ThemeColors = typeof import('../../../components/ui/theme').lightColors;
-
-const createStyles = (colors: ThemeColors, isDark: boolean) =>
-  StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.background },
-    content: { flexGrow: 1, padding: spacing.l, alignItems: 'center', justifyContent: 'flex-start' },
-    iconWrap: {
-      width: 96,
-      height: 96,
-      borderRadius: 48,
-      backgroundColor: isDark ? 'rgba(251, 191, 36, 0.18)' : 'rgba(180, 83, 9, 0.12)',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.m,
-    },
-    title: { fontFamily: fonts.bold, fontSize: 18, color: colors.text, marginBottom: spacing.s },
-    subtitle: { fontFamily: fonts.regular, fontSize: 13, color: colors.body, textAlign: 'center', marginBottom: spacing.l },
-    actionRow: { width: '100%', gap: spacing.s, marginTop: spacing.m },
-  });

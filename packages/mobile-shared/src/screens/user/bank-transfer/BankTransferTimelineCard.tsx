@@ -21,7 +21,10 @@ export function normalizeBankTransferTimeline(raw: unknown): BankTransferTimelin
       label: String(item.label ?? '').trim() || 'Update',
       description: String(item.description ?? '').trim(),
       at: String(item.at ?? '').trim() || null,
-      state: String(item.state ?? '').trim().toLowerCase() || 'todo',
+      state:
+        String(item.state ?? '')
+          .trim()
+          .toLowerCase() || 'todo',
     }));
 }
 

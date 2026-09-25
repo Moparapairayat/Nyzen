@@ -303,27 +303,6 @@ export const screenConfigs: Record<string, ScreenConfig> = {
     subtitle: 'Wallet summary and quick actions.',
     variant: 'dashboard',
   },
-  DonationHistoryScreen: {
-    title: 'Donation History',
-    subtitle: 'Your recent activity and updates.',
-    variant: 'list',
-    api: {
-      queryKey: ['donation-history'],
-      queryFn: () => userService.getDonationHistory(),
-      mapItems: (data) => mapHistoryItems(data, 'donations', 'Donation'),
-    },
-  },
-  DonationScreen: {
-    title: 'Donation',
-    subtitle: 'Enter details to continue.',
-    variant: 'form',
-    fields: [
-      { label: 'Organization', placeholder: 'Organization' },
-      { label: 'Amount', placeholder: 'Amount' },
-      { label: 'Message', placeholder: 'Message' },
-    ],
-    primaryActionLabel: 'Donate',
-  },
   EducationFeeHistoryScreen: {
     title: 'Education Fee History',
     subtitle: 'Your recent activity and updates.',
@@ -356,59 +335,6 @@ export const screenConfigs: Record<string, ScreenConfig> = {
       mapItems: mapFaq,
     },
   },
-  GiftHistoryScreen: {
-    title: 'Gift Card History',
-    subtitle: 'Your recent activity and updates.',
-    variant: 'list',
-    api: {
-      queryKey: ['gift-card-history'],
-      queryFn: () => userService.getGiftCardHistory(),
-      mapItems: (data) => mapHistoryItems(data, 'gift_cards', 'Gift Card'),
-    },
-  },
-  GiftScreen: {
-    title: 'Gift Card',
-    subtitle: 'Buy or send a gift card instantly.',
-    variant: 'form',
-    fields: [
-      { label: 'Recipient', placeholder: 'Recipient' },
-      { label: 'Card Brand', placeholder: 'Select brand' },
-      { label: 'Amount', placeholder: 'Amount' },
-      { label: 'Message', placeholder: 'Message' },
-    ],
-    primaryActionLabel: 'Buy Gift Card',
-  },
-  InvestmentHistoryScreen: {
-    title: 'Investment History',
-    subtitle: 'Your recent activity and updates.',
-    variant: 'list',
-    api: {
-      queryKey: ['investment-history'],
-      queryFn: () => userService.getInvestmentHistory(),
-      mapItems: (data) => mapHistoryItems(data, 'investments', 'Investment'),
-    },
-  },
-  InvestmentOverviewScreen: {
-    title: 'Investment Overview',
-    subtitle: 'Review the details below.',
-    variant: 'details',
-    details: [
-      { label: 'Status', value: 'Pending' },
-      { label: 'Reference', value: '#12345' },
-    ],
-    primaryActionLabel: 'Confirm Investment',
-    secondaryActionLabel: 'Edit',
-  },
-  InvestmentScreen: {
-    title: 'Investment',
-    subtitle: 'Enter details to continue.',
-    variant: 'form',
-    fields: [
-      { label: 'Plan', placeholder: 'Plan' },
-      { label: 'Amount', placeholder: 'Amount' },
-    ],
-    primaryActionLabel: 'Invest',
-  },
   LanguageScreen: {
     title: 'Language',
     subtitle: 'Select your preferred language.',
@@ -419,50 +345,6 @@ export const screenConfigs: Record<string, ScreenConfig> = {
       { title: 'French', subtitle: 'French' },
       { title: 'Arabic', subtitle: 'Arabic' },
     ],
-  },
-  LoanScreen: {
-    title: 'Loan',
-    subtitle: 'Apply for a quick loan like bKash.',
-    variant: 'form',
-    summary: {
-      title: 'Available Limit',
-      value: '$2,500.00',
-      caption: 'Based on your last 90 days',
-      badge: 'Pre-approved',
-      stats: [
-        { label: 'Interest', value: '2.5%' },
-        { label: 'Tenure', value: '3-6 months' },
-      ],
-    },
-    fields: [
-      { label: 'Loan Amount', placeholder: 'Enter amount', type: 'numeric' },
-      { label: 'Tenure', placeholder: 'Select months' },
-      { label: 'Purpose', placeholder: 'Personal / Business' },
-    ],
-    chips: ['3 Months', '6 Months', '12 Months'],
-    primaryActionLabel: 'Check Eligibility',
-    primaryActionRoute: 'LoanEligibilityScreen',
-    helperText: 'Final approval depends on your transaction history.',
-  },
-  MicroFinanceHistoryScreen: {
-    title: 'Microfinance History',
-    subtitle: 'Your recent activity and updates.',
-    variant: 'list',
-    api: {
-      queryKey: ['microfinance-history'],
-      queryFn: () => userService.getMicrofinanceHistory(),
-      mapItems: (data) => mapHistoryItems(data, 'micro_finances', 'Microfinance'),
-    },
-  },
-  MicroFinanceScreen: {
-    title: 'Microfinance',
-    subtitle: 'Enter details to continue.',
-    variant: 'form',
-    fields: [
-      { label: 'Provider', placeholder: 'Provider' },
-      { label: 'Amount', placeholder: 'Amount' },
-    ],
-    primaryActionLabel: 'Apply',
   },
   NotificationScreen: {
     title: 'Notification',
@@ -657,29 +539,6 @@ export const screenConfigs: Record<string, ScreenConfig> = {
       { label: 'Message', placeholder: 'Message' },
     ],
     primaryActionLabel: 'Request',
-  },
-  RemittanceScreen: {
-    title: 'Remittance',
-    subtitle: 'Send international money securely.',
-    variant: 'form',
-    summary: {
-      title: 'Live Rate',
-      value: '1 USD = 0.92 EUR',
-      caption: 'Updated a few seconds ago',
-      badge: 'Live',
-      stats: [
-        { label: 'Fee', value: '$1.50' },
-        { label: 'ETA', value: '5 mins' },
-      ],
-    },
-    fields: [
-      { label: 'Recipient Name', placeholder: 'Enter recipient name' },
-      { label: 'Destination Country', placeholder: 'Select country' },
-      { label: 'Amount', placeholder: 'Enter amount', type: 'numeric' },
-    ],
-    chips: ['USD', 'EUR', 'GBP'],
-    primaryActionLabel: 'Continue',
-    helperText: 'Exchange rates are updated in real time.',
   },
   SendMoneyHistoryScreen: {
     title: 'Send Money History',

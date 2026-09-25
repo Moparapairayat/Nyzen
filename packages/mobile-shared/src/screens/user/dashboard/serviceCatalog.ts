@@ -21,7 +21,6 @@ const fallbackServices: ServiceItem[] = [
   { label: 'Bank Account', icon: 'business-outline', screen: 'BankAccountListScreen' },
   { label: 'Bank Transfer', icon: 'swap-horizontal-outline', screen: 'BankTransferScreen' },
   { label: 'Bill Pay', icon: 'receipt-outline', screen: 'BillPayScreen' },
-  { label: 'Education', icon: 'school-outline', screen: 'EducationFeeScreen' },
   { label: 'Loan', icon: 'cash-outline', screen: 'LoanScreen' },
   { label: 'Remittance', icon: 'globe-outline', screen: 'RemittanceScreen' },
   { label: 'Investment', icon: 'trending-up-outline', screen: 'InvestmentScreen' },
@@ -35,7 +34,6 @@ const fallbackServices: ServiceItem[] = [
 const extraServices: ServiceItem[] = [
   { label: 'Convert', icon: 'swap-horizontal-outline', screen: 'ConvertScreen' },
   { label: 'Rewards', icon: 'trophy-outline', screen: 'RewardsScreen' },
-  { label: 'Coupons', icon: 'pricetag-outline', screen: 'CouponsScreen' },
   { label: 'My QR', icon: 'qr-code-outline', screen: 'MyQrCodeScreen' },
   { label: 'Payment links', icon: 'open-outline', screen: 'PaymentLinksScreen' },
   { label: 'Statement', icon: 'document-text-outline', screen: 'StatementScreen' },
@@ -44,6 +42,8 @@ const extraServices: ServiceItem[] = [
 // Screens the server may still name that now live elsewhere in the app.
 const MOVED_SCREENS: Record<string, string> = {
   BankAccountOpeningScreen: 'BankAccountListScreen',
+  // Education fees are paid from Bill Pay.
+  EducationFeeScreen: 'BillPayScreen',
 };
 
 function mapItems(source: unknown, fallback: ServiceItem[]): ServiceItem[] {
@@ -113,15 +113,13 @@ const GROUP_OF: Record<string, ServiceGroupKey> = {
   StatementScreen: 'accounts',
   BillPayScreen: 'bills',
   AirtimeRechargeScreen: 'bills',
-  MfsScreen: 'bills',
-  EducationFeeScreen: 'bills',
+  MfsScreen: 'money',
   SavingsScreen: 'grow',
   InvestmentScreen: 'grow',
   LoanScreen: 'grow',
   MicroFinanceScreen: 'grow',
   RemittanceScreen: 'abroad',
   RewardsScreen: 'rewards',
-  CouponsScreen: 'rewards',
   GiftScreen: 'rewards',
   DonationScreen: 'rewards',
 };
@@ -141,23 +139,32 @@ const KEYWORDS: Record<string, string> = {
   BankAccountListScreen: 'account number iban routing get paid salary',
   BankTransferScreen: 'bank withdraw payout',
   StatementScreen: 'pdf report history',
-  BillPayScreen: 'electricity gas water internet wifi utility rent',
+  BillPayScreen: 'electricity gas water internet wifi utility rent education school tuition university college fees',
   AirtimeRechargeScreen: 'recharge top up mobile phone data flexiload',
   MfsScreen: 'bkash nagad rocket mobile wallet cash out',
-  EducationFeeScreen: 'school tuition university college fees',
   SavingsScreen: 'save deposit goal dps',
   InvestmentScreen: 'invest stock fund returns',
   LoanScreen: 'borrow credit emi',
   MicroFinanceScreen: 'ngo small loan',
   RemittanceScreen: 'abroad international overseas family foreign',
   RewardsScreen: 'points cashback',
-  CouponsScreen: 'discount offer promo voucher',
   GiftScreen: 'gift voucher present',
   DonationScreen: 'charity zakat donate',
 };
 
 export const serviceMatches = (item: ServiceItem, query: string) =>
   `${item.label} ${KEYWORDS[item.screen] ?? ''}`.toLowerCase().includes(query);
+
+// Services that keep their place in the list but aren't open yet: they show "Soon" and don't open.
+export const COMING_SOON = new Set([
+  'LoanScreen',
+  'InvestmentScreen',
+  'SavingsScreen',
+  'MicroFinanceScreen',
+  'RemittanceScreen',
+  'DonationScreen',
+  'GiftScreen',
+]);
 
 // Services shown with a "New" tag for a while after they arrive.
 export const NEW_SERVICES = new Set(['PaymentLinksScreen']);

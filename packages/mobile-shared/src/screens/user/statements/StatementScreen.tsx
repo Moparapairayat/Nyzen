@@ -75,14 +75,7 @@ const DIRECTIONS: Array<{ key: Direction; label: string }> = [
 const knownDetailScreens = new Set([
   'TransactionDetailsScreen',
   'BankTransferTransactionDetailsScreen',
-  'RemittanceTransactionDetailsScreen',
-  'DonationTransactionDetailsScreen',
-  'GiftDetailsScreen',
-  'MfsTransactionDetailsScreen',
-  'MicroFinanceTransactionDetailsScreen',
-  'LoanDetailsScreen',
-  'SavingsDetailsScreen',
-  'InvestmentDetailsScreen',
+  'MfsTrackScreen',
 ]);
 
 const toIsoDate = (value: Date) =>

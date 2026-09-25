@@ -22,14 +22,6 @@ type Merchant = {
   avatarUrl?: string;
 };
 
-type SelectedCoupon = {
-  id: string;
-  code: string;
-  title: string;
-  minSpend?: string;
-  status?: string;
-};
-
 // Typed text that could be a ZenTag or a mobile number, worth asking the server about.
 const looksLikeId = (text: string) => /^@?[a-z0-9_.]{3,}$/i.test(text) || /^\+?\d{8,15}$/.test(text);
 
@@ -55,22 +47,6 @@ export function PaymentScreen() {
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-
-  const routeCoupon: SelectedCoupon | null = route.params?.coupon
-    ? {
-        id: String(route.params.coupon.id ?? ''),
-        code: String(route.params.coupon.code ?? ''),
-        title: String(route.params.coupon.title ?? ''),
-        minSpend: route.params.coupon.minSpend ? String(route.params.coupon.minSpend) : undefined,
-        status: route.params.coupon.status ? String(route.params.coupon.status) : undefined,
-      }
-    : null;
-  const [coupon, setCoupon] = useState<SelectedCoupon | null>(routeCoupon);
-  useEffect(() => {
-    setCoupon(routeCoupon);
-    // Only a new coupon from the Coupons screen replaces the current one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.params?.coupon?.id, route.params?.coupon?.code]);
 
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Merchant | null>(null);
@@ -146,7 +122,6 @@ export function PaymentScreen() {
       navigation.navigate('PaymentAmountScreen', {
         merchant: { name: recipient.name, phone: recipient.phone, username: recipient.username },
         merchantIdentifier: handleOf(recipient),
-        coupon,
       });
     } catch (err) {
       haptics.error();
@@ -218,29 +193,6 @@ export function PaymentScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {coupon ? (
-          <View style={styles.coupon}>
-            <AppIcon name="tag" size={16} color={isDark ? colors.accent : '#8A5A00'} weight="fill" />
-            <View style={styles.flex}>
-              <Text style={styles.couponTitle} numberOfLines={1}>
-                {coupon.code} applied{coupon.title ? ` · ${coupon.title}` : ''}
-              </Text>
-              {coupon.minSpend ? <Text style={styles.couponHint}>Min spend {coupon.minSpend}</Text> : null}
-            </View>
-            <Pressable
-              onPress={() => {
-                haptics.select();
-                setCoupon(null);
-              }}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Remove coupon"
-            >
-              <AppIcon name="close" size={16} color={colors.muted} weight="bold" />
-            </Pressable>
-          </View>
-        ) : null}
-
         <Pressable
           onPress={() => {
             haptics.select();
@@ -291,17 +243,6 @@ export function PaymentScreen() {
             </Pressable>
           ) : null}
         </View>
-
-        {!coupon ? (
-          <Pressable
-            style={styles.couponChip}
-            onPress={() => navigation.navigate('CouponsScreen')}
-            accessibilityRole="button"
-          >
-            <AppIcon name="tag" size={13} color={colors.primary} />
-            <Text style={styles.couponChipText}>Have a coupon?</Text>
-          </Pressable>
-        ) : null}
 
         {found ? (
           <Pressable
@@ -419,30 +360,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     pressed: {
       opacity: 0.8,
     },
-    coupon: {
-      marginTop: spacing.s,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 2,
-      paddingHorizontal: spacing.m,
-      paddingVertical: spacing.s + 2,
-      borderRadius: radius.l,
-      backgroundColor: isDark ? 'rgba(251,191,36,0.12)' : '#FFF6E0',
-      borderWidth: 1,
-      borderStyle: 'dashed',
-      borderColor: isDark ? 'rgba(251,191,36,0.4)' : '#F0C36A',
-    },
-    couponTitle: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    couponHint: {
-      marginTop: 1,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
     scan: {
       marginTop: spacing.s + 4,
       flexDirection: 'row',
@@ -508,22 +425,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontSize: 15,
       fontFamily: fonts.regular,
       color: colors.text,
-    },
-    couponChip: {
-      marginTop: spacing.s,
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: radius.max,
-      backgroundColor: colors.primarySoft,
-    },
-    couponChipText: {
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.primary,
     },
     found: {
       marginTop: spacing.m,
