@@ -302,7 +302,7 @@ export function LoginScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  <Text style={styles.show}>{showPassword ? 'Hide' : 'Show'}</Text>
+                  <AppIcon name={showPassword ? 'eyeOff' : 'eye'} size={20} color={showPassword ? MINT : SOFT} />
                 </Pressable>
               }
             />
@@ -471,11 +471,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 16,
     color: INK,
-  },
-  show: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: MINT,
   },
   forgot: {
     alignSelf: 'flex-end',
