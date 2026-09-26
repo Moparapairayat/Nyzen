@@ -1,275 +1,280 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Image,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { AppIcon, AppIconName } from '../../../ui/AppIcon';
+import { BrandWordmark } from '../../../ui/BrandWordmark';
 import { fonts } from '../../../ui/theme';
-import { userImages } from '../../../assets/userImages';
 import { PortraitCard } from '../components/PortraitCard';
 
 /**
- * First-run introduction: four swipeable slides on midnight jade, each with
- * one idea and one picture, then the way in (create an account or log in).
- * Always dark, like the splash, so the brand reads the same on every device.
+ * First run: four short stories, each one true thing NyZen does, shown as the moment it happens
+ * in the app rather than as an illustration. They advance on their own, like stories, and the way
+ * in stays on screen the whole time, so nobody has to sit through them.
  */
 
-const INK = '#EAF4F2';
-const INK_SOFT = 'rgba(234,244,242,0.66)';
-const ACCENT = '#5EDCC4';
-const GLASS = 'rgba(255,255,255,0.06)';
-const GLASS_BORDER = 'rgba(255,255,255,0.12)';
+const NIGHT = '#021A17';
+const INK = '#EEF5F3';
+const SOFT = 'rgba(238,245,243,0.64)';
+const MUTED = 'rgba(238,245,243,0.42)';
+const SURFACE = 'rgba(255,255,255,0.045)';
+const LINE = 'rgba(255,255,255,0.08)';
+const MINT = '#6EE7C8';
 
-type Slide = {
-  key: string;
-  title: string;
-  accent: string;
-  subtitle: string;
-  hero: 'card' | 'currencies' | 'services' | 'security';
-};
+/** How long a story stays before the next one. */
+const STORY_MS = 6000;
+
+type Slide = { key: 'card' | 'balances' | 'moves' | 'pin'; title: string; body: string };
 
 const SLIDES: Slide[] = [
   {
-    key: 'welcome',
-    title: 'Your money,',
-    accent: 'without borders',
-    subtitle: 'Virtual and physical cards that work everywhere you go.',
-    hero: 'card',
+    key: 'card',
+    title: 'A card for the\nwhole internet.',
+    body: 'A virtual Visa or Mastercard in minutes. Freeze it, cap it, and top it up from your balance.',
   },
   {
-    key: 'currencies',
-    title: 'Hold & convert',
-    accent: 'every currency',
-    subtitle: 'Keep USD, EUR, GBP and more side by side. Convert in seconds at a clear rate.',
-    hero: 'currencies',
+    key: 'balances',
+    title: 'Four currencies.\nOne balance each.',
+    body: 'Hold dollars, euros, pounds and taka side by side. Convert only when you choose, at the rate you see.',
   },
   {
-    key: 'services',
-    title: 'One app for',
-    accent: 'everything',
-    subtitle: 'Send money, pay bills, top up and save, all from one place.',
-    hero: 'services',
+    key: 'moves',
+    title: 'Get paid from abroad.\nSend it home.',
+    body: 'Your own USD and GBP account details for clients. bKash, Nagad or a bank when it’s time to send.',
   },
   {
-    key: 'security',
-    title: 'Protected',
-    accent: 'by design',
-    subtitle: 'Biometric sign-in, bank-grade encryption and instant card freeze.',
-    hero: 'security',
+    key: 'pin',
+    title: 'Nothing leaves\nwithout your PIN.',
+    body: 'Every payment asks for it, and five wrong tries lock it. Change your password and every other phone is signed out.',
   },
 ];
 
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 const AnimatedScrollView = Animated.ScrollView as unknown as React.ComponentType<any>;
 
-/** A soft light source behind a hero. */
-function Glow({ size, opacity = 0.35 }: { size: number; opacity?: number }) {
-  const id = `glow${Math.round(size)}`;
-  return (
-    <Svg pointerEvents="none" width={size} height={size} style={styles.glow}>
-      <Defs>
-        <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%">
-          <Stop offset="0" stopColor="#2FD3B5" stopOpacity={opacity} />
-          <Stop offset="1" stopColor="#2FD3B5" stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Ellipse cx="50%" cy="50%" rx="50%" ry="50%" fill={`url(#${id})`} />
-    </Svg>
-  );
-}
-
-function CardHero({ width, heroHeight, active }: { width: number; heroHeight: number; active: boolean }) {
-  // As tall as the space allows, as in the original onboarding.
-  const cardWidth = Math.min(width * 0.52, (heroHeight - 12) * 0.63, 230);
-  return (
-    <View style={styles.heroCenter}>
-      <Glow size={cardWidth * 2.2} opacity={0.4} />
-      {/* A Mastercard waits behind the Visa: NyZen issues both. */}
-      <View style={[styles.cardBehind, { transform: [{ translateX: -cardWidth * 0.2 }, { translateY: -cardWidth * 0.06 }, { rotate: '-11deg' }, { scale: 0.94 }] }]}>
-        <PortraitCard width={cardWidth} active={false} network="mastercard" face="midnight" last4="7310" />
-      </View>
-      <View style={{ transform: [{ translateX: cardWidth * 0.08 }, { rotate: '3deg' }] }}>
-        <PortraitCard width={cardWidth} active={active} network="visa" face="jade" />
-      </View>
-    </View>
-  );
-}
-
-function CurrenciesHero({ float, active }: { float: Animated.Value; active: boolean }) {
-  const spin = useRef(new Animated.Value(0)).current;
+/** 0 → 1 when a story comes on screen, back to 0 when it leaves, so each entrance replays. */
+function useEntrance(active: boolean, delay = 0) {
+  const value = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!active) return;
-    const loop = Animated.loop(
-      Animated.timing(spin, { toValue: 1, duration: 9000, easing: Easing.linear, useNativeDriver: true }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [active, spin]);
+    if (!active) {
+      value.setValue(0);
+      return undefined;
+    }
+    const animation = Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(value, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [active, delay, value]);
+  return value;
+}
 
-  const pills = [
-    { flag: '🇺🇸', code: 'USD', amount: '$2,450.00', style: { top: 8, left: 6 }, drift: [-7, 7] },
-    { flag: '🇪🇺', code: 'EUR', amount: '€1,120.50', style: { top: 40, right: 4 }, drift: [6, -6] },
-    { flag: '🇬🇧', code: 'GBP', amount: '£860.00', style: { bottom: 48, left: 0 }, drift: [5, -8] },
-    { flag: '🇧🇩', code: 'BDT', amount: '৳98,400', style: { bottom: 8, right: 10 }, drift: [-6, 6] },
-  ];
+/** Rises a few points into place as it fades in. */
+const rise = (value: Animated.Value, distance = 14) => ({
+  opacity: value,
+  transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }],
+});
+
+function StatusChip({ label }: { label: string }) {
   return (
-    <View style={styles.heroCenter}>
-      <Glow size={300} opacity={0.3} />
-      <AnimatedView
-        style={[styles.orbitOuter, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}
-      >
-        <View style={styles.orbitDot} />
-      </AnimatedView>
-      <View style={styles.orbitInner} />
-      <LinearGradient colors={['#14B8A0', '#007A6C']} style={styles.convertCore}>
-        <AnimatedView style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-360deg'] }) }] }}>
-          <AppIcon name="sync" size={40} color="#FFFFFF" weight="bold" />
-        </AnimatedView>
-      </LinearGradient>
-      {pills.map((pill) => (
-        <AnimatedView
-          key={pill.code}
-          style={[
-            styles.currencyPill,
-            pill.style,
-            { transform: [{ translateY: float.interpolate({ inputRange: [0, 1], outputRange: pill.drift }) }] },
-          ]}
-        >
-          <Text style={styles.currencyFlag}>{pill.flag}</Text>
-          <View>
-            <Text style={styles.currencyCode}>{pill.code}</Text>
-            <Text style={styles.currencyAmount}>{pill.amount}</Text>
-          </View>
-        </AnimatedView>
-      ))}
+    <View style={styles.chip}>
+      <View style={styles.chipDot} />
+      <Text style={styles.chipText}>{label}</Text>
     </View>
   );
 }
 
-const SERVICE_TILES: Array<{ icon: AppIconName; label: string } | 'core'> = [
-  { icon: 'send', label: 'Send' },
-  { icon: 'card', label: 'Cards' },
-  { icon: 'billPay', label: 'Bills' },
-  { icon: 'airtime', label: 'Top up' },
-  'core',
-  { icon: 'qr', label: 'Scan' },
-  { icon: 'savings', label: 'Save' },
-  { icon: 'remittance', label: 'Abroad' },
-  { icon: 'giftCard', label: 'Gifts' },
+function Glyph({ icon }: { icon: AppIconName }) {
+  return (
+    <View style={styles.glyph}>
+      <AppIcon name={icon} size={17} color={INK} weight="regular" />
+    </View>
+  );
+}
+
+/* ---------- 1. The card, and the first thing it buys ---------- */
+
+function CardMoment({ active, width, height }: { active: boolean; width: number; height: number }) {
+  const cardWidth = Math.min(width * 0.46, height * 0.58, 210);
+  const receipt = useEntrance(active, 650);
+  return (
+    <View style={styles.center}>
+      <PortraitCard width={cardWidth} active={active} network="visa" face="jade" />
+      <AnimatedView style={[styles.receipt, rise(receipt, 18)]}>
+        <Glyph icon="laptop" />
+        <View style={styles.flex}>
+          <Text style={styles.rowTitle}>Figma</Text>
+          <Text style={styles.rowMeta}>Online · just now</Text>
+        </View>
+        <View style={styles.right}>
+          <Text style={styles.rowAmount}>−$15.00</Text>
+          <StatusChip label="Approved" />
+        </View>
+      </AnimatedView>
+    </View>
+  );
+}
+
+/* ---------- 2. The balances ---------- */
+
+const BALANCES = [
+  { flag: '🇺🇸', code: 'USD', name: 'US dollar', amount: '$2,480.00' },
+  { flag: '🇪🇺', code: 'EUR', name: 'Euro', amount: '€640.20' },
+  { flag: '🇬🇧', code: 'GBP', name: 'British pound', amount: '£310.75' },
+  { flag: '🇧🇩', code: 'BDT', name: 'Bangladeshi taka', amount: '৳48,200' },
 ];
 
-function ServicesHero({ active }: { active: boolean }) {
-  const appear = useRef(SERVICE_TILES.map(() => new Animated.Value(0))).current;
-  useEffect(() => {
-    if (!active) {
-      appear.forEach((value) => value.setValue(0));
-      return;
-    }
-    // Tiles land one after another, the centre first.
-    const order = [4, 1, 3, 5, 7, 0, 2, 6, 8];
-    const run = Animated.stagger(
-      70,
-      order.map((index) =>
-        Animated.spring(appear[index], { toValue: 1, friction: 6, tension: 90, useNativeDriver: true }),
-      ),
-    );
-    run.start();
-    return () => run.stop();
-  }, [active, appear]);
-
+function BalanceRow({ row, active, index }: { key?: string; row: (typeof BALANCES)[number]; active: boolean; index: number }) {
+  const enter = useEntrance(active, 120 + index * 90);
   return (
-    <View style={styles.heroCenter}>
-      <Glow size={320} opacity={0.32} />
-      {/* A tilted grid reads as a surface the services sit on. */}
-      <View style={styles.tileGrid}>
-        {SERVICE_TILES.map((tile, index) => {
-          const motion = {
-            opacity: appear[index],
-            transform: [{ scale: appear[index].interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
-          };
-          return tile === 'core' ? (
-            <AnimatedView key="core" style={motion}>
-              <LinearGradient colors={['#14B8A0', '#00705F']} style={[styles.tile, styles.tileCore]}>
-                <Image source={userImages.logo} style={styles.tileMark} resizeMode="contain" />
-              </LinearGradient>
-            </AnimatedView>
-          ) : (
-            <AnimatedView key={tile.label} style={[styles.tile, motion]}>
-              <AppIcon name={tile.icon} size={24} color={ACCENT} />
-              <Text style={styles.tileLabel}>{tile.label}</Text>
-            </AnimatedView>
-          );
-        })}
+    <AnimatedView style={[styles.row, index > 0 && styles.rowDivider, rise(enter, 10)]}>
+      <View style={styles.flagWrap}>
+        <Text style={styles.flag}>{row.flag}</Text>
       </View>
+      <View style={styles.flex}>
+        <Text style={styles.rowTitle}>{row.code}</Text>
+        <Text style={styles.rowMeta}>{row.name}</Text>
+      </View>
+      <Text style={styles.rowAmount}>{row.amount}</Text>
+    </AnimatedView>
+  );
+}
+
+function BalancesMoment({ active }: { active: boolean }) {
+  const quote = useEntrance(active, 620);
+  return (
+    <View style={styles.stack}>
+      <View style={styles.panel}>
+        {BALANCES.map((row, index) => (
+          <BalanceRow key={row.code} row={row} active={active} index={index} />
+        ))}
+      </View>
+      <AnimatedView style={[styles.quote, rise(quote, 10)]}>
+        <AppIcon name="sync" size={15} color={MINT} weight="regular" />
+        <Text style={styles.quoteText}>
+          100 USD <Text style={styles.quoteMuted}>→</Text> 11,940 BDT
+        </Text>
+        <Text style={styles.quoteMuted}>Rate held 30s</Text>
+      </AnimatedView>
     </View>
   );
 }
 
-function SecurityHero({ active }: { active: boolean }) {
-  const waves = useRef([new Animated.Value(0), new Animated.Value(0), new Animated.Value(0)]).current;
+/* ---------- 3. Money in, money home ---------- */
+
+function MovesMoment({ active }: { active: boolean }) {
+  const first = useEntrance(active, 120);
+  const line = useEntrance(active, 420);
+  const second = useEntrance(active, 640);
+  return (
+    <View style={styles.stack}>
+      <AnimatedView style={[styles.panel, styles.event, rise(first)]}>
+        <Glyph icon="incoming" />
+        <View style={styles.flex}>
+          <Text style={styles.rowTitle}>Acme Studio paid you</Text>
+          <Text style={styles.rowMeta}>USD account details · 09:14</Text>
+        </View>
+        <View style={styles.right}>
+          <Text style={[styles.rowAmount, styles.plus]}>+$1,200.00</Text>
+          <StatusChip label="Received" />
+        </View>
+      </AnimatedView>
+
+      <AnimatedView style={[styles.thread, { opacity: line, transform: [{ scaleY: line }] }]} />
+
+      <AnimatedView style={[styles.panel, styles.event, rise(second)]}>
+        <Glyph icon="outgoing" />
+        <View style={styles.flex}>
+          <Text style={styles.rowTitle}>Sent to Ammu on bKash</Text>
+          <Text style={styles.rowMeta}>017•• ••• 402 · 09:20</Text>
+        </View>
+        <View style={styles.right}>
+          <Text style={styles.rowAmount}>−৳20,000</Text>
+          <StatusChip label="Delivered" />
+        </View>
+      </AnimatedView>
+    </View>
+  );
+}
+
+/* ---------- 4. The PIN ---------- */
+
+const PIN_LENGTH = 6;
+
+function PinMoment({ active }: { active: boolean }) {
+  const dots = useRef(Array.from({ length: PIN_LENGTH }, () => new Animated.Value(0))).current;
+  const done = useRef(new Animated.Value(0)).current;
+  const enter = useEntrance(active, 80);
+
   useEffect(() => {
+    const reset = () => {
+      dots.forEach((dot) => dot.setValue(0));
+      done.setValue(0);
+    };
     if (!active) {
-      waves.forEach((wave) => wave.setValue(0));
-      return;
+      reset();
+      return undefined;
     }
-    // Rings ripple outward from the fingerprint like a scan.
-    const loops = waves.map((wave, index) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(index * 700),
-          Animated.timing(wave, { toValue: 1, duration: 2100, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.timing(wave, { toValue: 0, duration: 0, useNativeDriver: true }),
+    // The PIN goes in a digit at a time, the payment clears, and it starts again.
+    const press = (dot: Animated.Value) =>
+      Animated.timing(dot, { toValue: 1, duration: 120, easing: Easing.out(Easing.quad), useNativeDriver: true });
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(500),
+        Animated.stagger(190, dots.map(press)),
+        Animated.delay(220),
+        Animated.timing(done, { toValue: 1, duration: 360, easing: Easing.out(Easing.back(1.6)), useNativeDriver: true }),
+        Animated.delay(1600),
+        Animated.parallel([
+          ...dots.map((dot) => Animated.timing(dot, { toValue: 0, duration: 200, useNativeDriver: true })),
+          Animated.timing(done, { toValue: 0, duration: 200, useNativeDriver: true }),
         ]),
-      ),
+      ]),
     );
-    loops.forEach((loop) => loop.start());
-    return () => loops.forEach((loop) => loop.stop());
-  }, [active, waves]);
+    loop.start();
+    return () => {
+      loop.stop();
+      reset();
+    };
+  }, [active, done, dots]);
 
   return (
-    <View style={styles.heroCenter}>
-      <Glow size={300} opacity={0.4} />
-      {waves.map((wave, index) => (
-        <AnimatedView
-          key={index}
-          style={[
-            styles.wave,
-            {
-              opacity: wave.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.6, 0] }),
-              transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.9] }) }],
-            },
-          ]}
-        />
-      ))}
-      <View style={styles.ringMiddle} />
-      <View style={styles.ringCore}>
-        <AppIcon name="fingerprint" size={58} color={ACCENT} weight="regular" />
-      </View>
-      <View style={styles.securityRows}>
-        {[
-          { icon: 'fingerprint' as AppIconName, label: 'Biometric sign-in' },
-          { icon: 'lock' as AppIconName, label: 'Bank-grade encryption' },
-        ].map((row) => (
-          <View key={row.label} style={styles.securityRow}>
-            <AppIcon name={row.icon} size={16} color={ACCENT} weight="regular" />
-            <Text style={styles.securityText}>{row.label}</Text>
+    <AnimatedView style={[styles.panel, styles.pinPanel, rise(enter)]}>
+      <Text style={styles.pinLabel}>Pay Nadia</Text>
+      <Text style={styles.pinAmount}>$40.00</Text>
+      <View style={styles.pinDots}>
+        {dots.map((dot, index) => (
+          <View key={index} style={styles.pinSlot}>
+            <AnimatedView
+              style={[
+                styles.pinFill,
+                { opacity: dot, transform: [{ scale: dot.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] },
+              ]}
+            />
           </View>
         ))}
       </View>
-    </View>
+      <View style={styles.pinResult}>
+        <AnimatedView
+          style={[
+            styles.pinDone,
+            { opacity: done, transform: [{ scale: done.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] },
+          ]}
+        >
+          <AppIcon name="check" size={15} color={NIGHT} weight="bold" />
+          <Text style={styles.pinDoneText}>Payment approved</Text>
+        </AnimatedView>
+        <AnimatedView style={[styles.pinHintWrap, { opacity: done.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+          <AppIcon name="lock" size={13} color={MUTED} weight="regular" />
+          <Text style={styles.pinHint}>Enter your PIN</Text>
+        </AnimatedView>
+      </View>
+    </AnimatedView>
   );
 }
+
+/* ---------- The screen ---------- */
 
 export function OnboardScreen() {
   const navigation = useNavigation<any>();
@@ -280,30 +285,44 @@ export function OnboardScreen() {
   const [index, setIndex] = useState(0);
   const scroller = useRef<any>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
-  const float = useRef(new Animated.Value(0)).current;
+  const progress = useRef(SLIDES.map(() => new Animated.Value(0))).current;
+  const [holding, setHolding] = useState(false);
   const leaving = useRef(false);
 
-  // The last slide gives room to its two buttons.
-  const heroHeight = Math.min(Math.round(height * (index === SLIDES.length - 1 ? 0.38 : 0.44)), 380);
-  const isLast = index === SLIDES.length - 1;
+  const heroHeight = Math.max(220, Math.min(Math.round(height * 0.4), 360));
 
-  // The pictures drift gently while the screen is visible.
+  const goTo = useCallback(
+    (next: number) => {
+      const target = Math.max(0, Math.min(SLIDES.length - 1, next));
+      scroller.current?.scrollTo({ x: target * width, animated: true });
+    },
+    [width],
+  );
+
+  // The bar for each story: the ones before are full, the ones after empty, the current one fills
+  // and then moves on. The last one fills and stays. Holding a finger on the screen pauses it.
   useEffect(() => {
-    if (!isFocused) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(float, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(float, { toValue: 0, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [float, isFocused]);
-
-  const goTo = (next: number) => {
-    const target = Math.max(0, Math.min(SLIDES.length - 1, next));
-    scroller.current?.scrollTo({ x: target * width, animated: true });
-  };
+    progress.forEach((bar, barIndex) => {
+      if (barIndex < index) bar.setValue(1);
+      if (barIndex > index) bar.setValue(0);
+    });
+    if (!isFocused || holding) return undefined;
+    const bar = progress[index];
+    let fill: Animated.CompositeAnimation | null = null;
+    // Carry on from wherever the bar was paused.
+    bar.stopAnimation((current) => {
+      fill = Animated.timing(bar, {
+        toValue: 1,
+        duration: STORY_MS * (1 - current),
+        easing: Easing.linear,
+        useNativeDriver: false,
+      });
+      fill.start(({ finished }) => {
+        if (finished && index < SLIDES.length - 1) goTo(index + 1);
+      });
+    });
+    return () => fill?.stop();
+  }, [goTo, holding, index, isFocused, progress]);
 
   const leaveFor = (screen: 'RegisterScreen' | 'LoginScreen') => {
     if (leaving.current) return;
@@ -313,33 +332,43 @@ export function OnboardScreen() {
 
   const onScroll = Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
     useNativeDriver: true,
-    // The page index follows the scroll position itself, so the dots and the
-    // buttons can never disagree with what is on screen.
     listener: (event: any) => {
-      const next = Math.round(event.nativeEvent.contentOffset.x / width);
-      setIndex((current) => (current === next ? current : Math.max(0, Math.min(SLIDES.length - 1, next))));
+      const next = Math.max(0, Math.min(SLIDES.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)));
+      setIndex((current) => {
+        if (current === next) return current;
+        // A story reached by swiping starts from the beginning.
+        progress[next].setValue(0);
+        return next;
+      });
     },
   });
 
-  const floatY = float.interpolate({ inputRange: [0, 1], outputRange: [-6, 6] });
-
   return (
     <View style={styles.screen}>
-      {isFocused ? <StatusBar barStyle="light-content" /> : null}
-      <LinearGradient
-        colors={['#01443D', '#021A17', '#010B0A']}
-        locations={[0, 0.42, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      {isFocused ? <StatusBar barStyle="light-content" backgroundColor={NIGHT} /> : null}
 
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.brand}>
-          <Image source={userImages.logo} style={styles.brandMark} resizeMode="contain" />
-          <Text style={styles.brandName}>NyZen</Text>
+      <View style={[styles.top, { paddingTop: insets.top + 10 }]}>
+        <View style={styles.bars} accessibilityRole="progressbar" accessibilityLabel={`Story ${index + 1} of ${SLIDES.length}`}>
+          {progress.map((bar, barIndex) => (
+            <Pressable key={SLIDES[barIndex].key} style={styles.barHit} onPress={() => goTo(barIndex)} hitSlop={8}>
+              <View style={styles.bar}>
+                <AnimatedView
+                  style={[
+                    styles.barFill,
+                    { width: bar.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
+                  ]}
+                />
+              </View>
+            </Pressable>
+          ))}
         </View>
-        <Pressable onPress={() => leaveFor('LoginScreen')} accessibilityRole="button" hitSlop={10}>
-          <Text style={styles.headerLink}>Log in</Text>
-        </Pressable>
+        <View style={styles.brandRow}>
+          <BrandWordmark size={15} />
+          <Text style={styles.counter}>
+            {String(index + 1).padStart(2, '0')}
+            <Text style={styles.counterMuted}> / {String(SLIDES.length).padStart(2, '0')}</Text>
+          </Text>
+        </View>
       </View>
 
       <AnimatedScrollView
@@ -349,109 +378,56 @@ export function OnboardScreen() {
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={onScroll}
+        onScrollBeginDrag={() => setHolding(true)}
+        onMomentumScrollEnd={() => setHolding(false)}
+        onTouchStart={() => setHolding(true)}
+        onTouchEnd={() => setHolding(false)}
         style={styles.pager}
       >
         {SLIDES.map((slide, slideIndex) => {
           const range = [(slideIndex - 1) * width, slideIndex * width, (slideIndex + 1) * width];
-          // Words fade as they leave; the picture trails behind the swipe.
-          const textStyle = {
+          const words = {
             opacity: scrollX.interpolate({ inputRange: range, outputRange: [0, 1, 0], extrapolate: 'clamp' }),
             transform: [
-              { translateX: scrollX.interpolate({ inputRange: range, outputRange: [width * 0.2, 0, -width * 0.2], extrapolate: 'clamp' }) },
-            ],
-          };
-          const heroStyle = {
-            transform: [
-              { translateX: scrollX.interpolate({ inputRange: range, outputRange: [width * 0.45, 0, -width * 0.45], extrapolate: 'clamp' }) },
-              { translateY: floatY },
-              { scale: scrollX.interpolate({ inputRange: range, outputRange: [0.85, 1, 0.85], extrapolate: 'clamp' }) },
+              { translateX: scrollX.interpolate({ inputRange: range, outputRange: [width * 0.12, 0, -width * 0.12], extrapolate: 'clamp' }) },
             ],
           };
           const active = isFocused && slideIndex === index;
           return (
             <View key={slide.key} style={[styles.slide, { width }]}>
-              <AnimatedView style={[styles.textBlock, textStyle]}>
-                <Text style={styles.title}>{slide.title}</Text>
-                <Text style={[styles.title, styles.titleAccent]}>{slide.accent}</Text>
-                <Text style={styles.subtitle}>{slide.subtitle}</Text>
+              <AnimatedView style={words}>
+                <Text style={styles.title} accessibilityRole="header">
+                  {slide.title}
+                </Text>
+                <Text style={styles.body}>{slide.body}</Text>
               </AnimatedView>
 
-              <AnimatedView style={[styles.hero, { height: heroHeight }, heroStyle]}>
-                {slide.hero === 'card' ? <CardHero width={width} heroHeight={heroHeight} active={active} /> : null}
-                {slide.hero === 'currencies' ? <CurrenciesHero float={float} active={active} /> : null}
-                {slide.hero === 'services' ? <ServicesHero active={active} /> : null}
-                {slide.hero === 'security' ? <SecurityHero active={active} /> : null}
-              </AnimatedView>
+              <View style={[styles.hero, { height: heroHeight }]}>
+                {slide.key === 'card' ? <CardMoment active={active} width={width} height={heroHeight} /> : null}
+                {slide.key === 'balances' ? <BalancesMoment active={active} /> : null}
+                {slide.key === 'moves' ? <MovesMoment active={active} /> : null}
+                {slide.key === 'pin' ? <PinMoment active={active} /> : null}
+              </View>
             </View>
           );
         })}
       </AnimatedScrollView>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
-        {isLast ? (
-          <View style={styles.finalActions}>
-            <Pressable
-              style={({ pressed }) => [pressed && styles.pressed]}
-              onPress={() => leaveFor('RegisterScreen')}
-              accessibilityRole="button"
-            >
-              <LinearGradient colors={['#14B8A0', '#007A6C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryButton}>
-                <Text style={styles.primaryText}>Create account</Text>
-                <AppIcon name="arrowRight" size={18} color="#FFFFFF" weight="bold" />
-              </LinearGradient>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              onPress={() => leaveFor('LoginScreen')}
-              accessibilityRole="button"
-            >
-              <Text style={styles.secondaryText}>I already have an account</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        <View style={styles.navRow}>
-          <Pressable
-            style={[styles.navBack, index === 0 && styles.hidden]}
-            onPress={() => goTo(index - 1)}
-            disabled={index === 0}
-            accessibilityRole="button"
-            accessibilityLabel="Previous"
-          >
-            <AppIcon name="chevronLeft" size={20} color={INK} weight="bold" />
-          </Pressable>
-
-          <View style={styles.dots}>
-            {SLIDES.map((slide, dotIndex) => {
-              const range = [(dotIndex - 1) * width, dotIndex * width, (dotIndex + 1) * width];
-              return (
-                <View key={slide.key} style={styles.dotSlot}>
-                  <View style={styles.dot} />
-                  {/* The active marker stretches smoothly as the pages move. */}
-                  <AnimatedView
-                    style={[
-                      styles.dotActive,
-                      {
-                        opacity: scrollX.interpolate({ inputRange: range, outputRange: [0, 1, 0], extrapolate: 'clamp' }),
-                        transform: [{ scaleX: scrollX.interpolate({ inputRange: range, outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }) }],
-                      },
-                    ]}
-                  />
-                </View>
-              );
-            })}
-          </View>
-
-          <Pressable
-            style={[styles.navNext, isLast && styles.hidden]}
-            onPress={() => goTo(index + 1)}
-            disabled={isLast}
-            accessibilityRole="button"
-            accessibilityLabel="Next"
-          >
-            <AppIcon name="chevronRight" size={22} color="#021A17" weight="bold" />
-          </Pressable>
-        </View>
+      <View style={[styles.actions, { paddingBottom: insets.bottom + 16 }]}>
+        <Pressable
+          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+          onPress={() => leaveFor('RegisterScreen')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.primaryText}>Create account</Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.secondary, pressed && styles.pressedText]}
+          onPress={() => leaveFor('LoginScreen')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.secondaryText}>I already have an account</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -460,303 +436,318 @@ export function OnboardScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#021A17',
+    backgroundColor: NIGHT,
   },
-  pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
+  flex: {
+    flex: 1,
   },
-  header: {
+  top: {
+    paddingHorizontal: 20,
+  },
+  bars: {
+    flexDirection: 'row',
+    gap: 5,
+  },
+  barHit: {
+    flex: 1,
+    paddingVertical: 6,
+  },
+  bar: {
+    height: 2.5,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(238,245,243,0.18)',
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: INK,
+  },
+  brandRow: {
+    marginTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 24,
   },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  brandMark: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-  },
-  brandName: {
-    fontSize: 18,
+  counter: {
     fontFamily: fonts.bold,
+    fontSize: 13,
+    letterSpacing: 0.4,
     color: INK,
+    fontVariant: ['tabular-nums'],
   },
-  headerLink: {
-    fontSize: 15,
-    fontFamily: fonts.bold,
-    color: ACCENT,
+  counterMuted: {
+    color: MUTED,
   },
   pager: {
     flex: 1,
   },
   slide: {
     paddingHorizontal: 24,
-    paddingTop: 24,
-  },
-  textBlock: {
-    alignItems: 'center',
+    paddingTop: 30,
   },
   title: {
-    fontSize: 32,
-    lineHeight: 38,
     fontFamily: fonts.bold,
+    fontSize: 33,
+    lineHeight: 38,
+    letterSpacing: -0.9,
     color: INK,
-    textAlign: 'center',
   },
-  titleAccent: {
-    color: ACCENT,
-  },
-  subtitle: {
-    marginTop: 12,
-    fontSize: 15,
-    lineHeight: 22,
+  body: {
+    marginTop: 14,
+    maxWidth: 330,
     fontFamily: fonts.regular,
-    color: INK_SOFT,
-    textAlign: 'center',
-    maxWidth: 320,
+    fontSize: 15.5,
+    lineHeight: 23,
+    color: SOFT,
   },
   hero: {
-    marginTop: 20,
+    marginTop: 26,
+    justifyContent: 'center',
+  },
+  center: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroCenter: {
-    flex: 1,
+  stack: {
     width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  glow: {
-    position: 'absolute',
+  panel: {
+    borderRadius: 18,
+    backgroundColor: SURFACE,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
   },
-  cardBehind: {
-    position: 'absolute',
-  },
-  orbitOuter: {
-    position: 'absolute',
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    borderWidth: 1,
-    borderColor: 'rgba(94,220,196,0.14)',
-  },
-  orbitDot: {
-    position: 'absolute',
-    top: -4,
-    left: 121,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: ACCENT,
-  },
-  orbitInner: {
-    position: 'absolute',
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    borderWidth: 1,
-    borderColor: 'rgba(94,220,196,0.24)',
-  },
-  convertCore: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.22)',
-  },
-  currencyPill: {
-    position: 'absolute',
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 16,
-    backgroundColor: 'rgba(14,28,31,0.82)',
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
   },
-  currencyFlag: {
-    fontSize: 20,
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: LINE,
   },
-  currencyCode: {
-    fontSize: 11,
-    fontFamily: fonts.regular,
-    color: INK_SOFT,
-  },
-  currencyAmount: {
-    fontSize: 14,
+  rowTitle: {
     fontFamily: fonts.bold,
+    fontSize: 14.5,
     color: INK,
   },
-  tileGrid: {
-    width: 234,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    transform: [{ perspective: 900 }, { rotateX: '38deg' }, { rotateZ: '-28deg' }],
+  rowMeta: {
+    marginTop: 2,
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    color: MUTED,
   },
-  tile: {
-    width: 70,
-    height: 70,
-    borderRadius: 18,
+  rowAmount: {
+    fontFamily: fonts.bold,
+    fontSize: 14.5,
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  plus: {
+    color: MINT,
+  },
+  right: {
+    alignItems: 'flex-end',
+    gap: 5,
+  },
+  flagWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    backgroundColor: GLASS,
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
-  tileCore: {
-    borderColor: 'rgba(255,255,255,0.3)',
+  flag: {
+    fontSize: 19,
   },
-  tileMark: {
+  glyph: {
     width: 36,
     height: 36,
-    borderRadius: 10,
-  },
-  tileLabel: {
-    fontSize: 10,
-    fontFamily: fonts.regular,
-    color: INK_SOFT,
-  },
-  wave: {
-    position: 'absolute',
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    borderWidth: 2,
-    borderColor: ACCENT,
-  },
-  ringMiddle: {
-    position: 'absolute',
-    width: 176,
-    height: 176,
-    borderRadius: 88,
-    borderWidth: 3,
-    borderColor: 'rgba(94,220,196,0.55)',
-  },
-  ringCore: {
-    width: 128,
-    height: 128,
-    borderRadius: 64,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(14,28,31,0.9)',
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
+    backgroundColor: 'rgba(255,255,255,0.07)',
   },
-  securityRows: {
-    position: 'absolute',
-    bottom: 18,
+  chip: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'center',
+    gap: 5,
   },
-  securityRow: {
+  chipDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: MINT,
+  },
+  chipText: {
+    fontFamily: fonts.regular,
+    fontSize: 11.5,
+    color: MINT,
+  },
+  receipt: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: '#0B2A26',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.12)',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
+  },
+  quote: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(110,231,200,0.28)',
+    backgroundColor: 'rgba(110,231,200,0.06)',
+  },
+  quoteText: {
+    flex: 1,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  quoteMuted: {
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    color: MUTED,
+  },
+  event: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  thread: {
+    alignSelf: 'flex-start',
+    marginLeft: 31,
+    width: 2,
+    height: 26,
+    borderRadius: 1,
+    backgroundColor: 'rgba(110,231,200,0.35)',
+  },
+  pinPanel: {
+    alignItems: 'center',
+    paddingVertical: 26,
+    paddingHorizontal: 20,
+  },
+  pinLabel: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: SOFT,
+  },
+  pinAmount: {
+    marginTop: 4,
+    fontFamily: fonts.bold,
+    fontSize: 34,
+    letterSpacing: -0.8,
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  pinDots: {
+    marginTop: 22,
+    flexDirection: 'row',
+    gap: 14,
+  },
+  pinSlot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: 'rgba(238,245,243,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinFill: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: INK,
+  },
+  pinResult: {
+    marginTop: 22,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinDone: {
+    position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: GLASS,
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
+    paddingHorizontal: 14,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: MINT,
   },
-  securityText: {
-    fontSize: 12,
+  pinDoneText: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    color: NIGHT,
+  },
+  pinHintWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pinHint: {
     fontFamily: fonts.regular,
-    color: INK,
+    fontSize: 13,
+    color: MUTED,
   },
-  footer: {
-    paddingHorizontal: 24,
+  actions: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    gap: 4,
   },
-  finalActions: {
-    gap: 12,
-    marginBottom: 20,
-  },
-  primaryButton: {
+  primary: {
     height: 56,
-    borderRadius: 28,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  primaryText: {
-    fontSize: 16,
-    fontFamily: fonts.bold,
-    color: '#FFFFFF',
-  },
-  secondaryButton: {
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: GLASS,
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
-  },
-  secondaryText: {
-    fontSize: 15,
-    fontFamily: fonts.bold,
-    color: INK,
-  },
-  navRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  navBack: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: GLASS,
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
-  },
-  navNext: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
   },
-  hidden: {
-    opacity: 0,
+  primaryText: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: NIGHT,
   },
-  dots: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  dotSlot: {
-    width: 22,
-    height: 7,
+  secondary: {
+    height: 50,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: 'rgba(234,244,242,0.28)',
+  secondaryText: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: INK,
   },
-  dotActive: {
-    position: 'absolute',
-    width: 22,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: ACCENT,
+  pressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.985 }],
+  },
+  pressedText: {
+    opacity: 0.6,
   },
 });
