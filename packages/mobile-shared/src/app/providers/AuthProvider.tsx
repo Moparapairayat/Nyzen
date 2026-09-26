@@ -2,7 +2,7 @@
 import { setUnauthorizedHandler } from '../../lib/api/client';
 import { getActiveSession, setActiveSession } from '../../lib/api/sessionHolder';
 import { sessionStore, Session, AuthStage } from '../../lib/storage/secureStore';
-import { biometricStore } from '../../lib/storage/biometricStore';
+import { deviceKey } from '../../lib/storage/deviceKey';
 import { authService } from '../../lib/api/auth';
 import { kycApi } from '../../features/kyc/api';
 import { initializeOneSignal, syncOneSignalUser } from '../../lib/device/notifications/oneSignal';
@@ -49,6 +49,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const bootstrap = async () => {
       const start = Date.now();
+      // The old fingerprint login kept a whole session readable without a touch; remove it.
+      void deviceKey.dropOldSession();
       const stored = await sessionStore.get();
       let nextStatus: AuthStatus = 'signedOut';
       if (stored) {
@@ -144,7 +146,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     syncSessionHolder(sessionWithStage);
     setStatus(resolvedStage !== 'ready' ? 'pending' : 'signedIn');
     void sessionStore.set(sessionWithStage);
-    void biometricStore.updateSession(sessionWithStage);
 
     const kv = Number((sessionWithStage.user as any)?.kv ?? 0);
     if (kv !== 1) {
@@ -176,7 +177,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           syncSessionHolder(updated);
           setStatus('signedIn');
           void sessionStore.set(updated);
-          void biometricStore.updateSession(updated);
         } catch {
           // Non-blocking refresh: keep sign-in resilient when provider sync is temporarily unavailable.
         }
@@ -200,7 +200,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     syncSessionHolder(null);
     setStatus('signedOut');
     void sessionStore.clear();
-    void biometricStore.clearSession();
   };
 
   const updateStage = async (stage: AuthStage) => {

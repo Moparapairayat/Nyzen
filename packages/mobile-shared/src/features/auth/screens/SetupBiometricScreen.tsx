@@ -6,9 +6,7 @@ import { AppIcon } from '../../../ui/AppIcon';
 import { Screen, fonts, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { promptBiometric } from '../../../lib/device/biometrics';
-import { biometricStore } from '../../../lib/storage/biometricStore';
-import { authService } from '../../../lib/api/auth';
+import { FingerprintCancelled, deviceKey } from '../../../lib/storage/deviceKey';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { AuthButton } from '../components/AuthButton';
 import { AuthError } from '../components/AuthBits';
@@ -51,14 +49,15 @@ export function SetupBiometricScreen() {
 
   const handleEnable = async () => {
     setError('');
-    const result = await promptBiometric('Turn on fingerprint login');
-    if (!result.success) return;
     setBusy(true);
     try {
-      await authService.setBiometric({ enabled: true });
-      await biometricStore.enable(session ?? undefined);
+      // Saving this phone's key asks for the fingerprint: that touch is the yes.
+      const user = (session?.user ?? {}) as Record<string, any>;
+      const firstName = String(user.firstname ?? user.first_name ?? String(user.name ?? '').split(' ')[0] ?? '').trim();
+      await deviceKey.enable(firstName);
       next();
     } catch (err) {
+      if (err instanceof FingerprintCancelled) return;
       setError(extractApiErrorMessage(err, "We couldn't turn it on right now. You can do it later in Security."));
     } finally {
       setBusy(false);

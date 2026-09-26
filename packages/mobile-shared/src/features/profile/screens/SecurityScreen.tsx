@@ -4,8 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import Svg, { Circle } from 'react-native-svg';
 import { PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../ui';
-import { canUseBiometrics, promptBiometric } from '../../../lib/device/biometrics';
-import { biometricStore } from '../../../lib/storage/biometricStore';
+import { FingerprintCancelled, deviceKey } from '../../../lib/storage/deviceKey';
 import { pinVault, useVaultPreference } from '../../../lib/storage/pinVault';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
@@ -40,20 +39,17 @@ export function SecurityScreen() {
   useEffect(() => {
     let mounted = true;
     const loadSecurity = async () => {
-      const local = await biometricStore.get();
-      if (mounted) setBiometricEnabled(Boolean(local.enabled));
+      // On means this phone holds a fingerprint key; the account-wide flag only says some phone does.
+      const note = await deviceKey.note();
+      if (mounted) setBiometricEnabled(Boolean(note));
       try {
         const response = await authService.getSecurityStatus();
         if (!mounted) return;
-        const remoteEnabled = Boolean(response.data?.biometric_enabled);
-        setBiometricEnabled(remoteEnabled);
         setTwoFactorEnabled(Boolean((response.data as any)?.two_factor_enabled));
-        if (remoteEnabled !== Boolean(local.enabled)) {
-          if (remoteEnabled) {
-            await biometricStore.enable(session ?? undefined);
-          } else {
-            await biometricStore.disable();
-          }
+        // Turned off everywhere (a password change, or from another phone): this key is void.
+        if (note && !response.data?.biometric_enabled) {
+          await deviceKey.forgetLocally();
+          if (mounted) setBiometricEnabled(false);
         }
       } catch {
         // Keep local fallback for offline/unreachable API.
@@ -78,8 +74,7 @@ export function SecurityScreen() {
     if (biometricEnabled) {
       setIsUpdating(true);
       try {
-        await authService.setBiometric({ enabled: false });
-        await biometricStore.disable();
+        await deviceKey.disable();
         setBiometricEnabled(false);
       } catch {
         Alert.alert('Failed', 'Could not update biometric preference right now.');
@@ -88,19 +83,18 @@ export function SecurityScreen() {
       }
       return;
     }
-    const available = await canUseBiometrics();
-    if (!available) {
+    if (!(await deviceKey.isSupported())) {
       Alert.alert('Fingerprint unavailable', 'Set up fingerprint or face unlock on your phone first.');
       return;
     }
-    const result = await promptBiometric('Turn on fingerprint login');
-    if (!result.success) return;
     setIsUpdating(true);
     try {
-      await authService.setBiometric({ enabled: true });
-      await biometricStore.enable(session ?? undefined);
+      // Saving the key asks for the fingerprint: that touch turns it on.
+      const user = (session?.user ?? {}) as Record<string, any>;
+      await deviceKey.enable(String(user.firstname ?? user.first_name ?? String(user.name ?? '').split(' ')[0] ?? '').trim());
       setBiometricEnabled(true);
-    } catch {
+    } catch (error) {
+      if (error instanceof FingerprintCancelled) return;
       Alert.alert('Failed', 'Could not update biometric preference right now.');
     } finally {
       setIsUpdating(false);

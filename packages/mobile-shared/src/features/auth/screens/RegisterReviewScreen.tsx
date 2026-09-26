@@ -6,7 +6,7 @@ import { fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { authService } from '../../../lib/api/auth';
-import { canUseBiometrics } from '../../../lib/device/biometrics';
+import { deviceKey } from '../../../lib/storage/deviceKey';
 import { registrationResumeStore } from '../../../lib/storage/registrationResumeStore';
 import { getCountryFlag } from '../../../lib/data/countryDirectory';
 import { AuthButton } from '../components/AuthButton';
@@ -112,7 +112,7 @@ export function RegisterReviewScreen() {
         kycRequired: response.data?.registration_success?.kyc_required !== false,
       };
       signup.reset();
-      const offerFingerprint = await canUseBiometrics().catch(() => false);
+      const offerFingerprint = await deviceKey.isSupported().catch(() => false);
       navigation.reset({
         index: 0,
         routes: [{ name: offerFingerprint ? 'SetupBiometricScreen' : 'RegisterSuccessScreen', params: { welcome } }],

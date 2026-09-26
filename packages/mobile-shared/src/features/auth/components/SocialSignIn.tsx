@@ -40,6 +40,11 @@ type SocialSignInProps = {
   /** Shows a problem where the screen shows its other errors; called with '' to clear it. */
   onError: (message: string) => void;
   disabled?: boolean;
+  /**
+   * Google's light button by default; its dark one (Google's own dark theme) where a white main
+   * button sits just above, so the two don't compete.
+   */
+  tone?: 'light' | 'dark';
 };
 
 /**
@@ -47,7 +52,7 @@ type SocialSignInProps = {
  * signed straight in. Someone new carries on signing up with their email already verified: the
  * country if it isn't chosen yet, then their phone number. No code, no password.
  */
-export function SocialSignIn({ onError, disabled }: SocialSignInProps) {
+export function SocialSignIn({ onError, disabled, tone = 'light' }: SocialSignInProps) {
   const navigation = useNavigation<any>();
   const { signIn } = useAuth();
   const [busy, setBusy] = useState<SocialProvider | null>(null);
@@ -129,7 +134,7 @@ export function SocialSignIn({ onError, disabled }: SocialSignInProps) {
             key={provider}
             style={({ pressed }) => [
               styles.button,
-              isApple ? styles.apple : styles.google,
+              isApple ? styles.apple : tone === 'dark' ? styles.googleDark : styles.google,
               (disabled || (busy && busy !== provider)) && styles.dim,
               pressed && styles.pressed,
             ]}
@@ -140,11 +145,11 @@ export function SocialSignIn({ onError, disabled }: SocialSignInProps) {
             accessibilityState={{ busy: busy === provider }}
           >
             {busy === provider ? (
-              <ActivityIndicator color={isApple ? '#FFFFFF' : '#1F1F1F'} />
+              <ActivityIndicator color={isApple || tone === 'dark' ? '#FFFFFF' : '#1F1F1F'} />
             ) : (
               <>
                 {isApple ? <AppleMark /> : <GoogleMark />}
-                <Text style={[styles.label, isApple ? styles.appleLabel : styles.googleLabel]}>{label}</Text>
+                <Text style={[styles.label, isApple || tone === 'dark' ? styles.appleLabel : styles.googleLabel]}>{label}</Text>
               </>
             )}
           </Pressable>
@@ -185,6 +190,11 @@ const styles = StyleSheet.create({
   // Google's own light button; Apple's own black one with a hairline so it reads on the dark.
   google: {
     backgroundColor: '#FFFFFF',
+  },
+  googleDark: {
+    backgroundColor: '#131314',
+    borderWidth: 1,
+    borderColor: '#8E918F',
   },
   apple: {
     backgroundColor: '#000000',

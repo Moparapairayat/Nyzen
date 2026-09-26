@@ -382,6 +382,8 @@ function normalizeBackendUser(
   };
 }
 
+export type TrustedDevice = { id: string; name: string; platform: string; addedAt: string; lastUsedAt: string | null };
+
 export type SocialSignInResult =
   | { status: 'signed_in'; auth: AuthData }
   | { status: 'new_account'; registrationToken: string; email: string; firstName: string; lastName: string };
@@ -447,7 +449,7 @@ function throwBackendError(statusCode: number, payload: any): never {
 async function backendRequest<T>(
   path: string,
   options: {
-    method?: 'GET' | 'POST';
+    method?: 'GET' | 'POST' | 'DELETE';
     body?: Record<string, any>;
     requiresAuth?: boolean;
   },
@@ -477,7 +479,7 @@ async function backendRequest<T>(
     response = await apiFetch(endpoint, {
       method,
       headers,
-      body: method === 'GET' ? undefined : JSON.stringify(options.body ?? {}),
+      body: method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,
       signal: timeoutController?.signal,
     });
   } catch (error: any) {
@@ -813,6 +815,37 @@ export const authService = {
               firstName: raw?.first_name ? String(raw.first_name) : '',
               lastName: raw?.last_name ? String(raw.last_name) : '',
             },
+    );
+  },
+  /** Gives this phone a secret for fingerprint login; the secret comes back this once. */
+  async enrollTrustedDevice(payload: { name: string; platform: 'android' | 'ios'; device_id?: string }) {
+    return backendRequest<{ device_id: string; secret: string }>(
+      '/auth/devices',
+      { method: 'POST', requiresAuth: true, body: payload },
+      (raw: any) => ({ device_id: String(raw?.device_id ?? ''), secret: String(raw?.secret ?? '') }),
+    );
+  },
+  /** Logs in with the secret the fingerprint unlocked. */
+  async biometricLogin(payload: { device_id: string; secret: string }) {
+    return backendRequest<AuthData>('/auth/biometric', { method: 'POST', requiresAuth: false, body: payload }, normalizeBackendAuthResponse);
+  },
+  /** The phones that can log in with a fingerprint. */
+  async listTrustedDevices() {
+    return backendRequest<TrustedDevice[]>('/auth/devices', { method: 'GET', requiresAuth: true }, (raw: any) =>
+      (Array.isArray(raw?.devices) ? raw.devices : []).map((device: any) => ({
+        id: String(device.id ?? ''),
+        name: String(device.name ?? 'Phone'),
+        platform: String(device.platform ?? ''),
+        addedAt: String(device.added_at ?? ''),
+        lastUsedAt: device.last_used_at ? String(device.last_used_at) : null,
+      })),
+    );
+  },
+  async removeTrustedDevice(deviceId: string) {
+    return backendRequest<{ ok: boolean }>(
+      `/auth/devices/${encodeURIComponent(deviceId)}`,
+      { method: 'DELETE', requiresAuth: true },
+      () => ({ ok: true }),
     );
   },
   async loginStart(payload: LoginV2Payload) {
