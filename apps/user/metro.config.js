@@ -55,8 +55,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if ((platform === 'android' || platform === 'ios') && ASSET_REGISTRY.test(moduleName)) {
     return { type: 'sourceFile', filePath: assetRegistryPath };
   }
-
-  return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform);
+ntext.resolveRequest)(context, moduleName, platform);
 };
 
 module.exports = config;
