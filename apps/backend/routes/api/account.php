@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AuthLegacyController;
+use App\Http\Controllers\Api\TrustedDeviceController;
 use App\Http\Controllers\Api\UserProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,9 @@ Route::post('/auth/security/change-password', [AuthLegacyController::class, 'sec
 Route::post('/auth/security/change-pin', [AuthLegacyController::class, 'securityChangePin'])
     ->middleware('throttle:auth');
 Route::post('/auth/security/biometric', [AuthLegacyController::class, 'securityBiometric']);
+Route::get('/auth/devices', [TrustedDeviceController::class, 'index']);
+Route::post('/auth/devices', [TrustedDeviceController::class, 'store'])->middleware('throttle:auth');
+Route::delete('/auth/devices/{deviceId}', [TrustedDeviceController::class, 'destroy']);
 Route::post('/auth/security/two-factor', [AuthLegacyController::class, 'securityTwoFactor']);
 Route::get('/user-info', [UserProfileController::class, 'userInfo']);
 Route::post('/profile-setting', [UserProfileController::class, 'profileSetting']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\TransactionPinPolicy;
+use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Models\UserNotificationSetting;
 use App\Models\UserSecuritySetting;
@@ -325,6 +326,10 @@ class AuthLegacyController extends Controller
         $user->forceFill([
             'biometric_enabled' => $enabled,
         ])->save();
+        // Off means off on every phone, not only the flag.
+        if (! $enabled) {
+            TrustedDevice::query()->where('user_id', $user->id)->active()->update(['revoked_at' => now()]);
+        }
 
         return response()->json([
             'biometric_enabled' => $enabled,

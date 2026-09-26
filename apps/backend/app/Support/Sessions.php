@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\TrustedDevice;
 use App\Models\User;
 
 /**
@@ -16,6 +17,9 @@ final class Sessions
         $user->tokens()
             ->when($keepTokenId !== null, fn ($query) => $query->whereKeyNot($keepTokenId))
             ->delete();
+
+        TrustedDevice::query()->where('user_id', $user->id)->active()->update(['revoked_at' => now()]);
+        $user->forceFill(['biometric_enabled' => false])->save();
     }
 
     public static function currentTokenId(User $user): ?int

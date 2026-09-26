@@ -8,6 +8,7 @@ use App\Models\KycSubmission;
 use App\Models\RegistrationSuccessSetting;
 use App\Models\SocialAccount;
 use App\Models\TransactionPinPolicy;
+use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Models\UserAppPreference;
 use App\Models\UsernamePolicy;
@@ -651,6 +652,51 @@ class AuthController extends Controller
             'email' => $identity['email'],
             'first_name' => $firstName !== '' ? $firstName : null,
             'last_name' => $lastName !== '' ? $lastName : null,
+        ]);
+    }
+
+    /**
+     * Logging in with a fingerprint: the phone unlocked the secret it keeps behind the fingerprint
+     * and sends it with its id. Five wrong secrets for one phone and that phone is removed.
+     */
+    public function biometricLogin(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'device_id' => ['required', 'uuid'],
+            'secret' => ['required', 'string', 'size:64'],
+        ]);
+
+        $device = TrustedDevice::query()->where('device_id', $validated['device_id'])->active()->first();
+        $failures = 'trusted-device-failures:'.$validated['device_id'];
+
+        if (! $device instanceof TrustedDevice || ! hash_equals($device->secret_hash, hash('sha256', (string) $validated['secret']))) {
+            if ($device instanceof TrustedDevice && Cache::increment($failures) >= 5) {
+                $device->forceFill(['revoked_at' => now()])->save();
+                Cache::forget($failures);
+            }
+
+            throw ValidationException::withMessages([
+                'device' => ['Fingerprint login isn’t set up on this phone any more. Log in with your password.'],
+            ]);
+        }
+
+        $user = $device->user;
+        if (! $user instanceof User || $user->account_status !== 'active') {
+            return response()->json(['message' => 'Your account is not active.'], 403);
+        }
+
+        Cache::forget($failures);
+        $device->forceFill(['last_used_at' => now()])->save();
+        $user->update(['last_login_at' => now()]);
+        $token = $user->createToken('mobile')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Login successful',
+            'token' => $token,
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'expires_in' => 3600,
+            'user' => $this->serializeAuthUser($user->fresh()),
         ]);
     }
 
