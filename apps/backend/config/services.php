@@ -104,6 +104,14 @@ return [
         ),
     ],
 
+    // Signing in with Google or Apple: the app ids a sign-in token may be issued for.
+    // Google: the web client id the app asks tokens for (and any others, comma-separated).
+    // Apple: the app's bundle id, com.nyzen.user.
+    'social' => [
+        'google_client_ids' => env('GOOGLE_CLIENT_IDS', ''),
+        'apple_client_ids' => env('APPLE_CLIENT_IDS', 'com.nyzen.user'),
+    ],
+
     'site' => [
         'url' => env('SITE_URL', 'https://nyzen.one'),
     ],

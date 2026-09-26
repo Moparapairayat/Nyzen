@@ -54,3 +54,5 @@ Route::post('/auth/register', [AuthController::class, 'register'])
     ->middleware('throttle:auth');
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:auth');
+Route::post('/auth/social', [AuthController::class, 'socialSignIn'])
+    ->middleware('throttle:auth');

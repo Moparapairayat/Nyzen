@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Country;
 use App\Models\KycSubmission;
 use App\Models\RegistrationSuccessSetting;
+use App\Models\SocialAccount;
 use App\Models\TransactionPinPolicy;
 use App\Models\User;
 use App\Models\UserAppPreference;
@@ -13,6 +14,7 @@ use App\Models\UsernamePolicy;
 use App\Models\UsernameReservation;
 use App\Models\Wallet;
 use App\Services\ResendMailService;
+use App\Services\SocialIdentityVerifier;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
 use App\Support\Sessions;
@@ -33,6 +35,9 @@ class AuthController extends Controller
     private const OTP_MAX_ATTEMPTS = 5;
 
     private const REGISTER_VERIFICATION_SECONDS = 600;
+
+    /** Signing up after Google or Apple skips the code but not the other steps; give them time. */
+    private const REGISTER_SOCIAL_SECONDS = 1800;
 
     // An unfinished sign-up is kept this long, so people can come back to it.
     private const REGISTER_DRAFT_HOURS = 72;
@@ -360,7 +365,7 @@ class AuthController extends Controller
             'last_name' => ['nullable', 'string', 'max:80'],
             'username' => array_merge($this->usernameRules(), ['unique:users,username']),
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['nullable', 'string', 'min:8'],
             'pin' => $this->pinRules(),
             'phone' => ['nullable', 'string', 'max:25'],
             'mobile_number' => ['nullable', 'string', 'max:25'],
@@ -387,6 +392,11 @@ class AuthController extends Controller
         }
 
         $draft = is_array($verification['draft'] ?? null) ? $verification['draft'] : [];
+        // Someone who came through Google or Apple signs in with it; everyone else needs a password.
+        $social = is_array($verification['social'] ?? null) ? $verification['social'] : null;
+        if ($social === null && empty($validated['password'])) {
+            throw ValidationException::withMessages(['password' => ['Choose a password.']]);
+        }
         $providedCountryCode = trim((string) ($validated['country_code'] ?? ''));
         $providedCountryDialCode = trim((string) ($validated['country_dial_code'] ?? ''));
         $username = isset($validated['username'])
@@ -466,7 +476,8 @@ class AuthController extends Controller
             'lastname' => $lastName !== '' ? $lastName : null,
             'username' => $username,
             'email' => $email,
-            'password' => $validated['password'],
+            // Without one chosen, a password nobody knows; "Forgot password" can set a real one.
+            'password' => $validated['password'] ?? Str::random(48),
             'transaction_pin' => $validated['pin'] ?? null,
             'phone' => $normalizedPhone,
             'country_code' => $country ? strtoupper((string) $country->code) : null,
@@ -499,6 +510,16 @@ class AuthController extends Controller
                 'haptics_enabled' => true,
             ],
         );
+
+        if ($social !== null) {
+            SocialAccount::query()->create([
+                'user_id' => $user->id,
+                'provider' => (string) $social['provider'],
+                'provider_user_id' => (string) $social['subject'],
+                'email' => $email,
+                'last_used_at' => now(),
+            ]);
+        }
 
         Cache::forget($this->registerVerificationCacheKey($validated['registration_otp_token']));
         Cache::forget($this->registerDraftCacheKey($email));
@@ -551,6 +572,86 @@ class AuthController extends Controller
                 ],
             ],
         ], 201);
+    }
+
+    /**
+     * Signing in, or starting to sign up, with Google or Apple. A known account is signed in. An
+     * email that already has an account is linked to it, since the provider has confirmed the
+     * email. Anyone new gets the same proof a verified email code would give, and carries on
+     * signing up without a code or a password.
+     */
+    public function socialSignIn(Request $request, SocialIdentityVerifier $verifier): JsonResponse
+    {
+        $validated = $request->validate([
+            'provider' => ['required', 'string', 'in:google,apple'],
+            'id_token' => ['required', 'string', 'max:8192'],
+            // Apple gives the name to the app, once, and never puts it in the token.
+            'first_name' => ['nullable', 'string', 'max:80'],
+            'last_name' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $identity = $verifier->verify((string) $validated['provider'], (string) $validated['id_token']);
+
+        $linked = SocialAccount::query()
+            ->where('provider', $identity['provider'])
+            ->where('provider_user_id', $identity['subject'])
+            ->first();
+        $user = $linked instanceof SocialAccount
+            ? $linked->user
+            : User::query()->where('email', $identity['email'])->first();
+
+        if ($user instanceof User) {
+            if ($user->account_status !== 'active') {
+                return response()->json(['message' => 'Your account is not active.'], 403);
+            }
+
+            SocialAccount::query()->updateOrCreate(
+                ['user_id' => $user->id, 'provider' => $identity['provider']],
+                ['provider_user_id' => $identity['subject'], 'email' => $identity['email'], 'last_used_at' => now()],
+            );
+            $user->update(['last_login_at' => now()]);
+            $this->notifications->notify(
+                $user,
+                'New login detected',
+                'Your account was accessed with '.ucfirst($identity['provider']).'.',
+                ['category' => 'system', 'type' => 'login'],
+                ['category' => 'security', 'type' => 'login'],
+            );
+            $token = $user->createToken('mobile')->plainTextToken;
+
+            return response()->json([
+                'status' => 'signed_in',
+                'message' => 'Login successful',
+                'token' => $token,
+                'access_token' => $token,
+                'token_type' => 'Bearer',
+                'expires_in' => 3600,
+                'user' => $this->serializeAuthUser($user->fresh()),
+            ]);
+        }
+
+        $firstName = trim((string) ($validated['first_name'] ?? $identity['first_name'] ?? ''));
+        $lastName = trim((string) ($validated['last_name'] ?? $identity['last_name'] ?? ''));
+        $verificationToken = Str::random(64);
+        Cache::put(
+            $this->registerVerificationCacheKey($verificationToken),
+            [
+                'email' => $identity['email'],
+                'draft' => array_filter(['first_name' => $firstName, 'last_name' => $lastName]),
+                'social' => ['provider' => $identity['provider'], 'subject' => $identity['subject']],
+                'expires_at' => now()->addSeconds(self::REGISTER_SOCIAL_SECONDS)->timestamp,
+            ],
+            now()->addSeconds(self::REGISTER_SOCIAL_SECONDS),
+        );
+
+        return response()->json([
+            'status' => 'new_account',
+            'registration_otp_token' => $verificationToken,
+            'expires_in_seconds' => self::REGISTER_SOCIAL_SECONDS,
+            'email' => $identity['email'],
+            'first_name' => $firstName !== '' ? $firstName : null,
+            'last_name' => $lastName !== '' ? $lastName : null,
+        ]);
     }
 
     public function login(Request $request): JsonResponse
