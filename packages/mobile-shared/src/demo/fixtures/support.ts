@@ -35,7 +35,7 @@ export const DEMO_FAQ = [
   },
 ];
 
-export const ME = { name: 'You', email: 'demo@nyzen.app' };
+export const ME = { name: 'You', email: 'demo@nyzen.one' };
 
 export type DemoTicketReply = {
   id: number;

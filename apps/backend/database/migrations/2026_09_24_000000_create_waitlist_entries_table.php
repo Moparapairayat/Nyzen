@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('email')->unique();
             $table->string('name')->nullable();
-            // Shared as nyzen.app/?ref=CODE; each friend who joins with it moves the owner up.
+            // Shared as nyzen.one/?ref=CODE; each friend who joins with it moves the owner up.
             $table->string('referral_code', 16)->unique();
             $table->string('referred_by', 16)->nullable()->index();
             $table->unsignedInteger('referrals_count')->default(0);

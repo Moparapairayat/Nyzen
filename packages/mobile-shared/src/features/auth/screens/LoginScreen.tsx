@@ -86,7 +86,7 @@ export function LoginScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<TextInput>(null);
-  const [email, setEmail] = useState(isDemoMode ? 'demo@nyzen.app' : '');
+  const [email, setEmail] = useState(isDemoMode ? 'demo@nyzen.one' : '');
   const [password, setPassword] = useState(isDemoMode ? 'demo1234' : '');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');

@@ -114,7 +114,7 @@ export const initialUser: AuthUser = {
   username: 'mopara',
   name: 'Mopara Pair Ayat',
   image_url: demoProfilePhoto,
-  email: 'demo@nyzen.app',
+  email: 'demo@nyzen.one',
   mobile: '01700000000',
   country_name: 'Bangladesh',
   country_code: 'BD',

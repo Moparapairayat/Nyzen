@@ -1,6 +1,6 @@
 import type { CardDesign } from '../components/NyzenCard';
 
-export const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.nyzen.space/api/v1';
+export const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.nyzen.one/api/v1';
 const vercelDomain = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
 export const SITE =
   process.env.NEXT_PUBLIC_SITE_URL || (vercelDomain ? `https://${vercelDomain}` : 'https://nyzen.one');

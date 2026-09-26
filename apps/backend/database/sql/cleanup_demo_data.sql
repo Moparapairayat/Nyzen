@@ -18,7 +18,7 @@ SELECT
     username
 FROM users
 WHERE email = 'test@example.com'
-   OR email = 'didit.test@nyzen.space'
+   OR email LIKE 'didit.test@%'
    OR email LIKE '%@nyzen.test'
    OR email LIKE '%@example.test'
    OR username REGEXP '^(smtest|airtest|sm_sender_|sm_receiver_)'

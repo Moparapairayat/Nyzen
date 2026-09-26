@@ -132,7 +132,7 @@ class ProviderSetting extends Model
         $optionalDefaults = [
             'didit_environment' => 'live',
             'resend_enabled' => true,
-            'resend_from' => 'support@nyzen.space',
+            'resend_from' => 'support@nyzen.one',
             'resend_url' => 'https://api.resend.com/emails',
             'bkash_enabled' => true,
             'bkash_timeout_seconds' => 25,

@@ -37,14 +37,15 @@ class ResendMailService
         return trim((string) config('app.name', 'NyZen')) ?: 'NyZen';
     }
 
+    /** The website, for links in emails; the API's own address is not somewhere to send people. */
     private function appUrl(): string
     {
-        return trim((string) config('app.url', 'https://nyzen.space')) ?: 'https://nyzen.space';
+        return trim((string) config('services.site.url', 'https://nyzen.one')) ?: 'https://nyzen.one';
     }
 
     private function supportEmail(): string
     {
-        return trim((string) config('mail.from.address', 'support@nyzen.space')) ?: 'support@nyzen.space';
+        return trim((string) config('mail.from.address', 'support@nyzen.one')) ?: 'support@nyzen.one';
     }
 
     private function baseTemplateData(): array
