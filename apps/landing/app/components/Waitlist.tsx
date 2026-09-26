@@ -14,8 +14,6 @@ import {
   fetchStats,
   fmt,
   joinWaitlist,
-  MOCK,
-  resetPreview,
   isDesign,
   readStore,
   shareUrl,
@@ -147,9 +145,7 @@ function JoinedCard({ spot, onDesign, design }: { spot: Spot; design: CardDesign
   const holder = (spot.first_name ?? 'Founding member').toUpperCase();
   const number = String(spot.joined_as).padStart(4, '0').slice(-4);
   const pulseLocked = spot.referrals < PULSE_UNLOCK;
-  const imageUrl = `/og?ref=${spot.referral_code}&c=${design}&download=1${
-    MOCK ? `&name=${encodeURIComponent(spot.first_name ?? '')}&n=${spot.joined_as}&p=${spot.position}` : ''
-  }`;
+  const imageUrl = `/og?ref=${spot.referral_code}&c=${design}&download=1`;
 
   const copy = async () => {
     try {
@@ -367,27 +363,7 @@ export function Waitlist() {
     }
   };
 
-  const startOver = () => {
-    resetPreview();
-    setSpot(null);
-    setEmail('');
-    setName('');
-  };
-
-  if (spot)
-    return (
-      <>
-        <JoinedCard spot={spot} design={design} onDesign={pickDesign} />
-        {MOCK && (
-          <p className="wl-preview-note">
-            Preview mode, nothing was sent or saved.{' '}
-            <button type="button" onClick={startOver}>
-              Try the form again
-            </button>
-          </p>
-        )}
-      </>
-    );
+  if (spot) return <JoinedCard spot={spot} design={design} onDesign={pickDesign} />;
 
   return (
     <div className="wl-wrap">

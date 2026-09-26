@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 import { FACES, H, RAY_DEEP, RAY_LIGHT, W, bars, rays, type CardDesign } from '../components/NyzenCard';
-import { API, DEFAULT_DESIGN, MOCK, cleanCode, fmt, isDesign, type Spot } from '../lib/waitlist';
+import { API, DEFAULT_DESIGN, cleanCode, fmt, isDesign, type Spot } from '../lib/waitlist';
 
 /**
  * The picture shown when a NyZen link is shared: with a referral code, the sharer's own
@@ -31,22 +31,6 @@ async function lookup(code: string): Promise<Spot | null> {
   } catch {
     return null;
   }
-}
-
-/** Preview mode has no backend, so the card is drawn from what the page passes along. */
-function previewSpot(url: URL, code: string): Spot | null {
-  if (!code) return null;
-  const n = Math.max(1, Number(url.searchParams.get('n')) || 847);
-  return {
-    first_name: url.searchParams.get('name')?.slice(0, 24) || 'Sophia',
-    position: Math.max(1, Number(url.searchParams.get('p')) || n),
-    joined_as: n,
-    founding: n <= 1000,
-    total: n,
-    referral_code: code,
-    referrals: 0,
-    places_per_referral: 10,
-  };
 }
 
 /** The card's artwork as a standalone SVG, the same shapes CardArt draws in the page. */
@@ -118,7 +102,7 @@ export async function GET(request: Request) {
   const requested = url.searchParams.get('c');
   const design: CardDesign = isDesign(requested) ? requested : DEFAULT_DESIGN;
   const face = FACES[design];
-  const spot = MOCK ? previewSpot(url, code) : await lookup(code);
+  const spot = await lookup(code);
 
   const [art, wordmark, font500, font700, font800] = await Promise.all([
     artwork(design),

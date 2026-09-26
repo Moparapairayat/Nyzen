@@ -10,7 +10,9 @@ it('puts a new email at the back of the line', function () {
 
     $this->postJson('/api/v1/waitlist', ['email' => 'b@example.com'])
         ->assertCreated()
-        ->assertJson(['position' => 2, 'total' => 2, 'referrals' => 0, 'already_joined' => false]);
+        ->assertJson(['position' => 2, 'total' => 2, 'already_joined' => false])
+        // A number the page can do sums with, not a missing value.
+        ->assertJsonPath('referrals', 0);
 });
 
 it('keeps the first place when the same email joins again', function () {

@@ -110,7 +110,7 @@ class WaitlistController extends Controller
             'founding' => $joinedAs <= WaitlistEntry::FOUNDING_SPOTS,
             'total' => WaitlistEntry::query()->count(),
             'referral_code' => $entry->referral_code,
-            'referrals' => $entry->referrals_count,
+            'referrals' => (int) $entry->referrals_count,
             'places_per_referral' => WaitlistEntry::PLACES_PER_REFERRAL,
         ];
     }

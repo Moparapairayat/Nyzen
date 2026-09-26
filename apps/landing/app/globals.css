@@ -5417,23 +5417,6 @@ html.footer-reveal .footer {
   }
 }
 
-.wl-preview-note {
-  margin: 16px 0 0;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.wl-preview-note button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mint);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
 /* ==========================================================================
    Mobile pass for the newer pieces: app tour, waitlist and the invite banner
    ========================================================================== */
