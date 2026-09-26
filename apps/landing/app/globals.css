@@ -6261,3 +6261,351 @@ html.footer-reveal .footer {
   min-height: 140px;
   resize: vertical;
 }
+
+/* ==========================================================================
+   Contact page: the home page's dark contact section grown into a page,
+   then the teams on paper, the one safety rule, and quick answers.
+   ========================================================================== */
+
+.contact-page-hero {
+  padding-top: clamp(140px, 17vh, 180px);
+}
+
+.contact-page-title {
+  font-size: clamp(42px, 6vw, 76px);
+}
+
+.contact-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: -24px 0 28px;
+}
+
+.contact-facts span {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line-dark);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.contact-facts b {
+  color: #fff;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.contact-facts small {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.contact-page-hero .contact-form-wrap {
+  position: sticky;
+  top: 110px;
+}
+
+.form-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.form-field {
+  position: relative;
+}
+
+.form-count {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.contact-sent {
+  justify-items: center;
+  gap: 12px;
+}
+
+.contact-sent-mark {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--deep);
+  box-shadow: 0 0 0 10px rgba(94, 234, 212, 0.12);
+}
+
+/* The teams: one card each, the address ready to copy. */
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.team-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 26px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color 0.25s, box-shadow 0.3s var(--ease), transform 0.3s var(--ease);
+}
+
+.team-card:hover {
+  border-color: #b7e6da;
+  box-shadow: var(--shadow);
+  transform: translateY(-3px);
+}
+
+.team-card b {
+  color: var(--ink);
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.team-card p {
+  margin: 0 0 6px;
+  color: var(--body);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.team-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #e2f5f0;
+  color: var(--jade);
+}
+
+.team-email {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding: 10px 10px 10px 14px;
+  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.team-email a {
+  overflow: hidden;
+  color: var(--jade);
+  font-size: 14.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-copy {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.team-copy:hover {
+  background: var(--deep);
+  color: #fff;
+}
+
+.team-copy.is-done {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: var(--deep);
+}
+
+/* The one rule worth repeating, on a band of night. */
+.contact-promise {
+  background: var(--deep);
+  color: #fff;
+}
+
+.contact-promise-inner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 24px;
+  padding: 44px 0;
+}
+
+.contact-promise-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 20px;
+  background: rgba(94, 234, 212, 0.1);
+  border: 1px solid rgba(94, 234, 212, 0.25);
+  color: var(--mint);
+}
+
+.contact-promise b {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.contact-promise p {
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 15.5px;
+}
+
+/* Quick answers and the company. */
+.contact-more {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 48px;
+  align-items: start;
+}
+
+.contact-more .section-head {
+  margin-bottom: 32px;
+}
+
+.quick-links {
+  display: grid;
+  gap: 10px;
+}
+
+.quick-link {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  transition: border-color 0.25s, transform 0.25s var(--ease);
+}
+
+.quick-link:hover {
+  border-color: #b7e6da;
+  transform: translateX(4px);
+  color: var(--jade);
+}
+
+.quick-link > span:nth-child(2) {
+  display: grid;
+  gap: 2px;
+}
+
+.quick-link b {
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.quick-link small {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.company-card {
+  display: grid;
+  gap: 10px;
+  padding: 30px;
+  border-radius: var(--radius);
+  background: var(--deep);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.company-card .section-index {
+  color: var(--mint);
+}
+
+.company-name {
+  color: #fff;
+  font-size: 22px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.company-card p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.company-card a {
+  width: fit-content;
+  margin-top: 8px;
+  color: var(--mint);
+  font-weight: 700;
+}
+
+@media (max-width: 1080px) {
+  .contact-page-hero .contact-form-wrap {
+    position: static;
+  }
+
+  .team-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .contact-more {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .contact-facts {
+    gap: 8px;
+    margin-top: -16px;
+  }
+
+  .contact-facts span {
+    padding: 12px 10px;
+    border-radius: 14px;
+  }
+
+  .contact-facts b {
+    font-size: 16px;
+  }
+
+  .contact-facts small {
+    font-size: 11.5px;
+  }
+
+  .form-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .team-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .contact-promise-inner {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 36px 0;
+  }
+
+  .contact-promise .btn {
+    width: 100%;
+  }
+}
