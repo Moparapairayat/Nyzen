@@ -118,3 +118,12 @@ test('a reserved username cannot be taken by changing the profile', function () 
 
     expect($user->fresh()->username)->toBe('someone');
 });
+
+test('a log-in code that could not be sent is not reported as sent', function () {
+    $user = User::factory()->create(['email' => 'mina@example.com', 'password' => 'Secret123']);
+    $this->mock(App\Services\ResendMailService::class, fn ($mock) => $mock->shouldReceive('sendOtp')->andThrow(new RuntimeException('Resend is down')));
+
+    $this->postJson('/api/v1/auth/login/start', ['email' => $user->email, 'password' => 'Secret123'])
+        ->assertStatus(503)
+        ->assertJsonMissingPath('challenge_id');
+});

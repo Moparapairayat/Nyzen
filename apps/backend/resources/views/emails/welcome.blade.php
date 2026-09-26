@@ -1,25 +1,32 @@
 @extends('emails.layout')
 
 @section('content')
-    <p style="margin:0 0 12px 0;font-size:15px;line-height:22px;color:#2d254c;">
-        Hi <strong>{{ $name }}</strong>,
-    </p>
-    <p style="margin:0 0 12px 0;font-size:15px;line-height:22px;color:#2d254c;">
-        Welcome to {{ $brandName }}. Your account is now active and ready to use.
+    <p style="margin:0 0 24px 0;font-size:16px;line-height:25px;color:#3E4D49;">
+        Your account is open. Three things get the most out of it, in about five minutes:
     </p>
 
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0;">
-        <tr>
-            <td style="background:#f2edff;border:1px solid #ddd1ff;border-radius:14px;padding:14px;">
-                <p style="margin:0;font-size:14px;line-height:20px;color:#5f577f;">
-                    Keep your account secure by never sharing OTP or PIN with anyone.
-                </p>
-            </td>
-        </tr>
+    @php
+        $steps = [
+            ['Verify your identity', 'A photo of your ID and a quick selfie. It unlocks cards, account details and larger payments.'],
+            ['Add money', 'From bKash or a card, free from NyZen. Hold dollars, euros, pounds and taka side by side.'],
+            ['Turn on fingerprint login', 'One touch to get in, and a key that belongs to your phone alone.'],
+        ];
+    @endphp
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 26px 0;">
+        @foreach ($steps as $index => [$title, $body])
+            <tr>
+                <td valign="top" width="44" style="padding:{{ $index === 0 ? '0' : '16px' }} 0 0 0;">
+                    <div style="width:30px;height:30px;line-height:30px;border-radius:15px;background:#E2F5F0;color:#007A6C;font-size:13px;font-weight:800;text-align:center;">
+                        {{ $index + 1 }}
+                    </div>
+                </td>
+                <td valign="top" style="padding:{{ $index === 0 ? '4px' : '20px' }} 0 0 0;">
+                    <div style="font-size:15px;line-height:21px;font-weight:700;color:#0B1714;">{{ $title }}</div>
+                    <div style="margin-top:3px;font-size:14px;line-height:21px;color:#6B7B77;">{{ $body }}</div>
+                </td>
+            </tr>
+        @endforeach
     </table>
 
-    <a href="{{ $appUrl }}"
-       style="display:inline-block;background:#5f38c9;color:#ffffff;text-decoration:none;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;">
-        Start with {{ $brandName }}
-    </a>
+    @include('emails.partials.button', ['href' => $appUrl, 'label' => 'Open NyZen', 'margin' => '0'])
 @endsection

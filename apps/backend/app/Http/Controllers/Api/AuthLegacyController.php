@@ -72,7 +72,10 @@ class AuthLegacyController extends Controller
         try {
             $this->mailService->sendOtp($email, 'login', $code, self::LOGIN_CHALLENGE_SECONDS);
         } catch (\Throwable) {
-            // Keep login challenge resilient if provider has temporary outage.
+            // Saying a code was sent when it wasn't leaves someone waiting for nothing.
+            Cache::forget($this->loginChallengeKey($challengeId));
+
+            return response()->json(['message' => 'We couldn’t send your log-in code just now. Please try again in a minute.'], 503);
         }
 
         return response()->json([
@@ -151,7 +154,7 @@ class AuthLegacyController extends Controller
         try {
             $this->mailService->sendOtp($email, 'login', $code, self::LOGIN_CHALLENGE_SECONDS);
         } catch (\Throwable) {
-            // Keep resend resilient if provider has temporary outage.
+            return response()->json(['message' => 'We couldn’t send a new code just now. Please try again in a minute.'], 503);
         }
 
         return response()->json([

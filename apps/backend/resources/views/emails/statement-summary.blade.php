@@ -1,64 +1,64 @@
 @extends('emails.layout')
 
+@php
+    $currency = strtoupper((string) ($summary['display_currency'] ?? 'USD'));
+    $money = fn ($value) => number_format((float) $value, 2, '.', ',').' '.$currency;
+    $cells = [
+        ['Opening balance', $money($summary['opening_balance'] ?? 0), '#0B1714'],
+        ['Money in', '+'.$money($summary['total_credit_amount'] ?? 0), '#007A6C'],
+        ['Money out', '−'.$money($summary['total_debit_amount'] ?? 0), '#0B1714'],
+        ['Closing balance', $money($summary['closing_balance'] ?? 0), '#0B1714'],
+    ];
+@endphp
+
 @section('content')
-    <p style="margin:0 0 12px 0;font-size:15px;line-height:22px;color:#2d254c;">
-        {{ $recipientName }}, your {{ $periodLabel }} statement is ready.
+    <p style="margin:0 0 22px 0;font-size:16px;line-height:25px;color:#3E4D49;">
+        {{ $recipientName }}, here’s how {{ $periodLabel }} went:
+        {{ (int) ($summary['total_transaction_count'] ?? 0) }} {{ (int) ($summary['total_transaction_count'] ?? 0) === 1 ? 'transaction' : 'transactions' }} in {{ $currency }}.
     </p>
 
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0 18px 0;">
-        <tr>
-            <td style="background:#f7f4ff;border:1px solid #e4dcff;border-radius:16px;padding:16px;">
-                <p style="margin:0 0 8px 0;font-size:13px;line-height:19px;color:#5f577f;">
-                    <strong style="color:#1f1a38;">Opening Balance:</strong>
-                    {{ number_format((float) ($summary['opening_balance'] ?? 0), 2, '.', ',') }} {{ strtoupper((string) ($summary['display_currency'] ?? 'USD')) }}
-                </p>
-                <p style="margin:0 0 8px 0;font-size:13px;line-height:19px;color:#5f577f;">
-                    <strong style="color:#1f1a38;">Closing Balance:</strong>
-                    {{ number_format((float) ($summary['closing_balance'] ?? 0), 2, '.', ',') }} {{ strtoupper((string) ($summary['display_currency'] ?? 'USD')) }}
-                </p>
-                <p style="margin:0 0 8px 0;font-size:13px;line-height:19px;color:#5f577f;">
-                    <strong style="color:#1f1a38;">Credits:</strong>
-                    {{ number_format((float) ($summary['total_credit_amount'] ?? 0), 2, '.', ',') }} {{ strtoupper((string) ($summary['display_currency'] ?? 'USD')) }}
-                </p>
-                <p style="margin:0 0 8px 0;font-size:13px;line-height:19px;color:#5f577f;">
-                    <strong style="color:#1f1a38;">Debits:</strong>
-                    {{ number_format((float) ($summary['total_debit_amount'] ?? 0), 2, '.', ',') }} {{ strtoupper((string) ($summary['display_currency'] ?? 'USD')) }}
-                </p>
-                <p style="margin:0;font-size:13px;line-height:19px;color:#5f577f;">
-                    <strong style="color:#1f1a38;">Transactions:</strong>
-                    {{ (int) ($summary['total_transaction_count'] ?? 0) }}
-                </p>
-            </td>
-        </tr>
+    {{-- The four numbers that matter, two by two. --}}
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px 0;border:1px solid #E2E8E6;border-radius:16px;">
+        @foreach (array_chunk($cells, 2) as $rowIndex => $row)
+            <tr>
+                @foreach ($row as $cellIndex => [$label, $value, $color])
+                    <td width="50%" valign="top" style="padding:16px 18px;{{ $rowIndex > 0 ? 'border-top:1px solid #EDF1EF;' : '' }}{{ $cellIndex > 0 ? 'border-left:1px solid #EDF1EF;' : '' }}">
+                        <div style="font-size:12px;line-height:16px;color:#6B7B77;">{{ $label }}</div>
+                        <div style="margin-top:4px;font-size:17px;line-height:23px;font-weight:800;color:{{ $color }};">{{ $value }}</div>
+                    </td>
+                @endforeach
+            </tr>
+        @endforeach
     </table>
 
     @if (!empty($entries) && is_array($entries))
-        <p style="margin:0 0 10px 0;font-size:13px;line-height:19px;color:#695e90;font-weight:700;">
-            Recent statement activity
-        </p>
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">
+        <div style="margin:0 0 8px 0;font-size:12px;line-height:16px;letter-spacing:1.2px;text-transform:uppercase;font-weight:700;color:#6B7B77;">
+            Latest activity
+        </div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 26px 0;">
             @foreach ($entries as $entry)
+                @php
+                    $amount = (float) ($entry['net_amount'] ?? 0);
+                    $entryCurrency = strtoupper((string) ($entry['currency'] ?? $currency));
+                @endphp
                 <tr>
-                    <td style="padding:10px 0;border-top:1px solid #ece7ff;">
-                        <p style="margin:0 0 4px 0;font-size:14px;line-height:19px;color:#1f1a38;font-weight:700;">
-                            {{ $entry['title'] ?? 'Transaction' }}
-                        </p>
-                        <p style="margin:0 0 4px 0;font-size:12px;line-height:17px;color:#695e90;">
-                            {{ $entry['subtitle'] ?? ($entry['reference'] ?? '') }}
-                        </p>
-                        <p style="margin:0;font-size:12px;line-height:17px;color:#5f577f;">
-                            {{ strtoupper((string) ($entry['status_text'] ?? 'Completed')) }} &middot;
-                            {{ number_format((float) ($entry['net_amount'] ?? 0), 2, '.', ',') }} {{ strtoupper((string) ($entry['currency'] ?? 'USD')) }}
-                        </p>
+                    <td valign="top" style="padding:12px 0;border-top:1px solid #EDF1EF;">
+                        <div style="font-size:14px;line-height:20px;font-weight:700;color:#0B1714;">{{ $entry['title'] ?? 'Transaction' }}</div>
+                        <div style="margin-top:2px;font-size:12px;line-height:17px;color:#6B7B77;">
+                            {{ $entry['subtitle'] ?? ($entry['reference'] ?? '') }} · {{ $entry['status_text'] ?? 'Completed' }}
+                        </div>
+                    </td>
+                    <td valign="top" align="right" style="padding:12px 0;border-top:1px solid #EDF1EF;font-size:14px;line-height:20px;font-weight:700;white-space:nowrap;color:{{ $amount >= 0 ? '#007A6C' : '#0B1714' }};">
+                        {{ $amount >= 0 ? '+' : '−' }}{{ number_format(abs($amount), 2, '.', ',') }} {{ $entryCurrency }}
                     </td>
                 </tr>
             @endforeach
         </table>
     @endif
 
-    <a href="{{ $appUrl }}"
-       style="display:inline-block;margin-top:18px;background:#5f38c9;color:#ffffff;text-decoration:none;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;">
-        Open {{ $brandName }}
-    </a>
+    @include('emails.partials.button', ['href' => $appUrl, 'label' => 'See the full statement', 'margin' => '0 0 14px 0'])
+    <p style="margin:0;font-size:13px;line-height:20px;color:#6B7B77;">
+        Download it as a PDF in the app; every copy can be checked at
+        <a href="{{ $appUrl }}/verify/statement" style="color:#007A6C;font-weight:700;text-decoration:none;">nyzen.one/verify/statement</a>.
+    </p>
 @endsection
-

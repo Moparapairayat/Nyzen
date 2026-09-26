@@ -106,40 +106,82 @@ class ResendMailService
         throw new RuntimeException('Unable to send email right now.');
     }
 
+    /**
+     * What each code is for: the email's heading, the line above the code, and what to do if the
+     * person didn't ask for it. The code itself never goes in the subject, where lock screens show it.
+     */
+    private const OTP_PURPOSES = [
+        'register' => [
+            'subject' => 'Confirm your email for NyZen',
+            'heading' => 'Confirm your email',
+            'intro' => 'Enter this code in the app to confirm this is your email and carry on opening your NyZen account.',
+            'not_you' => 'Someone may have typed your email by mistake. No account opens without this code, so you can ignore this email.',
+        ],
+        'login' => [
+            'subject' => 'Your NyZen log-in code',
+            'heading' => 'Your log-in code',
+            'intro' => 'Someone, hopefully you, is logging in to your NyZen account. Enter this code in the app to finish.',
+            'not_you' => 'They had your password. Change it now in the app (that signs everyone else out) and tell us at security@nyzen.one.',
+        ],
+        'password_reset' => [
+            'subject' => 'Reset your NyZen password',
+            'heading' => 'Reset your password',
+            'intro' => 'Enter this code in the app to choose a new password. Once it’s changed, every other phone is signed out.',
+            'not_you' => 'Your password hasn’t changed, and it won’t without this code. You can ignore this email.',
+        ],
+        'pin_reset' => [
+            'subject' => 'Reset your NyZen PIN',
+            'heading' => 'Reset your PIN',
+            'intro' => 'Enter this code in the app to choose a new PIN for approving payments.',
+            'not_you' => 'Your PIN hasn’t changed, and it won’t without this code. If you didn’t ask, change your password to be safe.',
+        ],
+        'account_deletion' => [
+            'subject' => 'Confirm closing your NyZen account',
+            'heading' => 'Close your account',
+            'intro' => 'Enter this code on nyzen.one to close your NyZen account. This can’t be undone.',
+            'not_you' => 'Your account stays open without this code. Someone may know your email; consider changing your password.',
+        ],
+    ];
+
     public function sendOtp(string $email, string $purpose, string $otpCode, int $expiresInSeconds): void
     {
         $minutes = max(1, (int) ceil($expiresInSeconds / 60));
-        $purposeLabel = match ($purpose) {
-            'register' => 'Account Registration',
-            'password_reset' => 'Password Reset',
-            'pin_reset' => 'PIN Reset',
-            'account_deletion' => 'Account Closure',
-            default => 'Verification',
-        };
+        $words = self::OTP_PURPOSES[$purpose] ?? [
+            'subject' => 'Your NyZen verification code',
+            'heading' => 'Your verification code',
+            'intro' => 'Enter this code in the app to continue.',
+            'not_you' => 'Nothing happens without this code, so you can ignore this email.',
+        ];
 
-        $brandName = $this->brandName();
-        $subject = "{$brandName} {$purposeLabel} OTP";
         $html = $this->renderTemplate('emails.otp', [
-            'subjectLine' => $subject,
-            'purposeLabel' => $purposeLabel,
+            'subjectLine' => $words['subject'],
+            'heading' => $words['heading'],
+            'eyebrow' => 'Verification',
+            'preheader' => "Your code works for {$minutes} ".($minutes === 1 ? 'minute' : 'minutes').'. Never share it with anyone.',
+            'intro' => $words['intro'],
+            'notYou' => $words['not_you'],
             'otpCode' => $otpCode,
             'minutes' => $minutes,
         ]);
-        $text = "{$brandName} {$purposeLabel} OTP: {$otpCode}. Expires in {$minutes} minute(s).";
+        $text = "{$words['heading']}\n\n{$words['intro']}\n\nYour code: {$otpCode}\nIt works for {$minutes} minute(s), once.\n\n"
+            ."Didn't ask for this? {$words['not_you']}\n\nNyZen will never ask for your password, PIN or codes.";
 
-        $this->send($email, $subject, $html, $text);
+        $this->send($email, $words['subject'], $html, $text);
     }
 
     public function sendWelcome(string $email, string $name): void
     {
-        $safeName = trim($name) !== '' ? trim($name) : 'User';
+        $first = trim((string) strtok(trim($name), ' ')) ?: 'there';
         $brandName = $this->brandName();
-        $subject = "Welcome to {$brandName}";
+        $subject = "Welcome to {$brandName}, {$first}";
         $html = $this->renderTemplate('emails.welcome', [
             'subjectLine' => $subject,
-            'name' => $safeName,
+            'heading' => "Welcome, {$first}.",
+            'eyebrow' => 'Account open',
+            'preheader' => 'Your account is open. Three things to do next, in about five minutes.',
+            'name' => $first,
         ]);
-        $text = "Welcome to {$brandName}, {$safeName}. Your account is now active.";
+        $text = "Welcome to {$brandName}, {$first}. Your account is open.\n\nNext: verify your identity, add money, and turn on fingerprint login.";
 
         $this->send($email, $subject, $html, $text);
     }
@@ -148,10 +190,14 @@ class ResendMailService
     {
         $html = $this->renderTemplate('emails.security-notice', [
             'subjectLine' => $subject,
+            // "NyZen Password Updated" reads as a heading without the name the band already shows.
+            'heading' => preg_replace('/^'.preg_quote($this->brandName(), '/').'\s+/i', '', $subject) ?: $subject,
+            'eyebrow' => 'Security',
+            'preheader' => $message,
             'messageText' => $message,
         ]);
 
-        $this->send($email, $subject, $html, $message);
+        $this->send($email, $subject, $html, $message."\n\nWasn't you? Change your password in the app now and write to security@nyzen.one.");
     }
 
     /**
@@ -166,7 +212,9 @@ class ResendMailService
     ): void {
         $html = $this->renderTemplate('emails.app-notification', [
             'subjectLine' => $subject,
-            'titleLine' => $title,
+            'heading' => $title,
+            'eyebrow' => 'Update',
+            'preheader' => $message,
             'messageText' => $message,
             'details' => $details,
         ]);
@@ -190,6 +238,9 @@ class ResendMailService
         $subject = "{$brandName} {$periodLabel}";
         $html = $this->renderTemplate('emails.statement-summary', [
             'subjectLine' => $subject,
+            'heading' => "Your {$periodLabel} statement",
+            'eyebrow' => 'Statement',
+            'preheader' => 'Opening, money in, money out and closing, at a glance.',
             'recipientName' => trim($recipientName) !== '' ? trim($recipientName) : 'User',
             'periodLabel' => $periodLabel,
             'summary' => $summary,
