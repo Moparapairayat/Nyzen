@@ -29,6 +29,8 @@ Route::get('/public/pay-links/{slug}', [PublicPagesController::class, 'payLink']
     ->middleware('throttle:auth-lookup');
 Route::get('/public/statements/verify', [PublicPagesController::class, 'verifyStatement'])
     ->middleware('throttle:auth-lookup');
+Route::post('/public/contact', [PublicPagesController::class, 'contact'])
+    ->middleware('throttle:5,10');
 Route::post('/public/account-deletion/start', [PublicPagesController::class, 'accountDeletionStart'])
     ->middleware('throttle:auth');
 Route::post('/public/account-deletion/confirm', [PublicPagesController::class, 'accountDeletionConfirm'])

@@ -114,6 +114,8 @@ return [
 
     'site' => [
         'url' => env('SITE_URL', 'https://nyzen.one'),
+        // Where messages from the website's contact form are sent.
+        'contact_inbox' => env('CONTACT_INBOX', 'hello@nyzen.one'),
     ],
 
     'payment_links' => [

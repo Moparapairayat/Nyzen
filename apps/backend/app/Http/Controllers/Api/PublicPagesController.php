@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ContactMessage;
 use App\Models\PaymentLink;
 use App\Models\StatementIssue;
 use App\Models\User;
@@ -151,6 +152,44 @@ class PublicPagesController extends Controller
         Cache::forget($key);
 
         return response()->json(['closed' => true]);
+    }
+
+    /**
+     * A message from the website's contact form: kept, then announced to the team's inbox with a
+     * reply-to of the sender. A hidden field catches the bots that fill in everything.
+     */
+    public function contact(Request $request, ResendMailService $mail): JsonResponse
+    {
+        $validated = $request->validate([
+            'topic' => ['required', 'string', 'in:'.implode(',', ContactMessage::TOPICS)],
+            'name' => ['nullable', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:190'],
+            'message' => ['required', 'string', 'min:10', 'max:3000'],
+            'website' => ['nullable', 'string', 'max:0'],
+        ], [
+            'message.min' => 'Tell us a little more, at least a sentence.',
+            'website.max' => 'Something went wrong. Please try again.',
+        ]);
+
+        $message = ContactMessage::query()->create([
+            'topic' => $validated['topic'],
+            'name' => isset($validated['name']) ? trim((string) $validated['name']) : null,
+            'email' => strtolower(trim((string) $validated['email'])),
+            'message' => trim((string) $validated['message']),
+            'ip' => $request->ip(),
+        ]);
+
+        $inbox = (string) config('services.site.contact_inbox', 'hello@nyzen.one');
+        $from = $message->name ? "{$message->name} <{$message->email}>" : $message->email;
+        $subject = "[Contact · {$message->topic}] ".($message->name ?: $message->email);
+        $text = "From: {$from}\nTopic: {$message->topic}\nMessage #{$message->id}\n\n{$message->message}";
+        try {
+            $mail->send($inbox, $subject, nl2br(e($text)), $text);
+        } catch (\Throwable) {
+            // The message is saved; the team sees it even if this email doesn't go out.
+        }
+
+        return response()->json(['received' => true, 'reference' => 'C-'.str_pad((string) $message->id, 6, '0', STR_PAD_LEFT)], 201);
     }
 
     private function shortName(string $name): string

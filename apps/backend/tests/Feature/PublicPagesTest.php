@@ -101,3 +101,29 @@ test('an account holding money is not closed, from the app or the web', function
 
     expect($user->fresh()->account_status)->not->toBe('disabled');
 });
+
+test('a message from the contact form is kept and forwarded to the inbox', function () {
+    $sent = [];
+    $this->mock(ResendMailService::class, function ($mock) use (&$sent) {
+        $mock->shouldReceive('send')->andReturnUsing(function ($to, $subject) use (&$sent) {
+            $sent[] = [$to, $subject];
+        });
+    });
+
+    $this->postJson('/api/v1/public/contact', [
+        'topic' => 'business', 'name' => 'Rafi', 'email' => 'Rafi@Example.com', 'message' => 'We would like to partner with NyZen.',
+    ])->assertCreated()->assertJsonPath('received', true);
+
+    expect(App\Models\ContactMessage::query()->first()->email)->toBe('rafi@example.com')
+        ->and($sent[0][0])->toBe('hello@nyzen.one')
+        ->and($sent[0][1])->toContain('business');
+});
+
+test('the contact form turns away bots and empty messages', function () {
+    $this->postJson('/api/v1/public/contact', ['topic' => 'general', 'email' => 'a@b.com', 'message' => 'Buy cheap things now!!', 'website' => 'spam.example'])
+        ->assertStatus(422);
+    $this->postJson('/api/v1/public/contact', ['topic' => 'general', 'email' => 'a@b.com', 'message' => 'hi'])
+        ->assertStatus(422);
+
+    expect(App\Models\ContactMessage::query()->count())->toBe(0);
+});

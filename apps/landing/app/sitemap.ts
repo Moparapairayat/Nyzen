@@ -6,6 +6,8 @@ const PAGES: Array<{ path: string; priority: number; changeFrequency: 'weekly' |
   { path: '', priority: 1, changeFrequency: 'weekly' },
   { path: '/fees', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/help', priority: 0.7, changeFrequency: 'monthly' },
+  { path: '/security', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/contact', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/terms', priority: 0.4, changeFrequency: 'monthly' },
   { path: '/privacy', priority: 0.4, changeFrequency: 'monthly' },
   { path: '/legal', priority: 0.3, changeFrequency: 'monthly' },

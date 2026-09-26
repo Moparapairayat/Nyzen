@@ -6224,3 +6224,40 @@ html.footer-reveal .footer {
     padding: 20px;
   }
 }
+
+/* Contact: the bot trap people never see, and what the form says back. */
+.contact-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.form-error {
+  color: #ffb4b4;
+  font-size: 13px;
+  text-align: center;
+}
+
+.contact-sent {
+  align-content: center;
+  min-height: 280px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.contact-sent b {
+  color: #fff;
+  font-size: 20px;
+}
+
+.contact-sent p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.doc-form textarea {
+  min-height: 140px;
+  resize: vertical;
+}

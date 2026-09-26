@@ -19,8 +19,8 @@ const COLUMNS = [
       ['Help centre', '/help'],
       ['Fees', '/fees'],
       ['Verify a statement', '/verify/statement'],
-      ['Security', '/#security'],
-      ['Contact', '/#contact'],
+      ['Security', '/security'],
+      ['Contact', '/contact'],
     ],
   },
   {
