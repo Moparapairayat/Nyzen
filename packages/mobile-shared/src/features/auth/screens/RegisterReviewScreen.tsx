@@ -74,7 +74,7 @@ export function RegisterReviewScreen() {
         last_name: current.lastName,
         username: current.username,
         email: current.email,
-        password: current.password,
+        password: current.social ? undefined : current.password,
         country: current.country?.code,
         country_code: current.country?.code,
         country_dial_code: current.country?.dial_code,

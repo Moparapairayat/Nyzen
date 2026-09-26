@@ -9,6 +9,7 @@ import { registrationResumeStore } from '../../../lib/storage/registrationResume
 import { AuthButton } from '../components/AuthButton';
 import { AuthError, AuthLink } from '../components/AuthBits';
 import { SignupStep } from '../components/SignupStep';
+import { SocialSignIn } from '../components/SocialSignIn';
 import { prefillFromDraft, signup, signupError, useSignupCountries } from '../signupFlow';
 
 const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -91,9 +92,9 @@ export function RegisterEmailScreen() {
     setError('');
     setBusy(true);
     try {
-      if (signup.get().email !== trimmed) {
+      if (signup.get().email !== trimmed || signup.get().social) {
         // A different email starts a new sign-up; its verification can't carry over.
-        signup.patch({ email: trimmed, token: '', requestId: '' });
+        signup.patch({ email: trimmed, token: '', requestId: '', social: null });
       }
       if (status?.hasDraft) prefillFromDraft(status.draft ?? null, countries);
 
@@ -140,12 +141,15 @@ export function RegisterEmailScreen() {
       title="What's your email?"
       subtitle="We'll send you a code to confirm it's yours. You'll use it to log in."
       footer={
-        <AuthButton
-          label={status?.hasDraft ? 'Continue my sign-up' : 'Continue'}
-          onPress={() => void handleContinue()}
-          loading={busy}
-          disabled={!valid || taken || resetting}
-        />
+        <>
+          <AuthButton
+            label={status?.hasDraft ? 'Continue my sign-up' : 'Continue'}
+            onPress={() => void handleContinue()}
+            loading={busy}
+            disabled={!valid || taken || resetting}
+          />
+          <SocialSignIn onError={setError} disabled={busy} />
+        </>
       }
     >
       <FormField

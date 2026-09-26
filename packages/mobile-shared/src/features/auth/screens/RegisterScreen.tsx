@@ -35,7 +35,8 @@ export function RegisterScreen() {
   const handleContinue = () => {
     if (!country) return;
     signup.patch({ country, countryPicked: picked });
-    navigation.navigate('RegisterEmailScreen');
+    const { social, token } = signup.get();
+    navigation.navigate(social && token ? 'RegisterPhoneScreen' : 'RegisterEmailScreen');
   };
 
   return (

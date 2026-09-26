@@ -28,6 +28,8 @@ export type SignupState = {
   region: string;
   zip: string;
   username: string;
+  /** Signed up through Google or Apple: the email is verified and no password is needed. */
+  social: 'google' | 'apple' | null;
 };
 
 const blank = (): SignupState => ({
@@ -50,6 +52,7 @@ const blank = (): SignupState => ({
   region: '',
   zip: '',
   username: '',
+  social: null,
 });
 
 let state = blank();

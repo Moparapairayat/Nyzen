@@ -6,6 +6,7 @@ import { FormField, Screen, fonts, radius, spacing } from '../../../ui';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { AuthHeader } from '../components/AuthHeader';
 import { AuthButton } from '../components/AuthButton';
+import { SocialSignIn } from '../components/SocialSignIn';
 import { authService } from '../../../lib/api/auth';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { canUseBiometrics, promptBiometric } from '../../../lib/device/biometrics';
@@ -244,6 +245,7 @@ export function LoginScreen() {
             disabled={isSending}
           />
         ) : null}
+        <SocialSignIn onError={setError} disabled={isSending} />
       </View>
 
       <View style={styles.footer}>

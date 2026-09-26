@@ -53,7 +53,8 @@ export type RegisterV2Payload = {
   last_name?: string;
   username?: string;
   email?: string;
-  password: string;
+  /** Left out when signing up through Google or Apple. */
+  password?: string;
   mobile_number?: string;
   country_code?: string;
   country_dial_code?: string;
@@ -380,6 +381,10 @@ function normalizeBackendUser(
     country_code: src.country_code ?? normalizeCountryCode(src.country),
   };
 }
+
+export type SocialSignInResult =
+  | { status: 'signed_in'; auth: AuthData }
+  | { status: 'new_account'; registrationToken: string; email: string; firstName: string; lastName: string };
 
 function normalizeBackendAuthResponse(payload: BackendAuthResponse): AuthData {
   const nextSteps = Array.isArray(payload.registration_success?.next_steps)
@@ -789,6 +794,26 @@ export const authService = {
       );
     }
     return post<AuthData>(UI_ROUTES.v2Auth.login, payload, apiV2);
+  },
+  /**
+   * Signing in with Google or Apple. A known person comes back signed in; someone new comes back
+   * with proof their email is verified, to carry on signing up without a code or a password.
+   */
+  async socialSignIn(payload: { provider: 'google' | 'apple'; id_token: string; first_name?: string; last_name?: string }) {
+    return backendRequest<SocialSignInResult>(
+      '/auth/social',
+      { method: 'POST', requiresAuth: false, body: payload },
+      (raw: any): SocialSignInResult =>
+        raw?.status === 'signed_in'
+          ? { status: 'signed_in', auth: normalizeBackendAuthResponse(raw) }
+          : {
+              status: 'new_account',
+              registrationToken: String(raw?.registration_otp_token ?? ''),
+              email: String(raw?.email ?? ''),
+              firstName: raw?.first_name ? String(raw.first_name) : '',
+              lastName: raw?.last_name ? String(raw.last_name) : '',
+            },
+    );
   },
   async loginStart(payload: LoginV2Payload) {
     return post<LoginStartData>(UI_ROUTES.v2Auth.loginStart, payload, apiV2);

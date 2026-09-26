@@ -37,6 +37,15 @@ module.exports = () => {
       },
     ],
   ];
+  // Google sign-in. iOS needs the reversed iOS client id as a URL scheme; Android needs only the
+  // app's signing fingerprint registered with Google.
+  const googleIosScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME;
+  basePlugins.push(
+    googleIosScheme
+      ? ['@react-native-google-signin/google-signin', { iosUrlScheme: googleIosScheme }]
+      : '@react-native-google-signin/google-signin',
+    'expo-apple-authentication',
+  );
   const plugins = isDevClient ? [...basePlugins, 'expo-dev-client'] : basePlugins;
 
   return {
@@ -57,6 +66,7 @@ module.exports = () => {
       bundleIdentifier: 'com.nyzen.user',
       // nyzen.one links (payment links) open the app; the site serves the matching file.
       associatedDomains: ['applinks:nyzen.one'],
+      usesAppleSignIn: true,
     },
     android: {
       package: 'com.nyzen.user',
