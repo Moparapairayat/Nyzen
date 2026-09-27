@@ -6,7 +6,12 @@ import { getAuthToken } from './sessionHolder';
 import { apiFetch } from '../../demo/demoFetch';
 import type { ApiResponse, AuthData, AuthUser, Country } from './types';
 
-type CountryResponse = { countries: Country[]; selected_country_code?: string };
+type CountryResponse = {
+  countries: Country[];
+  selected_country_code?: string;
+  /** Where the request came from, going by its internet address; absent when the server can't tell. */
+  detected_country_code?: string;
+};
 
 export type LoginV2Payload = {
   email: string;
@@ -649,6 +654,16 @@ export const authService = {
     }
     return post<CheckUsernameData>(UI_ROUTES.v2Auth.checkUsername, payload, apiV2);
   },
+  /** Asks the server whether a new password passes its rule, including the data-breach check. */
+  async checkPassword(password: string) {
+    if (!useBackendAuth) return { ok: true };
+    const response = await backendRequest<{ ok: boolean }>(
+      UI_ROUTES.v2Auth.checkPassword,
+      { method: 'POST', body: { password }, requiresAuth: false },
+      (payload) => ({ ok: Boolean(payload?.ok) }),
+    );
+    return response.data ?? { ok: false };
+  },
   async checkEmail(payload: CheckEmailPayload) {
     if (useBackendAuth) {
       return backendRequest<CheckEmailData>(
@@ -1080,6 +1095,7 @@ export const authService = {
         (payload) => ({
           countries: Array.isArray(payload?.countries) ? payload.countries : [],
           selected_country_code: normalizeCountryCode(payload?.selected_country_code) ?? 'BD',
+          detected_country_code: normalizeCountryCode(payload?.detected_country_code),
         }),
       );
 

@@ -66,6 +66,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // "Is this username free?" and similar: generous, but not enough to scrape accounts.
+        // Guessing the current password from a signed-in phone: a few tries per account, then a wait.
+        RateLimiter::for('password-change', fn (Request $request) => Limit::perMinutes(15, 5)
+            ->by('pw-change:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('auth-lookup', fn (Request $request) => Limit::perMinute(40)->by('lookup:'.$request->ip()));
 
         // Providers calling back.

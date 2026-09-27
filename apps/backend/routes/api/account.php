@@ -12,7 +12,7 @@ Route::get('/auth/me', [AuthController::class, 'me']);
 Route::post('/auth/logout', [AuthController::class, 'logout']);
 Route::get('/auth/security/status', [AuthLegacyController::class, 'securityStatus']);
 Route::post('/auth/security/change-password', [AuthLegacyController::class, 'securityChangePassword'])
-    ->middleware('throttle:auth');
+    ->middleware('throttle:password-change');
 Route::post('/auth/security/change-pin', [AuthLegacyController::class, 'securityChangePin'])
     ->middleware('throttle:auth');
 Route::post('/auth/security/biometric', [AuthLegacyController::class, 'securityBiometric']);
@@ -23,7 +23,7 @@ Route::post('/auth/security/two-factor', [AuthLegacyController::class, 'security
 Route::get('/user-info', [UserProfileController::class, 'userInfo']);
 Route::post('/profile-setting', [UserProfileController::class, 'profileSetting']);
 Route::post('/profile/avatar', [UserProfileController::class, 'uploadAvatar']);
-Route::post('/change-password', [UserProfileController::class, 'changePassword']);
+Route::post('/change-password', [UserProfileController::class, 'changePassword'])->middleware('throttle:password-change');
 Route::post('/user-data-submit', [UserProfileController::class, 'userDataSubmit']);
 Route::get('/notification/settings', [UserProfileController::class, 'notificationSettings']);
 Route::post('/notification/settings', [UserProfileController::class, 'updateNotificationSettings']);

@@ -9,7 +9,8 @@ use App\Models\User;
 use App\Models\UserNotificationSetting;
 use App\Models\UserSecuritySetting;
 use App\Services\ResendMailService;
-use App\Support\Sessions;
+use App\Support\PasswordChanged;
+use App\Support\PasswordRules;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class AuthLegacyController extends Controller
 
         $email = strtolower(trim((string) $validated['email']));
         $user = User::query()->where('email', $email)->first();
-        if (! $user || ! Hash::check((string) $validated['password'], (string) $user->password)) {
+        if (! PasswordRules::matches((string) $validated['password'], $user?->password) || ! $user) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
@@ -266,7 +267,7 @@ class AuthLegacyController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'string'],
-            'new_password' => ['required', 'string', 'min:8'],
+            'new_password' => PasswordRules::rules(),
         ]);
 
         $user = $request->user();
@@ -275,11 +276,15 @@ class AuthLegacyController extends Controller
                 'current_password' => ['Current password is incorrect.'],
             ]);
         }
-
+        if (Hash::check((string) $validated['new_password'], (string) $user->password)) {
+            throw ValidationException::withMessages([
+                'new_password' => ['Choose a password you haven’t used here before.'],
+            ]);
+        }
         $user->update([
             'password' => (string) $validated['new_password'],
         ]);
-        Sessions::revokeAll($user, Sessions::currentTokenId($user));
+        PasswordChanged::handle($user);
 
         return response()->json([
             'ok' => true,

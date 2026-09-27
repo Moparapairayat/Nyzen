@@ -18,7 +18,8 @@ use App\Services\StatementService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
 use App\Support\AccountClosure;
-use App\Support\Sessions;
+use App\Support\PasswordChanged;
+use App\Support\PasswordRules;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -213,7 +214,7 @@ class UserProfileController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'string'],
-            'new_password' => ['required', 'string', 'min:8'],
+            'new_password' => PasswordRules::rules(),
         ]);
 
         /** @var User $user */
@@ -223,11 +224,15 @@ class UserProfileController extends Controller
                 'current_password' => ['Current password is incorrect.'],
             ]);
         }
-
+        if (Hash::check((string) $validated['new_password'], (string) $user->password)) {
+            throw ValidationException::withMessages([
+                'new_password' => ['Choose a password you haven’t used here before.'],
+            ]);
+        }
         $user->update([
             'password' => (string) $validated['new_password'],
         ]);
-        Sessions::revokeAll($user, Sessions::currentTokenId($user));
+        PasswordChanged::handle($user);
 
         return response()->json([
             'message' => 'Password changed successfully.',

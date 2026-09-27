@@ -112,4 +112,8 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    // Turn away passwords found in known data breaches (Have I Been Pwned). If that service
+    // can't be reached, passwords are let through rather than blocking sign-ups.
+    'password_breach_check' => (bool) env('PASSWORD_BREACH_CHECK', true),
+
 ];

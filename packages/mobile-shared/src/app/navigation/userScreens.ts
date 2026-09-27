@@ -61,6 +61,7 @@ export { PaymentAmountScreen } from '../../features/payment/screens/PaymentAmoun
 export { PaymentReviewScreen } from '../../features/payment/screens/PaymentReviewScreen';
 export { PaymentSuccessScreen } from '../../features/payment/screens/PaymentSuccessScreen';
 export { AppPreferencesScreen } from '../../features/profile/screens/AppPreferencesScreen';
+export { ChangePasswordScreen } from '../../features/profile/screens/ChangePasswordScreen';
 export { ChangePinScreen } from '../../features/profile/screens/ChangePinScreen';
 export { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 export { NotificationSettingsScreen } from '../../features/profile/screens/NotificationSettingsScreen';

@@ -207,6 +207,12 @@ export function SecurityScreen() {
 
         <SettingsGroup title="Sign-in">
           <SettingsRow
+            icon="lock"
+            title="Change password"
+            subtitle="The password you log in with"
+            onPress={() => navigation.navigate('ChangePasswordScreen')}
+          />
+          <SettingsRow
             icon="key"
             title="Change PIN"
             subtitle="The PIN you use to approve payments"
@@ -263,7 +269,7 @@ export function SecurityScreen() {
           />
         </SettingsGroup>
 
-        <SettingsGroup title="Devices" footer="If you don't recognise a device, sign it out and change your PIN.">
+        <SettingsGroup title="Devices" footer="If you don't recognise a device, sign it out and change your password and PIN.">
           <SettingsRow
             icon="laptop"
             title="Active devices"

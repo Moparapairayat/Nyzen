@@ -14,6 +14,7 @@
     checkMobile: '/auth/mobile/check',
     pinPolicy: '/auth/pin/policy',
     checkEmail: '/auth/email/check',
+    checkPassword: '/auth/password/check',
     registerDraftStatus: '/auth/register/draft/status',
     registerDraftReset: '/auth/register/draft/reset',
     updateRegisterDraft: '/auth/register/draft/update',

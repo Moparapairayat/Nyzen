@@ -18,12 +18,12 @@ use App\Services\ResendMailService;
 use App\Services\SocialIdentityVerifier;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\PasswordRules;
 use App\Support\Sessions;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -124,6 +124,17 @@ class AuthController extends Controller
             'min_length' => (int) $policy->min_length,
             'max_length' => (int) $policy->max_length,
         ]);
+    }
+
+    /**
+     * Checks a new password against the password rule before sign-up goes on, so a leaked one is
+     * caught on the password step rather than at the very end. Nothing is stored.
+     */
+    public function checkPassword(Request $request): JsonResponse
+    {
+        $request->validate(['password' => PasswordRules::rules()]);
+
+        return response()->json(['ok' => true]);
     }
 
     public function checkEmail(Request $request): JsonResponse
@@ -366,7 +377,7 @@ class AuthController extends Controller
             'last_name' => ['nullable', 'string', 'max:80'],
             'username' => array_merge($this->usernameRules(), ['unique:users,username']),
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
-            'password' => ['nullable', 'string', 'min:8'],
+            'password' => PasswordRules::rules(required: false),
             'pin' => $this->pinRules(),
             'phone' => ['nullable', 'string', 'max:25'],
             'mobile_number' => ['nullable', 'string', 'max:25'],
@@ -709,7 +720,7 @@ class AuthController extends Controller
 
         $user = User::where('email', strtolower($validated['email']))->first();
 
-        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+        if (! PasswordRules::matches($validated['password'], $user?->password) || ! $user) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
@@ -828,7 +839,7 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'reset_token' => ['required', 'string', 'min:24'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => PasswordRules::rules(),
         ]);
 
         $tokenKey = $this->resetTokenCacheKey('password', $validated['reset_token']);

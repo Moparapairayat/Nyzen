@@ -48,7 +48,7 @@ test('a password reset signs out every device, refresh tokens included', functio
     Cache::put('auth:reset:password:'.str_repeat('r', 40), ['user_id' => $user->id], now()->addMinutes(10));
     $this->postJson('/api/v1/auth/password/reset/confirm', [
         'reset_token' => str_repeat('r', 40),
-        'password' => 'a-new-password',
+        'password' => 'A-new-passw0rd',
     ])->assertOk();
 
     expect($user->tokens()->count())->toBe(0);

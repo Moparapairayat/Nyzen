@@ -14,6 +14,8 @@ Route::post('/auth/mobile/check', [AuthController::class, 'checkMobile'])
     ->middleware('throttle:auth-lookup');
 Route::get('/auth/pin/policy', [AuthController::class, 'pinPolicy'])
     ->middleware('throttle:auth-lookup');
+Route::post('/auth/password/check', [AuthController::class, 'checkPassword'])
+    ->middleware('throttle:auth-lookup');
 Route::post('/auth/email/check', [AuthController::class, 'checkEmail'])
     ->middleware('throttle:auth-lookup');
 Route::post('/auth/register/draft/status', [AuthController::class, 'registerDraftStatus'])
