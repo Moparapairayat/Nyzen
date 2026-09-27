@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { authService } from '../../lib/api/auth';
 import { extractApiErrorMessage } from '../../lib/api/helpers';
 import type { Country } from '../../lib/api/types';
-import { buildCountryList, getPreferredCountry } from '../../lib/data/countryDirectory';
+import { buildCountryList, getDeviceCountryCode, getPreferredCountry } from '../../lib/data/countryDirectory';
+import { getRegionCountryCode, getSimCountryCode } from '../../lib/device/deviceCountry';
 
 /** Everything the sign-up steps collect, kept in memory until the account is open. */
 export type SignupState = {
@@ -213,25 +214,27 @@ export function useSignupCountries() {
     let active = true;
     (async () => {
       let list = buildCountryList();
-      let selectedCode = '';
+      let networkCode: string | undefined;
+      const simLookup = getSimCountryCode();
       try {
         const response = await authService.getCountries();
         const loaded = buildCountryList(Array.isArray(response?.countries) ? response.countries : [], {
           includeSeed: false,
         });
         if (loaded.length) list = loaded;
-        selectedCode = String(response?.selected_country_code ?? '')
-          .trim()
-          .toUpperCase();
+        networkCode = response?.detected_country_code;
       } catch {
         // The built-in list is good enough to sign up with.
       }
+      // Best guess first, all without asking for a permission: the SIM card (right even on a VPN),
+      // then where the connection comes from, then the phone's Region and language settings.
+      const guesses = [await simLookup, networkCode, getRegionCountryCode(), getDeviceCountryCode()];
       const preferred =
-        getPreferredCountry(list, {
-          selectedCountryCode: selectedCode || undefined,
-          fallbackCountryCode: 'BD',
-          preferDeviceCountry: true,
-        }) ??
+        guesses
+          .filter((code): code is string => Boolean(code))
+          .map((code) => list.find((country) => String(country.code ?? '').toUpperCase() === code))
+          .find(Boolean) ??
+        getPreferredCountry(list, { fallbackCountryCode: 'BD' }) ??
         list[0] ??
         null;
       countryCache = { list, preferred };

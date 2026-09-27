@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Country;
+use App\Support\GeoCountry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -25,14 +26,21 @@ class CountryController extends Controller
                 'mobile_number_digit',
             ]);
 
-        $selected = strtoupper((string) $request->query('selected_country_code', 'BD'));
+        $detected = GeoCountry::fromRequest($request);
+        if ($detected !== null && ! $countries->contains('code', $detected)) {
+            $detected = null;
+        }
+
+        $selected = strtoupper((string) $request->query('selected_country_code', $detected ?? 'BD'));
         if ($selected === '' || strlen($selected) !== 2) {
-            $selected = 'BD';
+            $selected = $detected ?? 'BD';
         }
 
         return response()->json([
             'countries' => $countries,
             'selected_country_code' => $selected,
+            // Where the request came from, only when that's one of the countries above.
+            'detected_country_code' => $detected,
         ]);
     }
 }

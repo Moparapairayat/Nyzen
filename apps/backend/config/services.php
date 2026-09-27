@@ -118,6 +118,14 @@ return [
         'contact_inbox' => env('CONTACT_INBOX', 'hello@nyzen.one'),
     ],
 
+    // Guessing a visitor's country from their internet address, to preselect it at sign-up.
+    // Behind Cloudflare its country header is used; otherwise MaxMind's free GeoLite2 file,
+    // fetched with `php artisan geoip:update` once a (free) licence key is set.
+    'geoip' => [
+        'database' => env('GEOIP_DATABASE', storage_path('app/geoip/GeoLite2-Country.mmdb')),
+        'license_key' => env('MAXMIND_LICENSE_KEY'),
+    ],
+
     'payment_links' => [
         'base_url' => env('PAYMENT_LINK_BASE_URL', 'https://nyzen.one/pay'),
     ],

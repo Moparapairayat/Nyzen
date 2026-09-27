@@ -23,13 +23,6 @@ module.exports = () => {
     // Adds the Didit Maven repository the KYC SDK's native library is published to.
     '@didit-protocol/sdk-react-native',
     [
-      'expo-location',
-      {
-        locationWhenInUsePermission:
-          'Allow NyZen to access your location to auto-select your country.',
-      },
-    ],
-    [
       'expo-contacts',
       {
         contactsPermission:
@@ -70,7 +63,7 @@ module.exports = () => {
     },
     android: {
       package: 'com.nyzen.user',
-      permissions: ['CAMERA', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'READ_CONTACTS'],
+      permissions: ['CAMERA', 'READ_CONTACTS'],
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#FFFFFF',
