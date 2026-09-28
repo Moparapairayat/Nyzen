@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle } from 'react-native-svg';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
-import { fonts, radius, spacing } from '../../../ui';
-import { useTheme } from '../../../lib/hooks/useTheme';
+import { fonts } from '../../../ui';
 
 export type KycState = 'required' | 'pending' | 'rejected' | 'approved';
 
@@ -16,215 +17,368 @@ type SetupChecklistProps = {
   onGetCard: () => void;
 };
 
-type Item = {
-  key: string;
+type StepState = 'done' | 'current' | 'review' | 'locked' | 'todo';
+
+type Step = {
+  key: 'verify' | 'money' | 'card';
+  label: string;
   icon: AppIconName;
-  title: string;
-  subtitle: string;
-  done: boolean;
-  tone?: 'warning' | 'danger';
+  state: StepState;
   onPress: () => void;
 };
 
-/** A new account's first three steps on Home: verify, add money, get a card. Gone once all are done. */
-export function SetupChecklist({
-  kyc,
-  kycReason,
-  hasMoney,
-  hasCard,
-  onVerify,
-  onAddMoney,
-  onGetCard,
-}: SetupChecklistProps) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+type Focus = {
+  eyebrow: string;
+  title: string;
+  body: string;
+  action: string;
+  meta?: string;
+  tone: 'mint' | 'amber' | 'coral';
+  onPress: () => void;
+};
 
-  const items: Item[] = [
+// The night of the log-in and the card itself: this is the account's first page, so it wears the brand.
+const NIGHT = ['#021A17', '#03302A', '#06463D'] as const;
+const INK = '#EEF5F3';
+const SOFT = 'rgba(238,245,243,0.66)';
+const MUTED = 'rgba(238,245,243,0.4)';
+const MINT = '#6EE7C8';
+const AMBER = '#F7C66B';
+const CORAL = '#FF9A8A';
+const TONE = { mint: MINT, amber: AMBER, coral: CORAL } as const;
+
+/**
+ * A new account's first three steps on Home: verify, add money, get a card. It puts the next thing
+ * to do up front, big, with one button, and shows the three as a short path beneath. Identity in
+ * review doesn't block the rest: the focus moves on to what can be done now. Gone once all are done.
+ */
+export function SetupChecklist({ kyc, kycReason, hasMoney, hasCard, onVerify, onAddMoney, onGetCard }: SetupChecklistProps) {
+  const verified = kyc === 'approved';
+  const steps: Step[] = [
     {
       key: 'verify',
-      icon: kyc === 'pending' ? 'clock' : kyc === 'rejected' ? 'alertCircle' : 'shieldCheck',
-      title:
-        kyc === 'pending'
-          ? 'Checking your identity'
-          : kyc === 'rejected'
-            ? 'Verify your identity again'
-            : 'Verify your identity',
-      subtitle:
-        kyc === 'pending'
-          ? 'Usually a few minutes. We will let you know.'
-          : kyc === 'rejected'
-            ? kycReason || "The last try didn't pass. It only takes 2 minutes."
-            : 'About 2 minutes. Unlocks your card and transfers.',
-      done: kyc === 'approved',
-      tone: kyc === 'pending' ? 'warning' : kyc === 'rejected' ? 'danger' : undefined,
+      label: kyc === 'pending' ? 'In review' : 'Verify',
+      icon: 'shieldCheck',
+      state: verified ? 'done' : kyc === 'pending' ? 'review' : 'todo',
       onPress: onVerify,
     },
-    {
-      key: 'money',
-      icon: 'addMoney',
-      title: 'Add money',
-      subtitle: 'From a card, bank or crypto wallet',
-      done: hasMoney,
-      onPress: onAddMoney,
-    },
-    {
-      key: 'card',
-      icon: 'card',
-      title: 'Get your NyZen card',
-      subtitle: kyc === 'approved' ? 'A virtual Visa or Mastercard in minutes' : 'Ready once you are verified',
-      done: hasCard,
-      onPress: onGetCard,
-    },
+    { key: 'money', label: 'Add money', icon: 'addMoney', state: hasMoney ? 'done' : 'todo', onPress: onAddMoney },
+    { key: 'card', label: 'Card', icon: 'card', state: hasCard ? 'done' : verified ? 'todo' : 'locked', onPress: onGetCard },
   ];
 
-  const doneCount = items.filter((item) => item.done).length;
-  if (doneCount === items.length) return null;
-  const nextKey = items.find((item) => !item.done)?.key;
+  const doneCount = steps.filter((step) => step.state === 'done').length;
+  if (doneCount === steps.length) return null;
+
+  // The next thing that can actually be done now; identity in review only if nothing else is left.
+  const next = steps.find((step) => step.state === 'todo') ?? steps.find((step) => step.state === 'review') ?? steps[0];
+  next.state = next.state === 'review' ? 'review' : 'current';
+  const focus = focusFor(next.key, { kyc, kycReason, step: next.state, number: steps.indexOf(next) + 1 }, { onVerify, onAddMoney, onGetCard });
+  const accent = TONE[focus.tone];
 
   return (
-    <View style={styles.wrap}>
+    <LinearGradient colors={NIGHT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
+      <Rings />
+
       <View style={styles.head}>
-        <Text style={styles.title}>Get set up</Text>
-        <Text style={styles.count}>
-          {doneCount} of {items.length} done
-        </Text>
-      </View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${Math.max(6, (doneCount / items.length) * 100)}%` }]} />
+        <Text style={styles.eyebrow}>{focus.eyebrow}</Text>
+        <ProgressRing done={doneCount} total={steps.length} />
       </View>
 
-      {items.map((item, index) => {
-        const isNext = item.key === nextKey;
-        const toneColor =
-          item.tone === 'warning' ? colors.warning : item.tone === 'danger' ? colors.danger : colors.primary;
-        return (
-          <Pressable
-            key={item.key}
-            style={({ pressed }) => [
-              styles.row,
-              index > 0 && styles.rowBorder,
-              pressed && !item.done && styles.pressed,
-            ]}
-            onPress={item.onPress}
-            disabled={item.done}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: item.done }}
-            accessibilityLabel={`${item.title}${item.done ? ', done' : `. ${item.subtitle}`}`}
-          >
-            <View
-              style={[
-                styles.mark,
-                item.done && { backgroundColor: colors.success },
-                !item.done && isNext && { backgroundColor: toneColor },
-              ]}
-            >
-              <AppIcon
-                name={item.done ? 'check' : item.icon}
-                size={item.done ? 15 : 17}
-                color={item.done || isNext ? '#FFFFFF' : colors.muted}
-                weight={item.done ? 'bold' : 'regular'}
-              />
-            </View>
-            <View style={styles.text}>
-              <Text style={[styles.rowTitle, item.done && styles.rowTitleDone]}>{item.title}</Text>
-              {item.done ? null : (
-                <Text
-                  style={[styles.rowSubtitle, item.tone === 'danger' && { color: colors.danger }]}
-                  numberOfLines={2}
-                >
-                  {item.subtitle}
-                </Text>
-              )}
-            </View>
-            {item.done ? null : (
-              <AppIcon name="chevronRight" size={16} color={isNext ? toneColor : colors.muted} weight="bold" />
-            )}
-          </Pressable>
-        );
-      })}
+      <Text style={styles.title}>{focus.title}</Text>
+      <Text style={[styles.body, focus.tone === 'coral' && { color: CORAL }]} numberOfLines={3}>
+        {focus.body}
+      </Text>
+
+      <View style={styles.actionRow}>
+        <Pressable
+          onPress={focus.onPress}
+          style={({ pressed }) => [styles.action, { backgroundColor: accent }, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${focus.action}. ${focus.title}`}
+        >
+          <Text style={styles.actionText}>{focus.action}</Text>
+          <AppIcon name="arrowRight" size={16} color="#021A17" weight="bold" />
+        </Pressable>
+        {focus.meta ? (
+          <View style={styles.meta}>
+            <AppIcon name="clock" size={13} color={MUTED} />
+            <Text style={styles.metaText}>{focus.meta}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.path}>
+        {steps.map((step, index) => (
+          <React.Fragment key={step.key}>
+            {index > 0 ? <View style={[styles.link, steps[index - 1].state === 'done' && styles.linkDone]} /> : null}
+            <StepChip step={step} />
+          </React.Fragment>
+        ))}
+      </View>
+    </LinearGradient>
+  );
+}
+
+function focusFor(
+  key: Step['key'],
+  context: { kyc: KycState; kycReason?: string; step: StepState; number: number },
+  actions: { onVerify: () => void; onAddMoney: () => void; onGetCard: () => void },
+): Focus {
+  const eyebrow = `Get set up · Step ${context.number} of 3`;
+  if (key === 'verify') {
+    if (context.kyc === 'pending') {
+      return {
+        eyebrow: 'Get set up · Almost there',
+        title: 'We’re checking your ID',
+        body: 'Usually a few minutes. We’ll tell you the moment it’s done, and your card unlocks.',
+        action: 'See status',
+        tone: 'amber',
+        onPress: actions.onVerify,
+      };
+    }
+    if (context.kyc === 'rejected') {
+      return {
+        eyebrow,
+        title: 'Let’s try your ID again',
+        body: context.kycReason || 'The last photo didn’t pass. A clear, well-lit photo usually does it.',
+        action: 'Try again',
+        meta: '2 min',
+        tone: 'coral',
+        onPress: actions.onVerify,
+      };
+    }
+    return {
+      eyebrow,
+      title: 'Verify your identity',
+      body: 'Your ID and a quick selfie. It unlocks your card and sending money abroad.',
+      action: 'Verify now',
+      meta: '2 min',
+      tone: 'mint',
+      onPress: actions.onVerify,
+    };
+  }
+  if (key === 'money') {
+    return {
+      eyebrow,
+      title: 'Add your first money',
+      body: 'From a card, a bank or a crypto wallet. Then send, spend or save it.',
+      action: 'Add money',
+      tone: 'mint',
+      onPress: actions.onAddMoney,
+    };
+  }
+  return {
+    eyebrow,
+    title: 'Get your NyZen card',
+    body: 'A virtual Visa or Mastercard for shopping online, ready in minutes.',
+    action: 'Get my card',
+    tone: 'mint',
+    onPress: actions.onGetCard,
+  };
+}
+
+function StepChip({ step }: { step: Step }) {
+  const icon: AppIconName =
+    step.state === 'done' ? 'check' : step.state === 'review' ? 'clock' : step.state === 'locked' ? 'lock' : step.icon;
+  const color =
+    step.state === 'done' || step.state === 'current' ? MINT : step.state === 'review' ? AMBER : MUTED;
+  const tappable = step.state !== 'done' && step.state !== 'locked';
+
+  return (
+    <Pressable
+      onPress={step.onPress}
+      disabled={!tappable}
+      hitSlop={6}
+      style={({ pressed }) => [styles.chip, step.state === 'current' && styles.chipCurrent, pressed && styles.pressedSoft]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !tappable }}
+      accessibilityLabel={`${step.label}${step.state === 'done' ? ', done' : step.state === 'locked' ? ', after you are verified' : ''}`}
+    >
+      <View style={[styles.chipMark, step.state === 'done' && styles.chipMarkDone]}>
+        <AppIcon name={icon} size={12} color={step.state === 'done' ? '#021A17' : color} weight="bold" />
+      </View>
+      <Text style={[styles.chipText, { color: step.state === 'todo' || step.state === 'locked' ? MUTED : INK }]} numberOfLines={1}>
+        {step.label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** How far along, as a small ring with the count inside. */
+function ProgressRing({ done, total }: { done: number; total: number }) {
+  const size = 40;
+  const stroke = 3.5;
+  const r = (size - stroke) / 2;
+  const length = 2 * Math.PI * r;
+  const shown = Math.max(0.06, done / total);
+  return (
+    <View style={styles.ring} accessibilityLabel={`${done} of ${total} done`}>
+      <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={MINT}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${length * shown} ${length}`}
+          fill="none"
+        />
+      </Svg>
+      <Text style={styles.ringText}>
+        {done}/{total}
+      </Text>
     </View>
   );
 }
 
-const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
-  StyleSheet.create({
-    wrap: {
-      marginBottom: spacing.m + 4,
-      paddingTop: spacing.m - 2,
-      paddingHorizontal: spacing.m - 2,
-      paddingBottom: spacing.xs,
-      borderRadius: radius.xl,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    head: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
-    },
-    title: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    count: {
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      color: colors.primary,
-    },
-    track: {
-      marginTop: spacing.s + 2,
-      marginBottom: spacing.xs,
-      height: 5,
-      borderRadius: 3,
-      overflow: 'hidden',
-      backgroundColor: colors.surfaceAlt,
-    },
-    fill: {
-      height: 5,
-      borderRadius: 3,
-      backgroundColor: colors.primary,
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 4,
-      paddingVertical: spacing.s + 4,
-    },
-    rowBorder: {
-      borderTopWidth: 1,
-      borderTopColor: colors.borderLight,
-    },
-    pressed: {
-      opacity: 0.7,
-    },
-    mark: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
-    text: {
-      flex: 1,
-    },
-    rowTitle: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    rowTitleDone: {
-      fontFamily: fonts.regular,
-      color: colors.muted,
-      textDecorationLine: 'line-through',
-    },
-    rowSubtitle: {
-      marginTop: 2,
-      fontSize: 12,
-      lineHeight: 17,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
-  });
+/** Faint rings off the top-right corner, like the engraving on a banknote. */
+function Rings() {
+  return (
+    <View pointerEvents="none" style={styles.rings}>
+      <Svg width={220} height={220}>
+        {[40, 62, 84, 106].map((radius, index) => (
+          <React.Fragment key={radius}>
+            <Circle cx={170} cy={50} r={radius} stroke={MINT} strokeOpacity={0.07 - index * 0.012} strokeWidth={1} fill="none" />
+          </React.Fragment>
+        ))}
+      </Svg>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    marginBottom: 20,
+    borderRadius: 24,
+    padding: 18,
+    paddingTop: 16,
+    overflow: 'hidden',
+  },
+  rings: {
+    position: 'absolute',
+    top: -10,
+    right: -30,
+  },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  eyebrow: {
+    flex: 1,
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: MINT,
+  },
+  ring: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringText: {
+    position: 'absolute',
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    color: INK,
+  },
+  title: {
+    marginTop: 6,
+    fontFamily: fonts.bold,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.4,
+    color: INK,
+  },
+  body: {
+    marginTop: 6,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: SOFT,
+  },
+  actionRow: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  action: {
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  actionText: {
+    fontFamily: fonts.bold,
+    fontSize: 14.5,
+    color: '#021A17',
+  },
+  meta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  metaText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: MUTED,
+  },
+  path: {
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.14)',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  link: {
+    flex: 1,
+    height: 1,
+    marginHorizontal: 6,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  linkDone: {
+    backgroundColor: 'rgba(110,231,200,0.5)',
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    paddingLeft: 4,
+    paddingRight: 10,
+    borderRadius: 14,
+  },
+  chipCurrent: {
+    backgroundColor: 'rgba(110,231,200,0.1)',
+  },
+  chipMark: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  chipMarkDone: {
+    backgroundColor: MINT,
+  },
+  chipText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+  },
+  pressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.98 }],
+  },
+  pressedSoft: {
+    opacity: 0.7,
+  },
+});
