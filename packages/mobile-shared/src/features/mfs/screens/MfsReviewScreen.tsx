@@ -55,7 +55,7 @@ export function MfsReviewScreen() {
     { label: 'Our fee', value: (quote?.fee ?? 0) > 0 ? money(quote.fee, source) : 'Free' },
     ...(coverCashOut && cashOutCost ? [{ label: 'Cash-out fee', value: `covered · ${money(cashOutCost, payout)}` }] : []),
     ...(incentive > 0 ? [{ label: 'Govt incentive', value: `+ ${money(incentive, payout)}`, good: true }] : []),
-    { label: 'Arrives', value: `In seconds · ${wallet?.name}` },
+    { label: 'Arrives', value: `Usually within 30 min · ${wallet?.name}` },
   ];
 
   const send = (pin: string) => {
@@ -159,7 +159,7 @@ export function MfsReviewScreen() {
 
       {firstTime ? (
         <NewRecipientCaution title="New number.">
-          Wallet transfers land instantly and can’t be pulled back. Check the {upi ? 'UPI ID' : 'number'} with them.
+          You can cancel until we start sending it; after that it can’t be pulled back. Check the {upi ? 'UPI ID' : 'number'} with them.
         </NewRecipientCaution>
       ) : null}
 

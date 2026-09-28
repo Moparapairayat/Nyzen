@@ -64,7 +64,7 @@ The following scheduler-driven jobs must be active in production:
 - `statements:send-monthly`
 - `remittances:process-manual`
 - `microfinance:process-manual`
-- `mfs:process-manual`
+- `mfs:alert-overdue` (reports wallet transfers waiting to be sent; they are paid out by hand)
 - `cashout:process-manual`
 
 Verify scheduled jobs:

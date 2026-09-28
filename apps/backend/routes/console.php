@@ -15,4 +15,4 @@ Schedule::command('geoip:update')->weekly();
 Schedule::command('bank-accounts:charge-monthly-fees --limit=250')->dailyAt('02:10');
 Schedule::command('transactions:reconcile-operational --limit=500')->dailyAt('02:45');
 Schedule::command('statements:send-monthly --limit=500')->monthlyOn(1, '04:00');
-Schedule::command('mfs:process-manual --limit=250')->everyFiveMinutes();
+Schedule::command('mfs:alert-overdue')->everyFiveMinutes();

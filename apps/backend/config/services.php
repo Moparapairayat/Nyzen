@@ -118,6 +118,13 @@ return [
         'contact_inbox' => env('CONTACT_INBOX', 'hello@nyzen.one'),
     ],
 
+    // Mobile wallet (bKash, Nagad…) transfers are sent by the operations team by hand. Anything
+    // waiting longer than this is reported to the operations inbox, once.
+    'mfs' => [
+        'payout_alert_minutes' => (int) env('MFS_PAYOUT_ALERT_MINUTES', 30),
+        'ops_inbox' => env('MFS_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
+    ],
+
     // Guessing a visitor's country from their internet address, to preselect it at sign-up.
     // Behind Cloudflare its country header is used; otherwise MaxMind's free GeoLite2 file,
     // fetched with `php artisan geoip:update` once a (free) licence key is set.

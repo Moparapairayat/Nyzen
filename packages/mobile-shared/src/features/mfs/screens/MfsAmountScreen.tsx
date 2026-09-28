@@ -129,7 +129,7 @@ export function MfsAmountScreen() {
           source={source}
           payout={payout}
           secondsLeft={secondsLeft}
-          arrives={`In seconds · ${wallet.name}`}
+          arrives={`Usually within 30 min · ${wallet.name}`}
         />
         <AmountBox
           label="They get"
