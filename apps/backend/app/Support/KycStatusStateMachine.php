@@ -14,11 +14,13 @@ class KycStatusStateMachine
 
         return match ($value) {
             '', 'not started', 'not started flow' => 'not_started',
-            'pending', 'created', 'session created' => 'session_created',
+            // Opened, or sent back to redo a step: nothing waiting for review.
+            'pending', 'created', 'session created', 'in progress', 'awaiting user', 'resubmitted' => 'session_created',
             'submitted', 'in review', 'pending review', 'manual review', 'processing', 'started' => 'in_review',
             'approved', 'verified', 'success', 'completed' => 'approved',
             'rejected', 'declined', 'failed' => 'rejected',
-            'expired', 'abandoned', 'canceled', 'cancelled' => 'expired',
+            // "Kyc Expired": a past approval has aged out and must be done again.
+            'expired', 'abandoned', 'canceled', 'cancelled', 'kyc expired' => 'expired',
             'escalated' => 'escalated',
             default => $value,
         };

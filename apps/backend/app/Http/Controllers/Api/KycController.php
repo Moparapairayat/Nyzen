@@ -473,13 +473,16 @@ class KycController extends Controller
             ], 422);
         }
 
+        // Without a secret nothing can be trusted: refuse rather than take any "Approved" at its word.
+        if (! $diditService->isWebhookSecretConfigured()) {
+            return response()->json(['message' => 'Webhook secret is not configured.'], 503);
+        }
+
         if (
-            $diditService->isWebhookSecretConfigured()
-            && ! $diditService->verifyWebhookSignature(
-                payload: $payload,
+            ! $diditService->verifyWebhookSignature(
+                rawBody: $request->getContent(),
                 timestampHeader: $request->header('X-Timestamp'),
                 signatureV2Header: $request->header('X-Signature-V2'),
-                signatureSimpleHeader: $request->header('X-Signature-Simple'),
             )
         ) {
             return response()->json([
@@ -802,28 +805,29 @@ class KycController extends Controller
         ?string $eventId = null,
         ?string $eventHash = null,
     ): void {
-        $rawStatus = trim((string) (
-            data_get($decisionPayload, 'status')
-            ?: data_get($sessionPayload, 'status')
-            ?: data_get($sessionPayload, 'session.status')
-            ?: data_get($sessionPayload, 'result.status')
-            ?: ''
-        ));
-        $rawDecision = trim((string) (
-            data_get($decisionPayload, 'decision')
-            ?: data_get($decisionPayload, 'result')
-            ?: data_get($sessionPayload, 'decision')
-            ?: data_get($sessionPayload, 'result.decision')
-            ?: ''
-        ));
-        $rawReason = trim((string) (
-            data_get($decisionPayload, 'reason')
-            ?: data_get($decisionPayload, 'message')
-            ?: data_get($decisionPayload, 'detail')
-            ?: data_get($sessionPayload, 'reason')
-            ?: data_get($sessionPayload, 'message')
-            ?: ''
-        ));
+        // Only text counts: in v3 "decision" is an object of module results, and casting it to a
+        // string would throw and lose the webhook.
+        $rawStatus = $this->firstText(
+            data_get($decisionPayload, 'status'),
+            data_get($sessionPayload, 'status'),
+            data_get($sessionPayload, 'session.status'),
+            data_get($sessionPayload, 'result.status'),
+        );
+        $rawDecision = $this->firstText(
+            data_get($decisionPayload, 'decision'),
+            data_get($decisionPayload, 'result'),
+            data_get($sessionPayload, 'decision'),
+            data_get($sessionPayload, 'result.decision'),
+        );
+        $rawReason = $this->firstText(
+            data_get($decisionPayload, 'reason'),
+            data_get($decisionPayload, 'message'),
+            data_get($decisionPayload, 'detail'),
+            data_get($sessionPayload, 'reason'),
+            data_get($sessionPayload, 'message'),
+            $this->firstDiditWarning($decisionPayload),
+            $this->firstDiditWarning($sessionPayload),
+        );
 
         $currentStatus = $this->normalizeStatus((string) $submission->status);
         $nextStatus = $this->mapProviderStatusToLifecycle($rawDecision, $rawStatus);
@@ -1178,5 +1182,45 @@ class KycController extends Controller
         }
 
         return $value;
+    }
+    /** The first of these that is a non-empty piece of text. */
+    private function firstText(mixed ...$values): string
+    {
+        foreach ($values as $value) {
+            if ((is_string($value) || is_numeric($value)) && trim((string) $value) !== '') {
+                return trim((string) $value);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Why Didit declined, in v3: each module (id_verifications, liveness_checks, face_matches, …)
+     * lists warnings; the first one's description, whether the modules sit at the top or under
+     * "decision".
+     *
+     * @param  array<string, mixed>|null  $payload
+     */
+    private function firstDiditWarning(?array $payload): ?string
+    {
+        if (! is_array($payload)) {
+            return null;
+        }
+        $modules = is_array($payload['decision'] ?? null) ? $payload['decision'] : $payload;
+        foreach (['id_verifications', 'liveness_checks', 'face_matches', 'nfc_verifications', 'aml_screenings', 'database_validations', 'ip_analyses'] as $module) {
+            foreach ((array) ($modules[$module] ?? []) as $result) {
+                foreach ((array) (is_array($result) ? ($result['warnings'] ?? []) : []) as $warning) {
+                    $text = is_array($warning)
+                        ? ($warning['short_description'] ?? $warning['long_description'] ?? $warning['risk'] ?? null)
+                        : $warning;
+                    if (is_string($text) && trim($text) !== '') {
+                        return trim($text);
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 }

@@ -62,9 +62,9 @@ class DiditService
         $this->sendNotificationEmails = (bool) ($settings?->didit_send_notification_emails ?? config('services.didit.send_notification_emails', false));
         $this->webhookSecret = trim((string) ($settings?->didit_webhook_secret ?: config('services.didit.webhook_secret', '')));
         $this->timeoutSeconds = max((int) ($settings?->didit_timeout_seconds ?: config('services.didit.timeout_seconds', 25)), 5);
-        $this->createSessionPath = trim((string) config('services.didit.create_session_path', '/v2/session/'));
-        $this->sessionPathTemplate = trim((string) config('services.didit.session_path_template', '/v2/session/{sessionId}/'));
-        $this->sessionDecisionPathTemplate = trim((string) config('services.didit.session_decision_path_template', '/v2/session/{sessionId}/decision/'));
+        $this->createSessionPath = trim((string) config('services.didit.create_session_path', '/v3/session/'));
+        $this->sessionPathTemplate = trim((string) config('services.didit.session_path_template', '/v3/session/{sessionId}/decision/'));
+        $this->sessionDecisionPathTemplate = trim((string) config('services.didit.session_decision_path_template', '/v3/session/{sessionId}/decision/'));
     }
 
     /**
@@ -93,7 +93,7 @@ class DiditService
         }
 
         $response = $this->http()->post(
-            $this->url($this->createSessionPath !== '' ? $this->createSessionPath : '/v2/session/'),
+            $this->url($this->createSessionPath !== '' ? $this->createSessionPath : '/v3/session/'),
             $payload,
         );
 
@@ -113,7 +113,7 @@ class DiditService
         }
 
         $path = $this->replaceSessionId(
-            $this->sessionPathTemplate !== '' ? $this->sessionPathTemplate : '/v2/session/{sessionId}/',
+            $this->sessionPathTemplate !== '' ? $this->sessionPathTemplate : '/v3/session/{sessionId}/decision/',
             $sessionId,
         );
 
@@ -137,7 +137,7 @@ class DiditService
         $path = $this->replaceSessionId(
             $this->sessionDecisionPathTemplate !== ''
                 ? $this->sessionDecisionPathTemplate
-                : '/v2/session/{sessionId}/decision/',
+                : '/v3/session/{sessionId}/decision/',
             $sessionId,
         );
 
@@ -194,13 +194,13 @@ class DiditService
     }
 
     /**
-     * @param  array<string, mixed>  $payload
+     * Whether a webhook really came from Didit: X-Signature-V2 over the body exactly as sent,
+     * within five minutes of its timestamp.
      */
     public function verifyWebhookSignature(
-        array $payload,
+        string $rawBody,
         ?string $timestampHeader,
         ?string $signatureV2Header,
-        ?string $signatureSimpleHeader,
     ): bool {
         if ($this->webhookSecret === '') {
             return false;
@@ -217,42 +217,18 @@ class DiditService
         }
 
         $signatureV2 = $this->normalizeSignature($signatureV2Header);
-        if ($signatureV2 !== null) {
-            $expected = hash_hmac('sha256', $this->canonicalizePayload($payload), $this->webhookSecret);
-            if (hash_equals($expected, strtolower($signatureV2))) {
-                return true;
-            }
+        if ($signatureV2 === null) {
+            return false;
         }
 
-        $signatureSimple = $this->normalizeSignature($signatureSimpleHeader);
-        if ($signatureSimple !== null) {
-            $sessionId = (string) (
-                data_get($payload, 'session_id')
-                ?: data_get($payload, 'session.id')
-                ?: data_get($payload, 'session.session_id')
-                ?: ''
-            );
-            $status = (string) (
-                data_get($payload, 'status')
-                ?: data_get($payload, 'session.status')
-                ?: ''
-            );
-            $event = (string) (
-                data_get($payload, 'webhook_type')
-                ?: data_get($payload, 'event')
-                ?: data_get($payload, 'type')
-                ?: ''
-            );
-
-            $canonical = "{$timestamp}:{$sessionId}:{$status}:{$event}";
-            $expected = hash_hmac('sha256', $canonical, $this->webhookSecret);
-
-            if (hash_equals($expected, strtolower($signatureSimple))) {
-                return true;
-            }
+        // Decoded as objects, so an empty {} stays {} (as arrays it would come back as []).
+        $decoded = json_decode($rawBody, false);
+        if (! is_object($decoded)) {
+            return false;
         }
+        $expected = hash_hmac('sha256', $this->canonicalizePayload($decoded), $this->webhookSecret);
 
-        return false;
+        return hash_equals($expected, $signatureV2);
     }
 
     private function assertConfigured(): void
@@ -321,16 +297,10 @@ class DiditService
         return str_replace('{sessionId}', $sessionId, $template);
     }
 
+    /** The same for every attempt: Didit keeps one person per vendor_data, with their history. */
     private function buildVendorData(User $user): string
     {
-        $suffix = dechex(time());
-        try {
-            $suffix .= substr(bin2hex(random_bytes(3)), 0, 6);
-        } catch (\Throwable) {
-            $suffix .= (string) mt_rand(100000, 999999);
-        }
-
-        return 'nyzen_user_'.$user->id.'_'.$suffix;
+        return 'nyzen_user_'.$user->id;
     }
 
     /**
@@ -411,10 +381,7 @@ class DiditService
         return strtolower(trim($value));
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function canonicalizePayload(array $payload): string
+    private function canonicalizePayload(object $payload): string
     {
         $normalized = $this->canonicalizeValue($payload);
 
@@ -424,14 +391,15 @@ class DiditService
     private function canonicalizeValue(mixed $value): mixed
     {
         if (is_array($value)) {
-            if (array_is_list($value)) {
-                return array_map(fn ($item) => $this->canonicalizeValue($item), $value);
-            }
+            return array_map(fn ($item) => $this->canonicalizeValue($item), $value);
+        }
 
-            $normalized = [];
-            ksort($value);
-            foreach ($value as $key => $item) {
-                $normalized[(string) $key] = $this->canonicalizeValue($item);
+        if (is_object($value)) {
+            $fields = get_object_vars($value);
+            ksort($fields, SORT_STRING);
+            $normalized = new \stdClass;
+            foreach ($fields as $key => $item) {
+                $normalized->{$key} = $this->canonicalizeValue($item);
             }
 
             return $normalized;

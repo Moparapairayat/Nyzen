@@ -85,7 +85,8 @@ return [
     'didit' => [
         'environment' => env('DIDIT_ENVIRONMENT', 'live'),
         'api_key' => env('DIDIT_API_KEY'),
-        'workflow_id' => env('DIDIT_WORKFLOW_ID'),
+        // Which Didit workflow runs ("NyZen"): per-session config, not a secret.
+        'workflow_id' => env('DIDIT_WORKFLOW_ID', 'fdf6f013-ea41-48be-b4e5-ac7677e4c39a'),
         'base_url' => env('DIDIT_BASE_URL', 'https://verification.didit.me'),
         'callback_url' => env('DIDIT_CALLBACK_URL'),
         'callback_method' => env('DIDIT_CALLBACK_METHOD', 'initiator'),
@@ -96,11 +97,12 @@ return [
         ),
         'webhook_secret' => env('DIDIT_WEBHOOK_SECRET'),
         'timeout_seconds' => (int) env('DIDIT_TIMEOUT_SECONDS', 25),
-        'create_session_path' => env('DIDIT_CREATE_SESSION_PATH', '/v2/session/'),
-        'session_path_template' => env('DIDIT_SESSION_PATH_TEMPLATE', '/v2/session/{sessionId}/'),
+        'create_session_path' => env('DIDIT_CREATE_SESSION_PATH', '/v3/session/'),
+        // v3 serves a session's status and its decision from the same place.
+        'session_path_template' => env('DIDIT_SESSION_PATH_TEMPLATE', '/v3/session/{sessionId}/decision/'),
         'session_decision_path_template' => env(
             'DIDIT_SESSION_DECISION_PATH_TEMPLATE',
-            '/v2/session/{sessionId}/decision/',
+            '/v3/session/{sessionId}/decision/',
         ),
     ],
 
