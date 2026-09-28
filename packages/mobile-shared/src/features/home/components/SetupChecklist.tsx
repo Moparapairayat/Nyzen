@@ -1,9 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle } from 'react-native-svg';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
-import { fonts } from '../../../ui';
+import { fonts, radius, spacing } from '../../../ui';
+import { useTheme } from '../../../lib/hooks/useTheme';
 
 export type KycState = 'required' | 'pending' | 'rejected' | 'approved';
 
@@ -17,368 +16,291 @@ type SetupChecklistProps = {
   onGetCard: () => void;
 };
 
-type StepState = 'done' | 'current' | 'review' | 'locked' | 'todo';
+type StepState = 'done' | 'todo' | 'review' | 'locked';
 
 type Step = {
   key: 'verify' | 'money' | 'card';
-  label: string;
   icon: AppIconName;
+  title: string;
+  body: string;
+  action: string;
   state: StepState;
   onPress: () => void;
 };
 
-type Focus = {
-  eyebrow: string;
-  title: string;
-  body: string;
-  action: string;
-  meta?: string;
-  tone: 'mint' | 'amber' | 'coral';
-  onPress: () => void;
-};
-
-// The night of the log-in and the card itself: this is the account's first page, so it wears the brand.
-const NIGHT = ['#021A17', '#03302A', '#06463D'] as const;
-const INK = '#EEF5F3';
-const SOFT = 'rgba(238,245,243,0.66)';
-const MUTED = 'rgba(238,245,243,0.4)';
-const MINT = '#6EE7C8';
-const AMBER = '#F7C66B';
-const CORAL = '#FF9A8A';
-const TONE = { mint: MINT, amber: AMBER, coral: CORAL } as const;
+type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
 /**
- * A new account's first three steps on Home: verify, add money, get a card. It puts the next thing
- * to do up front, big, with one button, and shows the three as a short path beneath. Identity in
- * review doesn't block the rest: the focus moves on to what can be done now. Gone once all are done.
+ * A new account's first three steps on Home: verify, add money, get a card. The one to do next is
+ * open, with a line of why and a button; the others sit underneath as a single line each, saying
+ * where they stand. Identity in review doesn't hold up the rest. Gone once all three are done.
  */
 export function SetupChecklist({ kyc, kycReason, hasMoney, hasCard, onVerify, onAddMoney, onGetCard }: SetupChecklistProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const verified = kyc === 'approved';
+
   const steps: Step[] = [
     {
       key: 'verify',
-      label: kyc === 'pending' ? 'In review' : 'Verify',
       icon: 'shieldCheck',
+      title: kyc === 'pending' ? 'We’re checking your ID' : kyc === 'rejected' ? 'Your ID needs another go' : 'Verify your identity',
+      body:
+        kyc === 'pending'
+          ? 'It usually takes a few minutes. We’ll let you know.'
+          : kyc === 'rejected'
+            ? kycReason || 'The photo didn’t come through clearly. Good light usually fixes it.'
+            : 'Your ID and a quick selfie, about 2 minutes.',
+      action: kyc === 'pending' ? 'See status' : kyc === 'rejected' ? 'Try again' : 'Verify now',
       state: verified ? 'done' : kyc === 'pending' ? 'review' : 'todo',
       onPress: onVerify,
     },
-    { key: 'money', label: 'Add money', icon: 'addMoney', state: hasMoney ? 'done' : 'todo', onPress: onAddMoney },
-    { key: 'card', label: 'Card', icon: 'card', state: hasCard ? 'done' : verified ? 'todo' : 'locked', onPress: onGetCard },
+    {
+      key: 'money',
+      icon: 'addMoney',
+      title: 'Add money',
+      body: 'From a card, a bank or a crypto wallet.',
+      action: 'Add money',
+      state: hasMoney ? 'done' : 'todo',
+      onPress: onAddMoney,
+    },
+    {
+      key: 'card',
+      icon: 'card',
+      title: 'Get your card',
+      body: 'A virtual card for paying online.',
+      action: 'Get my card',
+      state: hasCard ? 'done' : verified ? 'todo' : 'locked',
+      onPress: onGetCard,
+    },
   ];
 
   const doneCount = steps.filter((step) => step.state === 'done').length;
   if (doneCount === steps.length) return null;
 
-  // The next thing that can actually be done now; identity in review only if nothing else is left.
-  const next = steps.find((step) => step.state === 'todo') ?? steps.find((step) => step.state === 'review') ?? steps[0];
-  next.state = next.state === 'review' ? 'review' : 'current';
-  const focus = focusFor(next.key, { kyc, kycReason, step: next.state, number: steps.indexOf(next) + 1 }, { onVerify, onAddMoney, onGetCard });
-  const accent = TONE[focus.tone];
+  // Open the next thing that can be done now; identity in review only when nothing else is left.
+  const open = steps.find((step) => step.state === 'todo') ?? steps.find((step) => step.state === 'review') ?? steps[0];
+  const rest = steps.filter((step) => step !== open);
+  const warning = open.key === 'verify' && kyc === 'rejected';
+  const waiting = open.state === 'review';
 
   return (
-    <LinearGradient colors={NIGHT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
-      <Rings />
-
+    <View style={styles.card}>
       <View style={styles.head}>
-        <Text style={styles.eyebrow}>{focus.eyebrow}</Text>
-        <ProgressRing done={doneCount} total={steps.length} />
+        <Text style={styles.heading}>Finish setting up</Text>
+        <Text style={styles.count}>
+          {doneCount} of {steps.length}
+        </Text>
       </View>
-
-      <Text style={styles.title}>{focus.title}</Text>
-      <Text style={[styles.body, focus.tone === 'coral' && { color: CORAL }]} numberOfLines={3}>
-        {focus.body}
-      </Text>
-
-      <View style={styles.actionRow}>
-        <Pressable
-          onPress={focus.onPress}
-          style={({ pressed }) => [styles.action, { backgroundColor: accent }, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={`${focus.action}. ${focus.title}`}
-        >
-          <Text style={styles.actionText}>{focus.action}</Text>
-          <AppIcon name="arrowRight" size={16} color="#021A17" weight="bold" />
-        </Pressable>
-        {focus.meta ? (
-          <View style={styles.meta}>
-            <AppIcon name="clock" size={13} color={MUTED} />
-            <Text style={styles.metaText}>{focus.meta}</Text>
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.path}>
-        {steps.map((step, index) => (
-          <React.Fragment key={step.key}>
-            {index > 0 ? <View style={[styles.link, steps[index - 1].state === 'done' && styles.linkDone]} /> : null}
-            <StepChip step={step} />
-          </React.Fragment>
+      <View style={styles.bars} accessibilityElementsHidden>
+        {steps.map((step) => (
+          <View key={step.key} style={[styles.bar, step.state === 'done' && styles.barDone]} />
         ))}
       </View>
-    </LinearGradient>
-  );
-}
 
-function focusFor(
-  key: Step['key'],
-  context: { kyc: KycState; kycReason?: string; step: StepState; number: number },
-  actions: { onVerify: () => void; onAddMoney: () => void; onGetCard: () => void },
-): Focus {
-  const eyebrow = `Get set up · Step ${context.number} of 3`;
-  if (key === 'verify') {
-    if (context.kyc === 'pending') {
-      return {
-        eyebrow: 'Get set up · Almost there',
-        title: 'We’re checking your ID',
-        body: 'Usually a few minutes. We’ll tell you the moment it’s done, and your card unlocks.',
-        action: 'See status',
-        tone: 'amber',
-        onPress: actions.onVerify,
-      };
-    }
-    if (context.kyc === 'rejected') {
-      return {
-        eyebrow,
-        title: 'Let’s try your ID again',
-        body: context.kycReason || 'The last photo didn’t pass. A clear, well-lit photo usually does it.',
-        action: 'Try again',
-        meta: '2 min',
-        tone: 'coral',
-        onPress: actions.onVerify,
-      };
-    }
-    return {
-      eyebrow,
-      title: 'Verify your identity',
-      body: 'Your ID and a quick selfie. It unlocks your card and sending money abroad.',
-      action: 'Verify now',
-      meta: '2 min',
-      tone: 'mint',
-      onPress: actions.onVerify,
-    };
-  }
-  if (key === 'money') {
-    return {
-      eyebrow,
-      title: 'Add your first money',
-      body: 'From a card, a bank or a crypto wallet. Then send, spend or save it.',
-      action: 'Add money',
-      tone: 'mint',
-      onPress: actions.onAddMoney,
-    };
-  }
-  return {
-    eyebrow,
-    title: 'Get your NyZen card',
-    body: 'A virtual Visa or Mastercard for shopping online, ready in minutes.',
-    action: 'Get my card',
-    tone: 'mint',
-    onPress: actions.onGetCard,
-  };
-}
-
-function StepChip({ step }: { step: Step }) {
-  const icon: AppIconName =
-    step.state === 'done' ? 'check' : step.state === 'review' ? 'clock' : step.state === 'locked' ? 'lock' : step.icon;
-  const color =
-    step.state === 'done' || step.state === 'current' ? MINT : step.state === 'review' ? AMBER : MUTED;
-  const tappable = step.state !== 'done' && step.state !== 'locked';
-
-  return (
-    <Pressable
-      onPress={step.onPress}
-      disabled={!tappable}
-      hitSlop={6}
-      style={({ pressed }) => [styles.chip, step.state === 'current' && styles.chipCurrent, pressed && styles.pressedSoft]}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !tappable }}
-      accessibilityLabel={`${step.label}${step.state === 'done' ? ', done' : step.state === 'locked' ? ', after you are verified' : ''}`}
-    >
-      <View style={[styles.chipMark, step.state === 'done' && styles.chipMarkDone]}>
-        <AppIcon name={icon} size={12} color={step.state === 'done' ? '#021A17' : color} weight="bold" />
+      <View style={styles.open}>
+        <View style={[styles.tile, warning && styles.tileWarning, waiting && styles.tileWaiting]}>
+          <AppIcon
+            name={waiting ? 'clock' : open.icon}
+            size={20}
+            color={warning ? colors.danger : waiting ? colors.warning : colors.primary}
+          />
+        </View>
+        <View style={styles.openText}>
+          <Text style={styles.openTitle}>{open.title}</Text>
+          <Text style={[styles.openBody, warning && { color: colors.danger }]}>{open.body}</Text>
+          <Pressable
+            onPress={open.onPress}
+            style={({ pressed }) => [styles.button, waiting && styles.buttonQuiet, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`${open.action}. ${open.title}`}
+          >
+            <Text style={[styles.buttonText, waiting && styles.buttonTextQuiet]}>{open.action}</Text>
+          </Pressable>
+        </View>
       </View>
-      <Text style={[styles.chipText, { color: step.state === 'todo' || step.state === 'locked' ? MUTED : INK }]} numberOfLines={1}>
-        {step.label}
-      </Text>
-    </Pressable>
-  );
-}
 
-/** How far along, as a small ring with the count inside. */
-function ProgressRing({ done, total }: { done: number; total: number }) {
-  const size = 40;
-  const stroke = 3.5;
-  const r = (size - stroke) / 2;
-  const length = 2 * Math.PI * r;
-  const shown = Math.max(0.06, done / total);
-  return (
-    <View style={styles.ring} accessibilityLabel={`${done} of ${total} done`}>
-      <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth={stroke} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={MINT}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={`${length * shown} ${length}`}
-          fill="none"
-        />
-      </Svg>
-      <Text style={styles.ringText}>
-        {done}/{total}
-      </Text>
+      {rest.map((step) => {
+        const tappable = step.state === 'todo' || step.state === 'review';
+        const status =
+          step.state === 'done'
+            ? 'Done'
+            : step.state === 'review'
+              ? 'In review'
+              : step.state === 'locked'
+                ? 'After you’re verified'
+                : '';
+        return (
+          <Pressable
+            key={step.key}
+            onPress={step.onPress}
+            disabled={!tappable}
+            style={({ pressed }) => [styles.row, pressed && styles.pressedSoft]}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !tappable }}
+            accessibilityLabel={`${step.title}${status ? `, ${status}` : ''}`}
+          >
+            <View style={[styles.dot, step.state === 'done' && styles.dotDone]}>
+              {step.state === 'done' ? (
+                <AppIcon name="check" size={11} color={colors.white} weight="bold" />
+              ) : step.state === 'locked' ? (
+                <AppIcon name="lock" size={11} color={colors.muted} />
+              ) : null}
+            </View>
+            <Text style={[styles.rowTitle, step.state === 'done' && styles.rowTitleDone]} numberOfLines={1}>
+              {step.title}
+            </Text>
+            {status ? (
+              <Text style={[styles.rowStatus, step.state === 'review' && { color: colors.warning }]}>{status}</Text>
+            ) : (
+              <AppIcon name="chevronRight" size={15} color={colors.muted} />
+            )}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
-/** Faint rings off the top-right corner, like the engraving on a banknote. */
-function Rings() {
-  return (
-    <View pointerEvents="none" style={styles.rings}>
-      <Svg width={220} height={220}>
-        {[40, 62, 84, 106].map((radius, index) => (
-          <React.Fragment key={radius}>
-            <Circle cx={170} cy={50} r={radius} stroke={MINT} strokeOpacity={0.07 - index * 0.012} strokeWidth={1} fill="none" />
-          </React.Fragment>
-        ))}
-      </Svg>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  card: {
-    marginBottom: 20,
-    borderRadius: 24,
-    padding: 18,
-    paddingTop: 16,
-    overflow: 'hidden',
-  },
-  rings: {
-    position: 'absolute',
-    top: -10,
-    right: -30,
-  },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  eyebrow: {
-    flex: 1,
-    fontFamily: fonts.bold,
-    fontSize: 11.5,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: MINT,
-  },
-  ring: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ringText: {
-    position: 'absolute',
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    color: INK,
-  },
-  title: {
-    marginTop: 6,
-    fontFamily: fonts.bold,
-    fontSize: 22,
-    lineHeight: 28,
-    letterSpacing: -0.4,
-    color: INK,
-  },
-  body: {
-    marginTop: 6,
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: SOFT,
-  },
-  actionRow: {
-    marginTop: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  action: {
-    height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  actionText: {
-    fontFamily: fonts.bold,
-    fontSize: 14.5,
-    color: '#021A17',
-  },
-  meta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  metaText: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: MUTED,
-  },
-  path: {
-    marginTop: 18,
-    paddingTop: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.14)',
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  link: {
-    flex: 1,
-    height: 1,
-    marginHorizontal: 6,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-  },
-  linkDone: {
-    backgroundColor: 'rgba(110,231,200,0.5)',
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingLeft: 4,
-    paddingRight: 10,
-    borderRadius: 14,
-  },
-  chipCurrent: {
-    backgroundColor: 'rgba(110,231,200,0.1)',
-  },
-  chipMark: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  chipMarkDone: {
-    backgroundColor: MINT,
-  },
-  chipText: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-  },
-  pressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.98 }],
-  },
-  pressedSoft: {
-    opacity: 0.7,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      marginBottom: spacing.m + 4,
+      padding: spacing.m,
+      paddingBottom: spacing.s,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    head: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+    },
+    heading: {
+      fontFamily: fonts.bold,
+      fontSize: 16,
+      color: colors.text,
+    },
+    count: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      color: colors.muted,
+    },
+    bars: {
+      marginTop: 10,
+      flexDirection: 'row',
+      gap: 4,
+    },
+    bar: {
+      flex: 1,
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: colors.surfaceAlt,
+    },
+    barDone: {
+      backgroundColor: colors.primary,
+    },
+    open: {
+      marginTop: spacing.m,
+      flexDirection: 'row',
+      gap: 12,
+    },
+    tile: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    tileWarning: {
+      backgroundColor: 'rgba(229,72,77,0.1)',
+    },
+    tileWaiting: {
+      backgroundColor: 'rgba(245,166,35,0.12)',
+    },
+    openText: {
+      flex: 1,
+    },
+    openTitle: {
+      fontFamily: fonts.bold,
+      fontSize: 15,
+      lineHeight: 20,
+      color: colors.text,
+    },
+    openBody: {
+      marginTop: 2,
+      fontFamily: fonts.regular,
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: colors.body,
+    },
+    button: {
+      alignSelf: 'flex-start',
+      marginTop: 12,
+      height: 36,
+      paddingHorizontal: 16,
+      borderRadius: 18,
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+    },
+    buttonQuiet: {
+      backgroundColor: colors.surfaceAlt,
+    },
+    buttonText: {
+      fontFamily: fonts.bold,
+      fontSize: 13.5,
+      color: colors.white,
+    },
+    buttonTextQuiet: {
+      color: colors.text,
+    },
+    row: {
+      marginTop: spacing.s,
+      paddingVertical: 10,
+      paddingLeft: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
+    dot: {
+      position: 'absolute',
+      left: 11,
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+      borderColor: colors.border,
+    },
+    dotDone: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    rowTitle: {
+      flex: 1,
+      fontFamily: fonts.bold,
+      fontSize: 14,
+      color: colors.text,
+    },
+    rowTitleDone: {
+      fontFamily: fonts.regular,
+      color: colors.muted,
+    },
+    rowStatus: {
+      fontFamily: fonts.regular,
+      fontSize: 12.5,
+      color: colors.muted,
+    },
+    pressed: {
+      opacity: 0.85,
+    },
+    pressedSoft: {
+      opacity: 0.6,
+    },
+  });
