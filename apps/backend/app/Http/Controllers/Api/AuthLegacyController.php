@@ -30,7 +30,6 @@ class AuthLegacyController extends Controller
 
     private const LOGIN_OTP_MAX_RESENDS = 5;
 
-    private const REFRESH_TOKEN_SECONDS = 2592000; // 30 days
 
     public function __construct(private readonly ResendMailService $mailService) {}
 
@@ -365,52 +364,13 @@ class AuthLegacyController extends Controller
         ]);
     }
 
-    public function checkToken(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'token' => ['required', 'string', 'min:10'],
-        ]);
-
-        $tokenValue = trim((string) $validated['token']);
-        $accessToken = PersonalAccessToken::findToken($tokenValue);
-        if (! $accessToken || ! $accessToken->tokenable instanceof User) {
-            throw ValidationException::withMessages([
-                'token' => ['Token is invalid.'],
-            ]);
-        }
-
-        /** @var User $user */
-        $user = $accessToken->tokenable;
-
-        return response()->json([
-            'token' => $tokenValue,
-            'user' => $user->load('wallet'),
-        ]);
-    }
-
     /**
      * @return array<string, mixed>
      */
     private function createAuthPayload(User $user, ?PersonalAccessToken $replacing = null): array
     {
-        $newToken = DeviceSessions::issue($user, request(), $replacing);
-        $accessToken = $newToken->plainTextToken;
-        $refreshToken = Str::random(80);
-        Cache::put(
-            $this->refreshTokenKey($refreshToken),
-            [
-                'user_id' => $user->id,
-                'access_token_id' => $newToken->accessToken->getKey(),
-                'issued_at' => now()->timestamp,
-            ],
-            now()->addSeconds(self::REFRESH_TOKEN_SECONDS),
-        );
-
         return [
-            'access_token' => $accessToken,
-            'refresh_token' => $refreshToken,
-            'token_type' => 'Bearer',
-            'expires_in' => 3600,
+            ...DeviceSessions::issueWithRefresh($user, request(), $replacing),
             'user' => $user->load('wallet'),
         ];
     }

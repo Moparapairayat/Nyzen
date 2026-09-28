@@ -24,7 +24,6 @@ export function SecurityScreen() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [loginAlerts, setLoginAlerts] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -54,7 +53,6 @@ export function SecurityScreen() {
       try {
         const response = await authService.getSecurityStatus();
         if (!mounted) return;
-        setTwoFactorEnabled(Boolean((response.data as any)?.two_factor_enabled));
         // Turned off everywhere (a password change, or from another phone): this key is void.
         if (note && !response.data?.biometric_enabled) {
           await deviceKey.forgetLocally();
@@ -105,20 +103,6 @@ export function SecurityScreen() {
     } catch (error) {
       if (error instanceof FingerprintCancelled) return;
       Alert.alert('Failed', 'Could not update biometric preference right now.');
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleTwoFactorToggle = async () => {
-    if (isUpdating) return;
-    const next = !twoFactorEnabled;
-    try {
-      setIsUpdating(true);
-      const response = await profileApi.setTwoFactorSecurity({ enabled: next });
-      setTwoFactorEnabled(Boolean(response?.two_factor_enabled ?? next));
-    } catch (error) {
-      Alert.alert('Failed', extractApiErrorMessage(error, 'Could not update two-factor setting.'));
     } finally {
       setIsUpdating(false);
     }
@@ -187,11 +171,12 @@ export function SecurityScreen() {
     );
   };
 
-  const score = Math.min(100, (biometricEnabled ? 30 : 0) + (twoFactorEnabled ? 40 : 0) + (loginAlerts ? 30 : 0));
+  const appLockOn = lockSupported && lockPreference.enabled;
+  const score = Math.min(100, (biometricEnabled ? 30 : 0) + (appLockOn ? 40 : 0) + (loginAlerts ? 30 : 0));
   const level = score >= 100 ? 'Strong' : score >= 60 ? 'Good' : 'Needs work';
   const levelColor = score >= 100 ? colors.success : score >= 60 ? colors.primary : colors.warning;
   const missing = [
-    !twoFactorEnabled ? 'Turn on two-step login' : null,
+    !appLockOn ? 'Turn on app lock' : null,
     !biometricEnabled ? 'Use your fingerprint to log in' : null,
     !loginAlerts ? 'Get alerts for new logins' : null,
   ].filter(Boolean) as string[];
@@ -282,9 +267,8 @@ export function SecurityScreen() {
           />
           <SettingsRow
             icon="shieldCheck"
-            title="Two-step login"
-            subtitle="Ask for a code when you sign in"
-            toggle={{ value: twoFactorEnabled, onChange: () => void handleTwoFactorToggle(), disabled: isUpdating }}
+            title="Email code at log-in"
+            subtitle="Always on: a password log-in also needs a code from your email and your PIN"
           />
         </SettingsGroup>
 

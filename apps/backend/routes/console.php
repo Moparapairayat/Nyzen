@@ -12,6 +12,8 @@ Schedule::command('kyc:reconcile --limit=250')->everyMinute();
 Schedule::command('kyc:prune')->dailyAt('03:15');
 Schedule::command('fx:sync')->dailyAt('01:10');
 Schedule::command('geoip:update')->weekly();
+// Expired sessions stay 30 days, as long as their refresh token can still renew them, then go.
+Schedule::command('sanctum:prune-expired --hours=720')->daily();
 Schedule::command('bank-accounts:charge-monthly-fees --limit=250')->dailyAt('02:10');
 Schedule::command('transactions:reconcile-operational --limit=500')->dailyAt('02:45');
 Schedule::command('statements:send-monthly --limit=500')->monthlyOn(1, '04:00');

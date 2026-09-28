@@ -11,7 +11,8 @@ uses(RefreshDatabase::class);
 
 /*
  * Signing in with Google or Apple: the token is checked against the provider's own keys, a known
- * person is signed in, and someone new carries on signing up without an email code or password.
+ * person goes on to their PIN (the provider vouches for the email, not for who holds the phone),
+ * and someone new carries on signing up without an email code or password.
  */
 
 beforeEach(function () {
@@ -65,19 +66,28 @@ test('someone new continues signing up with a verified email and no password', f
     $user = User::query()->where('email', 'ayesha@example.com')->firstOrFail();
     expect(SocialAccount::query()->where('user_id', $user->id)->value('provider_user_id'))->toBe('google-123');
 
-    // Next time, the same Google account signs straight in.
-    $this->postJson('/api/v1/auth/social', ['provider' => 'google', 'id_token' => ($this->googleToken)()])
+    // Next time, the same Google account goes straight to the PIN, and the PIN signs them in.
+    $challenge = $this->postJson('/api/v1/auth/social', ['provider' => 'google', 'id_token' => ($this->googleToken)()])
         ->assertOk()
-        ->assertJsonPath('status', 'signed_in')
-        ->assertJsonStructure(['access_token', 'user']);
+        ->assertJsonPath('status', 'pin_required')
+        ->assertJsonMissingPath('access_token')
+        ->json('challenge_id');
+
+    $this->postJson('/api/v1/auth/login/verify-pin', ['challenge_id' => $challenge, 'pin' => '000000'])->assertStatus(422);
+    $this->postJson('/api/v1/auth/login/verify-pin', ['challenge_id' => $challenge, 'pin' => '482915'])
+        ->assertOk()
+        ->assertJsonStructure(['access_token', 'refresh_token', 'user']);
 });
 
-test('an email that already has an account is linked and signed in', function () {
-    $user = User::factory()->create(['email' => 'ayesha@example.com']);
+test('an email that already has an account is linked, then asks for the PIN', function () {
+    $user = User::factory()->create(['email' => 'ayesha@example.com', 'transaction_pin' => '482915']);
 
-    $this->postJson('/api/v1/auth/social', ['provider' => 'google', 'id_token' => ($this->googleToken)()])
+    $challenge = $this->postJson('/api/v1/auth/social', ['provider' => 'google', 'id_token' => ($this->googleToken)()])
         ->assertOk()
-        ->assertJsonPath('status', 'signed_in')
+        ->assertJsonPath('status', 'pin_required')
+        ->json('challenge_id');
+    $this->postJson('/api/v1/auth/login/verify-pin', ['challenge_id' => $challenge, 'pin' => '482915'])
+        ->assertOk()
         ->assertJsonPath('user.id', $user->id);
 
     expect(SocialAccount::query()->where('user_id', $user->id)->exists())->toBeTrue();
@@ -89,7 +99,8 @@ test('the linked account signs in even after the email changes on Google', funct
 
     $this->postJson('/api/v1/auth/social', ['provider' => 'google', 'id_token' => ($this->googleToken)(['email' => 'new@example.com'])])
         ->assertOk()
-        ->assertJsonPath('user.id', $user->id);
+        ->assertJsonPath('status', 'pin_required')
+        ->assertJsonPath('email', 'old@example.com');
 });
 
 test('a token for another app, from another issuer, expired, unverified or forged is refused', function () {

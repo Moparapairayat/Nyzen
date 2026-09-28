@@ -47,7 +47,7 @@ test('the right PIN clears earlier mistakes', function () {
 test('signing in is slowed down after repeated tries for the same account', function () {
     $statuses = [];
     foreach (range(1, 12) as $attempt) {
-        $statuses[] = $this->postJson('/api/v1/auth/login', [
+        $statuses[] = $this->postJson('/api/v1/auth/login/start', [
             'email' => 'victim@example.com',
             'password' => "guess-{$attempt}",
         ])->status();

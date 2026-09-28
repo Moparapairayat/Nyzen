@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { PinPad, Screen, fonts, spacing } from '../../../ui';
+import { PinPad, Screen, fonts, spacing, usePinPolicy } from '../../../ui';
 import { AuthHeader } from '../components/AuthHeader';
 import { authService } from '../../../lib/api/auth';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
@@ -39,7 +39,8 @@ export function LoginSecurityPinScreen() {
     return () => clearInterval(timer);
   }, [expiresSeconds]);
 
-  const LOGIN_PIN = { minLength: 6, maxLength: 6 };
+  // The PIN is as long as the server's PIN rule says, not always six digits.
+  const pinPolicy = usePinPolicy();
 
   const handleSubmit = async (value = pin) => {
     setError('');
@@ -47,8 +48,9 @@ export function LoginSecurityPinScreen() {
       setError('Your login session is missing. Please log in again.');
       return;
     }
-    if (value.trim().length !== 6) {
-      setError('Enter your 6-digit PIN.');
+    const length = value.trim().length;
+    if (length < pinPolicy.minLength || length > pinPolicy.maxLength) {
+      setError('Enter your PIN.');
       return;
     }
 
@@ -102,7 +104,7 @@ export function LoginSecurityPinScreen() {
           if (error) setError('');
         }}
         onComplete={(value) => void handleSubmit(value)}
-        policy={LOGIN_PIN}
+        policy={pinPolicy}
         busy={isSubmitting}
         error={error || null}
         hint={expiresInSeconds ? (expiresSeconds > 0 ? `Session expires in ${minutes}:${seconds}` : 'Session expired. Log in again.') : 'Your 6-digit transaction PIN'}

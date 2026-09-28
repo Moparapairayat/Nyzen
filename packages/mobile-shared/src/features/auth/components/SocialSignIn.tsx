@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Svg, { Path } from 'react-native-svg';
-import { useAuth } from '../../../app/providers/AuthProvider';
 import { authService } from '../../../lib/api/auth';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import {
@@ -48,13 +47,12 @@ type SocialSignInProps = {
 };
 
 /**
- * "Continue with Google" and, on iPhone, "Continue with Apple", under an "or". A known person is
- * signed straight in. Someone new carries on signing up with their email already verified: the
+ * "Continue with Google" and, on iPhone, "Continue with Apple", under an "or". A known person goes
+ * on to their PIN. Someone new carries on signing up with their email already verified: the
  * country if it isn't chosen yet, then their phone number. No code, no password.
  */
 export function SocialSignIn({ onError, disabled, tone = 'light' }: SocialSignInProps) {
   const navigation = useNavigation<any>();
-  const { signIn } = useAuth();
   const [busy, setBusy] = useState<SocialProvider | null>(null);
   const [ready, setReady] = useState<SocialProvider[]>([]);
 
@@ -91,14 +89,14 @@ export function SocialSignIn({ onError, disabled, tone = 'light' }: SocialSignIn
       });
       const result = (response as any)?.data ?? response;
 
-      if (result.status === 'signed_in') {
-        const { access_token: token, refresh_token: refreshToken, token_type: tokenType, user } = result.auth;
-        if (!token || !user) throw new Error('Sign-in didn’t complete. Please try again.');
-        const role = ((user as any).role as 'user' | 'merchant') ?? 'user';
-        await signIn(
-          { token, refreshToken, tokenType, user: { ...user, balance: (user as any).balance ?? 0, role }, role } as any,
-          'ready',
-        );
+      if (result.status === 'pin_required') {
+        // Google or Apple vouched for the email; the PIN proves it's them, as after a password.
+        if (!result.challengeId) throw new Error('Sign-in didn’t complete. Please try again.');
+        navigation.navigate('LoginSecurityPinScreen', {
+          challengeId: result.challengeId,
+          email: result.email,
+          expiresInSeconds: result.expiresInSeconds,
+        });
         return;
       }
 

@@ -270,6 +270,8 @@ export type PasswordResetConfirmPayload = {
 
 export type PinResetStartPayload = {
   email: string;
+  /** The account password: an email code alone can't change the PIN. */
+  password: string;
   reset_id?: string;
 };
 
@@ -402,7 +404,7 @@ function normalizeBackendUser(
 export type TrustedDevice = { id: string; name: string; platform: string; addedAt: string; lastUsedAt: string | null };
 
 export type SocialSignInResult =
-  | { status: 'signed_in'; auth: AuthData }
+  | { status: 'pin_required'; challengeId: string; email: string; expiresInSeconds: number }
   | { status: 'new_account'; registrationToken: string; email: string; firstName: string; lastName: string };
 
 function normalizeBackendAuthResponse(payload: BackendAuthResponse): AuthData {
@@ -836,23 +838,6 @@ export const authService = {
     }
     return post<AuthData>(UI_ROUTES.v2Auth.register, payload, apiV2);
   },
-  async loginV2(payload: LoginV2Payload) {
-    if (useBackendAuth) {
-      return backendRequest<AuthData>(
-        '/auth/login',
-        {
-          method: 'POST',
-          requiresAuth: false,
-          body: {
-            email: String(payload.email ?? '').trim().toLowerCase(),
-            password: payload.password,
-          },
-        },
-        normalizeBackendAuthResponse,
-      );
-    }
-    return post<AuthData>(UI_ROUTES.v2Auth.login, payload, apiV2);
-  },
   /**
    * Signing in with Google or Apple. A known person comes back signed in; someone new comes back
    * with proof their email is verified, to carry on signing up without a code or a password.
@@ -862,8 +847,13 @@ export const authService = {
       '/auth/social',
       { method: 'POST', requiresAuth: false, body: payload },
       (raw: any): SocialSignInResult =>
-        raw?.status === 'signed_in'
-          ? { status: 'signed_in', auth: normalizeBackendAuthResponse(raw) }
+        raw?.status === 'pin_required'
+          ? {
+              status: 'pin_required',
+              challengeId: String(raw?.challenge_id ?? ''),
+              email: String(raw?.email ?? ''),
+              expiresInSeconds: Number(raw?.expires_in_seconds ?? 600),
+            }
           : {
               status: 'new_account',
               registrationToken: String(raw?.registration_otp_token ?? ''),
@@ -1042,6 +1032,7 @@ export const authService = {
           method: 'POST',
           body: {
             email: String(payload.email ?? '').trim().toLowerCase(),
+            password: payload.password,
             ...(payload.reset_id ? { reset_id: payload.reset_id } : {}),
           },
           requiresAuth: false,
@@ -1097,9 +1088,6 @@ export const authService = {
       );
     }
     return post<{ ok: true }>(UI_ROUTES.v2Auth.pinResetConfirm, payload, apiV2);
-  },
-  async checkTokenV2(token: string) {
-    return post<{ token: string; user?: Record<string, any> }>(UI_ROUTES.v2Auth.checkToken, { token }, apiV2);
   },
   async me() {
     if (useBackendAuth) {

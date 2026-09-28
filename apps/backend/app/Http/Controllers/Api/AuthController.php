@@ -156,7 +156,7 @@ class AuthController extends Controller
             $devCode = null;
         } catch (WhatsAppSendFailed $e) {
             // On a developer's machine with no linked number, show the code instead of failing.
-            if (app()->isLocal() && in_array($e->reason, ['not_configured', 'unavailable'], true)) {
+            if (app()->isLocal() && config('app.debug') && in_array($e->reason, ['not_configured', 'unavailable'], true)) {
                 $devCode = $code;
             } else {
                 return match ($e->reason) {
@@ -409,6 +409,7 @@ class AuthController extends Controller
             'mobile_number' => $validated['mobile_number'] ?? ($validated['phone'] ?? null),
         ];
 
+        $this->limitEmailCodes('register', $email);
         $otp = $this->createOtpSession(
             scope: 'register',
             email: $email,
@@ -671,7 +672,8 @@ class AuthController extends Controller
         Cache::forget($this->registerVerificationCacheKey($validated['registration_otp_token']));
         Cache::forget($this->registerDraftCacheKey($email));
 
-        $token = DeviceSessions::issue($user, request())->plainTextToken;
+        $session = DeviceSessions::issueWithRefresh($user, request());
+        $token = $session['access_token'];
 
         try {
             $this->mailService->sendWelcome($email, $user->name);
@@ -701,8 +703,9 @@ class AuthController extends Controller
             'message' => 'Registration successful',
             'token' => $token,
             'access_token' => $token,
+            'refresh_token' => $session['refresh_token'],
             'token_type' => 'Bearer',
-            'expires_in' => 3600,
+            'expires_in' => $session['expires_in'],
             'user' => $this->serializeAuthUser($user->fresh()),
             'wallet' => $wallet,
             'registration_success' => [
@@ -764,16 +767,23 @@ class AuthController extends Controller
                 ['category' => 'system', 'type' => 'login'],
                 ['category' => 'security', 'type' => 'login'],
             );
-            $token = DeviceSessions::issue($user, request())->plainTextToken;
+            // Google or Apple vouches for the email; the PIN still proves it's them, as with a password.
+            $challengeId = (string) Str::uuid();
+            Cache::put('auth:login:challenge:'.$challengeId, [
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'otp_hash' => '',
+                'email_verified' => true,
+                'attempts' => 0,
+                'resends' => 0,
+                'expires_at' => now()->addMinutes(10)->timestamp,
+            ], now()->addMinutes(10));
 
             return response()->json([
-                'status' => 'signed_in',
-                'message' => 'Login successful',
-                'token' => $token,
-                'access_token' => $token,
-                'token_type' => 'Bearer',
-                'expires_in' => 3600,
-                'user' => $this->serializeAuthUser($user->fresh()),
+                'status' => 'pin_required',
+                'challenge_id' => $challengeId,
+                'email' => $user->email,
+                'expires_in_seconds' => 600,
             ]);
         }
 
@@ -834,65 +844,16 @@ class AuthController extends Controller
         Cache::forget($failures);
         $device->forceFill(['last_used_at' => now()])->save();
         $user->update(['last_login_at' => now()]);
-        $token = DeviceSessions::issue($user, request())->plainTextToken;
+        $session = DeviceSessions::issueWithRefresh($user, request());
+        $token = $session['access_token'];
 
         return response()->json([
             'message' => 'Login successful',
             'token' => $token,
             'access_token' => $token,
+            'refresh_token' => $session['refresh_token'],
             'token_type' => 'Bearer',
-            'expires_in' => 3600,
-            'user' => $this->serializeAuthUser($user->fresh()),
-        ]);
-    }
-
-    public function login(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-        ]);
-
-        $user = User::where('email', strtolower($validated['email']))->first();
-
-        if (! PasswordRules::matches($validated['password'], $user?->password) || ! $user) {
-            throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
-            ]);
-        }
-
-        if ($user->account_status !== 'active') {
-            return response()->json([
-                'message' => 'Your account is not active.',
-            ], 403);
-        }
-
-        $user->update([
-            'last_login_at' => now(),
-        ]);
-
-        $this->notifications->notify(
-            $user,
-            'New login detected',
-            'Your account was accessed successfully.',
-            [
-                'category' => 'system',
-                'type' => 'login',
-            ],
-            [
-                'category' => 'security',
-                'type' => 'login',
-            ],
-        );
-
-        $token = DeviceSessions::issue($user, request())->plainTextToken;
-
-        return response()->json([
-            'message' => 'Login successful',
-            'token' => $token,
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'expires_in' => 3600,
+            'expires_in' => $session['expires_in'],
             'user' => $this->serializeAuthUser($user->fresh()),
         ]);
     }
@@ -907,6 +868,7 @@ class AuthController extends Controller
         $email = strtolower(trim($validated['email']));
         $user = User::where('email', $email)->first();
 
+        $this->limitEmailCodes('password_reset', $email);
         $otp = $this->createOtpSession(
             scope: 'password_reset',
             email: $email,
@@ -917,9 +879,9 @@ class AuthController extends Controller
         if ($user) {
             try {
                 $this->mailService->sendOtp($email, 'password_reset', $otp['code'], self::OTP_EXPIRY_SECONDS);
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 return response()->json([
-                    'message' => $e->getMessage(),
+                    'message' => 'We couldn’t send your code just now. Please try again in a minute.',
                 ], 503);
             }
         }
@@ -1037,27 +999,32 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:190'],
+            'password' => ['required', 'string'],
             'reset_id' => ['nullable', 'string', 'max:80'],
         ]);
 
         $email = strtolower(trim($validated['email']));
         $user = User::where('email', $email)->first();
+        if (! PasswordRules::matches((string) $validated['password'], $user?->password) || ! $user) {
+            throw ValidationException::withMessages([
+                'password' => ['That email and password don’t match an account.'],
+            ]);
+        }
 
+        $this->limitEmailCodes('pin_reset', $email);
         $otp = $this->createOtpSession(
             scope: 'pin_reset',
             email: $email,
-            userId: $user?->id,
+            userId: $user->id,
             existingId: $validated['reset_id'] ?? null,
         );
 
-        if ($user) {
-            try {
-                $this->mailService->sendOtp($email, 'pin_reset', $otp['code'], self::OTP_EXPIRY_SECONDS);
-            } catch (\Throwable $e) {
-                return response()->json([
-                    'message' => $e->getMessage(),
-                ], 503);
-            }
+        try {
+            $this->mailService->sendOtp($email, 'pin_reset', $otp['code'], self::OTP_EXPIRY_SECONDS);
+        } catch (\Throwable) {
+            return response()->json([
+                'message' => 'We couldn’t send your code just now. Please try again in a minute.',
+            ], 503);
         }
 
         $response = [
@@ -1136,6 +1103,7 @@ class AuthController extends Controller
         ]);
 
         TransactionPin::clearLock($user);
+        Sessions::revokeAll($user);
 
         try {
             $this->mailService->sendSecurityNotice(
@@ -1242,6 +1210,27 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Logged out successfully',
         ]);
+    }
+
+    /**
+     * Every code sent by email counts: at least 30 seconds apart and five an hour for one address
+     * and purpose, so nobody can flood someone's inbox or run through the email allowance.
+     */
+    private function limitEmailCodes(string $scope, string $email): void
+    {
+        $key = 'email-code:'.$scope.':'.sha1(strtolower($email));
+        foreach ([[$key.':gap', 1, 30], [$key.':hour', 5, 3600]] as [$limitKey, $max, $decay]) {
+            if (RateLimiter::tooManyAttempts($limitKey, $max)) {
+                $wait = RateLimiter::availableIn($limitKey);
+                throw ValidationException::withMessages([
+                    'email' => [$wait <= 60
+                        ? "Wait {$wait} seconds before asking for another code."
+                        : 'Too many codes for this email. Try again in '.(int) ceil($wait / 60).' minutes.'],
+                ]);
+            }
+        }
+        RateLimiter::hit($key.':gap', 30);
+        RateLimiter::hit($key.':hour', 3600);
     }
 
     private function createOtpSession(

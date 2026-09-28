@@ -54,11 +54,7 @@ Route::post('/auth/login/verify-pin', [AuthLegacyController::class, 'loginVerify
     ->middleware('throttle:auth');
 Route::post('/auth/refresh', [AuthLegacyController::class, 'refreshSession'])
     ->middleware('throttle:auth');
-Route::post('/auth/check-token', [AuthLegacyController::class, 'checkToken'])
-    ->middleware('throttle:auth');
 Route::post('/auth/register', [AuthController::class, 'register'])
-    ->middleware('throttle:auth');
-Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:auth');
 Route::post('/auth/social', [AuthController::class, 'socialSignIn'])
     ->middleware('throttle:auth');

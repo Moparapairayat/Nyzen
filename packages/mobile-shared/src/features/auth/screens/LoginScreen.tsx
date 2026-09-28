@@ -128,33 +128,22 @@ export function LoginScreen() {
     }
     setIsSending(true);
     try {
-      const response = await authService.loginV2({
+      // The password is only the first of three: a code by email, then the PIN, open the account.
+      const response = await authService.loginStart({
         email: trimmedEmail,
         password,
       });
-      const token = response.data?.access_token;
-      const refreshToken = (response.data as any)?.refresh_token as string | undefined;
-      const tokenType = response.data?.token_type as string | undefined;
-      const user = response.data?.user as Record<string, any> | undefined;
-      if (!token || !user) {
+      const challengeId = response.data?.challenge_id;
+      if (!challengeId) {
         throw new Error('Invalid login response');
       }
-
-      const userRole = (user.role as 'user' | 'merchant') ?? 'user';
-      await signIn(
-        {
-          token,
-          refreshToken,
-          tokenType,
-          user: {
-            ...user,
-            balance: user.balance ?? user.wallet?.balance ?? 0,
-            role: userRole,
-          },
-          role: userRole,
-        },
-        'ready',
-      );
+      navigation.navigate('LoginEmailOtpScreen', {
+        challengeId,
+        email: response.data?.email ?? trimmedEmail,
+        resendInSeconds: response.data?.resend_in_seconds ?? 30,
+        expiresInSeconds: response.data?.expires_in_seconds ?? 0,
+      });
+      setPassword('');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -187,6 +176,7 @@ export function LoginScreen() {
       await signIn(
         {
           token,
+          refreshToken: (response.data as any)?.refresh_token as string | undefined,
           tokenType: response.data?.token_type as string | undefined,
           user: { ...user, balance: user.balance ?? user.wallet?.balance ?? 0, role: userRole },
           role: userRole,

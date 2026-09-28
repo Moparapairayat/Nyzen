@@ -1,5 +1,6 @@
 ﻿import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { setUnauthorizedHandler } from '../../lib/api/client';
+import { onSessionRenewed } from '../../lib/api/sessionRenewal';
 import { getActiveSession, setActiveSession } from '../../lib/api/sessionHolder';
 import { sessionStore, Session, AuthStage } from '../../lib/storage/secureStore';
 import { deviceKey } from '../../lib/storage/deviceKey';
@@ -228,6 +229,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void signOut(false);
     });
   }, [session]);
+
+  // The API renewed an expired session in the background: keep it, so a restart stays signed in.
+  useEffect(
+    () =>
+      onSessionRenewed((renewed) => {
+        setSession((previous) => (previous ? { ...previous, token: renewed.token, refreshToken: renewed.refreshToken } : previous));
+        void sessionStore.get().then((stored) =>
+          stored ? sessionStore.set({ ...stored, token: renewed.token, refreshToken: renewed.refreshToken }) : undefined,
+        );
+      }),
+    [],
+  );
 
   useEffect(() => {
     void syncOneSignalUser((session?.user as Record<string, any>) ?? null);

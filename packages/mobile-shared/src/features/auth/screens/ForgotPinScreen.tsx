@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { FormField, OtpCodeInput, Screen, spacing } from '../../../ui';
+import { AppIcon } from '../../../ui/AppIcon';
 import { AuthHeader } from '../components/AuthHeader';
 import { AuthButton } from '../components/AuthButton';
 import { AuthError, DevCode, ResendCode } from '../components/AuthBits';
@@ -36,6 +37,8 @@ export function ForgotPinScreen() {
 
   const initialEmail = ((route.params ?? {}) as Params).email ?? '';
   const [email, setEmail] = useState(initialEmail);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [resetId, setResetId] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -62,6 +65,10 @@ export function ForgotPinScreen() {
       setError('Please enter a valid email address.');
       return;
     }
+    if (!password) {
+      setError('Enter your password too. An email code alone can’t change your PIN.');
+      return;
+    }
     if (isResend && !resetId) {
       setError('Reset session missing. Please send code again.');
       return;
@@ -73,6 +80,7 @@ export function ForgotPinScreen() {
 
       const response = await authService.startPinReset({
         email: trimmed,
+        password,
         reset_id: isResend ? resetId : undefined,
       });
       const data = response.data;
@@ -88,12 +96,6 @@ export function ForgotPinScreen() {
       setIsResending(false);
     }
   };
-
-  useEffect(() => {
-    if (!initialEmail) return;
-    requestOtp(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -161,7 +163,7 @@ export function ForgotPinScreen() {
     <Screen scroll contentStyle={styles.content}>
       <AuthHeader
         title={resetId ? 'Check your email' : 'Forgot your PIN?'}
-        subtitle={resetId ? `Enter the 6-digit code we sent to ${email}.` : "We'll email you a code so you can set a new PIN."}
+        subtitle={resetId ? `Enter the 6-digit code we sent to ${email}.` : "Enter your email and password, and we'll email you a code to set a new PIN."}
       />
 
       <FormField
@@ -184,6 +186,34 @@ export function ForgotPinScreen() {
           }
         }}
       />
+
+      {!resetId ? (
+        <FormField
+          label="Password"
+          icon="lock"
+          placeholder="Your NyZen password"
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="current-password"
+          textContentType="password"
+          value={password}
+          onChangeText={(val) => {
+            setPassword(val);
+            if (error) setError('');
+          }}
+          right={
+            <Pressable
+              onPress={() => setShowPassword((value) => !value)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            >
+              <AppIcon name={showPassword ? 'eyeOff' : 'eye'} size={20} color={colors.muted} />
+            </Pressable>
+          }
+        />
+      ) : null}
 
       {resetId ? (
         <>

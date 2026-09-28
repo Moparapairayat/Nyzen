@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\TrustedDevice;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\NewAccessToken;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -15,6 +17,9 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class DeviceSessions
 {
+    /** How long a refresh token lasts: 30 days, and each works once. */
+    public const REFRESH_TOKEN_SECONDS = 2_592_000;
+
     /**
      * A new session for this phone. On a refresh, the phone details carry over from the session
      * being replaced when the request doesn't repeat them.
@@ -31,6 +36,30 @@ class DeviceSessions
         ])->save();
 
         return $token;
+    }
+
+    /**
+     * A new session plus the refresh token that renews it. Every way of signing in hands out the
+     * same pair, so a session never simply stops when its hour is up.
+     *
+     * @return array{access_token: string, refresh_token: string, token_type: string, expires_in: int}
+     */
+    public static function issueWithRefresh(User $user, Request $request, ?PersonalAccessToken $replacing = null): array
+    {
+        $token = self::issue($user, $request, $replacing);
+        $refreshToken = Str::random(80);
+        Cache::put(
+            'auth:refresh:'.$refreshToken,
+            ['user_id' => $user->id, 'access_token_id' => $token->accessToken->getKey(), 'issued_at' => now()->timestamp],
+            now()->addSeconds(self::REFRESH_TOKEN_SECONDS),
+        );
+
+        return [
+            'access_token' => $token->plainTextToken,
+            'refresh_token' => $refreshToken,
+            'token_type' => 'Bearer',
+            'expires_in' => max(60, (int) config('sanctum.expiration', 60) * 60),
+        ];
     }
 
     /**
