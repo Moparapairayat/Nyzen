@@ -85,8 +85,8 @@ return [
     'didit' => [
         'environment' => env('DIDIT_ENVIRONMENT', 'live'),
         'api_key' => env('DIDIT_API_KEY'),
-        // Which Didit workflow runs ("NyZen"): per-session config, not a secret.
-        'workflow_id' => env('DIDIT_WORKFLOW_ID', 'fdf6f013-ea41-48be-b4e5-ac7677e4c39a'),
+        // Which Didit workflow runs ("KYC + AML": ID, liveness, face match, AML, IP): per-session config, not a secret.
+        'workflow_id' => env('DIDIT_WORKFLOW_ID', '98d5ddb3-3269-4852-9e46-2ec0a5c6be4b'),
         'base_url' => env('DIDIT_BASE_URL', 'https://verification.didit.me'),
         'callback_url' => env('DIDIT_CALLBACK_URL'),
         'callback_method' => env('DIDIT_CALLBACK_METHOD', 'initiator'),
