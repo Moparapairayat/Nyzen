@@ -485,6 +485,18 @@ class KycController extends Controller
                 signatureV2Header: $request->header('X-Signature-V2'),
             )
         ) {
+            // Enough to match it with Didit's Deliveries tab, without the body itself: it holds
+            // ID-document data that has no place in a log.
+            $sentAt = (int) $request->header('X-Timestamp');
+            Log::warning('Didit webhook signature failed.', [
+                'session_id' => data_get($payload, 'session_id'),
+                'event_id' => data_get($payload, 'event_id'),
+                'webhook_type' => data_get($payload, 'webhook_type'),
+                'has_signature_v2' => $request->headers->has('X-Signature-V2'),
+                'clock_skew_seconds' => $sentAt > 0 ? time() - $sentAt : null,
+                'body_sha256' => hash('sha256', $request->getContent()),
+            ]);
+
             return response()->json([
                 'message' => 'Invalid webhook signature.',
             ], 401);
@@ -1183,6 +1195,7 @@ class KycController extends Controller
 
         return $value;
     }
+
     /** The first of these that is a non-empty piece of text. */
     private function firstText(mixed ...$values): string
     {

@@ -118,3 +118,29 @@ test('a v3 decline is recorded with the reason from its warnings, not lost to an
     expect($fresh->status)->toBe('rejected')
         ->and((string) $fresh->rejection_reason)->toContain('expired');
 });
+
+test('event types we don’t act on are acknowledged, so Didit doesn’t retry them', function (string $type) {
+    $raw = json_encode(['event_id' => 'evt-'.$type, 'webhook_type' => $type, 'vendor_data' => 'nyzen_user_1', 'status' => 'Approved'], JSON_UNESCAPED_SLASHES);
+
+    $this->call('POST', '/api/v1/kyc/didit/webhook', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_ACCEPT' => 'application/json',
+        'HTTP_X_TIMESTAMP' => (string) time(),
+        'HTTP_X_SIGNATURE_V2' => diditSign($raw),
+    ], $raw)->assertSuccessful();
+})->with(['user.status.updated', 'user.data.updated', 'activity.created', 'transaction.created']);
+
+test('a failed signature is logged without the body', function () {
+    Illuminate\Support\Facades\Log::spy();
+
+    $this->postJson('/api/v1/kyc/didit/webhook', ['session_id' => 's-9', 'status' => 'Approved', 'decision' => ['id_verifications' => [['document_number' => 'P123']]]], [
+        'X-Timestamp' => (string) time(),
+        'X-Signature-V2' => str_repeat('a', 64),
+    ])->assertUnauthorized();
+
+    Illuminate\Support\Facades\Log::shouldHaveReceived('warning')->withArgs(
+        fn ($message, $context) => $message === 'Didit webhook signature failed.'
+            && $context['session_id'] === 's-9'
+            && ! str_contains(json_encode($context), 'P123'),
+    );
+});
