@@ -18,6 +18,7 @@ use App\Services\ResendMailService;
 use App\Services\SocialIdentityVerifier;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\DeviceSessions;
 use App\Support\PasswordRules;
 use App\Support\Sessions;
 use App\Support\TransactionPin;
@@ -536,7 +537,7 @@ class AuthController extends Controller
         Cache::forget($this->registerVerificationCacheKey($validated['registration_otp_token']));
         Cache::forget($this->registerDraftCacheKey($email));
 
-        $token = $user->createToken('mobile')->plainTextToken;
+        $token = DeviceSessions::issue($user, request())->plainTextToken;
 
         try {
             $this->mailService->sendWelcome($email, $user->name);
@@ -629,7 +630,7 @@ class AuthController extends Controller
                 ['category' => 'system', 'type' => 'login'],
                 ['category' => 'security', 'type' => 'login'],
             );
-            $token = $user->createToken('mobile')->plainTextToken;
+            $token = DeviceSessions::issue($user, request())->plainTextToken;
 
             return response()->json([
                 'status' => 'signed_in',
@@ -699,7 +700,7 @@ class AuthController extends Controller
         Cache::forget($failures);
         $device->forceFill(['last_used_at' => now()])->save();
         $user->update(['last_login_at' => now()]);
-        $token = $user->createToken('mobile')->plainTextToken;
+        $token = DeviceSessions::issue($user, request())->plainTextToken;
 
         return response()->json([
             'message' => 'Login successful',
@@ -750,7 +751,7 @@ class AuthController extends Controller
             ],
         );
 
-        $token = $user->createToken('mobile')->plainTextToken;
+        $token = DeviceSessions::issue($user, request())->plainTextToken;
 
         return response()->json([
             'message' => 'Login successful',

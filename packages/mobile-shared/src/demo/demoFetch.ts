@@ -1,3 +1,4 @@
+import { deviceHeaders } from '../lib/device/deviceIdentity';
 import { handleDemoRequest } from './demoBackend';
 
 /**
@@ -51,7 +52,12 @@ function jsonResponse(status: number, payload: unknown): Response {
  */
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   if (!isDemoMode) {
-    return fetch(input, init);
+    // Every request says which phone it's from, so the device list and sign-outs work per phone.
+    const headers = new Headers(init?.headers);
+    for (const [name, value] of Object.entries(await deviceHeaders())) {
+      if (!headers.has(name)) headers.set(name, value);
+    }
+    return fetch(input, { ...init, headers });
   }
 
   const method = String(init?.method ?? 'GET').toUpperCase();

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Country;
 use App\Models\KycSubmission;
 use App\Models\StatementIssue;
+use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Models\UserAppPreference;
 use App\Models\UserDeviceToken;
@@ -18,6 +19,7 @@ use App\Services\StatementService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
 use App\Support\AccountClosure;
+use App\Support\DeviceSessions;
 use App\Support\PasswordChanged;
 use App\Support\PasswordRules;
 use App\Support\TransactionPin;
@@ -445,25 +447,40 @@ class UserProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $currentTokenId = (int) ($user->currentAccessToken()?->id ?? 0);
+        $current = $user->currentAccessToken();
+        $currentTokenId = (int) ($current?->getKey() ?? 0);
+        $currentInstall = $current?->getAttribute('install_id');
 
+        $fingerprintInstalls = TrustedDevice::query()->where('user_id', $user->id)->active()
+            ->whereNotNull('install_id')->pluck('install_id')->all();
+        $countryNames = Country::query()->pluck('name', 'code')->all();
+
+        // One row per phone: its sessions share an install ID. Older sessions without one stand alone.
         $devices = $user->tokens()
             ->orderByDesc('last_used_at')
             ->orderByDesc('id')
             ->get()
-            ->map(function (PersonalAccessToken $token) use ($currentTokenId): array {
-                $lastActiveAt = $token->last_used_at ?? $token->created_at;
+            ->groupBy(fn (PersonalAccessToken $token): string => $token->getAttribute('install_id') ?: 'session-'.$token->id)
+            ->map(function ($sessions) use ($currentTokenId, $currentInstall, $fingerprintInstalls, $countryNames): array {
+                /** @var PersonalAccessToken $latest */
+                $latest = $sessions->first();
+                $install = $latest->getAttribute('install_id');
+                $lastActiveAt = $latest->last_used_at ?? $latest->created_at;
+                $country = strtoupper((string) $latest->getAttribute('country_code'));
 
                 return [
-                    'id' => $token->id,
-                    'name' => $this->deviceNameFromToken($token),
-                    'platform' => $this->platformFromToken($token),
-                    'location' => 'Unknown',
+                    'id' => $latest->id,
+                    'name' => $latest->getAttribute('device_name') ?: $this->deviceNameFromToken($latest),
+                    'platform' => $latest->getAttribute('platform') ?: $this->platformFromToken($latest),
+                    'location' => $country !== '' ? ($countryNames[$country] ?? $country) : 'Unknown',
                     'last_active_at' => optional($lastActiveAt)?->toIso8601String(),
                     'last_active' => optional($lastActiveAt)?->diffForHumans(),
-                    'current' => $currentTokenId > 0 && $token->id === $currentTokenId,
+                    'fingerprint_login' => $install !== null && in_array($install, $fingerprintInstalls, true),
+                    'current' => $sessions->contains(fn ($token) => (int) $token->id === $currentTokenId)
+                        || ($currentInstall !== null && $install === $currentInstall),
                 ];
             })
+            ->sortByDesc('current')
             ->values()
             ->all();
 
@@ -479,17 +496,19 @@ class UserProfileController extends Controller
         $user = $request->user();
 
         $target = $user->tokens()->where('id', $id)->first();
-        if (! $target) {
+        if (! $target instanceof PersonalAccessToken) {
             return response()->json([
                 'message' => 'Device session not found.',
             ], 404);
         }
 
-        $target->delete();
+        // Every session on that phone and its fingerprint key: it can't come back without the password.
+        $revoked = DeviceSessions::signOutDevice($user, $target);
 
         return response()->json([
             'ok' => true,
             'revoked_device_id' => $id,
+            'revoked_count' => $revoked,
         ]);
     }
 
@@ -497,18 +516,15 @@ class UserProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $currentTokenId = (int) ($user->currentAccessToken()?->id ?? 0);
+        $current = $user->currentAccessToken();
+        $current = $current instanceof PersonalAccessToken ? $current : null;
 
-        $query = $user->tokens();
-        if ($currentTokenId > 0) {
-            $query->where('id', '!=', $currentTokenId);
-        }
-        $revoked = $query->delete();
+        $revoked = DeviceSessions::signOutOthers($user, $current);
 
         return response()->json([
             'ok' => true,
-            'revoked_count' => (int) $revoked,
-            'current_device_id' => $currentTokenId > 0 ? $currentTokenId : null,
+            'revoked_count' => $revoked,
+            'current_device_id' => $current?->getKey(),
         ]);
     }
 

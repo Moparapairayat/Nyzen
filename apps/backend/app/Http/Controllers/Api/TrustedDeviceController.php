@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Services\UserNotificationService;
+use App\Support\DeviceSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * The phones that may log in with their owner's fingerprint. Turning it on gives this phone a
@@ -72,6 +74,8 @@ class TrustedDeviceController extends Controller
         $device = TrustedDevice::query()->create([
             'user_id' => $user->id,
             'device_id' => (string) Str::uuid(),
+            // Tied to this phone's install, so signing the phone out also retires its key.
+            'install_id' => $this->installOf($user, $request),
             'name' => trim((string) $validated['name']),
             'platform' => (string) $validated['platform'],
             'secret_hash' => hash('sha256', $secret),
@@ -111,5 +115,14 @@ class TrustedDeviceController extends Controller
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /** The phone this request comes from: its session knows best, the header is the fallback. */
+    private function installOf(User $user, Request $request): ?string
+    {
+        $session = $user->currentAccessToken();
+        $install = $session instanceof PersonalAccessToken ? $session->getAttribute('install_id') : null;
+
+        return is_string($install) && $install !== '' ? $install : DeviceSessions::installId($request);
     }
 }

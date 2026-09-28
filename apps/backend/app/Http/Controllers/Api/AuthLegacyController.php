@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserNotificationSetting;
 use App\Models\UserSecuritySetting;
 use App\Services\ResendMailService;
+use App\Support\DeviceSessions;
 use App\Support\PasswordChanged;
 use App\Support\PasswordRules;
 use App\Support\TransactionPin;
@@ -231,7 +232,7 @@ class AuthLegacyController extends Controller
         }
         $session->delete();
 
-        return response()->json($this->createAuthPayload($user));
+        return response()->json($this->createAuthPayload($user, $session));
     }
 
     public function securityStatus(Request $request): JsonResponse
@@ -390,9 +391,9 @@ class AuthLegacyController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function createAuthPayload(User $user): array
+    private function createAuthPayload(User $user, ?PersonalAccessToken $replacing = null): array
     {
-        $newToken = $user->createToken('mobile');
+        $newToken = DeviceSessions::issue($user, request(), $replacing);
         $accessToken = $newToken->plainTextToken;
         $refreshToken = Str::random(80);
         Cache::put(
