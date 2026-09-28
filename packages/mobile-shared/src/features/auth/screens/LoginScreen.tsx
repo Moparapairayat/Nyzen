@@ -79,7 +79,8 @@ function Field({
 
 /**
  * Logging in. Someone who turned on fingerprint here is greeted by name and signs in with one
- * touch; everyone else gets two quiet fields, one clear button, and Google (or Apple) beneath.
+ * touch of the round button beside "Log in"; everyone else gets two quiet fields, one clear
+ * button, and Google (or Apple) beneath.
  */
 export function LoginScreen() {
   const { signIn } = useAuth();
@@ -225,32 +226,13 @@ export function LoginScreen() {
           <Text style={styles.title} accessibilityRole="header">
             Log in
           </Text>
-          <Text style={styles.subtitle}>Good to see you again.</Text>
+          <Text style={styles.subtitle}>{savedName ? `Good to see you again, ${savedName}.` : 'Good to see you again.'}</Text>
 
           {isDemoMode ? (
             <View style={styles.note}>
               <AppIcon name="info" size={15} color={MINT} />
               <Text style={styles.noteText}>Demo mode: any email and password will sign you in.</Text>
             </View>
-          ) : null}
-
-          {biometricReady ? (
-            <Pressable
-              style={({ pressed }) => [styles.quick, pressed && styles.pressedSoft]}
-              onPress={() => void handleBiometricLogin()}
-              disabled={isSending}
-              accessibilityRole="button"
-              accessibilityLabel={savedName ? `Continue as ${savedName} with fingerprint` : 'Log in with fingerprint'}
-            >
-              <View style={styles.quickIcon}>
-                <AppIcon name="fingerprint" size={24} color={MINT} />
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.quickTitle}>{savedName ? `Continue as ${savedName}` : 'Use your fingerprint'}</Text>
-                <Text style={styles.quickMeta}>Touch the sensor to log in</Text>
-              </View>
-              <AppIcon name="chevronRight" size={18} color={MUTED} />
-            </Pressable>
           ) : null}
 
           <View style={styles.form}>
@@ -313,19 +295,33 @@ export function LoginScreen() {
             </View>
           ) : null}
 
-          <Pressable
-            style={({ pressed }) => [styles.primary, !canSubmit && styles.primaryIdle, pressed && canSubmit && styles.pressed]}
-            onPress={() => void handleLogin()}
-            disabled={isSending}
-            accessibilityRole="button"
-            accessibilityState={{ busy: isSending }}
-          >
-            {isSending ? (
-              <ActivityIndicator color={NIGHT} />
-            ) : (
-              <Text style={[styles.primaryText, !canSubmit && styles.primaryTextIdle]}>Log in</Text>
-            )}
-          </Pressable>
+          <View style={styles.actions}>
+            <Pressable
+              style={({ pressed }) => [styles.primary, !canSubmit && styles.primaryIdle, pressed && canSubmit && styles.pressed]}
+              onPress={() => void handleLogin()}
+              disabled={isSending}
+              accessibilityRole="button"
+              accessibilityState={{ busy: isSending }}
+            >
+              {isSending ? (
+                <ActivityIndicator color={NIGHT} />
+              ) : (
+                <Text style={[styles.primaryText, !canSubmit && styles.primaryTextIdle]}>Log in</Text>
+              )}
+            </Pressable>
+            {biometricReady ? (
+              <Pressable
+                style={({ pressed }) => [styles.fingerprint, pressed && styles.pressed]}
+                onPress={() => void handleBiometricLogin()}
+                disabled={isSending}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={savedName ? `Log in as ${savedName} with fingerprint` : 'Log in with fingerprint'}
+              >
+                <AppIcon name="fingerprint" size={26} color={MINT} />
+              </Pressable>
+            ) : null}
+          </View>
 
           <View style={styles.social}>
             <SocialSignIn onError={setError} disabled={isSending} tone="dark" />
@@ -397,36 +393,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: SOFT,
   },
-  quick: {
-    marginTop: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: 'rgba(110,231,200,0.07)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(110,231,200,0.3)',
-  },
-  quickIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(110,231,200,0.12)',
-  },
-  quickTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: INK,
-  },
-  quickMeta: {
-    marginTop: 2,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: MUTED,
-  },
   form: {
     marginTop: 28,
     gap: 18,
@@ -490,8 +456,14 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: DANGER,
   },
-  primary: {
+  actions: {
     marginTop: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  primary: {
+    flex: 1,
     height: 56,
     borderRadius: 28,
     alignItems: 'center',
@@ -509,6 +481,17 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 16,
     color: NIGHT,
+  },
+  // Same height as "Log in", round, in the mint of the rest of the night.
+  fingerprint: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(110,231,200,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(110,231,200,0.35)',
   },
   social: {
     marginTop: 12,

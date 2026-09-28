@@ -1,13 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { OtpCodeInput, Screen, spacing } from '../../../ui';
-import { AuthHeader } from '../components/AuthHeader';
-import { AuthButton } from '../components/AuthButton';
+import { OtpCodeInput } from '../../../ui';
+import { LoginButton, LoginStep } from '../components/LoginStep';
 import { AuthError, DevCode, ResendCode } from '../components/AuthBits';
 import { authService } from '../../../lib/api/auth';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
-import { useTheme } from '../../../lib/hooks/useTheme';
 
 type Params = {
   challengeId: string;
@@ -31,8 +28,6 @@ function getErrorMessage(error: unknown, fallback = 'OTP verification failed. Pl
 export function LoginEmailOtpScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
   const { challengeId, email, resendInSeconds, expiresInSeconds, devCode } = (route.params ?? {}) as Params;
 
   const [otp, setOtp] = useState('');
@@ -42,6 +37,8 @@ export function LoginEmailOtpScreen() {
   const [remainingResend, setRemainingResend] = useState(resendInSeconds ?? 0);
   const [devOtp, setDevOtp] = useState(devCode ?? '');
   const [expiresSeconds, setExpiresSeconds] = useState(expiresInSeconds ?? 0);
+  // One check at a time, even when the last digit and the button arrive together.
+  const verifyingRef = useRef(false);
 
   const handleOtpChange = (value: string) => {
     const cleaned = value.replace(/\D/g, '').slice(0, 6);
@@ -64,31 +61,36 @@ export function LoginEmailOtpScreen() {
     return () => clearInterval(timer);
   }, [expiresSeconds]);
 
-  const handleVerify = async () => {
+  const handleVerify = async (code = otp) => {
+    if (verifyingRef.current) return;
     setError('');
     if (!challengeId) {
-      setError('Login session missing. Please sign in again.');
+      setError('Your log-in expired. Please log in again.');
       return;
     }
-    if (!otp.trim()) {
-      setError('Enter the OTP from your email.');
+    if (code.trim().length !== 6) {
+      setError('Enter the 6-digit code from your email.');
       return;
     }
+    verifyingRef.current = true;
     setIsVerifying(true);
     try {
       const response = await authService.verifyLoginEmailOtp({
         challenge_id: challengeId,
-        code: otp.trim(),
+        code: code.trim(),
       });
       const nextChallengeId = response.data?.challenge_id ?? challengeId;
       navigation.navigate('LoginSecurityPinScreen', {
         challengeId: nextChallengeId,
         email,
         expiresInSeconds: response.data?.expires_in_seconds ?? 0,
+        fromPassword: true,
       });
     } catch (err) {
       setError(getErrorMessage(err));
+      setOtp('');
     } finally {
+      verifyingRef.current = false;
       setIsVerifying(false);
     }
   };
@@ -115,32 +117,27 @@ export function LoginEmailOtpScreen() {
   };
 
   return (
-    <Screen scroll contentStyle={styles.content}>
-      <AuthHeader title="Check your email" subtitle={`Enter the 6-digit code we sent to ${email || 'your email'}.`} />
-
+    <LoginStep
+      step={1}
+      title="Check your email"
+      subtitle={`We sent a 6-digit code to ${email || 'your email'}. It checks itself when you type the last digit.`}
+      footer={<LoginButton label="Continue" onPress={() => void handleVerify()} loading={isVerifying} disabled={otp.length !== 6} />}
+    >
       <OtpCodeInput
         value={otp}
         onChange={(value) => {
           handleOtpChange(value);
           if (error) setError('');
+          const digits = value.replace(/\D/g, '').slice(0, 6);
+          if (digits.length === 6 && !isVerifying) void handleVerify(digits);
         }}
         autoFocus
+        textContentType="oneTimeCode"
+        autoComplete="sms-otp"
       />
       <ResendCode waitSeconds={remainingResend} busy={isResending} onResend={() => void handleResend()} expiresSeconds={expiresSeconds} />
       <DevCode code={devOtp} />
       <AuthError message={error} />
-
-      <AuthButton label="Continue" onPress={() => void handleVerify()} loading={isVerifying} disabled={otp.length !== 6} style={styles.primary} />
-    </Screen>
+    </LoginStep>
   );
 }
-
-const createStyles = (_colors: typeof import('../../../ui/theme').lightColors) =>
-  StyleSheet.create({
-    content: {
-      paddingBottom: spacing.xl,
-    },
-    primary: {
-      marginTop: spacing.l,
-    },
-  });

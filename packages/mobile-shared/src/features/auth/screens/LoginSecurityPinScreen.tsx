@@ -1,17 +1,17 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import React, { useEffect, useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { PinPad, Screen, fonts, spacing, usePinPolicy } from '../../../ui';
-import { AuthHeader } from '../components/AuthHeader';
+import { PinPad, usePinPolicy } from '../../../ui';
+import { LoginLink, LoginStep } from '../components/LoginStep';
 import { authService } from '../../../lib/api/auth';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { useAuth } from '../../../app/providers/AuthProvider';
-import { useTheme } from '../../../lib/hooks/useTheme';
 
 type Params = {
   challengeId: string;
   email: string;
   expiresInSeconds?: number;
+  /** Came here from the password and the email code (not from Google or Apple). */
+  fromPassword?: boolean;
 };
 
 function getErrorMessage(error: unknown, fallback = 'PIN verification failed. Please try again.') {
@@ -22,9 +22,7 @@ export function LoginSecurityPinScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const { signIn } = useAuth();
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const { challengeId, email, expiresInSeconds } = (route.params ?? {}) as Params;
+  const { challengeId, email, expiresInSeconds, fromPassword } = (route.params ?? {}) as Params;
 
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -93,10 +91,15 @@ export function LoginSecurityPinScreen() {
   const minutes = Math.floor(expiresSeconds / 60);
   const seconds = String(expiresSeconds % 60).padStart(2, '0');
 
-  return (
-    <Screen scroll contentStyle={styles.content}>
-      <AuthHeader title="Enter your PIN" subtitle={`The last step to log in${email ? ` as ${email}` : ''}.`} />
+  const pinLength =
+    pinPolicy.minLength === pinPolicy.maxLength ? `${pinPolicy.maxLength}-digit` : `${pinPolicy.minLength}–${pinPolicy.maxLength} digit`;
 
+  return (
+    <LoginStep
+      step={fromPassword ? 2 : undefined}
+      title="Enter your PIN"
+      subtitle={fromPassword ? 'The last step. It opens as soon as the PIN is in.' : `Welcome back${email ? `, ${email}` : ''}. Your PIN opens the account.`}
+    >
       <PinPad
         pin={pin}
         onChange={(value) => {
@@ -107,28 +110,16 @@ export function LoginSecurityPinScreen() {
         policy={pinPolicy}
         busy={isSubmitting}
         error={error || null}
-        hint={expiresInSeconds ? (expiresSeconds > 0 ? `Session expires in ${minutes}:${seconds}` : 'Session expired. Log in again.') : 'Your 6-digit transaction PIN'}
+        hint={
+          expiresInSeconds
+            ? expiresSeconds > 0
+              ? `Your ${pinLength} PIN · ${minutes}:${seconds} left`
+              : 'This log-in expired. Go back and log in again.'
+            : `Your ${pinLength} PIN`
+        }
       />
 
-      <Pressable style={styles.forgot} onPress={() => navigation.navigate('ForgotPinScreen', { email })} hitSlop={8} accessibilityRole="button">
-        <Text style={styles.forgotText}>Forgot your PIN?</Text>
-      </Pressable>
-    </Screen>
+      <LoginLink label="Forgot your PIN?" onPress={() => navigation.navigate('ForgotPinScreen', { email })} />
+    </LoginStep>
   );
 }
-
-const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
-  StyleSheet.create({
-    content: {
-      paddingBottom: spacing.xl,
-    },
-    forgot: {
-      marginTop: spacing.l,
-      alignSelf: 'center',
-    },
-    forgotText: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.primaryLight,
-    },
-  });
