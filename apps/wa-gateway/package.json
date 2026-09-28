@@ -5,11 +5,11 @@
   "description": "Sends NyZen's one-time codes over WhatsApp from a linked phone number.",
   "main": "src/index.js",
   "scripts": {
-    "start": "node src/index.js",
+    "start": "node --env-file-if-exists=.env src/index.js",
     "test": "node --test test/gateway.test.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.9"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "6.7.24",
