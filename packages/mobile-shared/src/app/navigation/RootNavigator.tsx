@@ -6,6 +6,7 @@ import { useAuth } from '../providers/AuthProvider';
 import { AuthStack } from './AuthStack';
 import { SplashScreen } from '../../features/system/screens/SplashScreen';
 import { flushNotificationLink, navigationRef, openWebLink } from './notificationLinks';
+import { AppLockHost } from '../../ui/AppLockHost';
 import { FingerprintOfferHost } from '../../ui/FingerprintOfferHost';
 
 const Stack = createNativeStackNavigator();
@@ -36,6 +37,7 @@ export function RootNavigator({ AppStack }: RootNavigatorProps) {
         {status === 'signedIn' && <Stack.Screen name="App" component={AppStack} />}
       </Stack.Navigator>
       {status === 'signedIn' ? <FingerprintOfferHost /> : null}
+      {status === 'signedIn' ? <AppLockHost /> : null}
     </NavigationContainerAny>
   );
 }

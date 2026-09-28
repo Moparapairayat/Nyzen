@@ -6,6 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { PageHeader, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../ui';
 import { FingerprintCancelled, deviceKey } from '../../../lib/storage/deviceKey';
 import { pinVault, useVaultPreference } from '../../../lib/storage/pinVault';
+import { LOCK_AFTER_OPTIONS, appLock, lockAfterLabel, useAppLockPreference } from '../../../lib/storage/appLock';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { authService } from '../../../lib/api/auth';
@@ -29,6 +30,14 @@ export function SecurityScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const vaultPreference = useVaultPreference();
   const [payFingerprintSupported, setPayFingerprintSupported] = useState(false);
+  const lockPreference = useAppLockPreference();
+  const [lockSupported, setLockSupported] = useState(true);
+  useEffect(() => {
+    appLock
+      .isSupported()
+      .then(setLockSupported)
+      .catch(() => setLockSupported(false));
+  }, []);
   useEffect(() => {
     pinVault
       .isSupported()
@@ -127,6 +136,25 @@ export function SecurityScreen() {
     } finally {
       setIsUpdating(false);
     }
+  };
+
+  const chooseLockAfter = () => {
+    Alert.alert('Lock NyZen', 'How long NyZen can be in the background before it asks again.', [
+      ...LOCK_AFTER_OPTIONS.map((after) => ({
+        text: lockAfterLabel(after) + (after === lockPreference.after ? '  ✓' : ''),
+        onPress: () => appLock.set({ after }),
+      })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
+  };
+
+  const handleAppLockToggle = async (next: boolean) => {
+    if (next) {
+      appLock.set({ enabled: true });
+      return;
+    }
+    // Turning protection off takes the same proof as getting past it.
+    if (await appLock.unlock()) appLock.set({ enabled: false });
   };
 
   const handleSignOutAllDevices = () => {
@@ -258,6 +286,34 @@ export function SecurityScreen() {
             subtitle="Ask for a code when you sign in"
             toggle={{ value: twoFactorEnabled, onChange: () => void handleTwoFactorToggle(), disabled: isUpdating }}
           />
+        </SettingsGroup>
+
+        <SettingsGroup
+          title="App lock"
+          footer={
+            lockSupported
+              ? 'While NyZen is in the background, the app switcher shows only our logo.'
+              : 'Set a fingerprint, face or screen lock on your phone to use app lock.'
+          }
+        >
+          <SettingsRow
+            icon="lock"
+            title="Lock NyZen"
+            subtitle="Open it with your fingerprint, face or screen lock"
+            toggle={{
+              value: lockSupported && lockPreference.enabled,
+              onChange: (next) => void handleAppLockToggle(next),
+              disabled: !lockSupported,
+            }}
+          />
+          {lockSupported && lockPreference.enabled ? (
+            <SettingsRow
+              icon="timer"
+              title="Lock when away"
+              value={lockAfterLabel(lockPreference.after)}
+              onPress={chooseLockAfter}
+            />
+          ) : null}
         </SettingsGroup>
 
         <SettingsGroup title="Alerts">

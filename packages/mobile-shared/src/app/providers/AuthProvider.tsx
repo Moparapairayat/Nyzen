@@ -4,6 +4,7 @@ import { getActiveSession, setActiveSession } from '../../lib/api/sessionHolder'
 import { sessionStore, Session, AuthStage } from '../../lib/storage/secureStore';
 import { deviceKey } from '../../lib/storage/deviceKey';
 import { authService } from '../../lib/api/auth';
+import { appLock } from '../../lib/storage/appLock';
 import { kycApi } from '../../features/kyc/api';
 import { initializeOneSignal, syncOneSignalUser } from '../../lib/device/notifications/oneSignal';
 
@@ -141,6 +142,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const session = { ...next, user: normalizedUser };
     const resolvedStage = resolveStage(session, stage);
     const sessionWithStage = { ...session, stage: resolvedStage };
+    // They just proved who they are: the app lock shouldn't ask again straight away.
+    appLock.noteUnlocked();
     // Update UI first so sign-in feels instant on slower devices.
     setSession(sessionWithStage);
     syncSessionHolder(sessionWithStage);
