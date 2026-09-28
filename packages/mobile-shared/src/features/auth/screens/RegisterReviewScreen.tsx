@@ -81,6 +81,7 @@ export function RegisterReviewScreen() {
         mobile_number: current.mobile,
         pin: current.pin,
         registration_otp_token: current.token,
+        ...(current.mobileToken ? { mobile_verification_token: current.mobileToken } : {}),
         date_of_birth: current.dateOfBirth,
         address: current.address,
         city: current.city,

@@ -18,6 +18,8 @@ use App\Services\ResendMailService;
 use App\Services\SocialIdentityVerifier;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Services\WhatsAppGateway;
+use App\Services\WhatsAppSendFailed;
 use App\Support\DeviceSessions;
 use App\Support\PasswordRules;
 use App\Support\Sessions;
@@ -25,6 +27,7 @@ use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -102,6 +105,120 @@ class AuthController extends Controller
             'phone' => $normalizedPhone,
             'available' => $available,
             'expected_digits' => $country->mobile_number_digit,
+        ]);
+    }
+
+    /**
+     * Sends a code to the sign-up mobile number on WhatsApp. Each number gets a few codes per
+     * ten minutes and per day, and all numbers together a daily ceiling, so nobody can run up
+     * sends (or get the WhatsApp number flagged) by asking over and over.
+     */
+    public function mobileOtpStart(Request $request, WhatsAppGateway $whatsApp): JsonResponse
+    {
+        $validated = $request->validate([
+            'country_code' => ['required', 'string', 'size:2'],
+            'mobile_number' => ['required', 'string', 'max:25'],
+        ]);
+
+        $country = $this->resolveCountry((string) $validated['country_code']);
+        if (! $country) {
+            throw ValidationException::withMessages(['country_code' => ['Selected country is invalid or inactive.']]);
+        }
+        $mobileDigits = $this->sanitizeMobileDigits((string) $validated['mobile_number']);
+        $this->assertMobileLengthForCountry($country, $mobileDigits);
+        $phone = $this->normalizePhone((string) $country->dial_code, $mobileDigits);
+        if ($mobileDigits === '' || $this->phoneExists($phone, $mobileDigits)) {
+            throw ValidationException::withMessages(['mobile_number' => ['This mobile number is already linked to a NyZen account.']]);
+        }
+
+        $numberKey = 'mobile-otp:'.sha1($phone);
+        foreach ([[$numberKey.':10m', 3, 600], [$numberKey.':day', 10, 86400]] as [$key, $max, $decay]) {
+            if (RateLimiter::tooManyAttempts($key, $max)) {
+                $wait = (int) ceil(RateLimiter::availableIn($key) / 60);
+                throw ValidationException::withMessages([
+                    'mobile_number' => ["Too many codes for this number. Try again in {$wait} minute".($wait === 1 ? '' : 's').'.'],
+                ]);
+            }
+        }
+
+        $dayKey = 'mobile-otp:all:'.now()->format('Y-m-d');
+        $sentToday = (int) Cache::get($dayKey, 0);
+        if ($sentToday >= (int) config('services.whatsapp.daily_cap', 500)) {
+            return response()->json(['message' => 'We can’t send codes right now. Please try again later.'], 503);
+        }
+
+        $id = (string) Str::uuid();
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $minutes = 10;
+
+        try {
+            $whatsApp->sendOtp($phone, $code, $minutes);
+            $devCode = null;
+        } catch (WhatsAppSendFailed $e) {
+            // On a developer's machine with no linked number, show the code instead of failing.
+            if (app()->isLocal() && in_array($e->reason, ['not_configured', 'unavailable'], true)) {
+                $devCode = $code;
+            } else {
+                return match ($e->reason) {
+                    'not_on_whatsapp' => throw ValidationException::withMessages([
+                        'mobile_number' => ['This number isn’t on WhatsApp. Use the number you have WhatsApp on.'],
+                    ]),
+                    'busy' => response()->json(['message' => 'Lots of people are signing up right now. Try again in a few minutes.'], 503),
+                    default => response()->json(['message' => 'We couldn’t send your WhatsApp code just now. Please try again in a minute.'], 503),
+                };
+            }
+        }
+
+        RateLimiter::hit($numberKey.':10m', 600);
+        RateLimiter::hit($numberKey.':day', 86400);
+        Cache::put($dayKey, $sentToday + 1, now()->addDay());
+        Cache::put('mobile-otp:session:'.$id, [
+            'phone' => $phone,
+            'code_hash' => hash('sha256', $code),
+            'attempts' => 0,
+        ], now()->addMinutes($minutes));
+
+        return response()->json(array_filter([
+            'request_id' => $id,
+            'sent_to' => substr($phone, 0, 4).str_repeat('•', max(0, strlen($phone) - 7)).substr($phone, -3),
+            'channel' => 'whatsapp',
+            'expires_in_seconds' => $minutes * 60,
+            'resend_in_seconds' => 60,
+            'dev_code' => $devCode,
+        ], fn ($value) => $value !== null));
+    }
+
+    /** Checks the WhatsApp code; five wrong tries end it. A pass is good for signing up with that number. */
+    public function mobileOtpVerify(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'request_id' => ['required', 'string', 'max:80'],
+            'code' => ['required', 'digits:6'],
+        ]);
+
+        $key = 'mobile-otp:session:'.$validated['request_id'];
+        $state = Cache::get($key);
+        if (! is_array($state)) {
+            throw ValidationException::withMessages(['code' => ['This code has expired. Send a new one.']]);
+        }
+
+        if (! hash_equals((string) $state['code_hash'], hash('sha256', (string) $validated['code']))) {
+            $state['attempts'] = (int) $state['attempts'] + 1;
+            if ($state['attempts'] >= 5) {
+                Cache::forget($key);
+                throw ValidationException::withMessages(['code' => ['Too many wrong codes. Send a new one.']]);
+            }
+            Cache::put($key, $state, now()->addMinutes(10));
+            throw ValidationException::withMessages(['code' => ['That code isn’t right. Check the WhatsApp message and try again.']]);
+        }
+
+        Cache::forget($key);
+        $token = Str::random(64);
+        Cache::put('mobile-otp:verified:'.hash('sha256', $token), ['phone' => $state['phone']], now()->addMinutes(30));
+
+        return response()->json([
+            'mobile_verification_token' => $token,
+            'expires_in_seconds' => 1800,
         ]);
     }
 
@@ -382,6 +499,7 @@ class AuthController extends Controller
             'pin' => $this->pinRules(),
             'phone' => ['nullable', 'string', 'max:25'],
             'mobile_number' => ['nullable', 'string', 'max:25'],
+            'mobile_verification_token' => ['nullable', 'string', 'max:100'],
             'country_dial_code' => ['nullable', 'string', 'max:12'],
             'country_code' => ['nullable', 'string', 'size:2'],
             'currency' => ['nullable', 'string', 'size:3'],
@@ -462,6 +580,18 @@ class AuthController extends Controller
             ]);
         }
 
+        // The number has to be one they received a WhatsApp code on.
+        $mobileProof = null;
+        if ($normalizedPhone !== null && config('services.whatsapp.require_mobile_otp')) {
+            $mobileProof = 'mobile-otp:verified:'.hash('sha256', (string) ($validated['mobile_verification_token'] ?? ''));
+            $verified = Cache::get($mobileProof);
+            if (! is_array($verified) || ltrim((string) $verified['phone'], '+') !== ltrim($normalizedPhone, '+')) {
+                throw ValidationException::withMessages([
+                    'mobile_number' => ['Confirm your mobile number with the WhatsApp code first.'],
+                ]);
+            }
+        }
+
         $draftFirstName = trim((string) ($draft['first_name'] ?? ''));
         $draftLastName = trim((string) ($draft['last_name'] ?? ''));
         $firstName = trim((string) ($validated['first_name'] ?? $draftFirstName));
@@ -502,6 +632,10 @@ class AuthController extends Controller
             'role' => 'user',
             'account_status' => 'active',
         ]);
+        // One sign-up per WhatsApp code.
+        if ($mobileProof !== null) {
+            Cache::forget($mobileProof);
+        }
 
         $wallet = Wallet::create([
             'user_id' => $user->id,

@@ -14,6 +14,7 @@ import { ResetPasswordSuccessScreen } from '../../features/auth/screens/ResetPas
 import { RegisterEmailScreen } from '../../features/auth/screens/RegisterEmailScreen';
 import { RegisterPasswordScreen } from '../../features/auth/screens/RegisterPasswordScreen';
 import { RegisterPhoneScreen } from '../../features/auth/screens/RegisterPhoneScreen';
+import { RegisterPhoneOtpScreen } from '../../features/auth/screens/RegisterPhoneOtpScreen';
 import { RegisterPinScreen } from '../../features/auth/screens/RegisterPinScreen';
 import { RegisterNameScreen } from '../../features/auth/screens/RegisterNameScreen';
 import { RegisterBirthdayScreen } from '../../features/auth/screens/RegisterBirthdayScreen';
@@ -56,6 +57,7 @@ export function AuthStack() {
       <Stack.Screen name="RegisterOtpScreen" component={RegisterOtpScreen} />
       <Stack.Screen name="RegisterPasswordScreen" component={RegisterPasswordScreen} />
       <Stack.Screen name="RegisterPhoneScreen" component={RegisterPhoneScreen} />
+      <Stack.Screen name="RegisterPhoneOtpScreen" component={RegisterPhoneOtpScreen} />
       <Stack.Screen name="RegisterPinScreen" component={RegisterPinScreen} />
       <Stack.Screen name="RegisterNameScreen" component={RegisterNameScreen} />
       <Stack.Screen name="RegisterBirthdayScreen" component={RegisterBirthdayScreen} />

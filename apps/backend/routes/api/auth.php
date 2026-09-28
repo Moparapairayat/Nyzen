@@ -10,6 +10,10 @@ Route::post('/auth/username/check', [AuthController::class, 'checkUsername'])
     ->middleware('throttle:auth-lookup');
 Route::get('/auth/username/policy', [AuthController::class, 'usernamePolicy'])
     ->middleware('throttle:auth-lookup');
+Route::post('/auth/mobile/otp/start', [AuthController::class, 'mobileOtpStart'])
+    ->middleware('throttle:auth-lookup');
+Route::post('/auth/mobile/otp/verify', [AuthController::class, 'mobileOtpVerify'])
+    ->middleware('throttle:auth');
 Route::post('/auth/mobile/check', [AuthController::class, 'checkMobile'])
     ->middleware('throttle:auth-lookup');
 Route::get('/auth/pin/policy', [AuthController::class, 'pinPolicy'])

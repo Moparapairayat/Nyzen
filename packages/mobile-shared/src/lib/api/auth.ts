@@ -53,7 +53,19 @@ export type RefreshSessionPayload = {
   refresh_token: string;
 };
 
+export type MobileOtpStartData = {
+  request_id: string;
+  /** The number, partly hidden: +880•••••678 */
+  sent_to: string;
+  expires_in_seconds: number;
+  resend_in_seconds: number;
+  /** Only on a developer's machine with no WhatsApp number linked. */
+  dev_code?: string;
+};
+
 export type RegisterV2Payload = {
+  /** From the WhatsApp code step: proves the mobile number is theirs. */
+  mobile_verification_token?: string;
   first_name?: string;
   last_name?: string;
   username?: string;
@@ -654,6 +666,32 @@ export const authService = {
     }
     return post<CheckUsernameData>(UI_ROUTES.v2Auth.checkUsername, payload, apiV2);
   },
+  /** Sends a code to the sign-up mobile number on WhatsApp. */
+  async startMobileOtp(payload: { country_code: string; mobile_number: string }) {
+    if (!useBackendAuth) {
+      return { data: { request_id: 'demo', sent_to: '', expires_in_seconds: 600, resend_in_seconds: 60, dev_code: '123456' } };
+    }
+    return backendRequest<MobileOtpStartData>(
+      UI_ROUTES.v2Auth.mobileOtpStart,
+      { method: 'POST', body: payload, requiresAuth: false },
+      (response) => ({
+        request_id: String(response?.request_id ?? ''),
+        sent_to: String(response?.sent_to ?? ''),
+        expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
+        resend_in_seconds: Number(response?.resend_in_seconds ?? 60),
+        dev_code: response?.dev_code ? String(response.dev_code) : undefined,
+      }),
+    );
+  },
+  /** Checks the WhatsApp code; the proof it returns goes with the sign-up. */
+  async verifyMobileOtp(payload: { request_id: string; code: string }) {
+    if (!useBackendAuth) return { data: { mobile_verification_token: 'demo' } };
+    return backendRequest<{ mobile_verification_token: string }>(
+      UI_ROUTES.v2Auth.mobileOtpVerify,
+      { method: 'POST', body: payload, requiresAuth: false },
+      (response) => ({ mobile_verification_token: String(response?.mobile_verification_token ?? '') }),
+    );
+  },
   /** Asks the server whether a new password passes its rule, including the data-breach check. */
   async checkPassword(password: string) {
     if (!useBackendAuth) return { ok: true };
@@ -778,6 +816,9 @@ export const authService = {
               : {}),
             ...(phone ? { phone } : {}),
             ...(mobileDigits ? { mobile_number: mobileDigits } : {}),
+            ...(payload.mobile_verification_token
+              ? { mobile_verification_token: String(payload.mobile_verification_token) }
+              : {}),
             ...(countryDialCode.startsWith('+') ? { country_dial_code: countryDialCode } : {}),
             ...(countryCode ? { country_code: countryCode } : {}),
             ...(payload.date_of_birth ? { date_of_birth: payload.date_of_birth } : {}),

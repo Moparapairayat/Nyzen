@@ -77,9 +77,17 @@ export function RegisterPhoneScreen() {
   const handleContinue = () => {
     if (availability !== 'free' || !country) return;
     setError('');
-    signup.patch({ country, mobile });
+    const current = signup.get();
+    const number = `${country.code ?? ''}:${mobile}`;
+    // Confirmed on WhatsApp already, and not changed since: no need for another code.
+    const confirmed = Boolean(current.mobileToken) && current.mobileVerifiedFor === number;
+    signup.patch({ country, mobile, ...(confirmed ? {} : { mobileToken: '', mobileVerifiedFor: '' }) });
     saveDraft({ country: String(country.code ?? ''), mobile_number: mobile });
-    navigation.navigate(fromReview ? 'RegisterReviewScreen' : 'RegisterPinScreen');
+    if (confirmed) {
+      navigation.navigate(fromReview ? 'RegisterReviewScreen' : 'RegisterPinScreen');
+    } else {
+      navigation.navigate('RegisterPhoneOtpScreen', { fromReview });
+    }
   };
 
   const counter = expected ? `${mobile.length}/${expected} digits` : '';
@@ -90,7 +98,7 @@ export function RegisterPhoneScreen() {
     <SignupStep
       step="phone"
       title="Your mobile number"
-      subtitle="We'll use it to keep your account safe. Friends can also find you by it."
+      subtitle="We'll send a code to it on WhatsApp. Friends can also find you by it."
       footer={
         <AuthButton
           label={fromReview ? 'Save' : 'Continue'}

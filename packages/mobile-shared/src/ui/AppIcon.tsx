@@ -31,6 +31,7 @@ import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { CellSignalFullIcon } from 'phosphor-react-native/src/icons/CellSignalFull';
 import { ChartBarIcon } from 'phosphor-react-native/src/icons/ChartBar';
 import { ChatCircleDotsIcon } from 'phosphor-react-native/src/icons/ChatCircleDots';
+import { WhatsappLogoIcon } from 'phosphor-react-native/src/icons/WhatsappLogo';
 import { CheckIcon } from 'phosphor-react-native/src/icons/Check';
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle';
 import { ChecksIcon } from 'phosphor-react-native/src/icons/Checks';
@@ -272,6 +273,7 @@ const ICONS = {
   mailUnread: EnvelopeSimpleIcon,
   at: AtIcon,
   chat: ChatCircleDotsIcon,
+  whatsapp: WhatsappLogoIcon,
   headset: HeadsetIcon,
   bell: BellIcon,
 

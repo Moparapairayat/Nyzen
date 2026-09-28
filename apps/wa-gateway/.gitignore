@@ -1,0 +1,4 @@
+node_modules/
+# The linked WhatsApp session: whoever has these files can send as the number.
+auth/
+.env

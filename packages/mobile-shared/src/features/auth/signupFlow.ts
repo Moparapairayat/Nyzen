@@ -19,6 +19,10 @@ export type SignupState = {
   token: string;
   password: string;
   mobile: string;
+  /** Proof the mobile number got a WhatsApp code; tied to that exact number. */
+  mobileToken: string;
+  /** The number the proof is for, so a changed number needs a new code. */
+  mobileVerifiedFor: string;
   pin: string;
   firstName: string;
   lastName: string;
@@ -44,6 +48,8 @@ const blank = (): SignupState => ({
   token: '',
   password: '',
   mobile: '',
+  mobileToken: '',
+  mobileVerifiedFor: '',
   pin: '',
   firstName: '',
   lastName: '',

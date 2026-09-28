@@ -118,6 +118,16 @@ return [
         'contact_inbox' => env('CONTACT_INBOX', 'hello@nyzen.one'),
     ],
 
+    // Sign-up mobile codes go out on WhatsApp through NyZen's own gateway (apps/wa-gateway).
+    'whatsapp' => [
+        'gateway_url' => env('WA_GATEWAY_URL', 'http://127.0.0.1:3001'),
+        'gateway_token' => env('WA_GATEWAY_TOKEN'),
+        // A new account's mobile number must be confirmed with a WhatsApp code.
+        'require_mobile_otp' => (bool) env('MOBILE_OTP_REQUIRED', true),
+        // All numbers together, per day: a ceiling against abuse.
+        'daily_cap' => (int) env('WHATSAPP_OTP_DAILY_CAP', 500),
+    ],
+
     // Mobile wallet (bKash, Nagad…) transfers are sent by the operations team by hand. Anything
     // waiting longer than this is reported to the operations inbox, once.
     'mfs' => [
