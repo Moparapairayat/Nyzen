@@ -33,10 +33,15 @@ async function registerCurrentSubscription(): Promise<void> {
   const cacheKey = `${activeExternalId}:${subscriptionId}`;
   if (cacheKey === lastSyncedSubscriptionKey) return;
 
-  await devicesApi.addDeviceToken({
-    token: subscriptionId,
-    platform: `onesignal-${Platform.OS}`,
-  });
+  try {
+    await devicesApi.addDeviceToken({
+      token: subscriptionId,
+      platform: `onesignal-${Platform.OS}`,
+    });
+  } catch {
+    // Best effort, often racing a session being renewed: it is tried again on the next sync.
+    return;
+  }
 
   lastSyncedSubscriptionKey = cacheKey;
 }
