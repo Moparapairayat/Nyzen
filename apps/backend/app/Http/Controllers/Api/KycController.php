@@ -309,17 +309,9 @@ class KycController extends Controller
         ];
         $history = array_slice($history, -20);
 
+        // The risk is kept on record (escalation_required below), but a session only just opened
+        // has nothing to review: it is escalated once the person actually sends their check.
         $risk = KycRiskEvaluator::evaluate($user, $session, null, $request);
-        if ($risk['escalate'] && ! KycStatusStateMachine::isTerminal($nextStatus)) {
-            $escalatedStatus = $this->transitionStatus($submission, 'escalated', 'risk_escalation');
-            $statusHistory = $this->appendStatusHistory(
-                $submission,
-                $nextStatus,
-                $escalatedStatus,
-                'risk_escalation',
-            );
-            $nextStatus = $escalatedStatus;
-        }
 
         $submission->update([
             'tier' => $tier,
@@ -440,8 +432,8 @@ class KycController extends Controller
         $fresh = $submission->fresh() ?? $submission;
         $status = $this->normalizeStatus((string) $fresh->status);
         $stuckMinutes = max((int) config('kyc.risk.review_stuck_minutes', 20), 5);
-        $isStuck = in_array($status, ['session_created', 'in_review'], true)
-            && optional($fresh->submitted_at)->lt(now()->subMinutes($stuckMinutes));
+        $isStuck = $status === 'in_review'
+            && optional($fresh->status_changed_at ?? $fresh->submitted_at)->lt(now()->subMinutes($stuckMinutes));
         if ($isStuck && ! $fresh->escalation_required) {
             $escalated = $this->transitionStatus($fresh, 'escalated', 'auto_stuck');
             $history = $this->appendStatusHistory($fresh, $status, $escalated, 'auto_stuck');
@@ -850,7 +842,7 @@ class KycController extends Controller
                 'flags' => [],
                 'reason' => null,
             ];
-        if ($risk['escalate'] && ! KycStatusStateMachine::isTerminal($nextStatus)) {
+        if ($risk['escalate'] && $nextStatus === 'in_review') {
             $nextStatus = $this->transitionStatus($submission, 'escalated', 'risk_escalation');
         }
 

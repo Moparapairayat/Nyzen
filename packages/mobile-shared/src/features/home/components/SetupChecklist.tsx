@@ -4,7 +4,7 @@ import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 
-export type KycState = 'required' | 'pending' | 'rejected' | 'approved';
+export type KycState = 'required' | 'started' | 'pending' | 'rejected' | 'approved';
 
 type SetupChecklistProps = {
   kyc: KycState;
@@ -44,14 +44,23 @@ export function SetupChecklist({ kyc, kycReason, hasMoney, hasCard, onVerify, on
     {
       key: 'verify',
       icon: 'shieldCheck',
-      title: kyc === 'pending' ? 'We’re checking your ID' : kyc === 'rejected' ? 'Your ID needs another go' : 'Verify your identity',
+      title:
+        kyc === 'pending'
+          ? 'We’re checking your ID'
+          : kyc === 'rejected'
+            ? 'Your ID needs another go'
+            : kyc === 'started'
+              ? 'Finish verifying your identity'
+              : 'Verify your identity',
       body:
         kyc === 'pending'
           ? 'It usually takes a few minutes. We’ll let you know.'
           : kyc === 'rejected'
             ? kycReason || 'The photo didn’t come through clearly. Good light usually fixes it.'
-            : 'Your ID and a quick selfie, about 2 minutes.',
-      action: kyc === 'pending' ? 'See status' : kyc === 'rejected' ? 'Try again' : 'Verify now',
+            : kyc === 'started'
+              ? 'You started but didn’t send it yet. It takes about 2 minutes.'
+              : 'Your ID and a quick selfie, about 2 minutes.',
+      action: kyc === 'pending' ? 'See status' : kyc === 'rejected' ? 'Try again' : kyc === 'started' ? 'Continue' : 'Verify now',
       state: verified ? 'done' : kyc === 'pending' ? 'review' : 'todo',
       onPress: onVerify,
     },

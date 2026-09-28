@@ -151,6 +151,24 @@ class KycSubmission extends Model
         return static::normalizeStatus($default);
     }
 
+    /**
+     * The one number the app reads for where identity verification stands:
+     * 0 not started (or lapsed, start again), 1 approved, 2 sent and in review, 3 rejected,
+     * 4 opened but not sent yet (the person left the check part-way).
+     */
+    public static function appFlag(?string $status): int
+    {
+        $value = str_replace(['-', ' '], '_', strtolower(trim((string) $status)));
+
+        return match ($value) {
+            'approved', 'verified', 'success', 'completed' => 1,
+            'pending', 'submitted', 'processing', 'in_review', 'pending_review', 'manual_review', 'escalated' => 2,
+            'rejected', 'declined', 'failed' => 3,
+            'session_created', 'created', 'started', 'in_progress' => 4,
+            default => 0,
+        };
+    }
+
     public static function normalizeStatus(?string $status): string
     {
         $value = strtolower(trim((string) $status));

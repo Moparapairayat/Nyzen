@@ -1169,14 +1169,7 @@ class UserProfileController extends Controller
 
     private function resolveKycFlag(?string $status): int
     {
-        $value = strtolower(trim((string) $status));
-
-        return match ($value) {
-            'approved', 'verified', 'success' => 1,
-            'pending', 'submitted', 'processing', 'in_review' => 2,
-            'rejected', 'declined', 'failed' => 3,
-            default => 0,
-        };
+        return KycSubmission::appFlag($status);
     }
 
     private function publicAssetUrl(?string $path): ?string

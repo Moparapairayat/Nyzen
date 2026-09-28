@@ -99,12 +99,13 @@ export function currencyChips(summary: any, active: CurrencyCode): CurrencyCode[
   return SUPPORTED_CURRENCIES.filter((code) => list.has(code));
 }
 
-export type KycStatus = 'required' | 'pending' | 'rejected' | 'approved';
+export type KycStatus = 'required' | 'started' | 'pending' | 'rejected' | 'approved';
 
 /** The profile's `kv` code: 1 verified, 2 in review, 3 turned down, anything else not started. */
 export function kycStatusOf(value: unknown): KycStatus {
   const code = Number(value);
-  return code === 1 ? 'approved' : code === 2 ? 'pending' : code === 3 ? 'rejected' : 'required';
+  // 4: opened the check but left before sending it, so nothing is being reviewed yet.
+  return code === 1 ? 'approved' : code === 2 ? 'pending' : code === 3 ? 'rejected' : code === 4 ? 'started' : 'required';
 }
 
 export function greetingFor(hour: number) {
