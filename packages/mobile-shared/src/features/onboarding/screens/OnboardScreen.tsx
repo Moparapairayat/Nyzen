@@ -95,12 +95,55 @@ function Glyph({ icon }: { icon: AppIconName }) {
 
 /* ---------- 1. The card, and the first thing it buys ---------- */
 
+/** Brings the two side cards out from behind the NyZen card, like a hand of cards being fanned. */
+function useFan(active: boolean) {
+  const value = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!active) {
+      value.setValue(0);
+      return undefined;
+    }
+    const spring = Animated.sequence([
+      Animated.delay(180),
+      Animated.spring(value, { toValue: 1, friction: 7, tension: 46, useNativeDriver: true }),
+    ]);
+    spring.start();
+    return () => spring.stop();
+  }, [active, value]);
+  return value;
+}
+
 function CardMoment({ active, width, height }: { active: boolean; width: number; height: number }) {
-  const cardWidth = Math.min(width * 0.46, height * 0.58, 210);
+  // The fan is almost twice as wide as one card: it must still fit the screen with room at the edges.
+  const cardWidth = Math.min(width * 0.46, height * 0.58, 210, (width - 56) / 1.9);
+  const sideWidth = Math.round(cardWidth * 0.86);
+  const spread = cardWidth * 0.5;
   const receipt = useEntrance(active, 650);
+  const fan = useFan(active);
+
+  // A side card: tucked behind the NyZen card, then fanned out and tilted toward its own side.
+  const side = (direction: -1 | 1) => ({
+    position: 'absolute' as const,
+    opacity: fan.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 0.94, 0.94] }),
+    transform: [
+      { translateX: fan.interpolate({ inputRange: [0, 1], outputRange: [0, direction * spread] }) },
+      { translateY: fan.interpolate({ inputRange: [0, 1], outputRange: [0, cardWidth * 0.07] }) },
+      { rotate: fan.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${direction * 12}deg`] }) },
+    ],
+  });
+
   return (
     <View style={styles.center}>
-      <PortraitCard width={cardWidth} active={active} network="visa" face="jade" />
+      <View style={[styles.fan, { width: cardWidth, height: Math.round(cardWidth / 0.63) }]}>
+        {/* Mastercard on the dark face, Visa on the colourful one: two networks, many looks. */}
+        <AnimatedView style={side(-1)} pointerEvents="none">
+          <PortraitCard width={sideWidth} active={false} network="mastercard" face="midnight" last4="8831" />
+        </AnimatedView>
+        <AnimatedView style={side(1)} pointerEvents="none">
+          <PortraitCard width={sideWidth} active={false} network="visa" face="aurora" last4="5190" />
+        </AnimatedView>
+        <PortraitCard width={cardWidth} active={active} network="visa" face="jade" />
+      </View>
       <AnimatedView style={[styles.receipt, rise(receipt, 18)]}>
         <Glyph icon="laptop" />
         <View style={styles.flex}>
@@ -506,6 +549,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   center: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // The three cards share one spot: the side ones sit behind, centred, until they fan out.
+  fan: {
     alignItems: 'center',
     justifyContent: 'center',
   },
