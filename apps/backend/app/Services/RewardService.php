@@ -215,7 +215,7 @@ class RewardService
         $transactions = Transaction::query()
             ->where('user_id', $user->id)
             ->whereIn('status', ['success', 'completed', 'confirmed'])
-            ->whereNotIn('type', ['rewards_redeem', 'rewards_cashback', 'transfer_receive'])
+            ->whereNotIn('type', ['rewards_redeem', 'rewards_cashback', 'transfer_receive', 'make_payment_received'])
             ->latest('id')
             ->get();
 

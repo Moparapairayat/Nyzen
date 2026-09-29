@@ -97,7 +97,7 @@ test('a fee goes to fee income and the rest to what is owed the provider', funct
 
 test('every kind of wallet movement the app makes has its own counter-account', function () {
     $types = ['add_money', 'transfer', 'transfer_receive', 'request_money_paid', 'request_money_received', 'bill_pay',
-        'airtime', 'airtime_refund', 'mfs', 'mfs_refund', 'education_fee', 'make_payment', 'bank_transfer',
+        'airtime', 'airtime_refund', 'mfs', 'mfs_refund', 'education_fee', 'make_payment', 'make_payment_received', 'bank_transfer',
         'virtual_card_fund', 'virtual_card_withdraw', 'virtual_card_issue', 'bank_account_setup_fee',
         'bank_account_monthly_fee', 'rewards_cashback', 'payment_link_paid', 'payment_link_received'];
 

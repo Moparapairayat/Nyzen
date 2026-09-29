@@ -17,6 +17,7 @@ use App\Support\DevMoney;
 use App\Support\Money\Money;
 use App\Support\PublicAsset;
 use App\Support\TransactionPin;
+use App\Support\WalletRecipient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -1037,25 +1038,7 @@ class WalletFeatureController extends Controller
 
     private function resolveRecipient(string $identifier): ?User
     {
-        $value = trim($identifier);
-        if ($value === '') {
-            return null;
-        }
-
-        $email = strtolower($value);
-        $username = strtolower(ltrim($value, '@'));
-        $plainPhone = ltrim($value, '+');
-        $walletId = strtoupper($value);
-
-        return User::query()
-            ->where(function ($builder) use ($email, $username, $value, $plainPhone, $walletId): void {
-                $builder->where('wallet_id', $walletId)
-                    ->orWhere('email', $email)
-                    ->orWhereRaw('LOWER(username) = ?', [$username])
-                    ->orWhere('phone', $value)
-                    ->orWhereRaw("REPLACE(phone, '+', '') = ?", [$plainPhone]);
-            })
-            ->first();
+        return WalletRecipient::find($identifier);
     }
 
     /**

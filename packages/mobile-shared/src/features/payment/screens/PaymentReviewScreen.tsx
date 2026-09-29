@@ -74,6 +74,7 @@ export function PaymentReviewScreen() {
     try {
       const response = await paymentApi.createWalletPayment(
         {
+          recipient: merchantIdentifier,
           merchant: merchantDisplay,
           amount: rawAmount,
           pin,

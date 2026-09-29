@@ -4,6 +4,8 @@ import { backendGet, backendPost } from '../../lib/api/transport';
 export const paymentApi = {
   createWalletPayment(
     payload: {
+      /** The NyZen account paid: @username, phone, email or wallet ID. */
+      recipient: string;
       merchant: string;
       amount: number;
       pin: string;

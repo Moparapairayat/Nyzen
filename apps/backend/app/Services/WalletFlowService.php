@@ -428,8 +428,9 @@ class WalletFlowService
         return match ($type) {
             'add_money', 'deposit' => LedgerService::PURPOSE_PROVIDER_FLOAT,
             'transfer', 'transfer_receive', 'request_money_paid', 'request_money_received',
-            'payment_link_paid', 'payment_link_received' => LedgerService::PURPOSE_P2P_TRANSIT,
-            'bill_pay', 'airtime', 'airtime_refund', 'mfs', 'mfs_refund', 'education_fee', 'make_payment', 'bank_transfer' => LedgerService::PURPOSE_PROVIDER_PAYABLE,
+            'payment_link_paid', 'payment_link_received',
+            'make_payment', 'make_payment_received' => LedgerService::PURPOSE_P2P_TRANSIT,
+            'bill_pay', 'airtime', 'airtime_refund', 'mfs', 'mfs_refund', 'education_fee', 'bank_transfer' => LedgerService::PURPOSE_PROVIDER_PAYABLE,
             'virtual_card_fund', 'virtual_card_withdraw' => LedgerService::PURPOSE_CARD_FLOAT,
             'virtual_card_issue', 'bank_account_setup_fee', 'bank_account_monthly_fee' => LedgerService::PURPOSE_FEES,
             'rewards_cashback' => LedgerService::PURPOSE_REWARDS_EXPENSE,
@@ -548,6 +549,8 @@ class WalletFlowService
         return match ($type) {
             'transfer' => ['Transfer sent', "You sent {$amount} {$currency}."],
             'transfer_receive' => ['Money received', "You received {$amount} {$currency}."],
+            'make_payment' => ['Payment sent', "You paid {$amount} {$currency}."],
+            'make_payment_received' => ['Payment received', "You were paid {$amount} {$currency}."],
             'request_money_paid' => ['Request paid', "You paid a request of {$amount} {$currency}."],
             'request_money_received' => ['Request received', "You received {$amount} {$currency} from a money request."],
             'add_money' => ['Wallet funded', "Your wallet was funded with {$amount} {$currency}."],
