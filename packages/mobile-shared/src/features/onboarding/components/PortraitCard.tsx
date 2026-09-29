@@ -142,15 +142,21 @@ export function PortraitCard({
             />
           </AnimatedView>
 
+          {networkAt !== 'bottom' ? (
+            // Right in the top corner, on the side that stays in view.
+            <View
+              style={[
+                styles.cornerMark,
+                { top: Math.round(width * 0.07) },
+                networkAt === 'top-start' ? { left: Math.round(width * 0.07) } : { right: Math.round(width * 0.07) },
+              ]}
+            >
+              {networkMark}
+            </View>
+          ) : null}
+
           <View style={[styles.frontBody, { padding: pad }]}>
-            {networkAt === 'bottom' ? (
-              brand
-            ) : (
-              <View style={styles.topRow}>
-                {networkAt === 'top-start' ? networkMark : brand}
-                {networkAt === 'top-start' ? brand : networkMark}
-              </View>
-            )}
+            {brand}
 
             <View style={styles.chipRow}>
               <LinearGradient
@@ -228,10 +234,9 @@ const legible = {
 };
 
 const styles = StyleSheet.create({
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+  cornerMark: {
+    position: 'absolute',
+    zIndex: 2,
   },
   face: {
     ...StyleSheet.absoluteFillObject,
