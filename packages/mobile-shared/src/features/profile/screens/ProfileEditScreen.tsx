@@ -3,10 +3,11 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, Sc
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { AppIcon } from '../../../ui/AppIcon';
 import { FormField, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../ui';
-import { profileApi } from '../api';
+import { profileApi, type AvatarCrop } from '../api';
+import { AvatarCropper, type CropPhoto } from '../components/AvatarCropper';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { getApiMessage } from '../../../lib/api/helpers';
 import { useTheme } from '../../../lib/hooks/useTheme';
@@ -30,6 +31,7 @@ export function ProfileEditScreen() {
   const [error, setError] = useState('');
   const [form, setForm] = useState<ProfileForm>({ firstname: '', lastname: '', address: '', city: '', state: '', zip: '' });
   const [initial, setInitial] = useState<ProfileForm | null>(null);
+  const [framing, setFraming] = useState<(CropPhoto & { name?: string; type?: string }) | null>(null);
 
   const { data: profileData } = useQuery({
     queryKey: ['user-info'],
@@ -85,7 +87,8 @@ export function ProfileEditScreen() {
   });
 
   const avatarMutation = useMutation({
-    mutationFn: (file: { uri: string; name?: string; type?: string }) => profileApi.uploadProfileAvatar(file),
+    mutationFn: ({ crop, ...file }: { uri: string; name?: string; type?: string; crop?: AvatarCrop }) =>
+      profileApi.uploadProfileAvatar(file, undefined, crop),
     onSuccess: async (result) => {
       setError('');
       const response = (result ?? {}) as any;
@@ -126,11 +129,7 @@ export function ProfileEditScreen() {
 
   const handlePickAvatar = async () => {
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'],
-        multiple: false,
-        copyToCacheDirectory: true,
-      });
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
       if (picked.canceled || !picked.assets?.length) return;
 
       const asset = picked.assets[0];
@@ -139,11 +138,17 @@ export function ProfileEditScreen() {
         Alert.alert('Upload failed', 'Selected image path is invalid.');
         return;
       }
-      avatarMutation.mutate({
+      const photo = {
         uri: fileUri,
-        name: asset.name ?? `avatar-${Date.now()}.jpg`,
+        name: asset.fileName ?? `avatar-${Date.now()}.jpg`,
         type: asset.mimeType ?? 'image/jpeg',
-      });
+      };
+      // Frame it in the circle first; without its size there's nothing to frame, so it goes as is.
+      if (asset.width > 0 && asset.height > 0) {
+        setFraming({ ...photo, width: asset.width, height: asset.height });
+      } else {
+        avatarMutation.mutate(photo);
+      }
     } catch (e: any) {
       setError(String(e?.message ?? '').trim() || 'Unable to pick image.');
     }
@@ -245,6 +250,14 @@ export function ProfileEditScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      <AvatarCropper
+        photo={framing}
+        onCancel={() => setFraming(null)}
+        onDone={(crop) => {
+          if (framing) avatarMutation.mutate({ uri: framing.uri, name: framing.name, type: framing.type, crop });
+          setFraming(null);
+        }}
+      />
     </SafeAreaView>
   );
 }

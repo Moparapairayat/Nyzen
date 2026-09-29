@@ -10,6 +10,8 @@ import {
   type UploadOptions,
 } from '../../lib/api/transport';
 
+export type AvatarCrop = { x: number; y: number; size: number };
+
 export type AppPreferencesPayload = {
   preferences?: Record<string, any>;
   wallet?: Record<string, any>;
@@ -39,13 +41,15 @@ export const profileApi = {
     // v2 endpoint (NestJS) so user app keeps working without Laravel.
     return post<{ user: any }>(UI_ROUTES.user.profileSetting, payload, apiV2);
   },
-  uploadProfileAvatar(file: UploadFile, options?: UploadOptions) {
+  /** `crop` is the square the user framed: x and y as fractions of the photo, size of its shorter side. */
+  uploadProfileAvatar(file: UploadFile, options?: UploadOptions, crop?: AvatarCrop) {
     return uploadForm(
       apiV2,
       UI_ROUTES.user.profileAvatarUpload,
       'avatar',
       { uri: file.uri, name: file.name ?? `avatar-${Date.now()}.jpg`, type: file.type ?? 'image/jpeg' },
       options,
+      crop ? { crop_x: crop.x.toFixed(5), crop_y: crop.y.toFixed(5), crop_size: crop.size.toFixed(5) } : undefined,
     );
   },
   getActiveDevices() {

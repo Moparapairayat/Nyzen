@@ -34,9 +34,11 @@ export async function uploadForm(
   field: string,
   file: Required<UploadFile>,
   options?: UploadOptions,
+  fields?: Record<string, string>,
 ) {
   const formData = new FormData();
   formData.append(field, file as any);
+  for (const [key, value] of Object.entries(fields ?? {})) formData.append(key, value);
   const { data } = await client.post<ApiResponse<Record<string, any>>>(url, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
     onUploadProgress: (event) => {

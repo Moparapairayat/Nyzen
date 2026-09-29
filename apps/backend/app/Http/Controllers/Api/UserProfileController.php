@@ -19,6 +19,7 @@ use App\Services\StatementService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
 use App\Support\AccountClosure;
+use App\Support\AvatarImage;
 use App\Support\DeviceSessions;
 use App\Support\PasswordChanged;
 use App\Support\PasswordRules;
@@ -185,7 +186,11 @@ class UserProfileController extends Controller
     public function uploadAvatar(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'avatar' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'avatar' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            // The square the user framed in the app, as fractions of the photo.
+            'crop_x' => ['nullable', 'numeric', 'between:0,1', 'required_with:crop_y,crop_size'],
+            'crop_y' => ['nullable', 'numeric', 'between:0,1', 'required_with:crop_x,crop_size'],
+            'crop_size' => ['nullable', 'numeric', 'between:0.05,1', 'required_with:crop_x,crop_y'],
         ]);
 
         /** @var User $user */
@@ -196,7 +201,15 @@ class UserProfileController extends Controller
         }
 
         $avatarFile = $validated['avatar'];
-        $path = $avatarFile->store('avatars', 'public');
+        $crop = isset($validated['crop_size'])
+            ? ['x' => (float) $validated['crop_x'], 'y' => (float) $validated['crop_y'], 'size' => (float) $validated['crop_size']]
+            : null;
+        $square = AvatarImage::square((string) $avatarFile->getRealPath(), $crop);
+        if ($square === null) {
+            throw ValidationException::withMessages(['avatar' => ['That photo couldn’t be opened. Try another one.']]);
+        }
+        $path = 'avatars/'.Str::random(40).'.jpg';
+        Storage::disk('public')->put($path, $square);
 
         $user->forceFill([
             'profile_photo_path' => $path,
