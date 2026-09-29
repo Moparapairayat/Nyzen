@@ -137,10 +137,10 @@ function CardMoment({ active, width, height }: { active: boolean; width: number;
       <View style={[styles.fan, { width: cardWidth, height: Math.round(cardWidth / 0.63) }]}>
         {/* Mastercard on the signature face, Visa on marble: two networks, and the premium looks. */}
         <AnimatedView style={side(-1)} pointerEvents="none">
-          <PortraitCard width={sideWidth} active={false} network="mastercard" face="signature" last4="8831" />
+          <PortraitCard width={sideWidth} active={false} network="mastercard" face="signature" last4="8831" networkAt="top-start" />
         </AnimatedView>
         <AnimatedView style={side(1)} pointerEvents="none">
-          <PortraitCard width={sideWidth} active={false} network="visa" face="marble" last4="5190" />
+          <PortraitCard width={sideWidth} active={false} network="visa" face="marble" last4="5190" networkAt="top-end" />
         </AnimatedView>
         <PortraitCard width={cardWidth} active={active} network="visa" face="jade" />
       </View>

@@ -23,9 +23,21 @@ type PortraitCardProps = {
   network?: 'visa' | 'mastercard';
   face?: CardFaceName;
   last4?: string;
+  /**
+   * Where the Visa or Mastercard mark goes. At the bottom by default; at the top, on the side left
+   * showing, for a card half hidden behind another (the fanned cards in onboarding).
+   */
+  networkAt?: 'bottom' | 'top-start' | 'top-end';
 };
 
-export function PortraitCard({ width, active, network = 'visa', face = 'jade', last4 = '2045' }: PortraitCardProps) {
+export function PortraitCard({
+  width,
+  active,
+  network = 'visa',
+  face = 'jade',
+  last4 = '2045',
+  networkAt = 'bottom',
+}: PortraitCardProps) {
   const height = Math.round(width / ASPECT);
   const flip = useRef(new Animated.Value(0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
@@ -80,6 +92,38 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
   const sweepX = sweep.interpolate({ inputRange: [0, 1], outputRange: [-width * 1.1, width * 1.1] });
   const pad = Math.round(width * 0.085);
 
+  const networkMark =
+    network === 'mastercard' ? (
+      <View style={styles.mastercard}>
+        <View
+          style={[
+            styles.mcCircle,
+            { width: width * 0.13, height: width * 0.13, borderRadius: width * 0.065, backgroundColor: '#EB001B' },
+          ]}
+        />
+        <View
+          style={[
+            styles.mcCircle,
+            {
+              width: width * 0.13,
+              height: width * 0.13,
+              borderRadius: width * 0.065,
+              marginLeft: -width * 0.05,
+              backgroundColor: '#F79E1B',
+            },
+          ]}
+        />
+      </View>
+    ) : (
+      <Text style={[styles.visa, { fontSize: Math.round(width * 0.1) }]}>VISA</Text>
+    );
+  const brand = (
+    <View>
+      <BrandWordmark size={Math.round(width * 0.085)} />
+      <Text style={[styles.kind, { fontSize: Math.max(9, Math.round(width * 0.045)) }]}>DEBIT</Text>
+    </View>
+  );
+
   return (
     <View style={{ width, height }}>
       <AnimatedView style={[styles.face, styles.shadow, frontStyle]}>
@@ -99,10 +143,14 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
           </AnimatedView>
 
           <View style={[styles.frontBody, { padding: pad }]}>
-            <View>
-              <BrandWordmark size={Math.round(width * 0.085)} />
-              <Text style={[styles.kind, { fontSize: Math.max(9, Math.round(width * 0.045)) }]}>DEBIT</Text>
-            </View>
+            {networkAt === 'bottom' ? (
+              brand
+            ) : (
+              <View style={styles.topRow}>
+                {networkAt === 'top-start' ? networkMark : brand}
+                {networkAt === 'top-start' ? brand : networkMark}
+              </View>
+            )}
 
             <View style={styles.chipRow}>
               <LinearGradient
@@ -128,35 +176,7 @@ export function PortraitCard({ width, active, network = 'visa', face = 'jade', l
                   NYZEN MEMBER
                 </Text>
               </View>
-              {network === 'mastercard' ? (
-                <View style={styles.mastercard}>
-                  <View
-                    style={[
-                      styles.mcCircle,
-                      {
-                        width: width * 0.13,
-                        height: width * 0.13,
-                        borderRadius: width * 0.065,
-                        backgroundColor: '#EB001B',
-                      },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.mcCircle,
-                      {
-                        width: width * 0.13,
-                        height: width * 0.13,
-                        borderRadius: width * 0.065,
-                        marginLeft: -width * 0.05,
-                        backgroundColor: '#F79E1B',
-                      },
-                    ]}
-                  />
-                </View>
-              ) : (
-                <Text style={[styles.visa, { fontSize: Math.round(width * 0.1) }]}>VISA</Text>
-              )}
+              {networkAt === 'bottom' ? networkMark : null}
             </View>
           </View>
         </View>
@@ -208,6 +228,11 @@ const legible = {
 };
 
 const styles = StyleSheet.create({
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
   face: {
     ...StyleSheet.absoluteFillObject,
     backfaceVisibility: 'hidden',
