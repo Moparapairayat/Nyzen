@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { useAuth } from '../../../app/providers/AuthProvider';
-import { UserAvatar, fonts, radius, spacing } from '../../../ui';
+import { UserAvatar, fonts, hasAvatarPhoto, radius, spacing } from '../../../ui';
 import {
   applyCurrency,
   formatCurrencyAmount,
@@ -382,9 +382,11 @@ export function HomeScreen() {
               kycReason={kycReason}
               hasMoney={totalBalanceValue > 0 || recentTransactions.length > 0}
               hasCard={cards.length > 0}
+              hasPhoto={hasAvatarPhoto(user)}
               onVerify={() => navigation.navigate('KycScreen')}
               onAddMoney={() => navigation.navigate('AddMoneyScreen')}
               onGetCard={() => navigation.navigate('VirtualCardsScreen')}
+              onAddPhoto={() => navigation.navigate('ProfileEditScreen', { pickPhoto: true })}
             />
           ) : null}
 

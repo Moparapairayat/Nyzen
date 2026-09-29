@@ -3,7 +3,7 @@ export { OtpCodeInput } from './OtpCodeInput';
 export { EmptyState } from './EmptyState';
 export { SuccessDetailsCard, buildSuccessDetails } from './SuccessDetailsCard';
 export { ReceiptActions } from './ReceiptActions';
-export { UserAvatar } from './UserAvatar';
+export { UserAvatar, hasAvatarPhoto } from './UserAvatar';
 export { PinSheet } from './PinSheet';
 export { PromoCodeField } from './PromoCodeField';
 export { PinPad, usePinPolicy } from './PinPad';

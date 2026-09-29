@@ -11,15 +11,17 @@ type SetupChecklistProps = {
   kycReason?: string;
   hasMoney: boolean;
   hasCard: boolean;
+  hasPhoto: boolean;
   onVerify: () => void;
   onAddMoney: () => void;
   onGetCard: () => void;
+  onAddPhoto: () => void;
 };
 
 type StepState = 'done' | 'todo' | 'review' | 'locked';
 
 type Step = {
-  key: 'verify' | 'money' | 'card';
+  key: 'verify' | 'money' | 'card' | 'photo';
   icon: AppIconName;
   title: string;
   body: string;
@@ -31,11 +33,21 @@ type Step = {
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
 /**
- * A new account's first three steps on Home: verify, add money, get a card. The one to do next is
- * open, with a line of why and a button; the others sit underneath as a single line each, saying
- * where they stand. Identity in review doesn't hold up the rest. Gone once all three are done.
+ * A new account's first steps on Home: verify, add money, get a card, add a photo. The one to do
+ * next is open, with a line of why and a button; the others sit underneath as a single line each,
+ * saying where they stand. Identity in review doesn't hold up the rest. Gone once all are done.
  */
-export function SetupChecklist({ kyc, kycReason, hasMoney, hasCard, onVerify, onAddMoney, onGetCard }: SetupChecklistProps) {
+export function SetupChecklist({
+  kyc,
+  kycReason,
+  hasMoney,
+  hasCard,
+  hasPhoto,
+  onVerify,
+  onAddMoney,
+  onGetCard,
+  onAddPhoto,
+}: SetupChecklistProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const verified = kyc === 'approved';
@@ -81,6 +93,15 @@ export function SetupChecklist({ kyc, kycReason, hasMoney, hasCard, onVerify, on
       action: 'Get my card',
       state: hasCard ? 'done' : verified ? 'todo' : 'locked',
       onPress: onGetCard,
+    },
+    {
+      key: 'photo',
+      icon: 'camera',
+      title: 'Add a profile photo',
+      body: 'People you pay and get paid by see it on your links and QR, so they know it’s you.',
+      action: 'Add photo',
+      state: hasPhoto ? 'done' : 'todo',
+      onPress: onAddPhoto,
     },
   ];
 

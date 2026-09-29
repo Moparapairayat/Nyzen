@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { AppIcon } from '../../../ui/AppIcon';
@@ -22,6 +22,7 @@ type ProfileForm = {
 
 export function ProfileEditScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const { session, updateSession } = useAuth();
   const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
@@ -151,6 +152,15 @@ export function ProfileEditScreen() {
   const update = (key: keyof ProfileForm) => (value: string) => setForm((previous) => ({ ...previous, [key]: value }));
   const changed = initial ? (Object.keys(form) as Array<keyof ProfileForm>).some((key) => form[key] !== initial[key]) : false;
   const nameMissing = !form.firstname.trim() || !form.lastname.trim();
+  // From Home's setup card: straight to choosing the photo.
+  const pickedOnOpen = useRef(false);
+  useEffect(() => {
+    if (!route.params?.pickPhoto || pickedOnOpen.current) return;
+    pickedOnOpen.current = true;
+    handlePickAvatar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.params?.pickPhoto]);
+
   const busy = mutation.isPending || avatarMutation.isPending;
 
   const save = () => {

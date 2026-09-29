@@ -158,6 +158,11 @@ function resolveRemoteUri(user?: UserLike | null): string | null {
   return null;
 }
 
+/** Whether the user has put up a photo of their own (not the default picture). */
+export function hasAvatarPhoto(user?: UserLike | null): boolean {
+  return Boolean(resolveRemoteUri(user));
+}
+
 function resolveName(user?: UserLike | null, explicitName?: string): string {
   const direct = String(explicitName ?? '').trim();
   if (direct) return direct;
