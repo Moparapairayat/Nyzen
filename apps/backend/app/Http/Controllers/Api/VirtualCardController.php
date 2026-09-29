@@ -712,6 +712,26 @@ class VirtualCardController extends Controller
             ]);
         }
 
+        [, $row] = $this->creditCardWithdrawal($user, $card, $amount, $providerPayload, $validated['note'] ?? null);
+        $wallet = $this->walletFlow->walletFor($user, 'USD');
+
+        return response()->json([
+            'message' => 'Card withdrawal completed successfully.',
+            'card' => $this->transformCard($card->fresh() ?? $card),
+            'transaction' => $this->mapTransactionRow($row->fresh(['card'])),
+            'new_balance' => (float) ($wallet->fresh()->balance ?? 0),
+        ]);
+    }
+
+    /**
+     * Money taken off a card lands in the USD wallet, and the card and its history say so.
+     *
+     * @param  array<string, mixed>  $providerPayload
+     * @return array{0: Transaction, 1: VirtualCardTransaction}
+     */
+    private function creditCardWithdrawal(User $user, VirtualCard $card, float $amount, array $providerPayload, ?string $note): array
+    {
+        $providerCardId = trim((string) $card->provider_card_id);
         $providerNewBalance = $this->extractProviderBalance($providerPayload);
         $providerStatus = $this->normalizeSandboxCardStatus(
             $this->extractProviderStatus(
@@ -729,7 +749,7 @@ class VirtualCardController extends Controller
             $wallet,
             $card,
             $amount,
-            $validated,
+            $note,
             $providerCardId,
             $providerNewBalance,
             $providerStatus,
@@ -746,7 +766,7 @@ class VirtualCardController extends Controller
                 $amount,
                 0,
                 $amount,
-                $validated['note'] ?? 'Virtual card withdrawal',
+                $note ?? 'Virtual card withdrawal',
                 [
                     'card_id' => $card->id,
                     'provider_card_id' => $providerCardId,
@@ -777,7 +797,7 @@ class VirtualCardController extends Controller
                 'amount' => $amount,
                 'currency' => strtoupper((string) $card->currency),
                 'merchant' => 'Card Withdrawal',
-                'note' => $validated['note'] ?? null,
+                'note' => $note,
                 'status' => 'completed',
                 'meta' => [
                     'wallet_reference' => $tx->tx_ref,
@@ -787,16 +807,11 @@ class VirtualCardController extends Controller
             ]);
         });
 
-        if (! $row instanceof VirtualCardTransaction) {
+        if (! $tx instanceof Transaction || ! $row instanceof VirtualCardTransaction) {
             throw new RuntimeException('Card withdrawal transaction could not be saved.');
         }
 
-        return response()->json([
-            'message' => 'Card withdrawal completed successfully.',
-            'card' => $this->transformCard($card->fresh() ?? $card),
-            'transaction' => $this->mapTransactionRow($row->fresh(['card'])),
-            'new_balance' => (float) ($wallet->fresh()->balance ?? 0),
-        ]);
+        return [$tx, $row];
     }
 
     public function upgradeLimit(
@@ -878,6 +893,22 @@ class VirtualCardController extends Controller
         if (! in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
             $providerCardId = trim((string) $card->provider_card_id);
             if ($providerCardId !== '') {
+                // What's left on the card comes back to the wallet first; a card that can't be
+                // emptied stays open, so no money is ever stranded on a closed card.
+                $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: false);
+                $leftOnCard = round((float) $card->balance, 2);
+                if ($leftOnCard > 0) {
+                    try {
+                        $withdrawPayload = $strowallet->withdrawFromCard($providerCardId, $leftOnCard);
+                    } catch (RuntimeException $exception) {
+                        throw ValidationException::withMessages([
+                            'card' => ['We couldn’t move the card’s balance back to your wallet, so the card is still open. Try again shortly.'],
+                        ]);
+                    }
+                    $this->creditCardWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed');
+                    $card->refresh();
+                }
+
                 try {
                     $providerPayload = $strowallet->terminateCard($providerCardId);
                     $meta = (array) $card->meta;
