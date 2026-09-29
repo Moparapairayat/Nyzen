@@ -23,6 +23,7 @@ Route::post('/auth/security/two-factor', [AuthLegacyController::class, 'security
 Route::get('/user-info', [UserProfileController::class, 'userInfo']);
 Route::post('/profile-setting', [UserProfileController::class, 'profileSetting']);
 Route::post('/profile/avatar', [UserProfileController::class, 'uploadAvatar']);
+Route::delete('/profile/avatar', [UserProfileController::class, 'removeAvatar']);
 Route::post('/change-password', [UserProfileController::class, 'changePassword'])->middleware('throttle:password-change');
 Route::post('/user-data-submit', [UserProfileController::class, 'userDataSubmit']);
 Route::get('/notification/settings', [UserProfileController::class, 'notificationSettings']);

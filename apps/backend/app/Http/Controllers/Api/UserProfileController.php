@@ -225,6 +225,23 @@ class UserProfileController extends Controller
         ]);
     }
 
+    /** Back to no photo: the app shows its default picture again. */
+    public function removeAvatar(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $oldPath = trim((string) ($user->profile_photo_path ?? ''));
+        if ($oldPath !== '') {
+            Storage::disk('public')->delete($oldPath);
+        }
+        $user->forceFill(['profile_photo_path' => null])->save();
+
+        return response()->json([
+            'message' => 'Profile photo removed.',
+            'user' => $this->serializeUserProfile($user->fresh()),
+        ]);
+    }
+
     public function changePassword(Request $request): JsonResponse
     {
         $validated = $request->validate([

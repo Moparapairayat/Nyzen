@@ -93,6 +93,17 @@ it('reads the orientation without the exif extension', function () {
         ->and(AvatarImage::jpegOrientation('not an image'))->toBe(1);
 });
 
+it('removes the photo, file and all', function () {
+    uploadAvatar($this, halvesJpeg(400, 200))->assertOk();
+    $path = (string) $this->user->fresh()->profile_photo_path;
+    Storage::disk('public')->assertExists($path);
+
+    $this->actingAs($this->user, 'sanctum')->deleteJson('/api/v1/profile/avatar')->assertOk();
+
+    expect($this->user->fresh()->profile_photo_path)->toBeNull();
+    Storage::disk('public')->assertMissing($path);
+});
+
 it('refuses a crop that is only half given', function () {
     uploadAvatar($this, halvesJpeg(400, 200), ['crop_x' => 0.2])->assertStatus(422);
 });

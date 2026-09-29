@@ -1,6 +1,7 @@
 import { apiV2 } from '../../lib/api/client';
 import { UI_ROUTES } from '../../lib/api/routes';
 import {
+  backendDelete,
   backendGet,
   backendPost,
   get,
@@ -51,6 +52,10 @@ export const profileApi = {
       options,
       crop ? { crop_x: crop.x.toFixed(5), crop_y: crop.y.toFixed(5), crop_size: crop.size.toFixed(5) } : undefined,
     );
+  },
+  /** Back to no photo; answers with the updated user. */
+  removeProfileAvatar() {
+    return backendDelete<{ user?: Record<string, any> }>(UI_ROUTES.user.profileAvatarUpload, { requiresAuth: true });
   },
   getActiveDevices() {
     return get<{ devices: any[]; current_device_id?: number | null }>(UI_ROUTES.user.activeDevices, undefined, apiV2);

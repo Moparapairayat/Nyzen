@@ -5,9 +5,10 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { AppIcon } from '../../../ui/AppIcon';
-import { FormField, PageHeader, UserAvatar, fonts, radius, spacing } from '../../../ui';
+import { FormField, PageHeader, UserAvatar, fonts, hasAvatarPhoto, radius, spacing } from '../../../ui';
 import { profileApi, type AvatarCrop } from '../api';
 import { AvatarCropper, type CropPhoto } from '../components/AvatarCropper';
+import { PhotoOptionsSheet } from '../components/PhotoOptionsSheet';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { getApiMessage } from '../../../lib/api/helpers';
 import { useTheme } from '../../../lib/hooks/useTheme';
@@ -32,6 +33,7 @@ export function ProfileEditScreen() {
   const [form, setForm] = useState<ProfileForm>({ firstname: '', lastname: '', address: '', city: '', state: '', zip: '' });
   const [initial, setInitial] = useState<ProfileForm | null>(null);
   const [framing, setFraming] = useState<(CropPhoto & { name?: string; type?: string }) | null>(null);
+  const [photoOptions, setPhotoOptions] = useState(false);
 
   const { data: profileData } = useQuery({
     queryKey: ['user-info'],
@@ -127,6 +129,32 @@ export function ProfileEditScreen() {
     },
   });
 
+  const removeMutation = useMutation({
+    mutationFn: () => profileApi.removeProfileAvatar(),
+    onSuccess: async (result) => {
+      setError('');
+      const nextUser: Record<string, any> = { ...(session?.user ?? {}), ...(result?.user ?? {}) };
+      for (const key of ['image', 'avatar', 'image_url', 'profile_image', 'image_src', 'profile_photo_path']) {
+        nextUser[key] = null;
+      }
+      await updateSession({ user: nextUser });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['user-info'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+    },
+    onError: (err: any) => {
+      setError(getApiMessage(err?.response?.data?.message) || err?.message || 'Unable to remove profile photo.');
+    },
+  });
+
+  // With a photo up, ask what to do with it; without one, go straight to choosing.
+  const hasPhoto = hasAvatarPhoto(profile);
+  const handlePhotoPress = () => {
+    if (hasPhoto) setPhotoOptions(true);
+    else void handlePickAvatar();
+  };
+
   const handlePickAvatar = async () => {
     try {
       const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
@@ -166,7 +194,7 @@ export function ProfileEditScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.params?.pickPhoto]);
 
-  const busy = mutation.isPending || avatarMutation.isPending;
+  const busy = mutation.isPending || avatarMutation.isPending || removeMutation.isPending;
 
   const save = () => {
     if (nameMissing) {
@@ -183,20 +211,28 @@ export function ProfileEditScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.avatarBlock}>
-            <Pressable onPress={() => void handlePickAvatar()} disabled={busy} accessibilityRole="button" accessibilityLabel="Change photo">
+            <Pressable
+              onPress={handlePhotoPress}
+              onLongPress={() => hasPhoto && setPhotoOptions(true)}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={hasPhoto ? 'Photo options' : 'Add photo'}
+            >
               <UserAvatar user={profile} name={profileName} size={96} imageSize={96} self />
               <View style={styles.cameraBadge}>
-                {avatarMutation.isPending ? (
+                {avatarMutation.isPending || removeMutation.isPending ? (
                   <ActivityIndicator size="small" color={colors.white} />
                 ) : (
                   <AppIcon name="camera" size={15} color={colors.white} weight="fill" />
                 )}
               </View>
             </Pressable>
-            <Pressable onPress={() => void handlePickAvatar()} disabled={busy} hitSlop={8} accessibilityRole="button">
-              <Text style={styles.changePhoto}>{avatarMutation.isPending ? 'Uploading…' : 'Change photo'}</Text>
+            <Pressable onPress={handlePhotoPress} disabled={busy} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.changePhoto}>
+                {avatarMutation.isPending ? 'Uploading…' : removeMutation.isPending ? 'Removing…' : hasPhoto ? 'Change photo' : 'Add photo'}
+              </Text>
             </Pressable>
-            <Text style={styles.photoHint}>JPG, PNG or WEBP, up to 5 MB</Text>
+            <Text style={styles.photoHint}>JPG, PNG or WEBP, up to 10 MB</Text>
           </View>
 
           <Text style={styles.sectionTitle}>Name</Text>
@@ -250,6 +286,12 @@ export function ProfileEditScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      <PhotoOptionsSheet
+        visible={photoOptions}
+        onClose={() => setPhotoOptions(false)}
+        onChoose={() => void handlePickAvatar()}
+        onRemove={() => removeMutation.mutate()}
+      />
       <AvatarCropper
         photo={framing}
         onCancel={() => setFraming(null)}
