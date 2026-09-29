@@ -170,7 +170,7 @@ export function PaymentHistoryScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
+          <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface}
             refreshing={historyQuery.isRefetching && !historyQuery.isFetchingNextPage}
             onRefresh={() => void historyQuery.refetch()}
             tintColor={colors.primary}

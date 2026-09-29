@@ -233,6 +233,7 @@ export function HomeScreen() {
             onRefresh={handleRefresh}
             tintColor={colors.white}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={insets.top}
           />
         }

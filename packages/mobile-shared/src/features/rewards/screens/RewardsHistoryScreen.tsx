@@ -67,7 +67,7 @@ export function RewardsHistoryScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={history.isRefetching} onRefresh={() => void history.refetch()} />}
+        refreshControl={<RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface} refreshing={history.isRefetching} onRefresh={() => void history.refetch()} />}
       >
         {history.error ? <ServiceNote tone="danger">{history.error}</ServiceNote> : null}
         {months.length ? (

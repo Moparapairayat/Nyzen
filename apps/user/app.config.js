@@ -50,7 +50,8 @@ module.exports = () => {
     version: '1.0.0',
     orientation: 'default',
     icon: './assets/icon.png',
-    userInterfaceStyle: 'light',
+    // Light, dark or the phone's: the app applies the choice from Preferences at runtime.
+    userInterfaceStyle: 'automatic',
     splash: {
       image: './assets/splash-mark.png',
       resizeMode: 'contain',

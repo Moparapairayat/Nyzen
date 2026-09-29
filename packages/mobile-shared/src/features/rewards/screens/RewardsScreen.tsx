@@ -49,7 +49,7 @@ export function RewardsScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
+          <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface}
             refreshing={overview.isRefetching}
             onRefresh={() => {
               void overview.refetch();

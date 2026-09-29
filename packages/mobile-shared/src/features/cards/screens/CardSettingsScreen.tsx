@@ -225,7 +225,7 @@ export function CardSettingsScreen() {
               </Text>
               {upgradeStatus === 'approved' ? (
                 <View style={styles.boltBadge}>
-                  <AppIcon name="lightning" size={11} color="#B45309" weight="fill" />
+                  <AppIcon name="lightning" size={11} color={colors.warning} weight="fill" />
                 </View>
               ) : null}
             </View>
@@ -538,7 +538,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: 9,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#FEF3C7' },
+      backgroundColor: colors.accentSoft },
     tierPill: {
       paddingHorizontal: 8,
       paddingVertical: 3,

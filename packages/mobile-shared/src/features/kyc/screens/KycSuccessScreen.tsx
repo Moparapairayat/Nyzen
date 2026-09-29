@@ -421,7 +421,7 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(255,255,255,0.06)',
+      backgroundColor: colors.surfaceAlt,
     },
     stepDone: {
       backgroundColor: colors.success,

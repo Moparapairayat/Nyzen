@@ -403,7 +403,7 @@ export function TicketDetailsScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={query.isFetching} onRefresh={query.refetch} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface} refreshing={query.isFetching} onRefresh={query.refetch} tintColor={colors.primary} />}
       >
         {!ticketId ? (
           <ServiceNote tone="danger">This ticket link is incomplete. Open it again from My tickets.</ServiceNote>

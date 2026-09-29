@@ -141,7 +141,7 @@ export function BankAccountListScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
+          <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface}
             refreshing={accountsQuery.isRefetching}
             onRefresh={() => void accountsQuery.refetch()}
             tintColor={colors.primary}

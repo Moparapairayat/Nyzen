@@ -97,7 +97,7 @@ export function TransferTrackView(props: TransferTrackViewProps) {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={props.refreshing} onRefresh={props.onRefresh} />}
+        refreshControl={<RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface} refreshing={props.refreshing} onRefresh={props.onRefresh} />}
       >
         {props.loading ? (
           <ActivityIndicator style={styles.loading} color={colors.primary} />

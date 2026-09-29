@@ -73,7 +73,7 @@ export function SupportTicketListScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
+          <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface}
             refreshing={ticketsQuery.isRefetching}
             onRefresh={() => void ticketsQuery.refetch()}
             tintColor={colors.primary}

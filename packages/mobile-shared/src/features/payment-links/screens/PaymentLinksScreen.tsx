@@ -62,7 +62,7 @@ export function PaymentLinksScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
+          <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.surface}
             refreshing={linksQuery.isRefetching}
             onRefresh={() => void linksQuery.refetch()}
             tintColor={colors.primary}

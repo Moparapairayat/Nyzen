@@ -294,6 +294,7 @@ export function NotificationScreen() {
             onRefresh={() => void refetch()}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >

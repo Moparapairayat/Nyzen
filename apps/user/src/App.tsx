@@ -35,10 +35,11 @@ export default function App() {
     let mounted = true;
     (async () => {
       const stored = await getThemeMode();
-      const resolved = resolveThemeMode(stored ?? 'light');
+      // First run follows the phone; a choice made in Preferences sticks after that.
+      const resolved = resolveThemeMode(stored ?? 'system');
       const storedCurrency = await getCurrency();
       const storedLanguage = await getLanguage();
-      await applyThemeMode(stored ?? 'light');
+      await applyThemeMode(stored ?? 'system');
       await applyLanguage(storedLanguage ?? 'en');
       (global as any).__nyzenCurrency = resolveCurrency(storedCurrency);
       if (!mounted) return;
@@ -55,7 +56,7 @@ export default function App() {
       <View
         style={{
           flex: 1,
-          backgroundColor: bootScheme === 'dark' ? '#0B0F0D' : '#F7FAF8',
+          backgroundColor: bootScheme === 'dark' ? '#071214' : '#F4F7F6',
         }}
       />
     );

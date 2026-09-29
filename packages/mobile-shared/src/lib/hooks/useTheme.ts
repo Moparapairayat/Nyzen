@@ -1,10 +1,5 @@
 import React, { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
-import {
-  getThemeModeSnapshot,
-  resolveThemeMode,
-  subscribeThemeMode,
-  ThemeMode,
-} from '../storage/themeStore';
+import { getThemeSnapshot, subscribeThemeMode, ThemeMode } from '../storage/themeStore';
 import {
   authColors,
   darkColors,
@@ -33,14 +28,20 @@ export function AuthTheme({ children }: { children?: React.ReactNode }) {
   return React.createElement(AuthThemeContext.Provider, { value: true }, children);
 }
 
+function useThemeSnapshot(): [ThemeMode, 'light' | 'dark'] {
+  const snapshot = useSyncExternalStore(subscribeThemeMode, getThemeSnapshot, getThemeSnapshot);
+  const [mode, resolved] = snapshot.split(':') as [ThemeMode, 'light' | 'dark'];
+  return [mode, resolved];
+}
+
 export function useThemeMode(): ThemeMode {
-  return useSyncExternalStore(subscribeThemeMode, getThemeModeSnapshot, getThemeModeSnapshot);
+  return useThemeSnapshot()[0];
 }
 
 export function useTheme(): ThemeTokens {
-  const mode = useThemeMode();
+  const [mode, system] = useThemeSnapshot();
   const auth = useContext(AuthThemeContext);
-  const resolved = auth ? 'dark' : resolveThemeMode(mode);
+  const resolved = auth ? 'dark' : system;
 
   return useMemo(
     () => ({

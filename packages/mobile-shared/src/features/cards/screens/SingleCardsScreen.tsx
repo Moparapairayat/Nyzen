@@ -432,6 +432,7 @@ export function SingleCardsScreen() {
             onRefresh={() => void onRefresh()}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >

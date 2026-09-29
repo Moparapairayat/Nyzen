@@ -116,6 +116,7 @@ export function CurrencyBalanceScreen() {
             onRefresh={() => void refresh()}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >

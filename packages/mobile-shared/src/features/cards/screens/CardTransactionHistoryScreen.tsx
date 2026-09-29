@@ -374,6 +374,7 @@ export function CardTransactionHistoryScreen() {
             onRefresh={() => void handleRefresh()}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >

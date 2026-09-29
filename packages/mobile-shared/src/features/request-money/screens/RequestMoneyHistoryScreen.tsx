@@ -185,6 +185,7 @@ export function RequestMoneyHistoryScreen() {
             onRefresh={() => void Promise.all([sentQuery.refetch(), receivedQuery.refetch()])}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >

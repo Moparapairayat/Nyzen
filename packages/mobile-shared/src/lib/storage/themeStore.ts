@@ -15,6 +15,15 @@ export function subscribeThemeMode(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+/** The chosen mode and what it comes out as now: changes when either does. */
+export function getThemeSnapshot(): string {
+  const mode = getThemeModeSnapshot();
+  return `${mode}:${resolveThemeMode(mode)}`;
+}
+
+// "System" follows the phone as it switches, not only when the app starts.
+Appearance.addChangeListener(() => notifyThemeMode());
+
 function notifyThemeMode() {
   listeners.forEach((listener) => listener());
 }
@@ -41,5 +50,11 @@ export function resolveThemeMode(mode?: ThemeMode | null): 'light' | 'dark' {
 export async function applyThemeMode(mode: ThemeMode) {
   await setThemeMode(mode);
   (globalThis as any).__nyzenThemeMode = mode;
+  // The native side wears the same theme, so alerts, pickers and keyboards match the app.
+  try {
+    Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
+  } catch {
+    // Older native builds without it just keep following the phone.
+  }
   notifyThemeMode();
 }
