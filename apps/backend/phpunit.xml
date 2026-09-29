@@ -23,6 +23,7 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="PASSWORD_BREACH_CHECK" value="false"/>
         <env name="MOBILE_OTP_REQUIRED" value="false"/>
+        <env name="ALLOW_DEV_MONEY" value="true"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\BkashPaymentService;
 use App\Services\DodoPaymentsService;
 use App\Services\WalletFlowService;
+use App\Support\DevMoney;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -398,7 +399,7 @@ class AddMoneyController extends Controller
         }
 
         // Every real gateway confirmed above; anything else is a test intent with no payment behind it.
-        abort_unless(app()->environment(['local', 'testing']), 422, 'This top-up has no payment to confirm.');
+        abort_unless(DevMoney::allowed(), 422, 'This top-up has no payment to confirm.');
 
         $user = $request->user();
         $wallet = $this->walletFlow->walletFor($user, $intent->currency);
@@ -785,7 +786,7 @@ class AddMoneyController extends Controller
 
             // Without a card processor, a card top-up could only be confirmed on trust; offer it
             // only where that is harmless.
-            if (! $usesDodoSdk && ! $usesDodoCheckout && ! app()->environment(['local', 'testing'])) {
+            if (! $usesDodoSdk && ! $usesDodoCheckout && ! DevMoney::allowed()) {
                 continue;
             }
 

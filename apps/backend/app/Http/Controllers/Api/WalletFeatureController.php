@@ -13,6 +13,7 @@ use App\Services\TransactionReportingService;
 use App\Services\TransactionTaxonomyService;
 use App\Services\TransferRiskService;
 use App\Services\WalletFlowService;
+use App\Support\DevMoney;
 use App\Support\Money\Money;
 use App\Support\PublicAsset;
 use App\Support\TransactionPin;
@@ -719,7 +720,7 @@ class WalletFeatureController extends Controller
     public function devFund(Request $request): JsonResponse
     {
         // Free money for trying the app locally; on any real server the route does not exist.
-        abort_unless(app()->environment(['local', 'testing']), 404);
+        abort_unless(DevMoney::allowed(), 404);
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],

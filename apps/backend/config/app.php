@@ -41,6 +41,10 @@ return [
 
     'debug' => (bool) env('APP_DEBUG', false),
 
+    // Unbacked money (wallet shortcut, top-ups with no gateway) on a developer's machine only.
+    // Also needs APP_ENV local or testing; see App\Support\DevMoney.
+    'allow_dev_money' => (bool) env('ALLOW_DEV_MONEY', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application URL

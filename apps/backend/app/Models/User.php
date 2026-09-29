@@ -32,8 +32,7 @@ class User extends Authenticatable
         'phone',
         'wallet_id',
         'qr_nonce',
-        'role',
-        'account_status',
+        // role and account_status are set only on purpose (forceFill), never from a request.
         'country_code',
         'address',
         'city',
