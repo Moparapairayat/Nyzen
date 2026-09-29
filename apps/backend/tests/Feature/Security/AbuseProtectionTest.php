@@ -147,7 +147,7 @@ test('one payment reported several times is credited once', function () {
     $user = User::factory()->create();
     $wallets = app(WalletFlowService::class);
 
-    // The bKash callback, the Dodo webhook and the app's confirm can all arrive for the same top-up.
+    // The bKash callback and the app's confirm can both arrive for the same top-up, more than once.
     foreach (range(1, 3) as $report) {
         $wallets->record($user, $wallets->walletFor($user, 'USD'), 'add_money', 'credit', 25, 0, 25, idempotencyKey: 'add-money:INT-1');
     }
@@ -168,9 +168,7 @@ test('without a card processor, card top-ups are not offered and cannot be confi
         'meta' => ['gateway' => 'mock'],
     ]);
 
-    // A server with no card processor set up.
-    config(['services.dodo_payments.api_key' => '', 'services.dodo_payments.add_money_product_id' => '']);
-    app()->forgetInstance(App\Services\DodoPaymentsService::class);
+    // A real server: there is no card processor, and no shortcut.
     app()->detectEnvironment(fn () => 'production');
 
     $methods = $this->actingAs($user, 'sanctum')->getJson('/api/v1/wallet/add-money/methods')->assertOk()->json();

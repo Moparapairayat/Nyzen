@@ -27,7 +27,7 @@ const TOPICS: Topic[] = [
     id: 'add',
     title: 'Adding and receiving money',
     questions: [
-      { q: 'How do I add money?', a: 'In the app, tap Add money and choose bKash or a card. NyZen charges nothing to add money; the amount and anything the method charges is shown before you pay.' },
+      { q: 'How do I add money?', a: 'In the app, tap Add money and choose bKash. NyZen charges nothing to add money; the amount and anything the method charges is shown before you pay.' },
       FAQS[1],
       {
         q: 'What is a payment link?',

@@ -73,12 +73,13 @@ export default function PrivacyPage() {
               <h3>What stays on your phone</h3>
               <p>
                 If you let the app read your contacts, it does so only on your phone to help you pick someone to pay.
-                We do not upload your address book. Location, if you allow it, is used only to suggest your country.
+                We do not upload your address book, and we do not use your location: your country is suggested from your
+                SIM card, your phone&apos;s region setting and the country your connection comes from.
               </p>
               <DocNote title="What we never collect">
                 <p>
-                  Your card numbers when you add money by card (the card processor keeps them), your bank passwords, or
-                  anything from other apps on your phone.
+                  Your bank or mobile wallet passwords and PINs (bKash keeps those), or anything from other apps on your
+                  phone.
                 </p>
               </DocNote>
             </>

@@ -31,18 +31,6 @@ return [
         'timeout_seconds' => (int) env('ONESIGNAL_TIMEOUT_SECONDS', 15),
     ],
 
-    'dodo_payments' => [
-        'api_key' => env('DODO_PAYMENTS_API_KEY'),
-        'publishable_key' => env('DODO_PAYMENTS_PUBLISHABLE_KEY'),
-        'webhook_secret' => env('DODO_PAYMENTS_WEBHOOK_SECRET'),
-        'use_native_sdk' => filter_var(env('DODO_PAYMENTS_USE_NATIVE_SDK', false), FILTER_VALIDATE_BOOLEAN),
-        'environment' => env('DODO_PAYMENTS_ENVIRONMENT', 'live_mode'),
-        'base_url' => env('DODO_PAYMENTS_BASE_URL', 'https://live.dodopayments.com'),
-        'timeout_seconds' => (int) env('DODO_PAYMENTS_TIMEOUT_SECONDS', 25),
-        'add_money_product_id' => env('DODO_PAYMENTS_ADD_MONEY_PRODUCT_ID'),
-        'payment_methods' => env('DODO_PAYMENTS_PAYMENT_METHODS', 'credit,debit'),
-    ],
-
     'currencyapi' => [
         'api_key' => env('CURRENCYAPI_API_KEY'),
         'base_url' => env('CURRENCYAPI_BASE_URL', 'https://api.currencyapi.com/v3'),

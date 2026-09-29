@@ -3,7 +3,6 @@
 use App\Models\AddMoneyIntent;
 use App\Models\User;
 use App\Services\BkashPaymentService;
-use App\Services\DodoPaymentsService;
 use App\Services\WalletFlowService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -95,15 +94,9 @@ test('the bKash payment opened for the top-up credits it', function () {
     expect(bdtBalance($user))->toBe(5000.0);
 });
 
-test('a card payment made for one top-up cannot confirm another', function () {
+test('a card top-up left over from the old card processor cannot be confirmed on a server', function () {
     $user = User::factory()->create();
-    $dodo = Mockery::mock(DodoPaymentsService::class)->makePartial();
-    $dodo->shouldReceive('retrievePayment')->andReturn([
-        'payment_id' => 'pay_old',
-        'status' => 'succeeded',
-        'metadata' => ['intent_id' => 'INT-OLD'],
-    ]);
-    app()->instance(DodoPaymentsService::class, $dodo);
+    app()->detectEnvironment(fn () => 'production');
 
     $intent = AddMoneyIntent::query()->create([
         'intent_id' => 'INT-NEW',

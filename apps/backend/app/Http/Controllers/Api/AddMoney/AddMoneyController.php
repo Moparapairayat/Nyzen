@@ -9,7 +9,6 @@ use App\Models\AddMoneyIntent;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BkashPaymentService;
-use App\Services\DodoPaymentsService;
 use App\Services\WalletFlowService;
 use App\Support\DevMoney;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +26,6 @@ class AddMoneyController extends Controller
 
     public function __construct(
         private readonly WalletFlowService $walletFlow,
-        private readonly DodoPaymentsService $dodoPayments,
         private readonly BkashPaymentService $bkashPayments,
     ) {}
 
@@ -147,95 +145,7 @@ class AddMoneyController extends Controller
             'type' => 'mock-confirm',
         ];
 
-        if ($this->shouldUseDodoSdk($method)) {
-            try {
-                $paymentIntent = $this->dodoPayments->createAddMoneyPaymentIntent(
-                    $request->user(),
-                    $intent,
-                );
-
-                $meta = is_array($intent->meta) ? $intent->meta : [];
-                $meta['gateway'] = 'dodo_payments_sdk';
-                $meta['dodo'] = [
-                    'payment_id' => $paymentIntent['payment_id'],
-                    'payment_status' => $paymentIntent['payment_status'],
-                    'mode' => $paymentIntent['mode'],
-                ];
-
-                $intent->update([
-                    'meta' => $meta,
-                    'provider_reference' => $paymentIntent['payment_id'],
-                ]);
-
-                $checkout = [
-                    'required' => true,
-                    'type' => 'native_sdk',
-                    'provider' => 'dodo_payments',
-                    'payment_id' => $paymentIntent['payment_id'],
-                    'client_secret' => $paymentIntent['client_secret'],
-                    'publishable_key' => $paymentIntent['publishable_key'],
-                    'mode' => $paymentIntent['mode'],
-                ];
-            } catch (\Throwable $exception) {
-                $meta = is_array($intent->meta) ? $intent->meta : [];
-                $meta['gateway'] = 'dodo_payments_sdk';
-                $meta['checkout_error'] = $exception->getMessage();
-                $intent->update([
-                    'status' => 'FAILED',
-                    'meta' => $meta,
-                ]);
-
-                throw ValidationException::withMessages([
-                    'method_code' => [$exception->getMessage()],
-                ]);
-            }
-        } elseif ($this->shouldUseDodoCheckout($method)) {
-            try {
-                $returnUrl = $this->publicRoute('wallet.add-money.dodo.return', [
-                    'intent_id' => $intent->intent_id,
-                ]);
-
-                $checkoutSession = $this->dodoPayments->createAddMoneyCheckoutSession(
-                    $request->user(),
-                    $intent,
-                    $returnUrl,
-                );
-
-                $meta = is_array($intent->meta) ? $intent->meta : [];
-                $meta['gateway'] = 'dodo_payments_checkout';
-                $meta['dodo'] = [
-                    'checkout_session_id' => $checkoutSession['checkout_session_id'],
-                    'checkout_url' => $checkoutSession['checkout_url'],
-                    'return_url' => $returnUrl,
-                    'payment_status' => $checkoutSession['payment_status'],
-                ];
-
-                $intent->update([
-                    'meta' => $meta,
-                ]);
-
-                $checkout = [
-                    'required' => true,
-                    'type' => 'hosted_checkout',
-                    'provider' => 'dodo_payments',
-                    'url' => $checkoutSession['checkout_url'],
-                    'session_id' => $checkoutSession['checkout_session_id'],
-                    'callback_url' => $returnUrl,
-                ];
-            } catch (\Throwable $exception) {
-                $meta = is_array($intent->meta) ? $intent->meta : [];
-                $meta['gateway'] = 'dodo_payments_checkout';
-                $meta['checkout_error'] = $exception->getMessage();
-                $intent->update([
-                    'status' => 'FAILED',
-                    'meta' => $meta,
-                ]);
-
-                throw ValidationException::withMessages([
-                    'method_code' => [$exception->getMessage()],
-                ]);
-            }
-        } elseif ($this->shouldUseBkashGateway($method)) {
+        if ($this->shouldUseBkashGateway($method)) {
             try {
                 $callbackUrl = $this->publicRoute('wallet.add-money.bkash.callback', [
                     'intent_id' => $intent->intent_id,
@@ -390,10 +300,6 @@ class AddMoneyController extends Controller
         }
 
         $meta = is_array($intent->meta) ? $intent->meta : [];
-        if (str_starts_with((string) ($meta['gateway'] ?? ''), 'dodo_payments')) {
-            return $this->confirmDodoPaymentIntent($request, $intent, $validated, $meta);
-        }
-
         if ((string) ($meta['gateway'] ?? '') === 'bkash_pgw') {
             return $this->confirmBkashPaymentIntent($request, $intent, $validated, $meta);
         }
@@ -495,145 +401,6 @@ class AddMoneyController extends Controller
      * @param  array<string, mixed>  $validated
      * @param  array<string, mixed>  $meta
      */
-    private function confirmDodoPaymentIntent(
-        Request $request,
-        AddMoneyIntent $intent,
-        array $validated,
-        array $meta,
-    ): JsonResponse {
-        $gateway = (string) ($meta['gateway'] ?? 'dodo_payments_sdk');
-        $storedPaymentId = trim((string) data_get($meta, 'dodo.payment_id', ''));
-        $paymentId = $storedPaymentId !== '' ? $storedPaymentId : trim((string) ($validated['provider_reference'] ?? ''));
-        $checkoutSessionId = trim((string) data_get($meta, 'dodo.checkout_session_id', ''));
-
-        if ($paymentId === '' && $checkoutSessionId === '') {
-            throw ValidationException::withMessages([
-                'provider_reference' => ['Payment reference is required.'],
-            ]);
-        }
-
-        $providerPayload = $gateway === 'dodo_payments_checkout'
-            ? $this->resolveDodoCheckoutPayload($paymentId, $checkoutSessionId)
-            : $this->resolveDodoPaymentPayload($paymentId, $checkoutSessionId);
-
-        $paymentStatus = $this->dodoPayments->extractPaymentStatus($providerPayload);
-        $resolvedPaymentId = $this->dodoPayments->extractPaymentId($providerPayload) ?? $paymentId;
-        $providerReference = $resolvedPaymentId ?: $checkoutSessionId;
-
-        // A payment counts only for the top-up it was opened for, and only once.
-        $paidFor = trim((string) (data_get($providerPayload, 'metadata.intent_id')
-            ?? data_get($providerPayload, 'data.metadata.intent_id')
-            ?? data_get($providerPayload, 'payment.metadata.intent_id')
-            ?? ''));
-        $namedByApp = $storedPaymentId === '' && $checkoutSessionId === '';
-        $usedElsewhere = $resolvedPaymentId !== '' && AddMoneyIntent::query()
-            ->whereKeyNot($intent->getKey())
-            ->where('provider_reference', $resolvedPaymentId)
-            ->exists();
-        if (($paidFor !== '' && $paidFor !== $intent->intent_id) || ($paidFor === '' && $namedByApp) || $usedElsewhere) {
-            throw ValidationException::withMessages([
-                'provider_reference' => ['This payment does not belong to this top-up.'],
-            ]);
-        }
-
-        $meta['gateway'] = $gateway;
-        $meta['dodo'] = array_filter([
-            'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : null,
-            'payment_id' => $resolvedPaymentId !== '' ? $resolvedPaymentId : null,
-            'payment_status' => $paymentStatus,
-        ]) + [
-            'last_verified_at' => now()->toIso8601String(),
-        ];
-
-        if ($this->dodoPayments->isFailedStatus($paymentStatus)) {
-            $status = strtoupper($paymentStatus === 'canceled' ? 'CANCELLED' : $paymentStatus);
-            $intent->update([
-                'status' => $status,
-                'provider_reference' => $providerReference,
-                'meta' => $meta,
-            ]);
-
-            throw ValidationException::withMessages([
-                'provider_reference' => ['The payment was not completed.'],
-            ]);
-        }
-
-        if (! $this->dodoPayments->isSuccessfulStatus($paymentStatus)) {
-            $intent->update([
-                'status' => 'PROCESSING',
-                'provider_reference' => $providerReference,
-                'meta' => $meta,
-            ]);
-
-            $wallet = $this->walletFlow->walletFor($request->user(), $intent->currency);
-
-            return response()->json([
-                'intent' => [
-                    'intent_id' => $intent->intent_id,
-                    'status' => 'PROCESSING',
-                ],
-                'payment_status' => $paymentStatus,
-                'new_balance' => (float) $wallet->balance,
-                'wallet' => [
-                    'new_balance' => (float) $wallet->balance,
-                ],
-            ]);
-        }
-
-        $user = $request->user();
-        $wallet = $this->walletFlow->walletFor($user, $intent->currency);
-        $amount = (float) $intent->amount;
-        $tx = $this->walletFlow->record(
-            $user,
-            $wallet,
-            'add_money',
-            'credit',
-            $amount,
-            0,
-            $amount,
-            $validated['note'] ?? 'Top up via card payment',
-            [
-                'intent_id' => $intent->intent_id,
-                'provider_reference' => $providerReference,
-                'method_code' => $intent->method_code,
-                'counterparty' => [
-                    'type' => 'SYSTEM',
-                    'name' => 'Card Payment',
-                ],
-                'gateway' => $gateway,
-                'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : null,
-                'payment_id' => $resolvedPaymentId !== '' ? $resolvedPaymentId : null,
-            ],
-            idempotencyKey: 'add-money:'.$intent->intent_id,
-        );
-
-        $meta['transaction_ref'] = $tx->tx_ref;
-        $meta['confirmed_via'] = $gateway === 'dodo_payments_sdk' ? 'dodo_sdk' : 'dodo_checkout';
-
-        $intent->update([
-            'status' => 'CONFIRMED',
-            'provider_reference' => $providerReference,
-            'confirmed_at' => now(),
-            'meta' => $meta,
-        ]);
-
-        return response()->json([
-            'intent' => [
-                'intent_id' => $intent->intent_id,
-                'status' => 'CONFIRMED',
-            ],
-            'transaction' => $this->serializeTransaction($tx),
-            'new_balance' => (float) $wallet->fresh()->balance,
-            'wallet' => [
-                'new_balance' => (float) $wallet->fresh()->balance,
-            ],
-        ]);
-    }
-
-    /**
-     * @param  array<string, mixed>  $validated
-     * @param  array<string, mixed>  $meta
-     */
     private function confirmBkashPaymentIntent(
         Request $request,
         AddMoneyIntent $intent,
@@ -726,38 +493,10 @@ class AddMoneyController extends Controller
     }
 
     /**
-     * Hosted checkout confirmations should prefer checkout-session lookup.
-     *
-     * @return array<string, mixed>
-     */
-    private function resolveDodoCheckoutPayload(string $paymentId, string $checkoutSessionId): array
-    {
-        if ($checkoutSessionId !== '') {
-            return $this->dodoPayments->retrieveCheckoutSession($checkoutSessionId);
-        }
-
-        return $this->resolveDodoPaymentPayload($paymentId, $checkoutSessionId);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function resolveDodoPaymentPayload(string $paymentId, string $checkoutSessionId): array
-    {
-        if ($paymentId !== '') {
-            return $this->dodoPayments->retrievePayment($paymentId);
-        }
-
-        return $this->dodoPayments->retrieveCheckoutSession($checkoutSessionId);
-    }
-
-    /**
      * @return array<string, array<string, mixed>>
      */
     private function addMoneyMethodCatalog(): array
     {
-        $usesDodoSdk = $this->dodoPayments->isSdkConfigured();
-        $usesDodoCheckout = $this->dodoPayments->isConfigured();
         $methods = [];
 
         foreach ([
@@ -784,9 +523,9 @@ class AddMoneyController extends Controller
                 ];
             }
 
-            // Without a card processor, a card top-up could only be confirmed on trust; offer it
-            // only where that is harmless.
-            if (! $usesDodoSdk && ! $usesDodoCheckout && ! DevMoney::allowed()) {
+            // No card processor is connected (a crypto gateway comes next), so a card top-up could
+            // only be confirmed on trust: it exists only as the developer's own shortcut.
+            if (! DevMoney::allowed()) {
                 continue;
             }
 
@@ -795,14 +534,12 @@ class AddMoneyController extends Controller
                 'currency' => $currency,
                 'method' => ['name' => 'Card Payment'],
                 'provider' => 'NyZen',
-                'estimated_settlement' => $usesDodoSdk ? 'Native sheet' : 'Instant',
+                'estimated_settlement' => 'Instant',
                 'min_amount' => $limits['min'],
                 'max_amount' => $limits['max'],
                 'fee_percent' => 0,
                 'fee_fixed' => 0,
-                'gateway' => $usesDodoSdk
-                    ? 'dodo_payments_sdk'
-                    : ($usesDodoCheckout ? 'dodo_payments_checkout' : 'mock'),
+                'gateway' => 'mock',
             ];
         }
 
@@ -827,26 +564,6 @@ class AddMoneyController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * @param  array<string, mixed>  $method
-     */
-    private function shouldUseDodoSdk(array $method): bool
-    {
-        return $this->dodoPayments->isSdkConfigured()
-            && strtoupper((string) ($method['method_code'] ?? '')) === 'CARD_GATEWAY'
-            && strtolower((string) ($method['gateway'] ?? '')) === 'dodo_payments_sdk';
-    }
-
-    /**
-     * @param  array<string, mixed>  $method
-     */
-    private function shouldUseDodoCheckout(array $method): bool
-    {
-        return $this->dodoPayments->isConfigured()
-            && strtoupper((string) ($method['method_code'] ?? '')) === 'CARD_GATEWAY'
-            && strtolower((string) ($method['gateway'] ?? '')) === 'dodo_payments_checkout';
     }
 
     /**

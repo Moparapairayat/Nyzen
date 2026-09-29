@@ -7,16 +7,14 @@ use App\Http\Controllers\Controller;
 use App\Models\AddMoneyIntent;
 use App\Models\User;
 use App\Services\BkashPaymentService;
-use App\Services\DodoPaymentsService;
 use App\Services\WalletFlowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Where bKash and Dodo send people back and call in with payment results.
+ * Where bKash sends people back and calls in with payment results.
  */
 class AddMoneyGatewayController extends Controller
 {
@@ -24,7 +22,6 @@ class AddMoneyGatewayController extends Controller
 
     public function __construct(
         private readonly WalletFlowService $walletFlow,
-        private readonly DodoPaymentsService $dodoPayments,
         private readonly BkashPaymentService $bkashPayments,
     ) {}
 
@@ -156,20 +153,6 @@ class AddMoneyGatewayController extends Controller
             'status' => 'CONFIRMED',
             'transaction_ref' => $tx->tx_ref,
         ]);
-    }
-
-    public function dodoAddMoneyReturn(Request $request): Response
-    {
-        $status = strtoupper(trim((string) $request->query('status', 'PENDING')));
-        $intentId = trim((string) $request->query('intent_id', ''));
-        $paymentId = trim((string) $request->query('payment_id', ''));
-
-        return $this->renderPaymentReturnPage(
-            status: $status,
-            intentId: $intentId,
-            paymentId: $paymentId,
-            channel: 'dodo',
-        );
     }
 
     public function bkashAddMoneyCallback(Request $request): Response
@@ -344,310 +327,6 @@ class AddMoneyGatewayController extends Controller
             paymentId: $paymentId,
             channel: 'bkash',
         );
-    }
-
-    public function dodoAddMoneyWebhook(Request $request): JsonResponse
-    {
-        if (! $this->dodoPayments->isWebhookSecretConfigured()) {
-            return response()->json([
-                'message' => 'Dodo webhook secret is not configured.',
-            ], 503);
-        }
-
-        $rawPayload = (string) $request->getContent();
-        if (trim($rawPayload) === '') {
-            return response()->json([
-                'message' => 'Invalid webhook payload.',
-            ], 422);
-        }
-
-        if (
-            ! $this->dodoPayments->verifyWebhookSignature(
-                rawPayload: $rawPayload,
-                webhookId: $request->header('webhook-id'),
-                timestamp: $request->header('webhook-timestamp'),
-                signatureHeader: $request->header('webhook-signature'),
-            )
-        ) {
-            return response()->json([
-                'message' => 'Invalid webhook signature.',
-            ], 401);
-        }
-
-        $payload = json_decode($rawPayload, true);
-        if (! is_array($payload)) {
-            return response()->json([
-                'message' => 'Malformed webhook payload.',
-            ], 422);
-        }
-
-        $eventId = trim((string) $request->header('webhook-id', ''));
-        $eventHash = hash('sha256', $rawPayload);
-        if ($this->hasProcessedDodoWebhook($eventId, $eventHash)) {
-            return response()->json([
-                'message' => 'Duplicate webhook ignored.',
-            ], 202);
-        }
-
-        $eventType = strtolower(trim((string) data_get($payload, 'type', '')));
-        $paymentPayload = is_array(data_get($payload, 'data')) ? (array) data_get($payload, 'data') : [];
-        $payloadType = strtolower(trim((string) data_get($paymentPayload, 'payload_type', 'payment')));
-
-        if (! str_starts_with($eventType, 'payment.') || ($payloadType !== '' && $payloadType !== 'payment')) {
-            $this->markDodoWebhookProcessed($eventId, $eventHash);
-
-            return response()->json([
-                'message' => 'Webhook accepted. Event ignored.',
-                'type' => $eventType,
-            ], 202);
-        }
-
-        $intent = $this->resolveDodoIntentFromWebhookPayload($paymentPayload);
-        if (! $intent instanceof AddMoneyIntent) {
-            $this->markDodoWebhookProcessed($eventId, $eventHash);
-
-            return response()->json([
-                'message' => 'Webhook accepted. No matching add-money intent found.',
-                'type' => $eventType,
-            ], 202);
-        }
-
-        $result = $this->applyDodoWebhookToIntent(
-            $intent,
-            $eventType,
-            $paymentPayload,
-            $eventId,
-            $eventHash,
-        );
-
-        $this->markDodoWebhookProcessed($eventId, $eventHash);
-
-        return response()->json($result);
-    }
-
-    /**
-     * @param  array<string, mixed>  $paymentPayload
-     * @return array<string, mixed>
-     */
-    private function applyDodoWebhookToIntent(
-        AddMoneyIntent $intent,
-        string $eventType,
-        array $paymentPayload,
-        string $eventId,
-        string $eventHash,
-    ): array {
-        $paymentId = trim((string) data_get($paymentPayload, 'payment_id', ''));
-        $checkoutSessionId = trim((string) data_get($paymentPayload, 'checkout_session_id', ''));
-        $paymentStatus = $this->resolveDodoWebhookStatus($eventType, $paymentPayload);
-
-        $meta = is_array($intent->meta) ? $intent->meta : [];
-        $gateway = (string) ($meta['gateway'] ?? 'dodo_payments_checkout');
-        $providerReference = $paymentId !== '' ? $paymentId : ($checkoutSessionId !== '' ? $checkoutSessionId : $intent->provider_reference);
-
-        $meta['gateway'] = $gateway;
-        $meta['dodo'] = array_filter([
-            'payment_id' => $paymentId !== '' ? $paymentId : data_get($meta, 'dodo.payment_id'),
-            'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : data_get($meta, 'dodo.checkout_session_id'),
-            'payment_status' => $paymentStatus,
-            'last_webhook_event_type' => $eventType,
-            'last_webhook_event_id' => $eventId !== '' ? $eventId : null,
-            'last_webhook_at' => now()->toIso8601String(),
-        ], static fn ($value): bool => $value !== null && $value !== '');
-
-        $meta = $this->appendWebhookHistory($meta, [
-            'provider' => 'dodo_payments',
-            'event_id' => $eventId !== '' ? $eventId : null,
-            'event_hash' => $eventHash,
-            'type' => $eventType,
-            'status' => $paymentStatus,
-            'payment_id' => $paymentId !== '' ? $paymentId : null,
-            'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : null,
-            'payload' => [
-                'payment_id' => $paymentId !== '' ? $paymentId : null,
-                'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : null,
-                'status' => data_get($paymentPayload, 'status'),
-                'metadata' => data_get($paymentPayload, 'metadata'),
-                'total_amount' => data_get($paymentPayload, 'total_amount'),
-                'currency' => data_get($paymentPayload, 'currency'),
-            ],
-            'at' => now()->toIso8601String(),
-        ]);
-
-        if ($intent->confirmed_at) {
-            $intent->update([
-                'provider_reference' => $providerReference,
-                'meta' => $meta,
-            ]);
-
-            return [
-                'message' => 'Webhook received. Intent already confirmed.',
-                'intent_id' => $intent->intent_id,
-                'status' => 'CONFIRMED',
-            ];
-        }
-
-        if ($this->dodoPayments->isFailedStatus($paymentStatus)) {
-            $status = strtoupper($paymentStatus === 'canceled' ? 'CANCELLED' : $paymentStatus);
-            $intent->update([
-                'status' => $status,
-                'provider_reference' => $providerReference,
-                'meta' => $meta,
-            ]);
-
-            return [
-                'message' => 'Payment webhook processed as failed payment.',
-                'intent_id' => $intent->intent_id,
-                'status' => $status,
-            ];
-        }
-
-        if (! $this->dodoPayments->isSuccessfulStatus($paymentStatus)) {
-            $intent->update([
-                'status' => 'PROCESSING',
-                'provider_reference' => $providerReference,
-                'meta' => $meta,
-            ]);
-
-            return [
-                'message' => 'Payment webhook processed. Payment still pending.',
-                'intent_id' => $intent->intent_id,
-                'status' => 'PROCESSING',
-            ];
-        }
-
-        $user = $intent->user;
-        if (! $user instanceof User) {
-            return [
-                'message' => 'Webhook accepted. Linked user is invalid.',
-                'intent_id' => $intent->intent_id,
-                'status' => $intent->status,
-            ];
-        }
-
-        $wallet = $this->walletFlow->walletFor($user, $intent->currency);
-        $amount = (float) $intent->amount;
-        $tx = $this->walletFlow->record(
-            $user,
-            $wallet,
-            'add_money',
-            'credit',
-            $amount,
-            0,
-            $amount,
-            'Top up via card payment',
-            [
-                'intent_id' => $intent->intent_id,
-                'provider_reference' => $providerReference,
-                'method_code' => $intent->method_code,
-                'counterparty' => [
-                    'type' => 'SYSTEM',
-                    'name' => 'Card Payment',
-                ],
-                'gateway' => $gateway,
-                'checkout_session_id' => $checkoutSessionId !== '' ? $checkoutSessionId : null,
-                'payment_id' => $paymentId !== '' ? $paymentId : null,
-            ],
-            idempotencyKey: 'add-money:'.$intent->intent_id,
-        );
-
-        $meta['transaction_ref'] = $tx->tx_ref;
-        $meta['confirmed_via'] = 'dodo_webhook';
-
-        $intent->update([
-            'status' => 'CONFIRMED',
-            'provider_reference' => $providerReference,
-            'confirmed_at' => now(),
-            'meta' => $meta,
-        ]);
-
-        return [
-            'message' => 'Payment webhook processed successfully.',
-            'intent_id' => $intent->intent_id,
-            'status' => 'CONFIRMED',
-            'transaction_ref' => $tx->tx_ref,
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $paymentPayload
-     */
-    private function resolveDodoWebhookStatus(string $eventType, array $paymentPayload): string
-    {
-        $status = strtolower(trim((string) data_get($paymentPayload, 'status', '')));
-        if ($status !== '') {
-            return $status;
-        }
-
-        return match (strtolower(trim($eventType))) {
-            'payment.succeeded' => 'succeeded',
-            'payment.failed' => 'failed',
-            'payment.cancelled', 'payment.canceled' => 'cancelled',
-            default => 'processing',
-        };
-    }
-
-    /**
-     * @param  array<string, mixed>  $paymentPayload
-     */
-    private function resolveDodoIntentFromWebhookPayload(array $paymentPayload): ?AddMoneyIntent
-    {
-        $intentId = trim((string) data_get($paymentPayload, 'metadata.intent_id', ''));
-        if ($intentId !== '') {
-            return AddMoneyIntent::query()
-                ->where('intent_id', $intentId)
-                ->latest('id')
-                ->first();
-        }
-
-        $paymentId = trim((string) data_get($paymentPayload, 'payment_id', ''));
-        $checkoutSessionId = trim((string) data_get($paymentPayload, 'checkout_session_id', ''));
-        if ($paymentId === '' && $checkoutSessionId === '') {
-            return null;
-        }
-
-        return AddMoneyIntent::query()
-            ->where(function ($query) use ($paymentId, $checkoutSessionId): void {
-                if ($paymentId !== '') {
-                    $query->orWhere('provider_reference', $paymentId)
-                        ->orWhere('meta->dodo->payment_id', $paymentId);
-                }
-
-                if ($checkoutSessionId !== '') {
-                    $query->orWhere('provider_reference', $checkoutSessionId)
-                        ->orWhere('meta->dodo->checkout_session_id', $checkoutSessionId);
-                }
-            })
-            ->latest('id')
-            ->first();
-    }
-
-    private function hasProcessedDodoWebhook(string $eventId, string $eventHash): bool
-    {
-        if ($eventId !== '' && Cache::has($this->dodoWebhookEventCacheKey($eventId))) {
-            return true;
-        }
-
-        return Cache::has($this->dodoWebhookHashCacheKey($eventHash));
-    }
-
-    private function markDodoWebhookProcessed(string $eventId, string $eventHash): void
-    {
-        $ttl = now()->addDays(7);
-        if ($eventId !== '') {
-            Cache::put($this->dodoWebhookEventCacheKey($eventId), true, $ttl);
-        }
-
-        Cache::put($this->dodoWebhookHashCacheKey($eventHash), true, $ttl);
-    }
-
-    private function dodoWebhookEventCacheKey(string $eventId): string
-    {
-        return 'dodo:webhook:event:'.sha1($eventId);
-    }
-
-    private function dodoWebhookHashCacheKey(string $eventHash): string
-    {
-        return 'dodo:webhook:hash:'.$eventHash;
     }
 
     private function assertAddMoneyWebhookSecret(Request $request): void

@@ -26,10 +26,10 @@ export const COMPANY = {
 
 /** When each document last changed. Bump the date with every change to the text. */
 export const UPDATED = {
-  privacy: '2026-09-28',
+  privacy: '2026-09-29',
   terms: '2026-09-25',
   fees: '2026-09-25',
-  licensing: '2026-09-28',
+  licensing: '2026-09-29',
   cardTerms: '2026-09-25',
   complaints: '2026-09-25',
   kycAml: '2026-09-25',
@@ -45,7 +45,6 @@ export const PARTNERS = [
   { name: 'Didit', role: 'Identity verification (ID document and selfie checks)', data: 'Your ID document, a selfie and the checks on them' },
   { name: 'Strowallet', role: 'Issuing and running virtual Visa and Mastercard cards', data: 'Your name, card activity and the details a card needs' },
   { name: 'bKash', role: 'Adding money from bKash', data: 'The payment you make and its reference' },
-  { name: 'Dodo Payments', role: 'Adding money by card', data: 'The payment you make and its reference; your card number stays with them' },
   { name: 'Reloadly', role: 'Mobile top-ups', data: 'The number you top up and the amount' },
   { name: 'currencyapi', role: 'Exchange rates', data: 'No personal data' },
   { name: 'Resend', role: 'Sending email (codes, receipts, statements)', data: 'Your email address and the message' },
