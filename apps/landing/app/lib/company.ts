@@ -26,10 +26,10 @@ export const COMPANY = {
 
 /** When each document last changed. Bump the date with every change to the text. */
 export const UPDATED = {
-  privacy: '2026-09-25',
+  privacy: '2026-09-28',
   terms: '2026-09-25',
   fees: '2026-09-25',
-  licensing: '2026-09-25',
+  licensing: '2026-09-28',
   cardTerms: '2026-09-25',
   complaints: '2026-09-25',
   kycAml: '2026-09-25',
@@ -50,6 +50,10 @@ export const PARTNERS = [
   { name: 'currencyapi', role: 'Exchange rates', data: 'No personal data' },
   { name: 'Resend', role: 'Sending email (codes, receipts, statements)', data: 'Your email address and the message' },
   { name: 'OneSignal', role: 'Sending push notifications', data: 'A device token and the notification' },
+  { name: 'WhatsApp', role: 'Sending the code that confirms your mobile number', data: 'Your mobile number and the code' },
+  { name: 'Google and Apple', role: 'Signing in with Google or Apple, if you choose to', data: 'Your name and email address from that account' },
+  { name: 'Circle', role: 'Holding and moving USDC for the crypto features', data: 'Your crypto wallet and its transactions' },
+  { name: 'Binance', role: 'Receiving crypto deposits', data: 'The deposit and its reference' },
 ] as const;
 
 export const formatDate = (iso: string) =>
