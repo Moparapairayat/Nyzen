@@ -6,10 +6,12 @@ module.exports = () => {
     [
       'expo-splash-screen',
       {
+        // The NyZen mark alone on the night: Android 12+ shows it in a round window, so it sits
+        // well inside it; the in-app splash then carries on with the wordmark on the same night.
         backgroundColor: '#021A17',
-        image: './assets/splash-wordmark.png',
+        image: './assets/splash-mark.png',
         resizeMode: 'contain',
-        imageWidth: 170,
+        imageWidth: 200,
       },
     ],
     [
@@ -50,7 +52,7 @@ module.exports = () => {
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
     splash: {
-      image: './assets/splash-wordmark.png',
+      image: './assets/splash-mark.png',
       resizeMode: 'contain',
       backgroundColor: '#021A17',
     },
@@ -68,7 +70,10 @@ module.exports = () => {
       allowBackup: false,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
-        backgroundColor: '#FFFFFF',
+        backgroundImage: './assets/adaptive-icon-background.png',
+        // Android 13+ themed icons, tinted to match the wallpaper.
+        monochromeImage: './assets/adaptive-icon-monochrome.png',
+        backgroundColor: '#0B4A3B',
       },
       predictiveBackGestureEnabled: false,
       intentFilters: [
