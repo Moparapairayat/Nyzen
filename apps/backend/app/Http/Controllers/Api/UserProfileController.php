@@ -1122,8 +1122,8 @@ class UserProfileController extends Controller
         $wallet = is_array($walletSummary['wallet'] ?? null) ? $walletSummary['wallet'] : [];
 
         [$fallbackFirst, $fallbackLast] = $this->splitName((string) $user->name);
-        $firstName = trim((string) ($user->firstname ?? $fallbackFirst));
-        $lastName = trim((string) ($user->lastname ?? $fallbackLast));
+        $firstName = trim((string) $user->firstname) !== '' ? trim((string) $user->firstname) : $fallbackFirst;
+        $lastName = trim((string) $user->lastname) !== '' ? trim((string) $user->lastname) : $fallbackLast;
         $countryCode = strtoupper(trim((string) ($user->country_code ?? '')));
         $country = $countryCode !== ''
             ? Country::query()->whereRaw('UPPER(code) = ?', [$countryCode])->first()

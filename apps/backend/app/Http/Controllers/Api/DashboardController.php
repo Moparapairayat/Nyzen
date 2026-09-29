@@ -26,7 +26,11 @@ class DashboardController extends Controller
         $setting = HomeScreenSetting::current();
         $latestKyc = $this->resolveEffectiveKycSubmission((int) $user->id);
 
-        [$firstName, $lastName] = $this->splitName((string) $user->name);
+        // The names as the user gave them ("Mopara Pair" is one first name); split the full name
+        // only for older accounts that never had them.
+        [$fallbackFirst, $fallbackLast] = $this->splitName((string) $user->name);
+        $firstName = trim((string) $user->firstname) !== '' ? trim((string) $user->firstname) : $fallbackFirst;
+        $lastName = trim((string) $user->lastname) !== '' ? trim((string) $user->lastname) : $fallbackLast;
         $kv = $this->resolveKycFlag($latestKyc?->status);
         $avatarUrl = $this->publicAssetUrl($user->profile_photo_path);
 
