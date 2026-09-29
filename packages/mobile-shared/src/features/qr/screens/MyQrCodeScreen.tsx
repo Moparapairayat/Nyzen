@@ -388,7 +388,7 @@ export function MyQrCodeScreen() {
 
             <View style={styles.identity}>
               <View style={styles.avatarRing}>
-                <UserAvatar user={user} name={displayName} size={50} preferInitials />
+                <UserAvatar user={user} name={displayName} size={50} self />
               </View>
               <View style={styles.identityText}>
                 <Text style={styles.name} numberOfLines={1}>

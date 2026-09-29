@@ -97,7 +97,7 @@ export function GetPaidSheet({
           <View style={styles.handle} />
 
           <View style={styles.who}>
-            <UserAvatar user={user as any} name={displayName} size={56} imageSize={56} />
+            <UserAvatar user={user as any} name={displayName} size={56} imageSize={56} self />
             <Text style={styles.name} numberOfLines={1}>
               {displayName}
             </Text>

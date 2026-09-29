@@ -46,7 +46,7 @@ export function ProfileUpdateSuccessScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <View>
-            <UserAvatar user={profile} name={name} size={88} imageSize={88} preferInitials />
+            <UserAvatar user={profile} name={name} size={88} imageSize={88} self />
             <AnimatedView style={[styles.check, { opacity: appear, transform: [{ scale: appear }] }]}>
               <AppIcon name="check" size={16} color={colors.white} weight="bold" />
             </AnimatedView>

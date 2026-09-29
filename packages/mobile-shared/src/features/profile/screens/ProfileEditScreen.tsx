@@ -169,7 +169,7 @@ export function ProfileEditScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.avatarBlock}>
             <Pressable onPress={() => void handlePickAvatar()} disabled={busy} accessibilityRole="button" accessibilityLabel="Change photo">
-              <UserAvatar user={profile} name={profileName} size={96} imageSize={96} preferInitials />
+              <UserAvatar user={profile} name={profileName} size={96} imageSize={96} self />
               <View style={styles.cameraBadge}>
                 {avatarMutation.isPending ? (
                   <ActivityIndicator size="small" color={colors.white} />

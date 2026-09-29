@@ -89,7 +89,7 @@ export function ProfileAndSettingsScreen() {
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
           >
-            <UserAvatar user={profile} name={name} size={84} imageSize={84} preferInitials />
+            <UserAvatar user={profile} name={name} size={84} imageSize={84} self />
             <View style={styles.editBadge}>
               <AppIcon name="edit" size={13} color={colors.white} weight="bold" />
             </View>

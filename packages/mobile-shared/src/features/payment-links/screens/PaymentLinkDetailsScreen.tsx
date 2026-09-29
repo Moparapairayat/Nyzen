@@ -159,7 +159,7 @@ export function PaymentLinkDetailsScreen() {
             style={styles.card}
           >
             <View style={styles.cardWho}>
-              <UserAvatar user={user} name={name} size={44} />
+              <UserAvatar user={user} name={name} size={44} self />
               <View style={styles.flex}>
                 <Text style={styles.cardEyebrow}>Pay</Text>
                 <Text style={styles.cardName} numberOfLines={1}>

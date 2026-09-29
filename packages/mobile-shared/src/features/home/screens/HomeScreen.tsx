@@ -258,7 +258,7 @@ export function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Profile, ${displayName}`}
             >
-              <UserAvatar user={user} name={displayName} size={44} imageSize={44} style={styles.avatar} />
+              <UserAvatar user={user} name={displayName} size={44} imageSize={44} style={styles.avatar} self />
               <View style={styles.profileText}>
                 <Text style={styles.greeting}>{greeting}</Text>
                 <Text style={styles.userName} numberOfLines={1}>

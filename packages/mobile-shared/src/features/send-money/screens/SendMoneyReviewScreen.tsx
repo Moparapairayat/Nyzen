@@ -195,7 +195,7 @@ export function SendMoneyReviewScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.parties}>
           <View style={styles.party}>
-            <UserAvatar user={(session?.user as any) ?? null} size={56} imageSize={56} preferInitials />
+            <UserAvatar user={(session?.user as any) ?? null} size={56} imageSize={56} self />
             <Text style={styles.partyName} numberOfLines={1}>
               You
             </Text>

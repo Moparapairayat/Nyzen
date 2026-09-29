@@ -36,7 +36,12 @@ type UserAvatarProps = {
   imageStyle?: StyleProp<ImageStyle>;
   textStyle?: StyleProp<TextStyle>;
   fallbackSource?: ImageSourcePropType;
-  /** Show tinted initials instead of the generic avatar image when there is no photo. */
+  /**
+   * The signed-in user's own avatar: with no photo it shows the default avatar picture, filling
+   * the circle. Anyone else (merchants, recipients, payers) gets tinted initials instead.
+   */
+  self?: boolean;
+  /** Kept for older callers; initials are the default for anyone but the user now. */
   preferInitials?: boolean;
 };
 
@@ -190,7 +195,7 @@ export function UserAvatar({
   imageStyle,
   textStyle,
   fallbackSource = userImages.profileAvatarDefault,
-  preferInitials = false,
+  self = false,
 }: UserAvatarProps) {
   const { colors, isDark } = useTheme();
   const resolvedName = useMemo(() => resolveName(user, name), [name, user]);
@@ -205,7 +210,7 @@ export function UserAvatar({
 
   const resolvedImageSize = Math.max(12, Math.round(imageSize ?? size * 0.72));
   const canUseRemote = Boolean(remoteUri) && !remoteFailed;
-  const canUseFallback = !canUseRemote && !preferInitials && !fallbackFailed;
+  const canUseFallback = !canUseRemote && self && !fallbackFailed;
   const initialsTone = useMemo(() => toneForName(resolvedName, isDark), [resolvedName, isDark]);
   const showsInitials = !canUseRemote && !canUseFallback;
 
@@ -218,12 +223,12 @@ export function UserAvatar({
           height: size,
           borderRadius: size / 2,
           backgroundColor:
-            showsInitials && preferInitials
+            showsInitials
               ? initialsTone.background
               : isDark
                 ? 'rgba(255,255,255,0.08)'
                 : colors.surfaceAlt,
-          borderColor: showsInitials && preferInitials ? 'transparent' : isDark ? colors.borderLight : colors.border,
+          borderColor: showsInitials ? 'transparent' : isDark ? colors.borderLight : colors.border,
         },
         style,
       ]}
@@ -238,7 +243,7 @@ export function UserAvatar({
       ) : canUseFallback ? (
         <Image
           source={fallbackSource}
-          style={[styles.image, { width: resolvedImageSize, height: resolvedImageSize }, imageStyle]}
+          style={[styles.image, { width: size, height: size }, imageStyle]}
           resizeMode="cover"
           onError={() => setFallbackFailed(true)}
         />
@@ -247,7 +252,7 @@ export function UserAvatar({
           style={[
             styles.initials,
             {
-              color: preferInitials ? initialsTone.text : colors.text,
+              color: initialsTone.text,
               fontSize: Math.max(12, Math.round(size * 0.34)),
             },
             textStyle,

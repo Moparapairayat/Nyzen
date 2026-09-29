@@ -98,7 +98,7 @@ export function CreatePaymentLinkScreen() {
           >
             <Text style={styles.previewEyebrow}>What they'll see</Text>
             <View style={styles.previewWho}>
-              <UserAvatar user={user} name={name} size={36} />
+              <UserAvatar user={user} name={name} size={36} self />
               <Text style={styles.previewName} numberOfLines={1}>
                 Pay {name}
               </Text>
