@@ -64,6 +64,8 @@ module.exports = () => {
     android: {
       package: 'com.nyzen.user',
       permissions: ['CAMERA', 'READ_CONTACTS'],
+      // A money app's data stays on the phone: no copies in Google Drive backups.
+      allowBackup: false,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#FFFFFF',
