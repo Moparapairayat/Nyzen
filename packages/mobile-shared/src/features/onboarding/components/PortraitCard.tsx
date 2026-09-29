@@ -216,7 +216,8 @@ export function PortraitCard({
             <View style={styles.backFooter}>
               <Image
                 source={userImages.logo}
-                style={{ width: width * 0.13, height: width * 0.13, borderRadius: 6 }}
+                style={{ width: width * 0.11, height: width * 0.11 }}
+                resizeMode="contain"
               />
               <Text style={[styles.backBrand, { fontSize: Math.round(width * 0.07) }]}>NYZEN</Text>
             </View>

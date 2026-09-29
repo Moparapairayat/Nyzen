@@ -22,7 +22,7 @@ export function AuthHeader({ title, subtitle }: AuthHeaderProps) {
   return (
     <View style={styles.container}>
       <View style={styles.markTile}>
-        <Image source={userImages.logo} style={styles.mark} resizeMode="contain" fadeDuration={0} />
+        <Image source={auth ? userImages.logoWhite : userImages.logo} style={styles.mark} resizeMode="contain" fadeDuration={0} />
       </View>
       <Text style={styles.title}>{t(title)}</Text>
       {subtitle ? <Text style={styles.subtitle}>{t(subtitle)}</Text> : null}
@@ -47,9 +47,8 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors, au
       borderColor: auth ? 'rgba(255,255,255,0.14)' : colors.borderLight,
     },
     mark: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: 30,
+      height: 30,
     },
     title: {
       marginTop: spacing.l,
