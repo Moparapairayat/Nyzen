@@ -73,7 +73,7 @@ module.exports = () => {
         backgroundImage: './assets/adaptive-icon-background.png',
         // Android 13+ themed icons, tinted to match the wallpaper.
         monochromeImage: './assets/adaptive-icon-monochrome.png',
-        backgroundColor: '#0B4A3B',
+        backgroundColor: '#FFFFFF',
       },
       predictiveBackGestureEnabled: false,
       intentFilters: [
