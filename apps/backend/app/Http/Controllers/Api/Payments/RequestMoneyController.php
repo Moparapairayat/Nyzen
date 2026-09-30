@@ -211,12 +211,27 @@ class RequestMoneyController extends Controller
             $meta = is_array($item->meta) ? $item->meta : [];
             $meta['response_action'] = 'reject';
             $meta['response_note'] = $validated['note'] ?? null;
-            $item->update([
-                'status' => 'REJECTED',
-                'responded_at' => now(),
-                'meta' => array_filter($meta, fn ($value) => $value !== null && $value !== ''),
-            ]);
+            // Only a request still waiting can be declined: one paid a moment ago stays paid.
+            $declined = RequestMoney::query()
+                ->whereKey($item->id)
+                ->where('status', 'PENDING')
+                ->update([
+                    'status' => 'REJECTED',
+                    'responded_at' => now(),
+                    'meta' => json_encode(array_filter($meta, fn ($value) => $value !== null && $value !== '')),
+                ]);
             $item->refresh();
+            if ($declined === 0) {
+                $payload = $this->serializeRequestMoney($item->loadMissing(['requester', 'recipient']), 'received');
+
+                return response()->json([
+                    'request_id' => (string) $item->id,
+                    'request' => $payload,
+                    'request_money' => $payload,
+                    'action' => $validated['action'],
+                    'status' => strtoupper((string) $item->status),
+                ]);
+            }
             $payload = $this->serializeRequestMoney($item->loadMissing(['requester', 'recipient']), 'received');
 
             if ($item->requester instanceof User) {
@@ -255,6 +270,14 @@ class RequestMoneyController extends Controller
         $payerWallet = $this->walletFlow->walletFor($user, (string) $item->currency);
         // Both sides or neither: a failed credit must not leave the payer charged.
         [$debitTx, $creditTx] = DB::transaction(function () use ($user, $payerWallet, $amount, $validated, $item) {
+            // Two taps at once pay once: the second waits here, then finds the request settled.
+            $locked = RequestMoney::query()->whereKey($item->id)->lockForUpdate()->first();
+            if (! $locked instanceof RequestMoney || strtoupper((string) $locked->status) !== 'PENDING') {
+                throw ValidationException::withMessages([
+                    'request' => ['This request has already been answered.'],
+                ]);
+            }
+
             $debitTx = $this->walletFlow->record(
                 $user,
                 $payerWallet,
@@ -299,20 +322,21 @@ class RequestMoneyController extends Controller
                 );
             }
 
+            $meta = is_array($locked->meta) ? $locked->meta : [];
+            $meta['response_action'] = 'approve';
+            $meta['response_note'] = $validated['note'] ?? null;
+            $meta['payer_tx_ref'] = $debitTx->tx_ref;
+            $meta['requester_tx_ref'] = $creditTx?->tx_ref;
+            $locked->update([
+                'status' => 'APPROVED',
+                'responded_at' => now(),
+                'completed_at' => now(),
+                'meta' => array_filter($meta, fn ($value) => $value !== null && $value !== ''),
+            ]);
+
             return [$debitTx, $creditTx];
         });
 
-        $meta = is_array($item->meta) ? $item->meta : [];
-        $meta['response_action'] = 'approve';
-        $meta['response_note'] = $validated['note'] ?? null;
-        $meta['payer_tx_ref'] = $debitTx->tx_ref;
-        $meta['requester_tx_ref'] = $creditTx?->tx_ref;
-        $item->update([
-            'status' => 'APPROVED',
-            'responded_at' => now(),
-            'completed_at' => now(),
-            'meta' => array_filter($meta, fn ($value) => $value !== null && $value !== ''),
-        ]);
         $item->refresh();
         $payload = $this->serializeRequestMoney($item->loadMissing(['requester', 'recipient']), 'received');
         $newBalance = (float) $this->walletFlow->displayBalance($payerWallet->fresh(), (string) $item->currency);
