@@ -19,3 +19,7 @@ Schedule::command('transactions:reconcile-operational --limit=500')->dailyAt('02
 Schedule::command('statements:send-monthly --limit=500')->monthlyOn(1, '04:00');
 Schedule::command('mfs:alert-overdue')->everyFiveMinutes();
 Schedule::command('usdt:reconcile')->dailyAt('06:00');
+// USDT deposits are credited even when Strowallet's webhook never arrives.
+Schedule::command('usdt:sync recent')->everyTwoMinutes()->withoutOverlapping();
+Schedule::command('usdt:sync active')->hourly()->withoutOverlapping();
+Schedule::command('usdt:sync all --limit=5000')->dailyAt('03:30')->withoutOverlapping();

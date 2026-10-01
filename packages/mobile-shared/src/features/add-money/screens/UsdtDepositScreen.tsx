@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
@@ -26,12 +26,27 @@ export function UsdtDepositScreen() {
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [copied, setCopied] = useState(false);
 
+  const focused = useIsFocused();
+  // While the screen is open it keeps looking, so a deposit shows up without a tap.
   const query = useQuery({
     queryKey: ['usdt-deposit'],
     queryFn: () => addMoneyApi.getUsdtDeposit(),
     staleTime: 15_000,
+    refetchInterval: focused ? 20_000 : false,
   });
   const info: UsdtDepositInfo | undefined = query.data;
+
+  // A deposit just credited: the balances elsewhere in the app catch up, and the phone says so.
+  const creditedCount = (info?.deposits ?? []).filter((deposit) => deposit.status === 'credited').length;
+  const lastCredited = useRef<number | null>(null);
+  useEffect(() => {
+    if (lastCredited.current !== null && creditedCount > lastCredited.current) {
+      haptics.success();
+      void queryClient.invalidateQueries({ queryKey: ['wallet-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    }
+    if (info) lastCredited.current = creditedCount;
+  }, [creditedCount, info, queryClient]);
 
   const check = useMutation({
     mutationFn: () => addMoneyApi.checkUsdtDeposit(),
@@ -138,7 +153,7 @@ export function UsdtDepositScreen() {
 
             <Text style={styles.sectionTitle}>Deposits</Text>
             {deposits.length === 0 ? (
-              <Text style={styles.muted}>Nothing has arrived yet. Deposits show up here once TRON confirms them.</Text>
+              <Text style={styles.muted}>Nothing has arrived yet. Deposits show up here by themselves, a few minutes after TRON confirms them.</Text>
             ) : (
               deposits.map((deposit) => (
                 <View key={deposit.id}>

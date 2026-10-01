@@ -28,6 +28,12 @@ class UsdtDepositController extends Controller
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 503);
         }
+        // The app asks every few seconds while the screen is open: look at Strowallet at most
+        // every 15 seconds, so a deposit shows up without the customer doing anything.
+        $address->forceFill(['last_viewed_at' => now()])->save();
+        if ($address->last_checked_at === null || $address->last_checked_at->lt(now()->subSeconds(15))) {
+            $this->deposits->sync($address);
+        }
 
         return response()->json($this->payload($address->address, $address->network, $user));
     }

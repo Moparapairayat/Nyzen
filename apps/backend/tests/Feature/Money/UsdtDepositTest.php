@@ -79,7 +79,7 @@ test('a customer gets one address for good, with its own webhook secret', functi
     expect(UsdtDepositAddress::query()->count())->toBe(1)
         ->and($this->sentWebhookUrl)->toStartWith('https://api.nyzen.test/api/v1/webhooks/usdt/')
         ->and(strlen(webhookToken($this)))->toBe(48);
-    Http::assertSentCount(1);
+    Http::assertSentCount(2); // the address is made once; opening it also looks for deposits
 });
 
 test('money confirmed by the history is credited once, however often it is reported', function () {
@@ -197,4 +197,35 @@ test('the daily check is quiet when Strowallet holds enough', function () {
 
     expect(app(App\Services\UsdtDepositService::class)->reconcile()['ok'])->toBeTrue();
     $this->artisan('usdt:reconcile')->expectsOutputToContain('USDT adds up')->assertSuccessful();
+});
+
+test('opening the screen finds a deposit by itself, without the webhook', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'quiet', '30.00');
+    UsdtDepositAddress::query()->update(['last_checked_at' => now()->subMinute()]);
+
+    openDepositScreen($this)->assertOk()->assertJsonPath('deposits.0.status', 'credited');
+
+    expect(usdtOfUser($this->user))->toBe(30.0);
+});
+
+test('an address on screen recently is checked by the schedule even if the webhook never comes', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'missed-hook', '12.00');
+    UsdtDepositAddress::query()->update(['last_checked_at' => now()->subMinutes(5)]);
+
+    $this->artisan('usdt:sync', ['tier' => 'recent'])->expectsOutputToContain('settled 1 deposit')->assertSuccessful();
+
+    expect(usdtOfUser($this->user))->toBe(12.0);
+});
+
+test('the daily pass reaches addresses nobody has looked at for a while', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'old-address', '8.00');
+    UsdtDepositAddress::query()->update(['last_viewed_at' => now()->subDays(40), 'created_at' => now()->subDays(40), 'last_checked_at' => now()->subDay()]);
+
+    $this->artisan('usdt:sync', ['tier' => 'recent'])->expectsOutputToContain('Checked 0')->assertSuccessful();
+    $this->artisan('usdt:sync', ['tier' => 'all'])->expectsOutputToContain('settled 1 deposit')->assertSuccessful();
+
+    expect(usdtOfUser($this->user))->toBe(8.0);
 });
