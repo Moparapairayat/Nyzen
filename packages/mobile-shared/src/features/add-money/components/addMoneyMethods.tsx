@@ -66,11 +66,14 @@ export function toAddMoneyMethods(rows: unknown, currency: string): AddMoneyMeth
     const minAmount = Math.max(0.01, toNumber(method?.min_amount, 1));
     const bkash = methodCode === 'BKASH_PGW';
     const card = methodCode === 'CARD_GATEWAY';
+    const usdt = methodCode === 'USDT_TRC20';
     const paidIn = String(method?.entry_currency ?? method?.payable_currency ?? '').trim().toUpperCase();
     unique.set(key, {
       id: key,
-      name: bkash ? 'bKash' : card ? 'Debit or credit card' : methodName,
-      subtitle: bkash
+      name: bkash ? 'bKash' : card ? 'Debit or credit card' : usdt ? 'USDT' : methodName,
+      subtitle: usdt
+        ? 'Send USDT on TRON (TRC20), added as US dollars'
+        : bkash
         ? paidIn && paidIn !== methodCurrency
           ? `Pay in ${paidIn}, added as ${methodCurrency}`
           : 'Pay from your bKash account'
@@ -116,6 +119,13 @@ type MethodMarkProps = {
 
 /** A method's mark: bKash's pink tile, or an icon in the brand tint. */
 export function MethodMark({ method, size = 44, colors }: MethodMarkProps) {
+  if (method.methodCode === 'USDT_TRC20') {
+    return (
+      <View style={[markStyles.tile, { width: size, height: size, borderRadius: size / 2, backgroundColor: '#26A17B' }]}>
+        <Text style={[markStyles.bkash, { fontSize: Math.round(size * 0.48) }]}>₮</Text>
+      </View>
+    );
+  }
   if (method.methodCode === 'BKASH_PGW') {
     return (
       <View style={[markStyles.tile, { width: size, height: size, borderRadius: size / 2, backgroundColor: '#E2136E' }]}>

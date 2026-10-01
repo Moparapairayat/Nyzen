@@ -1,4 +1,5 @@
 ﻿export { AddMoneyHistoryScreen } from '../../features/add-money/screens/AddMoneyHistoryScreen';
+export { UsdtDepositScreen } from '../../features/add-money/screens/UsdtDepositScreen';
 export { AddMoneyScreen } from '../../features/add-money/screens/AddMoneyScreen';
 export { AddMoneyAmountScreen } from '../../features/add-money/screens/AddMoneyAmountScreen';
 export { AddMoneyReviewScreen } from '../../features/add-money/screens/AddMoneyReviewScreen';

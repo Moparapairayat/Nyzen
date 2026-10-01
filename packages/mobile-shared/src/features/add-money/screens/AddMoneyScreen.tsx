@@ -138,7 +138,12 @@ export function AddMoneyScreen() {
                 <Pressable
                   key={method.id}
                   style={({ pressed }) => [styles.methodRow, index === 0 && styles.methodRowFirst, pressed && styles.rowPressed]}
-                  onPress={() => navigation.navigate('AddMoneyAmountScreen', { method })}
+                  onPress={() =>
+                    // USDT goes to the customer's own address; there is no amount to enter first.
+                    method.methodCode === 'USDT_TRC20'
+                      ? navigation.navigate('UsdtDepositScreen')
+                      : navigation.navigate('AddMoneyAmountScreen', { method })
+                  }
                   accessibilityRole="button"
                   accessibilityLabel={method.name}
                 >
