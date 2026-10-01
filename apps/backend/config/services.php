@@ -147,6 +147,14 @@ return [
         // What NyZen charges, in USD, to issue a virtual card. Set here, never by the app.
         'card_issue_fee' => env('STROWALLET_CARD_ISSUE_FEE', 10),
         'base_url' => env('STROWALLET_BASE_URL', 'https://strowallet.com/api/bitvcard'),
+        // Every card needs its owner registered at Strowallet first, as a card holder.
+        'cardholder_endpoint' => env('STROWALLET_CARDHOLDER_ENDPOINT', 'https://strowallet.com/api/bitvcard/create-user/'),
+        // Strowallet's card webhook (set once in their dashboard) goes to /api/v1/webhooks/strowallet/<this token>.
+        'webhook_token' => env('STROWALLET_WEBHOOK_TOKEN'),
+        // What a card top-up costs the customer: Strowallet's own funding fee, passed on as it is
+        // (Regular plan: 1.90 USD + 1.9%; lower it here after moving to a cheaper plan).
+        'card_fund_fee_fixed' => (float) env('STROWALLET_CARD_FUND_FEE_FIXED', 1.90),
+        'card_fund_fee_percent' => (float) env('STROWALLET_CARD_FUND_FEE_PERCENT', 1.9),
         // USDT (TRON, TRC20) deposits: each customer gets a permanent address; what arrives
         // is checked against Strowallet's history before it is added to their USD wallet.
         'usdt' => [
@@ -156,8 +164,10 @@ return [
             'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
             // Above this a deposit waits for a person to look at it before it is credited.
             'review_above' => (float) env('USDT_REVIEW_ABOVE', 2000),
-            // NyZen's fee on a deposit, as a percentage. 0 = free.
-            'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 0),
+            // What a deposit costs the customer: Strowallet's own USDT deposit fee, passed on
+            // (0.20 USDT + 1.5% on every plan).
+            'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 1.5),
+            'fee_fixed' => (float) env('USDT_DEPOSIT_FEE_FIXED', 0.2),
             // Where the daily check writes when the numbers don't add up.
             'ops_inbox' => env('USDT_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
         ],

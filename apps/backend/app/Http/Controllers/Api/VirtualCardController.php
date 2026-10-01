@@ -12,6 +12,7 @@ use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
 use App\Services\Ledger\LedgerService;
 use App\Services\Ledger\Leg;
+use App\Services\StrowalletCardholderService;
 use App\Services\StrowalletVirtualCardService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
@@ -59,6 +60,12 @@ class VirtualCardController extends Controller
         return response()->json([
             'cards' => $cards->map(fn (VirtualCard $card) => $this->transformCard($card))->values(),
             'available_networks' => $strowallet->availableCardNetworks(),
+            // What a top-up costs, so the app can show it before the customer confirms.
+            'fund_fee' => [
+                'fixed' => round((float) config('services.strowallet.card_fund_fee_fixed', 1.90), 2),
+                'percent' => round((float) config('services.strowallet.card_fund_fee_percent', 1.9), 2),
+            ],
+            'issue_fee' => round((float) config('services.strowallet.card_issue_fee', 10), 2),
         ]);
     }
 
@@ -135,6 +142,14 @@ class VirtualCardController extends Controller
             throw ValidationException::withMessages([
                 'card' => ['Virtual card provider is not set to Strowallet.'],
             ]);
+        }
+
+        // The owner is registered at Strowallet as a card holder before any money moves: a card
+        // can't be ordered without it, and nothing is charged if it can't be done.
+        try {
+            app(StrowalletCardholderService::class)->ensureFor($user);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages(['card' => [$exception->getMessage()]]);
         }
 
         $issueFee = round(max((float) config('services.strowallet.card_issue_fee', 10), 0), 2);
@@ -334,6 +349,8 @@ class VirtualCardController extends Controller
         $amount = round((float) $validated['amount'], 2);
         $source = strtoupper((string) ($validated['source_currency'] ?? 'USD'));
         $wallet = $this->walletFlow->walletFor($user, $source);
+        // The card gets the whole amount; Strowallet's funding fee is paid on top of it.
+        $fee = self::cardFundFee($amount);
 
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
@@ -351,13 +368,14 @@ class VirtualCardController extends Controller
             'virtual_card_fund',
             'debit',
             $amount,
-            0,
-            -$amount,
+            $fee,
+            -round($amount + $fee, 2),
             $validated['note'] ?? ($source === 'USDT' ? 'Card top-up from USDT' : 'Virtual card top-up'),
             [
                 'card_id' => $card->id,
                 'provider_card_id' => $providerCardId,
                 'source_currency' => $source,
+                'card_fund_fee' => $fee,
             ],
         );
 
@@ -369,9 +387,9 @@ class VirtualCardController extends Controller
                 $wallet,
                 'virtual_card_fund',
                 'credit',
-                $amount,
-                0,
-                $amount,
+                round($amount + $fee, 2),
+                $fee,
+                round($amount + $fee, 2),
                 'Virtual card top-up returned',
                 [
                     'card_id' => $card->id,
@@ -680,6 +698,216 @@ class VirtualCardController extends Controller
             'message' => 'Card controls updated successfully.',
             'card' => $this->transformCard($card->fresh() ?? $card),
         ]);
+    }
+
+    /**
+     * Strowallet's card webhook. It is unsigned, so the secret in the URL only routes it and
+     * nothing in it is believed on its own: a card is re-read from Strowallet, and money goes
+     * back to a customer only after Strowallet confirms the failure.
+     */
+    public function providerWebhook(Request $request, string $token, StrowalletVirtualCardService $strowallet): JsonResponse
+    {
+        $expected = trim((string) config('services.strowallet.webhook_token', ''));
+        if ($expected === '' || ! hash_equals($expected, $token)) {
+            return response()->json(['message' => 'Unknown webhook.'], 404);
+        }
+
+        $event = strtolower(trim((string) $request->input('event', '')));
+        $reference = trim((string) $request->input('reference', ''));
+        $card = $this->cardForWebhook(trim((string) $request->input('cardId', '')), $reference);
+        if (! $card instanceof VirtualCard) {
+            return response()->json(['received' => true, 'matched' => false]);
+        }
+
+        match (true) {
+            $event === 'virtualcard.created.failed' => $this->settleFailedCardOrder($card, $strowallet),
+            $event === 'virtualcard.topup.failed' => $this->settleFailedTopUp($card, $reference, $strowallet),
+            str_contains($event, 'terminated') => $this->markCardClosedByProvider($card),
+            default => $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: true),
+        };
+
+        if ($event === 'virtualcard.created.complete') {
+            $owner = $card->user()->first();
+            if ($owner instanceof User) {
+                $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Your card is ready', 'Your virtual card is active and ready to use.', 'virtual_card_ready');
+            }
+        }
+
+        return response()->json(['received' => true, 'matched' => true]);
+    }
+
+    private function cardForWebhook(string $providerCardId, string $reference): ?VirtualCard
+    {
+        if ($providerCardId !== '') {
+            $card = VirtualCard::query()->where('provider_card_id', $providerCardId)->first();
+            if ($card instanceof VirtualCard) {
+                return $card;
+            }
+        }
+        if ($reference !== '') {
+            $row = VirtualCardTransaction::query()->where('provider_ref', $reference)->first();
+            if ($row instanceof VirtualCardTransaction) {
+                return VirtualCard::query()->find($row->virtual_card_id);
+            }
+
+            return VirtualCard::query()->where('meta->provider_reference', $reference)->first();
+        }
+
+        return null;
+    }
+
+    /** A card Strowallet couldn't make: once it confirms that, the order is paid back in full. */
+    private function settleFailedCardOrder(VirtualCard $card, StrowalletVirtualCardService $strowallet): void
+    {
+        try {
+            $status = strtolower($this->extractProviderStatus($strowallet->fetchCardDetails((string) $card->provider_card_id), ''));
+        } catch (RuntimeException $exception) {
+            // Only Strowallet saying it has no such card counts; a timeout proves nothing.
+            if (! str_contains($exception->getMessage(), 'HTTP 404')) {
+                return;
+            }
+            $status = 'failed';
+        }
+        if (! in_array($status, ['failed', 'declined', 'rejected', 'terminated'], true)) {
+            return;
+        }
+        $owner = $card->user()->first();
+        if (! $owner instanceof User) {
+            return;
+        }
+
+        DB::transaction(function () use ($card, $owner): void {
+            $paid = Transaction::query()
+                ->where('user_id', $owner->id)
+                ->whereIn('type', ['virtual_card_issue', 'virtual_card_fund'])
+                ->where('direction', 'debit')
+                ->where('meta->card_id', $card->id)
+                ->get();
+            foreach ($paid as $tx) {
+                $amount = abs((float) $tx->net_amount ?: (float) $tx->amount);
+                $this->walletFlow->record(
+                    $owner,
+                    $this->walletFlow->walletFor($owner, (string) $tx->currency),
+                    (string) $tx->type,
+                    'credit',
+                    $amount,
+                    min((float) $tx->fee, $amount),
+                    $amount,
+                    'Card order returned',
+                    ['reversal_for' => $tx->tx_ref, 'card_id' => $card->id],
+                    idempotencyKey: 'refund:'.$tx->tx_ref,
+                );
+            }
+            $card->update(['status' => 'failed', 'balance' => 0, 'meta' => array_merge((array) $card->meta, ['provider_status' => 'failed', 'failed_at' => now()->toIso8601String()])]);
+        });
+
+        $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Your card couldn’t be made', 'The card partner couldn’t issue it. Everything you paid for it is back in your wallet.', 'virtual_card_failed');
+    }
+
+    /** A top-up Strowallet reports as failed: once its history agrees, the customer is paid back. */
+    private function settleFailedTopUp(VirtualCard $card, string $reference, StrowalletVirtualCardService $strowallet): void
+    {
+        if ($reference === '') {
+            return;
+        }
+        $row = VirtualCardTransaction::query()
+            ->where('virtual_card_id', $card->id)
+            ->where('provider_ref', $reference)
+            ->where('type', 'top_up')
+            ->first();
+        if (! $row instanceof VirtualCardTransaction || $row->status === 'failed') {
+            return;
+        }
+
+        // Believed only if Strowallet's own history doesn't show this top-up as done.
+        try {
+            $history = $this->normalizeProviderTransactions($strowallet->fetchCardTransactions((string) $card->provider_card_id));
+        } catch (RuntimeException) {
+            return; // Try again on the next notice or sync; never refund on an unread history.
+        }
+        foreach ($history as $entry) {
+            if (($entry['provider_ref'] === $reference || $entry['transaction_id'] === $reference)
+                && in_array($entry['status'], ['success', 'successful', 'completed', 'complete'], true)) {
+                return;
+            }
+        }
+
+        $owner = $card->user()->first();
+        $paid = Transaction::query()->where('tx_ref', (string) $row->transaction_id)->first();
+        if (! $owner instanceof User || ! $paid instanceof Transaction) {
+            return;
+        }
+
+        DB::transaction(function () use ($card, $row, $paid, $owner): void {
+            $amount = abs((float) $paid->net_amount ?: (float) $paid->amount);
+            $source = strtoupper((string) data_get($paid->meta, 'source_currency', $paid->currency));
+            if ($source === 'USDT') {
+                $this->moveDollarFloatBackToUsdt($owner, (float) $row->amount, (string) $paid->tx_ref);
+            }
+            $this->walletFlow->record(
+                $owner,
+                $this->walletFlow->walletFor($owner, (string) $paid->currency),
+                'virtual_card_fund',
+                'credit',
+                $amount,
+                min((float) $paid->fee, $amount),
+                $amount,
+                'Card top-up returned',
+                ['reversal_for' => $paid->tx_ref, 'card_id' => $card->id],
+                idempotencyKey: 'refund:'.$paid->tx_ref,
+            );
+            $row->update(['status' => 'failed']);
+            $card->refresh();
+            $card->update(['balance' => round(max((float) $card->balance - (float) $row->amount, 0), 2)]);
+        });
+
+        $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Card top-up didn’t go through', 'The card partner couldn’t load it. The amount and fee are back in your wallet.', 'virtual_card_topup_failed');
+    }
+
+    private function markCardClosedByProvider(VirtualCard $card): void
+    {
+        if (in_array(strtolower((string) $card->status), ['canceled', 'cancelled'], true)) {
+            return;
+        }
+        $card->update([
+            'status' => 'canceled',
+            'canceled_at' => now(),
+            'meta' => array_merge((array) $card->meta, ['provider_status' => 'terminated', 'terminated_by_provider_at' => now()->toIso8601String()]),
+        ]);
+    }
+
+    private function moveDollarFloatBackToUsdt(User $user, float $amount, string $reference): void
+    {
+        $usdt = Money::of(number_format($amount, 2, '.', ''), 'USDT');
+        $usd = Money::of(number_format($amount, 2, '.', ''), 'USD');
+        $ledger = app(LedgerService::class);
+        $ledger->post(
+            'card_fund_fx_reversal',
+            [
+                Leg::debit($ledger->system(LedgerService::PURPOSE_CARD_FLOAT, 'USD'), $usd),
+                Leg::credit($ledger->system(LedgerService::PURPOSE_FX_POSITION, 'USD'), $usd),
+                Leg::debit($ledger->system(LedgerService::PURPOSE_FX_POSITION, 'USDT'), $usdt),
+                Leg::credit($ledger->system(LedgerService::PURPOSE_CARD_FLOAT, 'USDT'), $usdt),
+            ],
+            $user,
+            'card-fund-fx-reversal:'.$reference,
+            'Failed card top-up from USDT, returned as USDT',
+            ['transaction' => $reference],
+        );
+    }
+
+    /** Strowallet's funding fee on a card top-up, passed on to the customer. */
+    public static function cardFundFee(float $amount): float
+    {
+        if ($amount <= 0) {
+            return 0.0;
+        }
+
+        return round(
+            (float) config('services.strowallet.card_fund_fee_fixed', 1.90)
+            + $amount * (float) config('services.strowallet.card_fund_fee_percent', 1.9) / 100,
+            2,
+        );
     }
 
     private function moveUsdtFloatToDollars(User $user, float $amount, string $reference): void

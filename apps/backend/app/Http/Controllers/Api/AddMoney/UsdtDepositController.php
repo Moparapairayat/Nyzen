@@ -98,7 +98,8 @@ class UsdtDepositController extends Controller
             'credits_currency' => 'USDT',
             'min_deposit' => (float) config('services.strowallet.usdt.min_deposit', 5),
             'review_above' => (float) config('services.strowallet.usdt.review_above', 2000),
-            'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 0),
+            'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 1.5),
+            'fee_fixed' => (float) config('services.strowallet.usdt.fee_fixed', 0.2),
             'deposits' => $deposits,
         ];
     }

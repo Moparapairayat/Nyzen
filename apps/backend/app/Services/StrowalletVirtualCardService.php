@@ -18,8 +18,6 @@ class StrowalletVirtualCardService
 
     private string $publicKey;
 
-    private string $secretKey;
-
     private ?string $mode;
 
     private string $cardType;
@@ -46,13 +44,14 @@ class StrowalletVirtualCardService
 
     private string $terminateAction;
 
+    private string $cardholderEndpoint;
+
     public function __construct()
     {
         $settings = ProviderSetting::resolve();
 
         $this->enabled = (bool) ($settings?->strowallet_enabled ?? true);
         $this->publicKey = trim((string) ($settings?->strowallet_public_key ?: config('services.strowallet.public_key', '')));
-        $this->secretKey = trim((string) ($settings?->strowallet_secret_key ?: config('services.strowallet.secret_key', '')));
         $rawMode = trim((string) ($settings?->strowallet_mode ?: config('services.strowallet.mode', ''))) ?: null;
         $this->mode = $this->normalizeMode($rawMode);
         $this->cardType = trim((string) ($settings?->strowallet_card_type ?: config('services.strowallet.card_type', 'visa'))) ?: 'visa';
@@ -70,6 +69,31 @@ class StrowalletVirtualCardService
         $this->freezeUnfreezeEndpoint = trim((string) ($settings?->strowallet_freeze_unfreeze_endpoint ?: config('services.strowallet.freeze_unfreeze_endpoint', "{$this->baseUrl}/action/status")));
         $this->terminateCardEndpoint = trim((string) ($settings?->strowallet_terminate_card_endpoint ?: config('services.strowallet.terminate_card_endpoint', $this->freezeUnfreezeEndpoint)));
         $this->terminateAction = trim((string) ($settings?->strowallet_terminate_action ?: config('services.strowallet.terminate_action', 'terminate'))) ?: 'terminate';
+        $this->cardholderEndpoint = trim((string) config('services.strowallet.cardholder_endpoint', "{$this->baseUrl}/create-user/"));
+    }
+
+    /**
+     * Registers the customer as a card holder at Strowallet, which every card needs first. The
+     * profile carries their identity as verified at NyZen: name, date of birth, ID, address,
+     * and links to the ID and selfie images.
+     *
+     * @param  array<string, string>  $profile
+     * @return array<string, mixed>
+     */
+    public function createCardholder(array $profile): array
+    {
+        $this->assertConfigured();
+
+        $payload = ['public_key' => $this->publicKey] + $profile;
+        if ($this->mode !== null) {
+            $payload['mode'] = $this->mode;
+        }
+
+        return $this->postJson(
+            endpoint: $this->cardholderEndpoint,
+            payload: $payload,
+            operation: 'register card holder',
+        );
     }
 
     /**
@@ -304,7 +328,7 @@ class StrowalletVirtualCardService
             throw new RuntimeException('Strowallet provider is currently disabled.');
         }
 
-        if ($this->publicKey === '' || $this->secretKey === '') {
+        if ($this->publicKey === '') {
             throw new RuntimeException('Strowallet API keys are not configured.');
         }
 
@@ -322,14 +346,10 @@ class StrowalletVirtualCardService
 
     private function http(): PendingRequest
     {
+        // Strowallet authenticates by the public key in each request; the secret key isn't sent.
         return Http::asJson()
             ->acceptJson()
-            ->timeout($this->timeoutSeconds)
-            ->withHeaders([
-                'Authorization' => 'Bearer '.$this->secretKey,
-                'x-api-key' => $this->secretKey,
-                'X-API-KEY' => $this->secretKey,
-            ]);
+            ->timeout($this->timeoutSeconds);
     }
 
     /**

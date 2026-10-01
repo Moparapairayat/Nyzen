@@ -17,6 +17,8 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Http::preventStrayRequests();
+    // These follow the money without the funding fee; the fee has its own test below.
+    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
 
     $this->user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $this->wallets = app(WalletFlowService::class);
@@ -136,4 +138,33 @@ test('a USDT card top-up the provider refuses goes back to the USDT balance', fu
         ->assertStatus(422);
 
     expect($this->wallets->displayBalance($this->wallets->walletFor($this->user, 'USDT'), 'USDT'))->toBe(50.0);
+});
+
+test('a top-up charges the provider funding fee on top, and the card still gets the whole amount', function () {
+    config(['services.strowallet.card_fund_fee_fixed' => 1.90, 'services.strowallet.card_fund_fee_percent' => 1.9]);
+    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+        $mock->shouldReceive('fundCard')->once()->with('prov-card-1', 50.0)->andReturn(['success' => true, 'response' => ['balance' => 50]]);
+    });
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/add/fund/'.$this->card->id, ['amount' => 50, 'pin' => '482915'])
+        ->assertOk();
+
+    // 1.90 + 1.9% of 50 = 2.85
+    expect(usdBalance($this))->toBe(47.15)
+        ->and((float) $this->card->fresh()->balance)->toBe(50.0)
+        ->and(app(App\Services\Ledger\LedgerService::class)->system(App\Services\Ledger\LedgerService::PURPOSE_FEES, 'USD')->fresh()->balance()->toDecimal())->toBe('2.85');
+});
+
+test('a refused top-up gives back the fee too', function () {
+    config(['services.strowallet.card_fund_fee_fixed' => 1.90, 'services.strowallet.card_fund_fee_percent' => 1.9]);
+    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+        $mock->shouldReceive('fundCard')->andThrow(new RuntimeException('Card provider is down.'));
+    });
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/add/fund/'.$this->card->id, ['amount' => 50, 'pin' => '482915'])
+        ->assertStatus(422);
+
+    expect(usdBalance($this))->toBe(100.0);
 });

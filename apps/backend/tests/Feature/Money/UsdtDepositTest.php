@@ -23,6 +23,7 @@ beforeEach(function () {
         'services.strowallet.usdt.min_deposit' => 5,
         'services.strowallet.usdt.review_above' => 2000,
         'services.strowallet.usdt.fee_percent' => 0,
+        'services.strowallet.usdt.fee_fixed' => 0,
         'app.url' => 'https://api.nyzen.test',
     ]);
     $this->history = [];
@@ -228,4 +229,18 @@ test('the daily pass reaches addresses nobody has looked at for a while', functi
     $this->artisan('usdt:sync', ['tier' => 'all'])->expectsOutputToContain('settled 1 deposit')->assertSuccessful();
 
     expect(usdtOfUser($this->user))->toBe(8.0);
+});
+
+test('a deposit passes on the deposit fee, and the customer sees what arrived and what was added', function () {
+    config(['services.strowallet.usdt.fee_fixed' => 0.2, 'services.strowallet.usdt.fee_percent' => 1.5]);
+    openDepositScreen($this);
+    usdtArrived($this, 'with-fee', '100.00');
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')
+        ->assertOk()
+        ->assertJsonPath('deposits.0.amount', 100)
+        ->assertJsonPath('deposits.0.credited_amount', 98.3);
+
+    // 0.20 + 1.5% of 100 = 1.70
+    expect(usdtOfUser($this->user))->toBe(98.3);
 });

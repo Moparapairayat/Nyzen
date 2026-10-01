@@ -18,6 +18,11 @@ beforeEach(function () {
     $wallets = app(WalletFlowService::class);
     $wallets->record($this->user, $wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 100, 0, 100);
 
+    // The owner is already a card holder at Strowallet (registering is tested on its own).
+    $this->mock(App\Services\StrowalletCardholderService::class, function ($mock) {
+        $mock->shouldReceive('ensureFor')->andReturn(new App\Models\StrowalletCardholder(['status' => 'registered']));
+    });
+
     // The provider issues the card; its detail lookup is down, which the API tolerates.
     $this->networksOnOffer = ['visa', 'mastercard'];
     $this->networkSentToProvider = null;

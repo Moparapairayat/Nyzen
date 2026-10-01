@@ -277,7 +277,12 @@ class UsdtDepositService
     private function credit(UsdtDeposit $deposit, float $amount): UsdtDeposit
     {
         $user = User::query()->findOrFail($deposit->user_id);
-        $fee = round($amount * (float) config('services.strowallet.usdt.fee_percent', 0) / 100, 2);
+        // Strowallet's own deposit fee is passed on: a fixed part plus a share of the amount.
+        $fee = min($amount, round(
+            (float) config('services.strowallet.usdt.fee_fixed', 0.2)
+            + $amount * (float) config('services.strowallet.usdt.fee_percent', 1.5) / 100,
+            2,
+        ));
         $credited = round($amount - $fee, 2);
 
         DB::transaction(function () use ($deposit, $user, $fee, $credited): void {

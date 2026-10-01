@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AddMoney\AddMoneyGatewayController;
 use App\Http\Controllers\Api\AddMoney\UsdtDepositController;
 use App\Http\Controllers\Api\KycController;
+use App\Http\Controllers\Api\VirtualCardController;
 use Illuminate\Support\Facades\Route;
 
 // Where identity and payment providers call back; each checks its own signature.
@@ -23,4 +24,8 @@ Route::post('/wallet/add-money/webhook', [AddMoneyGatewayController::class, 'add
 // confirmed against Strowallet's history before anything is credited.
 Route::post('/webhooks/usdt/{token}', [UsdtDepositController::class, 'webhook'])
     ->where('token', '[A-Za-z0-9]{48}')
+    ->middleware('throttle:webhooks');
+// Strowallet's card webhook, set once in their dashboard. Unsigned, so the token only routes it;
+// every card is re-read from Strowallet before anything changes.
+Route::post('/webhooks/strowallet/{token}', [VirtualCardController::class, 'providerWebhook'])
     ->middleware('throttle:webhooks');

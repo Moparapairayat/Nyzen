@@ -524,8 +524,8 @@ class AddMoneyController extends Controller
                         'estimated_settlement' => 'A few minutes after it confirms on TRON',
                         'min_amount' => (float) config('services.strowallet.usdt.min_deposit', 5),
                         'max_amount' => 0,
-                        'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 0),
-                        'fee_fixed' => 0,
+                        'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 1.5),
+                        'fee_fixed' => (float) config('services.strowallet.usdt.fee_fixed', 0.2),
                         'gateway' => 'usdt_address',
                     ];
                 }
