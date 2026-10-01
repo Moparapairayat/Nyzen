@@ -157,8 +157,9 @@ return [
         'secret_key' => env('STROWALLET_SECRET_KEY'),
         'mode' => env('STROWALLET_MODE'),
         'card_type' => env('STROWALLET_CARD_TYPE', 'visa'),
-        // Networks customers may choose between when they order a card.
-        'card_networks' => env('STROWALLET_CARD_NETWORKS', 'visa,mastercard'),
+        // Networks customers may choose between when they order a card. Visa only for now: the
+        // provider has lost access to its Mastercard issuer (add mastercard back once restored).
+        'card_networks' => env('STROWALLET_CARD_NETWORKS', 'visa'),
         // What NyZen charges, in USD, to issue a virtual card. Set here, never by the app.
         'card_issue_fee' => env('STROWALLET_CARD_ISSUE_FEE', 10),
         'base_url' => env('STROWALLET_BASE_URL', 'https://strowallet.com/api/bitvcard'),

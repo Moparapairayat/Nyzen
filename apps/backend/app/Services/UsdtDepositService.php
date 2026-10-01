@@ -23,6 +23,8 @@ use RuntimeException;
  */
 class UsdtDepositService
 {
+    public const OFF_CHAIN_REASON = 'Off-chain transfer inside ZiiroPay: confirm it in the ZiiroPay dashboard, then approve.';
+
     private string $publicKey;
 
     private string $mode;
@@ -207,13 +209,20 @@ class UsdtDepositService
             return null;
         }
 
+        // A transfer from another ZiiroPay or StroWallet customer never touches the chain, so
+        // nothing on chain can confirm it: a person checks it in the ZiiroPay dashboard.
+        $offChain = strtolower((string) ($payload['channel'] ?? '')) === 'offchain'
+            || str_starts_with(strtolower($hash), 'offchain-');
+
         return UsdtDeposit::query()->create([
             'user_id' => $address->user_id,
             'usdt_deposit_address_id' => $address->id,
             'tx_hash' => $hash,
             'amount' => (float) ($payload['amount'] ?? 0),
             'status' => UsdtDeposit::HELD,
-            'hold_reason' => 'Reported by webhook but not found on the TRON blockchain.',
+            'hold_reason' => $offChain
+                ? self::OFF_CHAIN_REASON
+                : 'Reported by webhook but not found on the TRON blockchain.',
             'provider_payload' => ['webhook' => $payload],
         ]);
     }

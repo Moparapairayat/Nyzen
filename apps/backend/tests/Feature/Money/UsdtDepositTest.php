@@ -249,3 +249,19 @@ test('a deposit passes on the deposit fee, and the customer sees what arrived an
     // 0.20 + 1.5% of 100 = 1.70
     expect(usdtOfUser($this->user))->toBe(98.3);
 });
+
+test('an off-chain deposit waits for a person, with a reason that says where to check it', function () {
+    openDepositScreen($this);
+
+    $this->postJson('/api/v1/webhooks/usdt/'.webhookToken($this), [
+        'hash' => 'offChain-df1668', 'type' => 'credit', 'action' => 'receive_usdt', 'channel' => 'offchain', 'amount' => '5',
+    ])->assertOk();
+
+    $deposit = UsdtDeposit::query()->where('tx_hash', 'offChain-df1668')->firstOrFail();
+    expect($deposit->status)->toBe('held')
+        ->and($deposit->hold_reason)->toContain('ZiiroPay dashboard')
+        ->and(usdtOfUser($this->user))->toBe(0.0);
+
+    $this->artisan('usdt:deposits', ['action' => 'approve', 'id' => $deposit->id])->assertSuccessful();
+    expect(usdtOfUser($this->user))->toBe(5.0);
+});
