@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AddMoney\AddMoneyGatewayController;
+use App\Http\Controllers\Api\AddMoney\UsdtDepositController;
 use App\Http\Controllers\Api\KycController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,4 +18,9 @@ Route::get('/wallet/add-money/bkash/return', [AddMoneyGatewayController::class, 
     ->name('wallet.add-money.bkash.return')
     ->middleware('throttle:webhooks');
 Route::post('/wallet/add-money/webhook', [AddMoneyGatewayController::class, 'addMoneyWebhook'])
+    ->middleware('throttle:webhooks');
+// Strowallet's USDT webhook. Unsigned, so the secret in the path only routes it; the deposit is
+// confirmed against Strowallet's history before anything is credited.
+Route::post('/webhooks/usdt/{token}', [UsdtDepositController::class, 'webhook'])
+    ->where('token', '[A-Za-z0-9]{48}')
     ->middleware('throttle:webhooks');

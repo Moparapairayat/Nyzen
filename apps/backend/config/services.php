@@ -147,6 +147,18 @@ return [
         // What NyZen charges, in USD, to issue a virtual card. Set here, never by the app.
         'card_issue_fee' => env('STROWALLET_CARD_ISSUE_FEE', 10),
         'base_url' => env('STROWALLET_BASE_URL', 'https://strowallet.com/api/bitvcard'),
+        // USDT (TRON, TRC20) deposits: each customer gets a permanent address; what arrives
+        // is checked against Strowallet's history before it is added to their USD wallet.
+        'usdt' => [
+            'address_endpoint' => env('STROWALLET_USDT_ADDRESS_ENDPOINT', 'https://strowallet.com/api/generate-address/'),
+            'history_endpoint' => env('STROWALLET_USDT_HISTORY_ENDPOINT', 'https://strowallet.com/api/get-usdt-history/'),
+            // Below this nothing is credited (network fees would eat it); it waits for review.
+            'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
+            // Above this a deposit waits for a person to look at it before it is credited.
+            'review_above' => (float) env('USDT_REVIEW_ABOVE', 2000),
+            // NyZen's fee on a deposit, as a percentage. 0 = free.
+            'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 0),
+        ],
         'timeout_seconds' => (int) env('STROWALLET_TIMEOUT_SECONDS', 25),
         'create_card_endpoint' => env(
             'STROWALLET_CREATE_CARD_ENDPOINT',

@@ -9,6 +9,7 @@ use App\Models\AddMoneyIntent;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BkashPaymentService;
+use App\Services\UsdtDepositService;
 use App\Services\WalletFlowService;
 use App\Support\DevMoney;
 use Illuminate\Http\JsonResponse;
@@ -73,6 +74,12 @@ class AddMoneyController extends Controller
         if ($method === null) {
             throw ValidationException::withMessages([
                 'method_code' => ['Selected add-money method is not available.'],
+            ]);
+        }
+        // USDT is sent to the customer's own address; there is no amount to book in advance.
+        if (($method['gateway'] ?? '') === 'usdt_address') {
+            throw ValidationException::withMessages([
+                'method_code' => ['Send USDT to your deposit address instead.'],
             ]);
         }
 
@@ -520,6 +527,22 @@ class AddMoneyController extends Controller
                     'entry_currency' => 'BDT',
                     'wallet_credit_currency' => $currency,
                     'payable_currency' => 'BDT',
+                ];
+            }
+
+            // USDT arrives on the customer's own TRC20 address and lands in their USD wallet.
+            if ($currency === 'USD' && app(UsdtDepositService::class)->isConfigured()) {
+                $methods[] = [
+                    'method_code' => 'USDT_TRC20',
+                    'currency' => 'USD',
+                    'method' => ['name' => 'USDT (TRC20)'],
+                    'provider' => 'NyZen',
+                    'estimated_settlement' => 'A few minutes after it confirms on TRON',
+                    'min_amount' => (float) config('services.strowallet.usdt.min_deposit', 5),
+                    'max_amount' => 0,
+                    'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 0),
+                    'fee_fixed' => 0,
+                    'gateway' => 'usdt_address',
                 ];
             }
 
