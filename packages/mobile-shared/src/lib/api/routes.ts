@@ -162,6 +162,7 @@ export const UI_ROUTES = {
     transactionDetails: (id: string | number) => `/virtual-card/transaction/${id}`,
     view: (id: string | number) => `/virtual-card/view/${id}`,
     store: '/virtual-card/store',
+    profile: '/virtual-card/profile',
     addFund: (id: string | number) => `/virtual-card/add/fund/${id}`,
     withdraw: (id: string | number) => `/virtual-card/withdraw/${id}`,
     upgradeLimit: (id: string | number) => `/virtual-card/upgrade-limit/${id}`,

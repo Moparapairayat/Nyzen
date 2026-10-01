@@ -1,4 +1,4 @@
-﻿export { AddMoneyHistoryScreen } from '../../features/add-money/screens/AddMoneyHistoryScreen';
+export { AddMoneyHistoryScreen } from '../../features/add-money/screens/AddMoneyHistoryScreen';
 export { UsdtDepositScreen } from '../../features/add-money/screens/UsdtDepositScreen';
 export { AddMoneyScreen } from '../../features/add-money/screens/AddMoneyScreen';
 export { AddMoneyAmountScreen } from '../../features/add-money/screens/AddMoneyAmountScreen';
@@ -101,6 +101,7 @@ export { TransactionHistoryScreen } from '../../features/transactions/screens/Tr
 export { TransactionDetailsScreen } from '../../features/transactions/screens/TransactionDetailsScreen';
 export { CardTransactionHistoryScreen } from '../../features/cards/screens/CardTransactionHistoryScreen';
 export { CardDesignScreen } from '../../features/cards/screens/CardDesignScreen';
+export { CardProfileScreen } from '../../features/cards/screens/CardProfileScreen';
 export { CardMoveMoneyScreen } from '../../features/cards/screens/CardMoveMoneyScreen';
 export { CardNetworkScreen } from '../../features/cards/screens/CardNetworkScreen';
 export { CreateVCCardScreen } from '../../features/cards/screens/CreateVCCardScreen';

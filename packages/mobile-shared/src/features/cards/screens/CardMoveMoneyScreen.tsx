@@ -87,8 +87,11 @@ export function CardMoveMoneyScreen() {
     setPinError(null);
     try {
       const payload = funding ? { amount, pin, source_currency: source } : { amount, pin };
-      if (funding) await cardsApi.addVirtualCardFund(cardId, payload);
-      else await cardsApi.withdrawVirtualCardFund(cardId, payload);
+      const result = funding
+        ? await cardsApi.addVirtualCardFund(cardId, payload)
+        : await cardsApi.withdrawVirtualCardFund(cardId, payload);
+      // The card partner may finish a withdrawal a little later.
+      const onItsWay = !funding && Boolean((result as any)?.pending);
 
       refreshCardData(queryClient);
       const moved = formatCurrencyAmount(amount, funding ? 'USD' : currency);
@@ -98,7 +101,11 @@ export function CardMoveMoneyScreen() {
         name: String(params.returnTo ?? 'SingleCardsScreen'),
         params: {
           cardId,
-          flash: funding ? `${moved} added to your card.` : `${moved} moved to your ${String(currency)} balance.`,
+          flash: funding
+            ? `${moved} added to your card.`
+            : onItsWay
+              ? `${moved} is on its way to your ${String(currency)} balance.`
+              : `${moved} moved to your ${String(currency)} balance.`,
         },
         merge: true,
       });

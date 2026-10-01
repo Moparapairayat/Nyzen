@@ -4,7 +4,29 @@ import { backendGet, backendPost } from '../../lib/api/transport';
 /** What a card top-up costs on top of the amount: a fixed part plus a share of it. */
 export type CardFundFee = { fixed: number; percent: number };
 
+export type CardProfileAnswers = {
+  occupation: string;
+  employment_status: string;
+  account_purpose: string;
+  annual_income: number;
+  monthly_volume: number;
+  place_of_birth: string;
+};
+
+/** Where the card partner's one-off check stands: needs_answers, in_review, approved, rejected or failed. */
+export type CardProfile = {
+  state: 'needs_answers' | 'answered' | 'in_review' | 'approved' | 'rejected' | 'failed';
+  answers: Partial<CardProfileAnswers> | null;
+  message?: string | null;
+};
+
 export const cardsApi = {
+  getCardProfile() {
+    return backendGet<CardProfile>(UI_ROUTES.virtualCard.profile, { requiresAuth: true });
+  },
+  saveCardProfile(answers: CardProfileAnswers) {
+    return backendPost<CardProfile>(UI_ROUTES.virtualCard.profile, { requiresAuth: true, body: answers });
+  },
   getVirtualCards(params?: { sync?: boolean; sync_transactions?: boolean }) {
     return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee }>(
       UI_ROUTES.virtualCard.list,

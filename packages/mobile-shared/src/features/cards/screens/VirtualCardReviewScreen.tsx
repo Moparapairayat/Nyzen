@@ -93,7 +93,13 @@ export function VirtualCardReviewScreen() {
         brand: String(createdCard?.brand ?? network),
         prefundAmount,
       });
-    } catch (error) {
+    } catch (error: any) {
+      // The card partner's one-off questions, or its check of them, come first.
+      const reason = String(error?.response?.data?.reason_code ?? '');
+      if (reason.startsWith('CARD_PROFILE') || reason.startsWith('CARD_KYC')) {
+        navigation.navigate('CardProfileScreen', { returnTo: 'VirtualCardReviewScreen', returnParams: params });
+        return;
+      }
       setErrorMessage(extractCardApiErrorMessage(error, 'create'));
     } finally {
       setLoading(false);
