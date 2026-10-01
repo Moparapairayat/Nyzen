@@ -8,4 +8,6 @@ export const userImages = {
   cardAurora: require('../../assets/images/cards/aurora.jpg'),
   // The full logotype, drawn in white the way a card carries it.
   wordmark: require('../../assets/images/branding/nyzen-wordmark.png'),
+  // Tether's mark, for the middle of a USDT address QR.
+  tetherMark: require('../../assets/images/branding/tether-mark.png'),
 };
