@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import type { ApiResponse } from './types';
 import { getAuthToken } from './sessionHolder';
-import { apiFetch } from '../../demo/demoFetch';
+import { apiFetch } from './apiFetch';
 
 type RequestConfig = {
   params?: Record<string, any>;

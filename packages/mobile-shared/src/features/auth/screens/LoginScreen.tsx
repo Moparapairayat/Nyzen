@@ -21,7 +21,6 @@ import { SocialSignIn } from '../components/SocialSignIn';
 import { authService } from '../../../lib/api/auth';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { DeviceKeyGone, deviceKey } from '../../../lib/storage/deviceKey';
-import { isDemoMode } from '../../../demo/demoFetch';
 
 /** The same night as the onboarding and the splash: signing in reads as one continuous place. */
 const NIGHT = '#021A17';
@@ -87,8 +86,8 @@ export function LoginScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<TextInput>(null);
-  const [email, setEmail] = useState(isDemoMode ? 'demo@nyzen.one' : '');
-  const [password, setPassword] = useState(isDemoMode ? 'demo1234' : '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -104,7 +103,7 @@ export function LoginScreen() {
       if (!mounted || !supported || !note) return;
       setBiometricReady(true);
       setSavedName(note.firstName);
-      if (!asked.current && !isDemoMode) {
+      if (!asked.current) {
         asked.current = true;
         void handleBiometricLogin();
       }
@@ -228,12 +227,6 @@ export function LoginScreen() {
           </Text>
           <Text style={styles.subtitle}>{savedName ? `Good to see you again, ${savedName}.` : 'Good to see you again.'}</Text>
 
-          {isDemoMode ? (
-            <View style={styles.note}>
-              <AppIcon name="info" size={15} color={MINT} />
-              <Text style={styles.noteText}>Demo mode: any email and password will sign you in.</Text>
-            </View>
-          ) : null}
 
           <View style={styles.form}>
             <Field
@@ -375,22 +368,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
     fontFamily: fonts.regular,
     fontSize: 16,
-    color: SOFT,
-  },
-  note: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: 'rgba(110,231,200,0.07)',
-  },
-  noteText: {
-    flex: 1,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 18,
     color: SOFT,
   },
   form: {

@@ -3,7 +3,7 @@ import { api, apiV2 } from './client';
 import { ensureSuccess } from './helpers';
 import { UI_ROUTES } from './routes';
 import { getAuthToken } from './sessionHolder';
-import { apiFetch } from '../../demo/demoFetch';
+import { apiFetch } from './apiFetch';
 import type { ApiResponse, AuthData, AuthUser, Country } from './types';
 
 type CountryResponse = {
@@ -349,9 +349,6 @@ const backendAuthTimeoutMs = Math.max(
   3_000,
   Number(process.env.EXPO_PUBLIC_API_TIMEOUT_MS ?? 15_000) || 15_000,
 );
-const useBackendAuth =
-  String(process.env.EXPO_PUBLIC_USE_BACKEND_AUTH ?? 'true').trim().toLowerCase() !== 'false';
-
 const ok = <T,>(data: T, remark = 'ok'): ApiResponse<T> => ({
   status: 'success',
   remark,
@@ -557,122 +554,91 @@ async function get<T>(url: string, client = api) {
 
 export const authService = {
   async getUsernamePolicy() {
-    if (useBackendAuth) {
-      return backendRequest<UsernamePolicyData>(
-        UI_ROUTES.v2Auth.usernamePolicy,
-        {
-          method: 'GET',
-          requiresAuth: false,
-        },
-        (response) => {
-          const minLength = Number(response?.min_length ?? 3);
-          const maxLength = Number(response?.max_length ?? 20);
-          const normalizedMin = Number.isFinite(minLength) ? Math.max(3, Math.min(20, minLength)) : 3;
-          const normalizedMax = Number.isFinite(maxLength)
-            ? Math.max(normalizedMin, Math.min(30, maxLength))
-            : 20;
+    return backendRequest<UsernamePolicyData>(
+      UI_ROUTES.v2Auth.usernamePolicy,
+      {
+        method: 'GET',
+        requiresAuth: false,
+      },
+      (response) => {
+        const minLength = Number(response?.min_length ?? 3);
+        const maxLength = Number(response?.max_length ?? 20);
+        const normalizedMin = Number.isFinite(minLength) ? Math.max(3, Math.min(20, minLength)) : 3;
+        const normalizedMax = Number.isFinite(maxLength)
+          ? Math.max(normalizedMin, Math.min(30, maxLength))
+          : 20;
 
-          return {
-            min_length: normalizedMin,
-            max_length: normalizedMax,
-            allowed_pattern: String(response?.allowed_pattern ?? '^[a-z][a-z0-9._]*$'),
-            allowed_chars_hint: String(response?.allowed_chars_hint ?? 'letters, numbers, dot, underscore'),
-          };
-        },
-      );
-    }
-
-    return ok<UsernamePolicyData>({
-      min_length: 3,
-      max_length: 20,
-      allowed_pattern: '^[a-z][a-z0-9._]*$',
-      allowed_chars_hint: 'letters, numbers, dot, underscore',
-    });
+        return {
+          min_length: normalizedMin,
+          max_length: normalizedMax,
+          allowed_pattern: String(response?.allowed_pattern ?? '^[a-z][a-z0-9._]*$'),
+          allowed_chars_hint: String(response?.allowed_chars_hint ?? 'letters, numbers, dot, underscore'),
+        };
+      },
+    );
   },
   async checkMobile(payload: CheckMobilePayload) {
-    if (useBackendAuth) {
-      return backendRequest<CheckMobileData>(
-        UI_ROUTES.v2Auth.checkMobile,
-        {
-          method: 'POST',
-          body: {
-            country_code: String(payload.country_code ?? '').trim().toUpperCase(),
-            mobile_number: String(payload.mobile_number ?? '').replace(/[^\d]/g, ''),
-          },
-          requiresAuth: false,
+    return backendRequest<CheckMobileData>(
+      UI_ROUTES.v2Auth.checkMobile,
+      {
+        method: 'POST',
+        body: {
+          country_code: String(payload.country_code ?? '').trim().toUpperCase(),
+          mobile_number: String(payload.mobile_number ?? '').replace(/[^\d]/g, ''),
         },
-        (response) => ({
-          country_code: String(response?.country_code ?? '').trim().toUpperCase(),
-          mobile_number: String(response?.mobile_number ?? '').replace(/[^\d]/g, ''),
-          phone: String(response?.phone ?? '').trim(),
-          available: Boolean(response?.available),
-          expected_digits: Number.isFinite(Number(response?.expected_digits))
-            ? Number(response?.expected_digits)
-            : undefined,
-        }),
-      );
-    }
-
-    return ok<CheckMobileData>({
-      country_code: String(payload.country_code ?? '').trim().toUpperCase(),
-      mobile_number: String(payload.mobile_number ?? '').replace(/[^\d]/g, ''),
-      phone: String(payload.mobile_number ?? '').replace(/[^\d]/g, ''),
-      available: true,
-    });
+        requiresAuth: false,
+      },
+      (response) => ({
+        country_code: String(response?.country_code ?? '').trim().toUpperCase(),
+        mobile_number: String(response?.mobile_number ?? '').replace(/[^\d]/g, ''),
+        phone: String(response?.phone ?? '').trim(),
+        available: Boolean(response?.available),
+        expected_digits: Number.isFinite(Number(response?.expected_digits))
+          ? Number(response?.expected_digits)
+          : undefined,
+      }),
+    );
   },
   async getPinPolicy() {
-    if (useBackendAuth) {
-      return backendRequest<PinPolicyData>(
-        UI_ROUTES.v2Auth.pinPolicy,
-        {
-          method: 'GET',
-          requiresAuth: false,
-        },
-        (response) => {
-          const minLength = Number(response?.min_length ?? 6);
-          const maxLength = Number(response?.max_length ?? 6);
-          const normalizedMin = Number.isFinite(minLength) ? Math.max(4, Math.min(10, minLength)) : 6;
-          const normalizedMax = Number.isFinite(maxLength)
-            ? Math.max(normalizedMin, Math.min(12, maxLength))
-            : normalizedMin;
+    return backendRequest<PinPolicyData>(
+      UI_ROUTES.v2Auth.pinPolicy,
+      {
+        method: 'GET',
+        requiresAuth: false,
+      },
+      (response) => {
+        const minLength = Number(response?.min_length ?? 6);
+        const maxLength = Number(response?.max_length ?? 6);
+        const normalizedMin = Number.isFinite(minLength) ? Math.max(4, Math.min(10, minLength)) : 6;
+        const normalizedMax = Number.isFinite(maxLength)
+          ? Math.max(normalizedMin, Math.min(12, maxLength))
+          : normalizedMin;
 
-          return {
-            min_length: normalizedMin,
-            max_length: normalizedMax,
-          };
-        },
-      );
-    }
-
-    return ok<PinPolicyData>({
-      min_length: 6,
-      max_length: 6,
-    });
+        return {
+          min_length: normalizedMin,
+          max_length: normalizedMax,
+        };
+      },
+    );
   },
   async checkUsername(payload: CheckUsernamePayload) {
-    if (useBackendAuth) {
-      return backendRequest<CheckUsernameData>(
-        UI_ROUTES.v2Auth.checkUsername,
-        {
-          method: 'POST',
-          body: {
-            username: String(payload.username ?? '').trim().toLowerCase(),
-          },
-          requiresAuth: false,
+    return backendRequest<CheckUsernameData>(
+      UI_ROUTES.v2Auth.checkUsername,
+      {
+        method: 'POST',
+        body: {
+          username: String(payload.username ?? '').trim().toLowerCase(),
         },
-        (response) => ({
-          username: String(response?.username ?? '').trim().toLowerCase(),
-          available: Boolean(response?.available),
-        }),
-      );
-    }
-    return post<CheckUsernameData>(UI_ROUTES.v2Auth.checkUsername, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        username: String(response?.username ?? '').trim().toLowerCase(),
+        available: Boolean(response?.available),
+      }),
+    );
   },
   /** Sends a code to the sign-up mobile number on WhatsApp. */
   async startMobileOtp(payload: { country_code: string; mobile_number: string }) {
-    if (!useBackendAuth) {
-      return { data: { request_id: 'demo', sent_to: '', expires_in_seconds: 600, resend_in_seconds: 60, dev_code: '123456' } };
-    }
     return backendRequest<MobileOtpStartData>(
       UI_ROUTES.v2Auth.mobileOtpStart,
       { method: 'POST', body: payload, requiresAuth: false },
@@ -687,7 +653,6 @@ export const authService = {
   },
   /** Checks the WhatsApp code; the proof it returns goes with the sign-up. */
   async verifyMobileOtp(payload: { request_id: string; code: string }) {
-    if (!useBackendAuth) return { data: { mobile_verification_token: 'demo' } };
     return backendRequest<{ mobile_verification_token: string }>(
       UI_ROUTES.v2Auth.mobileOtpVerify,
       { method: 'POST', body: payload, requiresAuth: false },
@@ -696,7 +661,6 @@ export const authService = {
   },
   /** Asks the server whether a new password passes its rule, including the data-breach check. */
   async checkPassword(password: string) {
-    if (!useBackendAuth) return { ok: true };
     const response = await backendRequest<{ ok: boolean }>(
       UI_ROUTES.v2Auth.checkPassword,
       { method: 'POST', body: { password }, requiresAuth: false },
@@ -705,138 +669,123 @@ export const authService = {
     return response.data ?? { ok: false };
   },
   async checkEmail(payload: CheckEmailPayload) {
-    if (useBackendAuth) {
-      return backendRequest<CheckEmailData>(
-        UI_ROUTES.v2Auth.checkEmail,
-        {
-          method: 'POST',
-          body: {
-            email: String(payload.email ?? '').trim().toLowerCase(),
-          },
-          requiresAuth: false,
+    return backendRequest<CheckEmailData>(
+      UI_ROUTES.v2Auth.checkEmail,
+      {
+        method: 'POST',
+        body: {
+          email: String(payload.email ?? '').trim().toLowerCase(),
         },
-        (response) => ({
-          email: String(response?.email ?? payload.email ?? '').trim().toLowerCase(),
-          available: Boolean(response?.available),
-          draft_exists: Boolean(response?.draft_exists),
-          draft: response?.draft ?? null,
-          resume: response?.resume ?? null,
-          recoverable_existing_account: Boolean(response?.recoverable_existing_account),
-        }),
-      );
-    }
-    return post<CheckEmailData>(UI_ROUTES.v2Auth.checkEmail, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        email: String(response?.email ?? payload.email ?? '').trim().toLowerCase(),
+        available: Boolean(response?.available),
+        draft_exists: Boolean(response?.draft_exists),
+        draft: response?.draft ?? null,
+        resume: response?.resume ?? null,
+        recoverable_existing_account: Boolean(response?.recoverable_existing_account),
+      }),
+    );
   },
   async getRegisterDraftStatus(payload: CheckEmailPayload) {
-    if (useBackendAuth) {
-      return backendRequest<CheckEmailData>(
-        UI_ROUTES.v2Auth.registerDraftStatus,
-        {
-          method: 'POST',
-          body: {
-            email: String(payload.email ?? '').trim().toLowerCase(),
-          },
-          requiresAuth: false,
+    return backendRequest<CheckEmailData>(
+      UI_ROUTES.v2Auth.registerDraftStatus,
+      {
+        method: 'POST',
+        body: {
+          email: String(payload.email ?? '').trim().toLowerCase(),
         },
-        (response) => ({
-          email: String(response?.email ?? payload.email ?? '').trim().toLowerCase(),
-          available: Boolean(response?.available),
-          draft_exists: Boolean(response?.draft_exists),
-          draft: response?.draft ?? null,
-          resume: response?.resume ?? null,
-          recoverable_existing_account: Boolean(response?.recoverable_existing_account),
-        }),
-      );
-    }
-    return post<CheckEmailData>(UI_ROUTES.v2Auth.registerDraftStatus, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        email: String(response?.email ?? payload.email ?? '').trim().toLowerCase(),
+        available: Boolean(response?.available),
+        draft_exists: Boolean(response?.draft_exists),
+        draft: response?.draft ?? null,
+        resume: response?.resume ?? null,
+        recoverable_existing_account: Boolean(response?.recoverable_existing_account),
+      }),
+    );
   },
   async resetRegisterDraft(payload: CheckEmailPayload) {
-    if (useBackendAuth) {
-      return backendRequest<{ ok: boolean; email: string }>(
-        UI_ROUTES.v2Auth.registerDraftReset,
-        {
-          method: 'POST',
-          body: {
-            email: String(payload.email ?? '').trim().toLowerCase(),
-          },
-          requiresAuth: false,
+    return backendRequest<{ ok: boolean; email: string }>(
+      UI_ROUTES.v2Auth.registerDraftReset,
+      {
+        method: 'POST',
+        body: {
+          email: String(payload.email ?? '').trim().toLowerCase(),
         },
-        (response) => ({
-          ok: Boolean(response?.ok ?? true),
-          email: String(response?.email ?? payload.email ?? '').trim().toLowerCase(),
-        }),
-      );
-    }
-    return post<{ ok: boolean; email: string }>(UI_ROUTES.v2Auth.registerDraftReset, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        ok: Boolean(response?.ok ?? true),
+        email: String(response?.email ?? payload.email ?? '').trim().toLowerCase(),
+      }),
+    );
   },
   async updateRegisterDraft(payload: UpdateRegisterDraftPayload) {
-    if (useBackendAuth) {
-      return backendRequest<UpdateRegisterDraftData>(
-        UI_ROUTES.v2Auth.updateRegisterDraft,
-        {
-          method: 'POST',
-          body: payload as Record<string, any>,
-          requiresAuth: false,
-        },
-        (response) => ({
-          ok: Boolean(response?.ok ?? true),
-          draft: response?.draft ?? undefined,
-        }),
-      );
-    }
-    return post<UpdateRegisterDraftData>(UI_ROUTES.v2Auth.updateRegisterDraft, payload, apiV2);
+    return backendRequest<UpdateRegisterDraftData>(
+      UI_ROUTES.v2Auth.updateRegisterDraft,
+      {
+        method: 'POST',
+        body: payload as Record<string, any>,
+        requiresAuth: false,
+      },
+      (response) => ({
+        ok: Boolean(response?.ok ?? true),
+        draft: response?.draft ?? undefined,
+      }),
+    );
   },
   async register(payload: RegisterV2Payload) {
-    if (useBackendAuth) {
-      const email = String(payload.email ?? '').trim().toLowerCase();
-      const firstName = String(payload.first_name ?? '').trim();
-      const lastName = String(payload.last_name ?? '').trim();
-      const fallbackName = String(payload.username ?? email.split('@')[0] ?? 'NyZen User').trim();
-      const countryCode = normalizeCountryCode(payload.country_code ?? payload.country);
-      const countryDialCode = String(payload.country_dial_code ?? payload.country ?? '').trim();
-      const mobileDigits = String(payload.mobile_number ?? '').replace(/[^\d]/g, '');
-      const phone = normalizePhone(
-        countryDialCode.startsWith('+') ? countryDialCode : payload.country,
-        mobileDigits,
-      );
+    const email = String(payload.email ?? '').trim().toLowerCase();
+    const firstName = String(payload.first_name ?? '').trim();
+    const lastName = String(payload.last_name ?? '').trim();
+    const fallbackName = String(payload.username ?? email.split('@')[0] ?? 'NyZen User').trim();
+    const countryCode = normalizeCountryCode(payload.country_code ?? payload.country);
+    const countryDialCode = String(payload.country_dial_code ?? payload.country ?? '').trim();
+    const mobileDigits = String(payload.mobile_number ?? '').replace(/[^\d]/g, '');
+    const phone = normalizePhone(
+      countryDialCode.startsWith('+') ? countryDialCode : payload.country,
+      mobileDigits,
+    );
 
-      return backendRequest<AuthData>(
-        '/auth/register',
-        {
-          method: 'POST',
-          requiresAuth: false,
-          body: {
-            name: [firstName, lastName].filter(Boolean).join(' ') || fallbackName,
-            ...(firstName ? { first_name: firstName } : {}),
-            ...(lastName ? { last_name: lastName } : {}),
-            ...(payload.username ? { username: String(payload.username).trim().toLowerCase() } : {}),
-            email,
-            password: payload.password,
-            ...(payload.pin ? { pin: String(payload.pin).trim() } : {}),
-            ...(payload.registration_otp_token
-              ? { registration_otp_token: String(payload.registration_otp_token).trim() }
-              : {}),
-            ...(phone ? { phone } : {}),
-            ...(mobileDigits ? { mobile_number: mobileDigits } : {}),
-            ...(payload.mobile_verification_token
-              ? { mobile_verification_token: String(payload.mobile_verification_token) }
-              : {}),
-            ...(countryDialCode.startsWith('+') ? { country_dial_code: countryDialCode } : {}),
-            ...(countryCode ? { country_code: countryCode } : {}),
-            ...(payload.date_of_birth ? { date_of_birth: payload.date_of_birth } : {}),
-            ...(payload.address ? { address: String(payload.address).trim() } : {}),
-            ...(payload.city ? { city: String(payload.city).trim() } : {}),
-            ...(payload.state ? { state: String(payload.state).trim() } : {}),
-            ...(payload.zip ? { zip: String(payload.zip).trim() } : {}),
-            accept_terms: Boolean(payload.accept_terms),
-            accept_privacy: Boolean(payload.accept_privacy),
-            currency: 'USD',
-          },
+    return backendRequest<AuthData>(
+      '/auth/register',
+      {
+        method: 'POST',
+        requiresAuth: false,
+        body: {
+          name: [firstName, lastName].filter(Boolean).join(' ') || fallbackName,
+          ...(firstName ? { first_name: firstName } : {}),
+          ...(lastName ? { last_name: lastName } : {}),
+          ...(payload.username ? { username: String(payload.username).trim().toLowerCase() } : {}),
+          email,
+          password: payload.password,
+          ...(payload.pin ? { pin: String(payload.pin).trim() } : {}),
+          ...(payload.registration_otp_token
+            ? { registration_otp_token: String(payload.registration_otp_token).trim() }
+            : {}),
+          ...(phone ? { phone } : {}),
+          ...(mobileDigits ? { mobile_number: mobileDigits } : {}),
+          ...(payload.mobile_verification_token
+            ? { mobile_verification_token: String(payload.mobile_verification_token) }
+            : {}),
+          ...(countryDialCode.startsWith('+') ? { country_dial_code: countryDialCode } : {}),
+          ...(countryCode ? { country_code: countryCode } : {}),
+          ...(payload.date_of_birth ? { date_of_birth: payload.date_of_birth } : {}),
+          ...(payload.address ? { address: String(payload.address).trim() } : {}),
+          ...(payload.city ? { city: String(payload.city).trim() } : {}),
+          ...(payload.state ? { state: String(payload.state).trim() } : {}),
+          ...(payload.zip ? { zip: String(payload.zip).trim() } : {}),
+          accept_terms: Boolean(payload.accept_terms),
+          accept_privacy: Boolean(payload.accept_privacy),
+          currency: 'USD',
         },
-        normalizeBackendAuthResponse,
-      );
-    }
-    return post<AuthData>(UI_ROUTES.v2Auth.register, payload, apiV2);
+      },
+      normalizeBackendAuthResponse,
+    );
   },
   /**
    * Signing in with Google or Apple. A known person comes back signed in; someone new comes back
@@ -910,196 +859,169 @@ export const authService = {
     return post<AuthData>(UI_ROUTES.v2Auth.refresh, payload, apiV2);
   },
   async startRegisterOtp(payload: RegisterOtpStartPayload) {
-    if (useBackendAuth) {
-      return backendRequest<RegisterOtpStartData>(
-        UI_ROUTES.v2Auth.registerOtpStart,
-        {
-          method: 'POST',
-          body: {
-            ...payload,
-            email: String(payload.email ?? '').trim().toLowerCase(),
-          } as Record<string, any>,
-          requiresAuth: false,
+    return backendRequest<RegisterOtpStartData>(
+      UI_ROUTES.v2Auth.registerOtpStart,
+      {
+        method: 'POST',
+        body: {
+          ...payload,
+          email: String(payload.email ?? '').trim().toLowerCase(),
+        } as Record<string, any>,
+        requiresAuth: false,
+      },
+      (response) => ({
+        request_id: String(response?.request_id ?? ''),
+        sent_to: {
+          email: String(response?.sent_to?.email ?? payload.email ?? '').trim().toLowerCase(),
+          ...(response?.sent_to?.phone ? { phone: String(response.sent_to.phone) } : {}),
         },
-        (response) => ({
-          request_id: String(response?.request_id ?? ''),
-          sent_to: {
-            email: String(response?.sent_to?.email ?? payload.email ?? '').trim().toLowerCase(),
-            ...(response?.sent_to?.phone ? { phone: String(response.sent_to.phone) } : {}),
-          },
-          expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
-          resend_in_seconds: Number(response?.resend_in_seconds ?? 30),
-          remaining_resends: Number(response?.remaining_resends ?? 0),
-          remaining_attempts: Number(response?.remaining_attempts ?? 0),
-        }),
-      );
-    }
-    return post<RegisterOtpStartData>(UI_ROUTES.v2Auth.registerOtpStart, payload, apiV2);
+        expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
+        resend_in_seconds: Number(response?.resend_in_seconds ?? 30),
+        remaining_resends: Number(response?.remaining_resends ?? 0),
+        remaining_attempts: Number(response?.remaining_attempts ?? 0),
+      }),
+    );
   },
   async verifyRegisterOtp(payload: RegisterOtpVerifyPayload) {
-    if (useBackendAuth) {
-      return backendRequest<RegisterOtpVerifyData>(
-        UI_ROUTES.v2Auth.registerOtpVerify,
-        {
-          method: 'POST',
-          body: {
-            request_id: payload.request_id,
-            email: String(payload.email ?? '').trim().toLowerCase(),
-            email_token: String(payload.email_token ?? '').trim(),
-            ...(payload.phone ? { phone: payload.phone } : {}),
-            ...(payload.phone_token ? { phone_token: payload.phone_token } : {}),
-          },
-          requiresAuth: false,
+    return backendRequest<RegisterOtpVerifyData>(
+      UI_ROUTES.v2Auth.registerOtpVerify,
+      {
+        method: 'POST',
+        body: {
+          request_id: payload.request_id,
+          email: String(payload.email ?? '').trim().toLowerCase(),
+          email_token: String(payload.email_token ?? '').trim(),
+          ...(payload.phone ? { phone: payload.phone } : {}),
+          ...(payload.phone_token ? { phone_token: payload.phone_token } : {}),
         },
-        (response) => ({
-          verification_token: String(response?.verification_token ?? ''),
-          expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
-          draft: response?.draft ?? null,
-        }),
-      );
-    }
-    return post<RegisterOtpVerifyData>(UI_ROUTES.v2Auth.registerOtpVerify, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        verification_token: String(response?.verification_token ?? ''),
+        expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
+        draft: response?.draft ?? null,
+      }),
+    );
   },
   async startPasswordReset(payload: PasswordResetStartPayload) {
-    if (useBackendAuth) {
-      return backendRequest<PasswordResetStartData>(
-        UI_ROUTES.v2Auth.passwordResetStart,
-        {
-          method: 'POST',
-          body: {
-            email: String(payload.email ?? '').trim().toLowerCase(),
-            ...(payload.reset_id ? { reset_id: payload.reset_id } : {}),
-          },
-          requiresAuth: false,
+    return backendRequest<PasswordResetStartData>(
+      UI_ROUTES.v2Auth.passwordResetStart,
+      {
+        method: 'POST',
+        body: {
+          email: String(payload.email ?? '').trim().toLowerCase(),
+          ...(payload.reset_id ? { reset_id: payload.reset_id } : {}),
         },
-        (response) => ({
-          reset_id: String(response?.reset_id ?? ''),
-          sent_to: {
-            email: String(response?.sent_to?.email ?? payload.email ?? '').trim().toLowerCase(),
-          },
-          expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
-          resend_in_seconds: Number(response?.resend_in_seconds ?? 30),
-          remaining_resends: Number(response?.remaining_resends ?? 0),
-          remaining_attempts: Number(response?.remaining_attempts ?? 0),
-        }),
-      );
-    }
-    return post<PasswordResetStartData>(UI_ROUTES.v2Auth.passwordResetStart, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        reset_id: String(response?.reset_id ?? ''),
+        sent_to: {
+          email: String(response?.sent_to?.email ?? payload.email ?? '').trim().toLowerCase(),
+        },
+        expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
+        resend_in_seconds: Number(response?.resend_in_seconds ?? 30),
+        remaining_resends: Number(response?.remaining_resends ?? 0),
+        remaining_attempts: Number(response?.remaining_attempts ?? 0),
+      }),
+    );
   },
   async verifyPasswordReset(payload: PasswordResetVerifyPayload) {
-    if (useBackendAuth) {
-      return backendRequest<PasswordResetVerifyData>(
-        UI_ROUTES.v2Auth.passwordResetVerify,
-        {
-          method: 'POST',
-          body: {
-            reset_id: payload.reset_id,
-            email: String(payload.email ?? '').trim().toLowerCase(),
-            code: String(payload.code ?? '').trim(),
-          },
-          requiresAuth: false,
+    return backendRequest<PasswordResetVerifyData>(
+      UI_ROUTES.v2Auth.passwordResetVerify,
+      {
+        method: 'POST',
+        body: {
+          reset_id: payload.reset_id,
+          email: String(payload.email ?? '').trim().toLowerCase(),
+          code: String(payload.code ?? '').trim(),
         },
-        (response) => ({
-          reset_token: String(response?.reset_token ?? ''),
-          expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
-        }),
-      );
-    }
-    return post<PasswordResetVerifyData>(UI_ROUTES.v2Auth.passwordResetVerify, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        reset_token: String(response?.reset_token ?? ''),
+        expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
+      }),
+    );
   },
   async confirmPasswordReset(payload: PasswordResetConfirmPayload) {
-    if (useBackendAuth) {
-      return backendRequest<{ ok: true }>(
-        UI_ROUTES.v2Auth.passwordResetConfirm,
-        {
-          method: 'POST',
-          body: {
-            reset_token: String(payload.reset_token ?? '').trim(),
-            password: payload.password,
-          },
-          requiresAuth: false,
+    return backendRequest<{ ok: true }>(
+      UI_ROUTES.v2Auth.passwordResetConfirm,
+      {
+        method: 'POST',
+        body: {
+          reset_token: String(payload.reset_token ?? '').trim(),
+          password: payload.password,
         },
-        () => ({ ok: true }),
-      );
-    }
-    return post<{ ok: true }>(UI_ROUTES.v2Auth.passwordResetConfirm, payload, apiV2);
+        requiresAuth: false,
+      },
+      () => ({ ok: true }),
+    );
   },
   async startPinReset(payload: PinResetStartPayload) {
-    if (useBackendAuth) {
-      return backendRequest<PinResetStartData>(
-        UI_ROUTES.v2Auth.pinResetStart,
-        {
-          method: 'POST',
-          body: {
-            email: String(payload.email ?? '').trim().toLowerCase(),
-            password: payload.password,
-            ...(payload.reset_id ? { reset_id: payload.reset_id } : {}),
-          },
-          requiresAuth: false,
+    return backendRequest<PinResetStartData>(
+      UI_ROUTES.v2Auth.pinResetStart,
+      {
+        method: 'POST',
+        body: {
+          email: String(payload.email ?? '').trim().toLowerCase(),
+          password: payload.password,
+          ...(payload.reset_id ? { reset_id: payload.reset_id } : {}),
         },
-        (response) => ({
-          reset_id: String(response?.reset_id ?? ''),
-          sent_to: {
-            email: String(response?.sent_to?.email ?? payload.email ?? '').trim().toLowerCase(),
-          },
-          expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
-          resend_in_seconds: Number(response?.resend_in_seconds ?? 30),
-          remaining_resends: Number(response?.remaining_resends ?? 0),
-          remaining_attempts: Number(response?.remaining_attempts ?? 0),
-        }),
-      );
-    }
-    return post<PinResetStartData>(UI_ROUTES.v2Auth.pinResetStart, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        reset_id: String(response?.reset_id ?? ''),
+        sent_to: {
+          email: String(response?.sent_to?.email ?? payload.email ?? '').trim().toLowerCase(),
+        },
+        expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
+        resend_in_seconds: Number(response?.resend_in_seconds ?? 30),
+        remaining_resends: Number(response?.remaining_resends ?? 0),
+        remaining_attempts: Number(response?.remaining_attempts ?? 0),
+      }),
+    );
   },
   async verifyPinReset(payload: PinResetVerifyPayload) {
-    if (useBackendAuth) {
-      return backendRequest<PinResetVerifyData>(
-        UI_ROUTES.v2Auth.pinResetVerify,
-        {
-          method: 'POST',
-          body: {
-            reset_id: payload.reset_id,
-            email: String(payload.email ?? '').trim().toLowerCase(),
-            code: String(payload.code ?? '').trim(),
-          },
-          requiresAuth: false,
+    return backendRequest<PinResetVerifyData>(
+      UI_ROUTES.v2Auth.pinResetVerify,
+      {
+        method: 'POST',
+        body: {
+          reset_id: payload.reset_id,
+          email: String(payload.email ?? '').trim().toLowerCase(),
+          code: String(payload.code ?? '').trim(),
         },
-        (response) => ({
-          reset_token: String(response?.reset_token ?? ''),
-          expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
-        }),
-      );
-    }
-    return post<PinResetVerifyData>(UI_ROUTES.v2Auth.pinResetVerify, payload, apiV2);
+        requiresAuth: false,
+      },
+      (response) => ({
+        reset_token: String(response?.reset_token ?? ''),
+        expires_in_seconds: Number(response?.expires_in_seconds ?? 0),
+      }),
+    );
   },
   async confirmPinReset(payload: PinResetConfirmPayload) {
-    if (useBackendAuth) {
-      return backendRequest<{ ok: true }>(
-        UI_ROUTES.v2Auth.pinResetConfirm,
-        {
-          method: 'POST',
-          body: {
-            reset_token: String(payload.reset_token ?? '').trim(),
-            pin: String(payload.pin ?? '').trim(),
-          },
-          requiresAuth: false,
+    return backendRequest<{ ok: true }>(
+      UI_ROUTES.v2Auth.pinResetConfirm,
+      {
+        method: 'POST',
+        body: {
+          reset_token: String(payload.reset_token ?? '').trim(),
+          pin: String(payload.pin ?? '').trim(),
         },
-        () => ({ ok: true }),
-      );
-    }
-    return post<{ ok: true }>(UI_ROUTES.v2Auth.pinResetConfirm, payload, apiV2);
+        requiresAuth: false,
+      },
+      () => ({ ok: true }),
+    );
   },
   async me() {
-    if (useBackendAuth) {
-      return backendRequest<{ user: Record<string, any> }>(
-        '/auth/me',
-        { method: 'GET', requiresAuth: true },
-        (payload) => ({
-          user: normalizeBackendUser(payload?.user),
-        }),
-      );
-    }
-    return get<{ user: Record<string, any> }>(UI_ROUTES.v2Auth.me, apiV2);
+    return backendRequest<{ user: Record<string, any> }>(
+      '/auth/me',
+      { method: 'GET', requiresAuth: true },
+      (payload) => ({
+        user: normalizeBackendUser(payload?.user),
+      }),
+    );
   },
   async getSecurityStatus() {
     return get<SecurityStatusData>(UI_ROUTES.v2Auth.securityStatus, apiV2);
@@ -1114,34 +1036,26 @@ export const authService = {
     return post<{ biometric_enabled: boolean }>(UI_ROUTES.v2Auth.securityBiometric, payload, apiV2);
   },
   async getCountries() {
-    if (useBackendAuth) {
-      const response = await backendRequest<CountryResponse>(
-        UI_ROUTES.app.countries,
-        {
-          method: 'GET',
-          requiresAuth: false,
-        },
-        (payload) => ({
-          countries: Array.isArray(payload?.countries) ? payload.countries : [],
-          selected_country_code: normalizeCountryCode(payload?.selected_country_code) ?? 'BD',
-          detected_country_code: normalizeCountryCode(payload?.detected_country_code),
-        }),
-      );
+    const response = await backendRequest<CountryResponse>(
+      UI_ROUTES.app.countries,
+      {
+        method: 'GET',
+        requiresAuth: false,
+      },
+      (payload) => ({
+        countries: Array.isArray(payload?.countries) ? payload.countries : [],
+        selected_country_code: normalizeCountryCode(payload?.selected_country_code) ?? 'BD',
+        detected_country_code: normalizeCountryCode(payload?.detected_country_code),
+      }),
+    );
 
-      return response.data ?? { countries: [] };
-    }
-
-    const response = await get<CountryResponse>(UI_ROUTES.app.countries, apiV2);
     return response.data ?? { countries: [] };
   },
   async logout(payload?: { refresh_token?: string }) {
-    if (useBackendAuth) {
-      return backendRequest<Record<string, any>>(
-        '/auth/logout',
-        { method: 'POST', requiresAuth: true, body: payload ?? {} },
-        (response) => response ?? { ok: true },
-      );
-    }
-    return post<Record<string, any>>(UI_ROUTES.v2Auth.logout, payload, apiV2);
+    return backendRequest<Record<string, any>>(
+      '/auth/logout',
+      { method: 'POST', requiresAuth: true, body: payload ?? {} },
+      (response) => response ?? { ok: true },
+    );
   },
 };

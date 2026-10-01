@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { api } from './client';
 import { ensureSuccess } from './helpers';
 import { getAuthToken } from './sessionHolder';
-import { apiFetch } from '../../demo/demoFetch';
+import { apiFetch } from './apiFetch';
 import type { ApiResponse } from './types';
 
 type ApiClient = typeof api;
@@ -11,7 +11,6 @@ type ApiClient = typeof api;
  * The two ways the app talks to the server:
  * - `get` / `post` / `uploadForm` go through axios and unwrap the `{ status, data }` envelope;
  * - `backendGet` / `backendPost` / `backendDelete` call the v1 JSON API with fetch and hand back its body.
- * Both pass through the demo backend when demo mode is on.
  */
 
 export async function get<T>(url: string, params?: Record<string, any>, client: ApiClient = api) {

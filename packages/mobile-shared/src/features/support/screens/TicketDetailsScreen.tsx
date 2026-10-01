@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Image,
   Modal,
   Pressable,
@@ -350,7 +351,11 @@ export function TicketDetailsScreen() {
       return;
     }
 
-    Alert.alert('UI Demo Only', 'External attachment opening is disabled in UI-only mode.');
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Couldn’t open the attachment', 'Try again in a moment.');
+    }
   };
 
   const handleRetryQueuedAttachment = (id: string) => {
