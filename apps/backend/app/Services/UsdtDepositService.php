@@ -44,19 +44,53 @@ class UsdtDepositService
     }
 
     /**
-     * The customer's address, made on first use and kept for good. One made while Strowallet was
-     * in sandbox is a placeholder that can receive nothing, so once live it is replaced by a real
-     * one (the deposit history stays with the customer); a live address is never given up.
+     * The customer's address, made on first use and kept for good. One made while in sandbox is a
+     * placeholder that can receive nothing, so once live it is replaced by a real one (the deposit
+     * history stays with the customer). One StroWallet made before USDT moved to ZiiroPay gives way
+     * to a ZiiroPay one, but is kept and still watched: money sent there later still arrives.
      */
     public function addressFor(User $user): UsdtDepositAddress
     {
-        $existing = UsdtDepositAddress::query()->where('user_id', $user->id)->first();
-        if ($existing instanceof UsdtDepositAddress && ! $this->isPlaceholderNow($existing)) {
+        $existing = $this->currentAddress($user);
+        if ($existing instanceof UsdtDepositAddress && ! $this->isPlaceholderNow($existing) && ! $this->isLegacyNow($existing)) {
             return $existing;
         }
         if (! $this->isConfigured()) {
+            if ($existing instanceof UsdtDepositAddress && $this->isLegacyNow($existing)) {
+                return $existing;
+            }
             throw new RuntimeException('USDT deposits are not available right now.');
         }
+        if ($existing instanceof UsdtDepositAddress && $this->isLegacyNow($existing)) {
+            try {
+                $fresh = $this->makeAddress($user, null);
+            } catch (RuntimeException) {
+                // The old address still receives: better shown than nothing at all.
+                return $existing;
+            }
+            $existing->forceFill(['retired_at' => now()])->save();
+
+            return $fresh;
+        }
+
+        return $this->makeAddress($user, $existing);
+    }
+
+    /** The address shown to the customer today, if they have one. */
+    public function currentAddress(User $user): ?UsdtDepositAddress
+    {
+        return UsdtDepositAddress::query()->where('user_id', $user->id)->whereNull('retired_at')->latest('id')->first();
+    }
+
+    /** The newest address the customer no longer sees but may still have sent money to. */
+    public function previousAddress(User $user): ?UsdtDepositAddress
+    {
+        return UsdtDepositAddress::query()->where('user_id', $user->id)->whereNotNull('retired_at')->latest('retired_at')->first();
+    }
+
+    /** Makes a ZiiroPay address, in place of a placeholder when there is one. */
+    private function makeAddress(User $user, ?UsdtDepositAddress $replacing): UsdtDepositAddress
+    {
 
         $token = Str::random(48);
         // ZiiroPay reads these from the query string.
@@ -76,15 +110,16 @@ class UsdtDepositService
 
         $fields = [
             'network' => 'TRC20',
+            'provider' => UsdtDepositAddress::PROVIDER_ZIIROPAY,
             'address' => $address,
             'mode' => $this->mode,
             'webhook_token_hash' => hash('sha256', $token),
             'last_checked_at' => null,
         ];
-        if ($existing instanceof UsdtDepositAddress) {
-            $existing->update($fields);
+        if ($replacing instanceof UsdtDepositAddress) {
+            $replacing->update($fields);
 
-            return $existing->fresh() ?? $existing;
+            return $replacing->fresh() ?? $replacing;
         }
 
         return UsdtDepositAddress::query()->create(['user_id' => $user->id] + $fields);
@@ -99,6 +134,15 @@ class UsdtDepositService
     private function isPlaceholderNow(UsdtDepositAddress $address): bool
     {
         return $this->mode === 'live' && ($address->mode !== 'live' || ! self::isTronAddress($address->address));
+    }
+
+    /** A real StroWallet-made address, due to be replaced by a ZiiroPay one once live. */
+    private function isLegacyNow(UsdtDepositAddress $address): bool
+    {
+        return $this->mode === 'live'
+            && $address->provider === UsdtDepositAddress::PROVIDER_STROWALLET
+            && $address->mode === 'live'
+            && self::isTronAddress($address->address);
     }
 
     /**
@@ -159,6 +203,27 @@ class UsdtDepositService
             return [];
         }
 
+        $transfers = $this->confirmedOnChain($address);
+        if ($address->provider === UsdtDepositAddress::PROVIDER_STROWALLET) {
+            $transfers = [...$transfers, ...$this->offChainAtStrowallet($address)];
+        }
+
+        $settled = [];
+        foreach ($transfers as $transfer) {
+            $deposit = $this->settle($address, $transfer);
+            if ($deposit instanceof UsdtDeposit) {
+                $settled[] = $deposit;
+            }
+        }
+
+        return $settled;
+    }
+
+    /**
+     * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
+     */
+    private function confirmedOnChain(UsdtDepositAddress $address): array
+    {
         $request = Http::timeout(30)->acceptJson();
         $apiKey = trim((string) config('services.tron.api_key', ''));
         if ($apiKey !== '') {
@@ -172,19 +237,64 @@ class UsdtDepositService
         } catch (\Throwable) {
             return [];
         }
-        if (! $response->successful()) {
+
+        return $response->successful() ? $this->onChainTransfers((array) $response->json(), $address->address) : [];
+    }
+
+    /**
+     * Off-chain transfers into an address StroWallet made, as StroWallet's own history (read with
+     * our StroWallet key) reports them. The chain never sees these, so StroWallet is the only one
+     * that can confirm them; on-chain ones are left to the chain itself.
+     *
+     * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
+     */
+    private function offChainAtStrowallet(UsdtDepositAddress $address): array
+    {
+        $key = trim((string) config('services.strowallet.public_key', ''));
+        if ($key === '') {
+            return [];
+        }
+        try {
+            $response = Http::timeout(30)->acceptJson()->get(
+                (string) config('services.strowallet.usdt.history_endpoint'),
+                ['address' => $address->address, 'public_key' => $key],
+            );
+        } catch (\Throwable) {
             return [];
         }
 
-        $settled = [];
-        foreach ($this->onChainTransfers((array) $response->json(), $address->address) as $transfer) {
-            $deposit = $this->settle($address, $transfer);
-            if ($deposit instanceof UsdtDeposit) {
-                $settled[] = $deposit;
+        return $response->successful() ? $this->strowalletOffChainTransfers((array) $response->json()) : [];
+    }
+
+    /**
+     * StroWallet's history entries that are finished, incoming, off-chain transfers. Anything
+     * unclear (no hash, no amount, outgoing, not finished) is left out and waits for a person.
+     *
+     * @param  array<mixed>  $payload
+     * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
+     */
+    public function strowalletOffChainTransfers(array $payload): array
+    {
+        $rows = $payload['transactions'] ?? $payload['data'] ?? [];
+        $out = [];
+        foreach ((array) $rows as $row) {
+            if (! is_array($row)) {
+                continue;
             }
+            $hash = trim((string) ($row['hash'] ?? $row['tx_hash'] ?? $row['txid'] ?? ''));
+            $amount = $row['amount'] ?? null;
+            $direction = strtolower((string) ($row['type'] ?? $row['action'] ?? ''));
+            $status = strtolower((string) ($row['status'] ?? 'success'));
+            $offChain = strtolower((string) ($row['channel'] ?? '')) === 'offchain' || str_starts_with(strtolower($hash), 'offchain-');
+            if ($hash === '' || ! $offChain || ! is_numeric($amount) || (float) $amount <= 0
+                || ! (str_contains($direction, 'credit') || str_contains($direction, 'receive') || str_contains($direction, 'deposit'))
+                || ! in_array($status, ['success', 'successful', 'completed', 'confirmed'], true)) {
+                continue;
+            }
+            $out[] = ['hash' => $hash, 'amount' => round((float) $amount, 6), 'raw' => $row];
         }
 
-        return $settled;
+        return $out;
     }
 
     /**
@@ -255,7 +365,9 @@ class UsdtDepositService
         $existing = UsdtDeposit::query()->where('tx_hash', $transfer['hash'])->first();
         // Held earlier because the history didn't show it yet: now it does.
         if ($existing instanceof UsdtDeposit) {
-            if ($existing->status === UsdtDeposit::HELD && str_contains((string) $existing->hold_reason, 'not found on the TRON blockchain')) {
+            $waitingForProof = str_contains((string) $existing->hold_reason, 'not found on the TRON blockchain')
+                || $existing->hold_reason === self::OFF_CHAIN_REASON;
+            if ($existing->status === UsdtDeposit::HELD && $waitingForProof) {
                 $existing->update(['amount' => $transfer['amount'], 'hold_reason' => null, 'provider_payload' => ['history' => $transfer['raw']]]);
 
                 return $this->decide($existing->fresh() ?? $existing);

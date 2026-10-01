@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import { AppIcon } from '../../../ui/AppIcon';
-import { PageHeader, fonts, radius, spacing } from '../../../ui';
+import { PageHeader, ServiceNote, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
 import { addMoneyApi, type UsdtDeposit, type UsdtDepositInfo } from '../api';
@@ -14,6 +14,10 @@ import { userImages } from '../../../assets/userImages';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
+
+/** Mentioned for two months after the change, long enough for saved addresses to be updated. */
+const recentlyChanged = (changedAt?: string | null) =>
+  !!changedAt && Date.now() - new Date(changedAt).getTime() < 60 * 24 * 60 * 60 * 1000;
 
 /** The address in groups of four, so it can be read out and checked against another screen. */
 const grouped = (address: string) => address.match(/.{1,4}/g)?.join(' ') ?? address;
@@ -110,6 +114,13 @@ export function UsdtDepositScreen() {
                 <Text style={styles.networkPillText}>TRON · TRC20</Text>
               </View>
             </View>
+
+            {recentlyChanged(info.previous_address?.changed_at) && info.previous_address ? (
+              <ServiceNote icon="refresh">
+                Your USDT address has changed. Use this one from now on. Anything sent to your old address (ending{' '}
+                {info.previous_address.address.slice(-4)}) still reaches your wallet.
+              </ServiceNote>
+            ) : null}
 
             <View style={styles.card}>
               <View style={styles.paper}>

@@ -26,8 +26,10 @@ beforeEach(function () {
         'services.strowallet.usdt.fee_percent' => 0,
         'services.strowallet.usdt.fee_fixed' => 0,
         'app.url' => 'https://api.nyzen.test',
+        'services.strowallet.public_key' => 'stro_test',
     ]);
     $this->history = [];
+    $this->stroHistory = [];
     $this->sentWebhookUrl = null;
     $this->newAddress = USDT_ADDRESS;
     $this->providerBalance = '0';
@@ -40,6 +42,9 @@ beforeEach(function () {
         }
         if (str_contains($request->url(), 'wallet/balance/USD')) {
             return Http::response(['balance' => $this->providerBalance]);
+        }
+        if (str_contains($request->url(), 'get-usdt-history')) {
+            return Http::response(['transactions' => $this->stroHistory]);
         }
         if (str_contains($request->url(), '/transactions/trc20')) {
             return Http::response(['success' => true, 'data' => $this->history]);
@@ -264,4 +269,84 @@ test('an off-chain deposit waits for a person, with a reason that says where to 
 
     $this->artisan('usdt:deposits', ['action' => 'approve', 'id' => $deposit->id])->assertSuccessful();
     expect(usdtOfUser($this->user))->toBe(5.0);
+});
+
+const OLD_ADDRESS = 'TNjWoGrU2i9uMWbxwgdumRWr2QYy5bQXhn';
+const OLD_TOKEN = 'oooooooooooooooooooooooooooooooooooooooooooooooo';
+
+function oldStrowalletAddress($test): UsdtDepositAddress
+{
+    return UsdtDepositAddress::query()->create([
+        'user_id' => $test->user->id, 'network' => 'TRC20', 'provider' => 'strowallet', 'address' => OLD_ADDRESS, 'mode' => 'live',
+        'webhook_token_hash' => hash('sha256', OLD_TOKEN),
+    ]);
+}
+
+test('an address StroWallet made gives way to a ZiiroPay one, and the old one is kept', function () {
+    $old = oldStrowalletAddress($this);
+
+    openDepositScreen($this)->assertOk()
+        ->assertJsonPath('address', USDT_ADDRESS)
+        ->assertJsonPath('previous_address.address', OLD_ADDRESS);
+
+    expect($old->fresh()->retired_at)->not->toBeNull()
+        ->and(UsdtDepositAddress::query()->where('address', USDT_ADDRESS)->value('provider'))->toBe('ziiropay');
+
+    // Seen again: the same new address, nothing made twice.
+    openDepositScreen($this)->assertOk()->assertJsonPath('address', USDT_ADDRESS);
+    expect(UsdtDepositAddress::query()->count())->toBe(2);
+});
+
+test('money sent to the old address after the change still reaches the customer', function () {
+    oldStrowalletAddress($this);
+    openDepositScreen($this);
+
+    usdtArrived($this, 'chain-old-1', '25', OLD_ADDRESS);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
+
+    expect(usdtOfUser($this->user))->toBe(25.0);
+});
+
+test('while ZiiroPay cannot make an address, the old one is still shown', function () {
+    oldStrowalletAddress($this);
+    $this->newAddress = '';
+
+    openDepositScreen($this)->assertOk()->assertJsonPath('address', OLD_ADDRESS)->assertJsonPath('previous_address', null);
+});
+
+test('an off-chain deposit to an old StroWallet address is credited once StroWallet confirms it', function () {
+    oldStrowalletAddress($this);
+    $hook = ['hash' => 'offChain-aa11', 'type' => 'credit', 'channel' => 'offchain', 'amount' => '10'];
+
+    // Not in StroWallet's history yet: held.
+    $this->postJson('/api/v1/webhooks/usdt/'.OLD_TOKEN, $hook)->assertOk();
+    expect(UsdtDeposit::query()->value('status'))->toBe('held')
+        ->and(usdtOfUser($this->user))->toBe(0.0);
+
+    $this->stroHistory = [['hash' => 'offChain-aa11', 'amount' => '10', 'type' => 'credit', 'channel' => 'offchain', 'status' => 'success']];
+    $this->postJson('/api/v1/webhooks/usdt/'.OLD_TOKEN, $hook)->assertOk();
+    $this->postJson('/api/v1/webhooks/usdt/'.OLD_TOKEN, $hook)->assertOk();
+
+    expect(UsdtDeposit::query()->value('status'))->toBe('credited')
+        ->and(usdtOfUser($this->user))->toBe(10.0);
+});
+
+test('StroWallet history entries that are outgoing, unfinished or on-chain are not credited from it', function () {
+    oldStrowalletAddress($this);
+    $this->stroHistory = [
+        ['hash' => 'offChain-out', 'amount' => '10', 'type' => 'debit', 'channel' => 'offchain', 'status' => 'success'],
+        ['hash' => 'offChain-wait', 'amount' => '10', 'type' => 'credit', 'channel' => 'offchain', 'status' => 'pending'],
+        ['hash' => 'abc123onchain', 'amount' => '10', 'type' => 'credit', 'channel' => 'onchain', 'status' => 'success'],
+    ];
+
+    $this->artisan('usdt:sync', ['tier' => 'all'])->assertSuccessful();
+
+    expect(UsdtDeposit::query()->count())->toBe(0);
+});
+
+test('a ZiiroPay address never asks StroWallet', function () {
+    openDepositScreen($this);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'get-usdt-history'));
 });

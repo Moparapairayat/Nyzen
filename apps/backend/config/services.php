@@ -183,6 +183,9 @@ return [
             // Made by ZiiroPay (Strowallet moved USDT addresses there). No trailing slash: ZiiroPay
             // redirects one, and the redirect turns the POST into a GET.
             'address_endpoint' => env('USDT_ADDRESS_ENDPOINT', 'https://ziiropay.com/api/generate-address'),
+            // Only for addresses StroWallet made before the move, and only with the StroWallet key:
+            // the one place their off-chain deposits can be confirmed.
+            'history_endpoint' => env('USDT_HISTORY_ENDPOINT', 'https://strowallet.com/api/get-usdt-history/'),
             // Below this nothing is credited (network fees would eat it); it waits for review.
             'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
             // Above this a deposit waits for a person to look at it before it is credited.

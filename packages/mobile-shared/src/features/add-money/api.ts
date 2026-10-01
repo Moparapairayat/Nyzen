@@ -20,6 +20,8 @@ export type UsdtDepositInfo = {
   review_above: number;
   fee_percent: number;
   fee_fixed?: number;
+  /** The address shown before this one; still watched, so money sent there arrives too. */
+  previous_address?: { address: string; changed_at: string | null } | null;
   deposits: UsdtDeposit[];
 };
 

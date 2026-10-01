@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\AddMoney;
 
 use App\Http\Controllers\Controller;
 use App\Models\UsdtDeposit;
+use App\Models\UsdtDepositAddress;
 use App\Models\User;
 use App\Services\UsdtDepositService;
 use Illuminate\Http\JsonResponse;
@@ -30,12 +31,14 @@ class UsdtDepositController extends Controller
         }
         // The app asks every few seconds while the screen is open: look at Strowallet at most
         // every 15 seconds, so a deposit shows up without the customer doing anything.
-        $address->forceFill(['last_viewed_at' => now()])->save();
+        // Every address the customer has counts as on screen, so the schedule also watches an old
+        // one they may have sent to from habit.
+        UsdtDepositAddress::query()->where('user_id', $user->id)->update(['last_viewed_at' => now()]);
         if ($address->last_checked_at === null || $address->last_checked_at->lt(now()->subSeconds(15))) {
             $this->deposits->sync($address);
         }
 
-        return response()->json($this->payload($address->address, $address->network, $user));
+        return response()->json($this->payload($address, $user));
     }
 
     /** "I've sent it": look for the deposit now instead of waiting for the webhook. */
@@ -55,8 +58,12 @@ class UsdtDepositController extends Controller
             return response()->json(['message' => $e->getMessage()], 503);
         }
         $this->deposits->sync($address);
+        $previous = $this->deposits->previousAddress($user);
+        if ($previous instanceof UsdtDepositAddress) {
+            $this->deposits->sync($previous);
+        }
 
-        return response()->json($this->payload($address->address, $address->network, $user));
+        return response()->json($this->payload($address, $user));
     }
 
     public function webhook(Request $request, string $token): JsonResponse
@@ -73,8 +80,9 @@ class UsdtDepositController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function payload(string $address, string $network, User $user): array
+    private function payload(UsdtDepositAddress $address, User $user): array
     {
+        $previous = $this->deposits->previousAddress($user);
         $deposits = UsdtDeposit::query()
             ->where('user_id', $user->id)
             ->latest('id')
@@ -92,8 +100,13 @@ class UsdtDepositController extends Controller
             ->all();
 
         return [
-            'address' => $address,
-            'network' => $network,
+            'address' => $address->address,
+            'network' => $address->network,
+            // The address shown before this one: still watched, so money sent there arrives too.
+            'previous_address' => $previous instanceof UsdtDepositAddress ? [
+                'address' => $previous->address,
+                'changed_at' => $previous->retired_at?->toIso8601String(),
+            ] : null,
             'asset' => 'USDT',
             'credits_currency' => 'USDT',
             'min_deposit' => (float) config('services.strowallet.usdt.min_deposit', 5),
