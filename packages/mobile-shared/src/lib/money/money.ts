@@ -79,7 +79,8 @@ export function moneyParts(
     const [intPart, fracPart = ''] = absolute.toFixed(decimals).split('.');
     return {
       sign,
-      symbol: code === 'USD' ? '$' : `${code} `,
+      // Intl knows no USDT (not an ISO code), so it gets Tether's ₮ like the other balances' signs.
+      symbol: code === 'USD' ? '$' : code === 'USDT' ? '₮' : `${code} `,
       whole: fallbackGroup(intPart),
       fraction: fracPart,
       decimalSeparator: '.',

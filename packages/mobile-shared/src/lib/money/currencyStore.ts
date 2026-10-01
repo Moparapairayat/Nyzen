@@ -89,8 +89,6 @@ export function formatCurrencyAmount(amount: number | string, code?: CurrencyCod
   if (upper && !(allowedCurrencies as string[]).includes(upper)) return formatMoney(amount, upper);
   const safe = toNumber(amount);
   const resolved = resolveCurrency((upper || getActiveCurrency()) as CurrencyCode);
-  // USDT reads as a token, after the number: 25.00 USDT.
-  if (resolved === 'USDT') return `${safe < 0 ? '-' : ''}${grouped(safe, 2)} USDT`;
   return `${safe < 0 ? '-' : ''}${getCurrencySymbol(resolved)}${grouped(safe, currencyDecimals(resolved))}`;
 }
 

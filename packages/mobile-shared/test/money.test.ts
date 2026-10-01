@@ -69,7 +69,8 @@ describe('wallet amounts in any currency', () => {
   it('keeps the four wallet currencies as they were', () => {
     assert.equal(formatCurrencyAmount(12000, 'USD'), '$12,000.00');
     assert.equal(formatCurrencyAmount(5, 'bdt'), '৳5.00');
-    assert.equal(formatCurrencyAmount(-3.5, 'USDT'), '-3.50 USDT');
+    assert.equal(formatCurrencyAmount(-3.5, 'USDT'), '-₮3.50');
+    assert.equal(formatMoney(25, 'USDT'), '₮25.00');
     // The euro is no longer a balance but is still paid out in, and keeps its sign.
     assert.equal(formatCurrencyAmount(-3.5, 'EUR'), '-€3.50');
   });
