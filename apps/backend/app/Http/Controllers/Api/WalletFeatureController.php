@@ -1447,11 +1447,6 @@ class WalletFeatureController extends Controller
                 $meta['bank_name'] ?? null,
                 $meta['masked_account_number'] ?? null,
             ],
-            'remittance' => [
-                $meta['recipient_name'] ?? null,
-                $meta['corridor_country'] ?? null,
-                $meta['delivery_method_label'] ?? null,
-            ],
             'gift_card' => [
                 $meta['brand_name'] ?? null,
                 $meta['product_name'] ?? null,
@@ -1525,9 +1520,6 @@ class WalletFeatureController extends Controller
 
         if ($type === 'bank_transfer') {
             return ['screen' => 'BankTransferTransactionDetailsScreen', 'reference' => (string) $tx->tx_ref];
-        }
-        if ($type === 'remittance') {
-            return ['screen' => 'RemittanceTransactionDetailsScreen', 'reference' => (string) $tx->tx_ref];
         }
         if ($type === 'donation') {
             return ['screen' => 'DonationTransactionDetailsScreen', 'reference' => (string) $tx->tx_ref];

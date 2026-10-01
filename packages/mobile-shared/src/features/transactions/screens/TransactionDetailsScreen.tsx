@@ -42,8 +42,6 @@ const remarkIcon = (remark?: string) => {
       return 'swap-horizontal-outline';
     case 'request_money':
       return 'hand-right-outline';
-    case 'remittance':
-      return 'globe-outline';
     case 'donation':
       return 'heart-outline';
     case 'currency_convert':
@@ -93,7 +91,7 @@ function lifecycleSteps(raw: unknown): LifecycleStep[] {
 
 // Debits worth sharing with a friend: purchases and bills, not moving your own money.
 const NOT_SPLITTABLE =
-  /^(add_money|currency_convert|bank_transfer|remittance|donation|request_money|transfer|send_money|savings|investment|loan|withdraw|mfs|microfinance|card_fund|card_topup)/;
+  /^(add_money|currency_convert|bank_transfer|donation|request_money|transfer|send_money|savings|investment|loan|withdraw|mfs|microfinance|card_fund|card_topup)/;
 
 const humanizeRemark = (value?: string) => {
   if (!value) return 'Transaction';

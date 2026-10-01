@@ -46,7 +46,6 @@ class HomeScreenSetting extends Model
             'quick_actions' => [
                 ['label' => 'Add Money', 'icon' => 'add-circle-outline', 'screen' => 'AddMoneyScreen', 'is_active' => true],
                 ['label' => 'Send Money', 'icon' => 'send', 'screen' => 'SendMoneyScreen', 'is_active' => true],
-                ['label' => 'Cash Out', 'icon' => 'cash-outline', 'screen' => 'CashOutScreen', 'is_active' => true],
                 ['label' => 'Payment', 'icon' => 'card-outline', 'screen' => 'PaymentScreen', 'is_active' => true],
                 ['label' => 'Request', 'icon' => 'hand-right-outline', 'screen' => 'RequestMoneyScreen', 'is_active' => true],
             ],
@@ -58,7 +57,6 @@ class HomeScreenSetting extends Model
                 ['label' => 'Bill Pay', 'icon' => 'receipt-outline', 'color' => '#7C5CE0', 'screen' => 'BillPayScreen', 'is_active' => true],
                 ['label' => 'Education', 'icon' => 'school-outline', 'color' => '#A66BFF', 'screen' => 'EducationFeeScreen', 'is_active' => true],
                 ['label' => 'Loan', 'icon' => 'cash-outline', 'color' => '#4E3B9A', 'screen' => 'LoanScreen', 'is_active' => true],
-                ['label' => 'Remittance', 'icon' => 'globe-outline', 'color' => '#6E7CFF', 'screen' => 'RemittanceScreen', 'is_active' => true],
                 ['label' => 'Investment', 'icon' => 'trending-up-outline', 'color' => '#7A52DB', 'screen' => 'InvestmentScreen', 'is_active' => true],
                 ['label' => 'Microfinance', 'icon' => 'wallet-outline', 'color' => '#5639AF', 'screen' => 'MicroFinanceScreen', 'is_active' => true],
                 ['label' => 'Savings', 'icon' => 'save-outline', 'color' => '#8C7BEE', 'screen' => 'SavingsScreen', 'is_active' => true],

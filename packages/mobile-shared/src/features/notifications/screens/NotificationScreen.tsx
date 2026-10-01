@@ -55,7 +55,7 @@ function kindOf(item: NotificationItem): Kind {
     return 'in';
   if (
     direction === 'debit' ||
-    /(send|bill|airtime|payment|withdraw|transfer|remittance|mfs|microfinance|donation|education|gift|loan)/.test(
+    /(send|bill|airtime|payment|withdraw|transfer|mfs|microfinance|donation|education|gift|loan)/.test(
       type,
     ) ||
     category === 'transactions'

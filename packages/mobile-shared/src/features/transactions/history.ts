@@ -131,7 +131,6 @@ export const historyIcon = (type?: string, direction?: string) => {
   if (normalizedType === 'make_payment') return 'card-outline';
   if (normalizedType === 'bill_pay') return 'receipt-outline';
   if (normalizedType === 'bank_transfer') return 'swap-horizontal-outline';
-  if (normalizedType === 'remittance') return 'globe-outline';
   if (normalizedType === 'airtime') return 'phone-portrait-outline';
   if (normalizedType === 'education_fee') return 'school-outline';
   if (normalizedType === 'donation') return 'heart-outline';

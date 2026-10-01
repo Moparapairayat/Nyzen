@@ -348,7 +348,6 @@ const BY_SCREEN: Record<string, AppIconName> = {
   BillPayScreen: 'billPay',
   EducationFeeScreen: 'education',
   LoanScreen: 'loan',
-  RemittanceScreen: 'remittance',
   InvestmentScreen: 'investment',
   MicroFinanceScreen: 'microfinance',
   SavingsScreen: 'savings',

@@ -22,7 +22,6 @@ const fallbackServices: ServiceItem[] = [
   { label: 'Bank Transfer', icon: 'swap-horizontal-outline', screen: 'BankTransferScreen' },
   { label: 'Bill Pay', icon: 'receipt-outline', screen: 'BillPayScreen' },
   { label: 'Loan', icon: 'cash-outline', screen: 'LoanScreen' },
-  { label: 'Remittance', icon: 'globe-outline', screen: 'RemittanceScreen' },
   { label: 'Investment', icon: 'trending-up-outline', screen: 'InvestmentScreen' },
   { label: 'Microfinance', icon: 'wallet-outline', screen: 'MicroFinanceScreen' },
   { label: 'Savings', icon: 'save-outline', screen: 'SavingsScreen' },
@@ -38,6 +37,9 @@ const extraServices: ServiceItem[] = [
   { label: 'Payment links', icon: 'open-outline', screen: 'PaymentLinksScreen' },
   { label: 'Statement', icon: 'document-text-outline', screen: 'StatementScreen' },
 ];
+
+// Features that are gone: an older server may still list them, but they're never shown.
+const REMOVED_SCREENS = new Set(['CashOutScreen', 'RemittanceScreen']);
 
 // Screens the server may still name that now live elsewhere in the app.
 const MOVED_SCREENS: Record<string, string> = {
@@ -55,7 +57,7 @@ function mapItems(source: unknown, fallback: ServiceItem[]): ServiceItem[] {
       screen: String(item?.screen ?? '').trim(),
     }))
     .map((item) => ({ ...item, screen: MOVED_SCREENS[item.screen] ?? item.screen }))
-    .filter((item) => item.label !== '' && item.screen !== '');
+    .filter((item) => item.label !== '' && item.screen !== '' && !REMOVED_SCREENS.has(item.screen));
   return mapped.length ? mapped : fallback;
 }
 
@@ -87,14 +89,13 @@ export function buildServices(dashboard: any): ServiceItem[] {
     .map((item) => ({ ...item, label: SERVICE_ROUTES[item.screen]?.label ?? item.label }));
 }
 
-export type ServiceGroupKey = 'money' | 'accounts' | 'bills' | 'grow' | 'abroad' | 'rewards' | 'more';
+export type ServiceGroupKey = 'money' | 'accounts' | 'bills' | 'grow' | 'rewards' | 'more';
 
 export const SERVICE_GROUPS: Array<{ key: ServiceGroupKey; title: string; chip: string; tint: string }> = [
   { key: 'money', title: 'Move money', chip: 'Money', tint: '#007A6C' },
   { key: 'accounts', title: 'Accounts & cards', chip: 'Accounts', tint: '#2563EB' },
   { key: 'bills', title: 'Bills & top-up', chip: 'Bills', tint: '#D97706' },
   { key: 'grow', title: 'Save & grow', chip: 'Grow', tint: '#7C3AED' },
-  { key: 'abroad', title: 'Send abroad', chip: 'Abroad', tint: '#0891B2' },
   { key: 'rewards', title: 'Rewards & giving', chip: 'Rewards', tint: '#DB2777' },
   { key: 'more', title: 'More', chip: 'More', tint: '#64748B' },
 ];
@@ -118,7 +119,6 @@ const GROUP_OF: Record<string, ServiceGroupKey> = {
   InvestmentScreen: 'grow',
   LoanScreen: 'grow',
   MicroFinanceScreen: 'grow',
-  RemittanceScreen: 'abroad',
   RewardsScreen: 'rewards',
   GiftScreen: 'rewards',
   DonationScreen: 'rewards',
@@ -141,12 +141,11 @@ const KEYWORDS: Record<string, string> = {
   StatementScreen: 'pdf report history',
   BillPayScreen: 'electricity gas water internet wifi utility rent education school tuition university college fees',
   AirtimeRechargeScreen: 'recharge top up mobile phone data flexiload',
-  MfsScreen: 'bkash nagad rocket mobile wallet cash out',
+  MfsScreen: 'bkash nagad rocket mobile wallet',
   SavingsScreen: 'save deposit goal dps',
   InvestmentScreen: 'invest stock fund returns',
   LoanScreen: 'borrow credit emi',
   MicroFinanceScreen: 'ngo small loan',
-  RemittanceScreen: 'abroad international overseas family foreign',
   RewardsScreen: 'points cashback',
   GiftScreen: 'gift voucher present',
   DonationScreen: 'charity zakat donate',
@@ -161,7 +160,6 @@ export const COMING_SOON = new Set([
   'InvestmentScreen',
   'SavingsScreen',
   'MicroFinanceScreen',
-  'RemittanceScreen',
   'DonationScreen',
   'GiftScreen',
 ]);
