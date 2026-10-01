@@ -58,6 +58,15 @@ export function themeForCard(
 export const CARD_ISSUE_FEE = 10;
 export const CARD_FIRST_TOP_UP = 5;
 
+/** The card partner's top-up fee, passed on: used until the server's own figures arrive. */
+export const CARD_FUND_FEE = { fixed: 1.9, percent: 1.9 };
+
+/** The fee on topping a card up by an amount, to the cent. */
+export function cardFundFee(amount: number, fee: { fixed: number; percent: number } = CARD_FUND_FEE): number {
+  if (!(amount > 0)) return 0;
+  return Math.round((fee.fixed + (amount * fee.percent) / 100) * 100) / 100;
+}
+
 export type CardNetwork = 'visa' | 'mastercard';
 
 export const cardNetworks: { id: CardNetwork; label: string }[] = [

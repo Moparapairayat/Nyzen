@@ -19,6 +19,7 @@ export type UsdtDepositInfo = {
   min_deposit: number;
   review_above: number;
   fee_percent: number;
+  fee_fixed?: number;
   deposits: UsdtDeposit[];
 };
 

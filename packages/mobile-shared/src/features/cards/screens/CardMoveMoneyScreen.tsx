@@ -20,6 +20,7 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { walletApi } from '../../../lib/api/wallet';
 import { refreshCardData } from '../cardData';
+import { CARD_FUND_FEE, cardFundFee } from '../components/cardTheme';
 
 const TOP_UPS = [10, 25, 50, 100];
 
@@ -64,9 +65,20 @@ export function CardMoveMoneyScreen() {
   const [busy, setBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
+  // A top-up costs the card partner's fee on top; the card gets the whole amount.
+  const feeQuery = useQuery({
+    queryKey: ['card-fund-fee'],
+    queryFn: () => cardsApi.getVirtualCards(),
+    enabled: funding,
+    staleTime: 5 * 60_000,
+  });
+  const feeTerms = feeQuery.data?.fund_fee ?? CARD_FUND_FEE;
+
   const available = funding ? balanceOf(source) : cardBalance;
   const amount = Number(amountText) || 0;
-  const shortOf = available !== null && amount > available + 0.00001;
+  const fee = funding ? cardFundFee(amount, feeTerms) : 0;
+  const total = Math.round((amount + fee) * 100) / 100;
+  const shortOf = available !== null && total > available + 0.00001;
   const ready = amount > 0 && !shortOf && Boolean(cardId);
 
   const move = async (pin: string) => {
@@ -143,16 +155,21 @@ export function CardMoveMoneyScreen() {
               ? 'Paid from your wallet balance.'
               : 'Moved back to your wallet balance.'
             : shortOf
-              ? `That's more than the ${formatCurrencyAmount(available, shown)} available.`
+              ? `With the fee that's more than the ${formatCurrencyAmount(available, shown)} available.`
               : `${formatCurrencyAmount(available, shown)} available`}
         </Text>
+        {funding && amount > 0 ? (
+          <Text style={styles.hint}>
+            {`Fee ${formatCurrencyAmount(fee, shown)} · you pay ${formatCurrencyAmount(total, shown)}`}
+          </Text>
+        ) : null}
         {funding && source === 'USDT' ? (
           <Text style={styles.hint}>1 USDT loads as 1 USD on your card.</Text>
         ) : null}
 
         {funding ? (
           <View style={styles.chips}>
-            {TOP_UPS.filter((value) => available === null || value <= available).map((value) => (
+            {TOP_UPS.filter((value) => available === null || value + cardFundFee(value, feeTerms) <= available).map((value) => (
               <ChoiceChip
                 key={String(value)}
                 label={formatCurrencyAmount(value, shown)}

@@ -1,9 +1,12 @@
 import { UI_ROUTES } from '../../lib/api/routes';
 import { backendGet, backendPost } from '../../lib/api/transport';
 
+/** What a card top-up costs on top of the amount: a fixed part plus a share of it. */
+export type CardFundFee = { fixed: number; percent: number };
+
 export const cardsApi = {
   getVirtualCards(params?: { sync?: boolean; sync_transactions?: boolean }) {
-    return backendGet<{ cards: any[]; available_networks?: string[] }>(
+    return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee }>(
       UI_ROUTES.virtualCard.list,
       {
         requiresAuth: true,
@@ -12,6 +15,10 @@ export const cardsApi = {
       (payload) => ({
         cards: Array.isArray(payload?.cards) ? payload.cards : [],
         available_networks: Array.isArray(payload?.available_networks) ? payload.available_networks : undefined,
+        fund_fee:
+          payload?.fund_fee && typeof payload.fund_fee === 'object'
+            ? { fixed: Number(payload.fund_fee.fixed) || 0, percent: Number(payload.fund_fee.percent) || 0 }
+            : undefined,
       }),
     );
   },

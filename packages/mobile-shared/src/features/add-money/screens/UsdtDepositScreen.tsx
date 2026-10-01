@@ -165,7 +165,15 @@ export function UsdtDepositScreen() {
 
             <View style={styles.facts}>
               <Fact styles={styles} label="Minimum" value={`${info.min_deposit} USDT`} />
-              <Fact styles={styles} label="Fee" value={info.fee_percent ? `${info.fee_percent}%` : 'Free'} />
+              <Fact
+                styles={styles}
+                label="Network fee"
+                value={
+                  info.fee_percent || info.fee_fixed
+                    ? `${info.fee_fixed ? `${info.fee_fixed} USDT + ` : ''}${info.fee_percent}%`
+                    : 'Free'
+                }
+              />
               <Fact styles={styles} label="Arrives" value="Minutes after TRON confirms" />
               <Fact styles={styles} label="This address" value="Yours for good" last />
             </View>
