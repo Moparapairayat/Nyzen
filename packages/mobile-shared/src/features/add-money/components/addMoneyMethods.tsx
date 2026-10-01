@@ -24,7 +24,7 @@ export type AddMoneyMethod = {
 
 export const TOP_UP_CURRENCIES = [
   { code: 'USD', name: 'US Dollar', flag: '🇺🇸' },
-  { code: 'EUR', name: 'Euro', flag: '🇪🇺' },
+  { code: 'USDT', name: 'Tether USD', flag: '\u20AE' },
   { code: 'GBP', name: 'British Pound', flag: '🇬🇧' },
   { code: 'BDT', name: 'Bangladeshi Taka', flag: '🇧🇩' },
 ] as const;
@@ -72,7 +72,7 @@ export function toAddMoneyMethods(rows: unknown, currency: string): AddMoneyMeth
       id: key,
       name: bkash ? 'bKash' : card ? 'Debit or credit card' : usdt ? 'USDT' : methodName,
       subtitle: usdt
-        ? 'Send USDT on TRON (TRC20), added as US dollars'
+        ? 'Send USDT on TRON (TRC20) to your own address'
         : bkash
         ? paidIn && paidIn !== methodCurrency
           ? `Pay in ${paidIn}, added as ${methodCurrency}`

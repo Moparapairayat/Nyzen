@@ -17,10 +17,15 @@ import { extractCardApiErrorMessage } from '../../../lib/api/helpers';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { cardsApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { walletApi } from '../../../lib/api/wallet';
 import { refreshCardData } from '../cardData';
 
 const TOP_UPS = [10, 25, 50, 100];
+
+/** Balances a card can be topped up from: dollars, or USDT loaded one for one as dollars. */
+const SOURCES = ['USD', 'USDT'] as const;
+type Source = (typeof SOURCES)[number];
 
 /** Moving money between the wallet and a card, on the same keypad as every other amount. */
 export function CardMoveMoneyScreen() {
@@ -39,12 +44,27 @@ export function CardMoveMoneyScreen() {
   const cardBalance = Number(params.cardBalance ?? 0) || 0;
   const walletBalance = params.walletBalance === null ? null : Number(params.walletBalance ?? 0);
 
+  const [source, setSource] = useState<Source>('USD');
+  const summary = useQuery({
+    queryKey: ['wallet-summary', 'card-top-up'],
+    queryFn: () => walletApi.getWalletSummary(),
+    enabled: funding,
+    staleTime: 15_000,
+  });
+  const balanceOf = (code: Source): number | null => {
+    const rows: any[] = Array.isArray((summary.data as any)?.wallets) ? (summary.data as any).wallets : [];
+    const row = rows.find((item) => String(item?.currency ?? '').toUpperCase() === code);
+    if (row) return Number(row?.available_balance ?? row?.balance ?? 0) || 0;
+    return code === 'USD' ? walletBalance : null;
+  };
+  const shown = funding ? source : currency;
+
   const [amountText, setAmountText] = useState(params.amount ? String(params.amount) : '');
   const [pinOpen, setPinOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
-  const available = funding ? walletBalance : cardBalance;
+  const available = funding ? balanceOf(source) : cardBalance;
   const amount = Number(amountText) || 0;
   const shortOf = available !== null && amount > available + 0.00001;
   const ready = amount > 0 && !shortOf && Boolean(cardId);
@@ -54,12 +74,12 @@ export function CardMoveMoneyScreen() {
     setBusy(true);
     setPinError(null);
     try {
-      const payload = { amount, pin };
+      const payload = funding ? { amount, pin, source_currency: source } : { amount, pin };
       if (funding) await cardsApi.addVirtualCardFund(cardId, payload);
       else await cardsApi.withdrawVirtualCardFund(cardId, payload);
 
       refreshCardData(queryClient);
-      const moved = formatCurrencyAmount(amount, currency);
+      const moved = formatCurrencyAmount(amount, funding ? 'USD' : currency);
       setPinOpen(false);
       // The card's own screen reloads whenever it comes back into view.
       navigation.navigate({
@@ -92,11 +112,27 @@ export function CardMoveMoneyScreen() {
           </Text>
         </View>
 
+        {funding ? (
+          <View style={styles.chips}>
+            {SOURCES.map((code) => {
+              const balance = balanceOf(code);
+              return (
+                <ChoiceChip
+                  key={code}
+                  label={`From ${code}${balance !== null ? ` · ${formatCurrencyAmount(balance, code)}` : ''}`}
+                  selected={source === code}
+                  onPress={() => setSource(code)}
+                />
+              );
+            })}
+          </View>
+        ) : null}
+
         <View
           style={styles.amountRow}
-          accessibilityLabel={`Amount ${amount ? formatCurrencyAmount(amount, currency) : 'empty'}`}
+          accessibilityLabel={`Amount ${amount ? formatCurrencyAmount(amount, shown) : 'empty'}`}
         >
-          <Text style={[styles.currency, !amountText && styles.placeholder]}>{String(currency)}</Text>
+          <Text style={[styles.currency, !amountText && styles.placeholder]}>{String(shown)}</Text>
           <Text style={[styles.amount, !amountText && styles.placeholder]} numberOfLines={1} adjustsFontSizeToFit>
             {amountText || '0'}
           </Text>
@@ -107,16 +143,19 @@ export function CardMoveMoneyScreen() {
               ? 'Paid from your wallet balance.'
               : 'Moved back to your wallet balance.'
             : shortOf
-              ? `That's more than the ${formatCurrencyAmount(available, currency)} available.`
-              : `${formatCurrencyAmount(available, currency)} available`}
+              ? `That's more than the ${formatCurrencyAmount(available, shown)} available.`
+              : `${formatCurrencyAmount(available, shown)} available`}
         </Text>
+        {funding && source === 'USDT' ? (
+          <Text style={styles.hint}>1 USDT loads as 1 USD on your card.</Text>
+        ) : null}
 
         {funding ? (
           <View style={styles.chips}>
             {TOP_UPS.filter((value) => available === null || value <= available).map((value) => (
               <ChoiceChip
                 key={String(value)}
-                label={formatCurrencyAmount(value, currency)}
+                label={formatCurrencyAmount(value, shown)}
                 selected={amount === value}
                 onPress={() => setAmountText(String(value))}
               />
@@ -133,7 +172,7 @@ export function CardMoveMoneyScreen() {
 
       <View style={styles.footer}>
         <ActionButton
-          label={ready ? `${funding ? 'Add' : 'Withdraw'} ${formatCurrencyAmount(amount, currency)}` : 'Continue'}
+          label={ready ? `${funding ? 'Add' : 'Withdraw'} ${formatCurrencyAmount(amount, shown)}` : 'Continue'}
           onPress={() => setPinOpen(true)}
           disabled={!ready}
           secure

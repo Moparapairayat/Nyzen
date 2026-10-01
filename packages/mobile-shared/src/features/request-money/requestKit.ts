@@ -13,11 +13,11 @@ export type RequestContact = {
   is_verified?: boolean;
 };
 
-export const REQUEST_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+export const REQUEST_CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
 
 export const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
-  EUR: 'Euro',
+  USDT: 'Tether USD',
   GBP: 'British Pound',
   BDT: 'Bangladeshi Taka',
 };

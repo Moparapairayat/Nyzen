@@ -1,16 +1,17 @@
 import type { CurrencyCode } from '../../lib/money/currencyStore';
 
-export const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+export const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
 
 export const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
-  EUR: 'Euro',
+  USDT: 'Tether USD',
   GBP: 'British Pound',
   BDT: 'Bangladeshi Taka',
 };
 
 /** Flag emoji for a currency: ISO 4217 codes start with the issuing country (EUR → EU). */
 export function flagForCurrency(currency: string): string {
+  if (String(currency ?? '').toUpperCase() === 'USDT') return '\u20AE';
   const code = String(currency ?? '')
     .slice(0, 2)
     .toUpperCase();

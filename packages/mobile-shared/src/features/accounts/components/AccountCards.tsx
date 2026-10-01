@@ -33,7 +33,7 @@ type Props = {
 // Each currency wears its own colour, deep enough for white type.
 const THEMES: Record<string, { colors: [string, string, string]; symbol: string; bar: string }> = {
   USD: { colors: ['#06301F', '#0E6247', '#1C9C6E'], symbol: '$', bar: '#1FB57F' },
-  EUR: { colors: ['#0A2350', '#1644A0', '#3777DB'], symbol: '€', bar: '#4C8BF0' },
+  USDT: { colors: ['#06372E', '#137A63', '#26A17B'], symbol: '\u20AE', bar: '#3FD1A8' },
   GBP: { colors: ['#23104A', '#552A98', '#8A58DC'], symbol: '£', bar: '#9D6BF0' },
   BDT: { colors: ['#01352F', '#00705F', '#13AE93'], symbol: '৳', bar: '#2FD3B5' },
 };

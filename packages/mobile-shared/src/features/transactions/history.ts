@@ -75,7 +75,7 @@ export const defaultOrderOptions: HistoryFilterOption[] = [
   { value: 'oldest', label: 'Oldest first' },
 ];
 
-export const CURRENCY_OPTIONS = ['all', 'USD', 'EUR', 'GBP', 'BDT'];
+export const CURRENCY_OPTIONS = ['all', 'USD', 'USDT', 'GBP', 'BDT'];
 
 export const MONTH_NAMES = [
   'January',

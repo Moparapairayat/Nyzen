@@ -32,11 +32,11 @@ type Quote = {
   expiresAt: number;
 };
 
-const CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+const CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
 
 const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
-  EUR: 'Euro',
+  USDT: 'Tether USD',
   GBP: 'British Pound',
   BDT: 'Bangladeshi Taka',
 };
@@ -57,7 +57,7 @@ function toQuote(raw: any): Quote | null {
     id: String(raw.id ?? ''),
     status: String(raw.status ?? 'open'),
     fromCurrency: String(raw.from_currency ?? 'USD').toUpperCase() as CurrencyCode,
-    toCurrency: String(raw.to_currency ?? 'EUR').toUpperCase() as CurrencyCode,
+    toCurrency: String(raw.to_currency ?? 'USDT').toUpperCase() as CurrencyCode,
     sell: amountOf(raw.sell),
     buy: amountOf(raw.buy),
     fee: amountOf(raw.fee),
@@ -89,9 +89,9 @@ export function ConvertScreen() {
   const initialFrom = (CURRENCIES.includes(route.params?.from) ? route.params.from : activeCurrency) as CurrencyCode;
   const [fromCurrency, setFromCurrency] = useState<CurrencyCode>(initialFrom);
   const [toCurrency, setToCurrency] = useState<CurrencyCode>(
-    CURRENCIES.find((code) => code !== initialFrom && code === (route.params?.to ?? 'EUR')) ??
+    CURRENCIES.find((code) => code !== initialFrom && code === (route.params?.to ?? 'USDT')) ??
       CURRENCIES.find((code) => code !== initialFrom) ??
-      'EUR',
+      'USDT',
   );
   const [amount, setAmount] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);

@@ -40,11 +40,11 @@ type Recipient = {
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
-const CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+const CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
 
 const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
-  EUR: 'Euro',
+  USDT: 'Tether USD',
   GBP: 'British Pound',
   BDT: 'Bangladeshi Taka',
 };

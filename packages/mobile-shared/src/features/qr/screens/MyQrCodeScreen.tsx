@@ -98,7 +98,7 @@ const QR_THEME_KEY = 'qr_card_theme';
 // The balances money can land in.
 const RECEIVE_CURRENCIES = [
   { code: 'USD', name: 'US Dollar', flag: '🇺🇸' },
-  { code: 'EUR', name: 'Euro', flag: '🇪🇺' },
+  { code: 'USDT', name: 'Tether USD', flag: '\u20AE' },
   { code: 'GBP', name: 'British Pound', flag: '🇬🇧' },
   { code: 'BDT', name: 'Bangladeshi Taka', flag: '🇧🇩' },
 ];

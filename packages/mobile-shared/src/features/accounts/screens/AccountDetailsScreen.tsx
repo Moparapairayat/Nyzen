@@ -47,6 +47,10 @@ export function AccountDetailsScreen() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const code = String(route.params?.code ?? 'USD').toUpperCase();
+  // USDT is received on its TRC20 address, not on bank details.
+  useEffect(() => {
+    if (code === 'USDT') navigation.replace('UsdtDepositScreen');
+  }, [code, navigation]);
   const fields = ACCOUNT_FIELDS[code];
   const [copied, setCopied] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);

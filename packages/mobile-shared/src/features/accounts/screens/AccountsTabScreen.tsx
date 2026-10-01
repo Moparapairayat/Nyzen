@@ -45,7 +45,7 @@ type CurrencyBalance = {
   valueInActive: number;
 };
 
-const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
 
 /** Flag emoji for an ISO country code ("US") — regional indicator letters. */
 function flagEmoji(countryCode?: string): string {
@@ -57,7 +57,8 @@ function flagEmoji(countryCode?: string): string {
 }
 
 // ISO 4217 codes start with the issuing country's code (EUR → EU).
-const flagForCurrency = (currency: string) => flagEmoji(currency.slice(0, 2));
+// USDT has no country: its mark is the tugrik-like ₮ Tether uses.
+const flagForCurrency = (currency: string) => (currency === 'USDT' ? '₮' : flagEmoji(currency.slice(0, 2)));
 
 export function AccountsTabScreen() {
   const tabBarSpace = useTabBarSpace();
@@ -258,7 +259,7 @@ export function AccountsTabScreen() {
                 ? 'Tap a currency to see, copy or share your details.'
                 : waitingCount
                   ? "Your request is being reviewed. We'll notify you when your details are ready."
-                  : 'Your own USD, GBP and BDT account details, so employers and clients can pay you by bank transfer.'}
+                  : 'Your own USD, GBP and BDT account details, and a USDT address, so employers and clients can pay you.'}
             </Text>
             <View style={styles.detailFlags}>
               {detailStates.map(({ code, state }) => {
@@ -284,6 +285,16 @@ export function AccountsTabScreen() {
                   </Pressable>
                 );
               })}
+              <Pressable
+                style={styles.detailFlag}
+                onPress={() => navigation.navigate('UsdtDepositScreen')}
+                accessibilityRole="button"
+                accessibilityLabel="USDT address"
+                hitSlop={4}
+              >
+                <Text style={styles.detailFlagEmoji}>{flagForCurrency('USDT')}</Text>
+                <Text style={styles.detailFlagText}>USDT</Text>
+              </Pressable>
             </View>
           </View>
           <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />

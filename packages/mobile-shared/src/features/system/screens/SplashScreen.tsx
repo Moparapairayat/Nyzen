@@ -167,7 +167,7 @@ export function SplashScreen() {
           { opacity: words, transform: [{ translateY: words.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] },
         ]}
       >
-        {['USD', 'EUR', 'GBP', 'BDT'].map((code, index) => (
+        {['USD', 'USDT', 'GBP', 'BDT'].map((code, index) => (
           <React.Fragment key={code}>
             {index > 0 ? <View style={styles.sep} /> : null}
             <Text style={styles.code}>{code}</Text>

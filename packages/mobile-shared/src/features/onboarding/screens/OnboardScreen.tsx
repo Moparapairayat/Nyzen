@@ -163,7 +163,7 @@ function CardMoment({ active, width, height }: { active: boolean; width: number;
 
 const BALANCES = [
   { flag: '🇺🇸', code: 'USD', name: 'US dollar', amount: '$2,480.00' },
-  { flag: '🇪🇺', code: 'EUR', name: 'Euro', amount: '€640.20' },
+  { flag: '\u20AE', code: 'USDT', name: 'Tether USD', amount: '640.20 USDT' },
   { flag: '🇬🇧', code: 'GBP', name: 'British pound', amount: '£310.75' },
   { flag: '🇧🇩', code: 'BDT', name: 'Bangladeshi taka', amount: '৳48,200' },
 ];

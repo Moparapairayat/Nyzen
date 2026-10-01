@@ -35,9 +35,9 @@ describe('home', () => {
   });
 
   it('keeps the currency chips in one order, whatever the wallet sends', () => {
-    assert.deepEqual(currencyChips({ wallets: [{ currency: 'bdt' }, { currency: 'JPY' }] }, 'EUR'), [
+    assert.deepEqual(currencyChips({ wallets: [{ currency: 'bdt' }, { currency: 'JPY' }] }, 'USDT'), [
       'USD',
-      'EUR',
+      'USDT',
       'GBP',
       'BDT',
     ]);
