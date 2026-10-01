@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\LedgerAccount;
-use App\Models\ProviderSetting;
 use App\Models\UsdtDeposit;
 use App\Models\UsdtDepositAddress;
 use App\Models\User;
@@ -14,12 +13,13 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * USDT deposits through Strowallet: each customer gets a permanent TRON (TRC20) address, and
+ * USDT deposits: each customer gets a permanent TRON (TRC20) address, made by ZiiroPay, and
  * what arrives on it goes into their USDT balance.
  *
- * Strowallet's webhook carries no signature, so it is only a nudge: a deposit is credited only
- * once Strowallet's own history for that address shows the same hash, amount and success. Anything
- * that can't be confirmed that way, or is unusually small or large, waits for a person.
+ * The provider's webhook carries no signature, so it is only a nudge. A deposit is credited only
+ * once the TRON blockchain itself shows a confirmed transfer of real USDT (Tether's own contract,
+ * not a look-alike token) to the customer's address. Anything that can't be confirmed that way,
+ * or is unusually small or large, waits for a person.
  */
 class UsdtDepositService
 {
@@ -31,9 +31,8 @@ class UsdtDepositService
         private readonly WalletFlowService $walletFlow,
         private readonly UserNotificationService $notifications,
     ) {
-        $settings = ProviderSetting::resolve();
-        $this->publicKey = trim((string) ($settings?->strowallet_public_key ?: config('services.strowallet.public_key', '')));
-        $mode = strtolower(trim((string) ($settings?->strowallet_mode ?: config('services.strowallet.mode', 'live'))));
+        $this->publicKey = trim((string) config('services.ziiropay.public_key', ''));
+        $mode = strtolower(trim((string) config('services.ziiropay.mode', 'live')));
         $this->mode = in_array($mode, ['sandbox', 'test'], true) ? 'sandbox' : 'live';
     }
 
@@ -58,13 +57,14 @@ class UsdtDepositService
         }
 
         $token = Str::random(48);
-        $response = Http::timeout(30)->asJson()->post((string) config('services.strowallet.usdt.address_endpoint'), [
+        // ZiiroPay reads these from the query string.
+        $response = Http::timeout(30)->withoutRedirecting()->post(rtrim((string) config('services.strowallet.usdt.address_endpoint'), '/').'?'.http_build_query([
             'public_key' => $this->publicKey,
             'label' => 'nyzen-user-'.$user->id,
             'email' => (string) $user->email,
             'webhook_url' => rtrim((string) config('app.url'), '/').'/api/v1/webhooks/usdt/'.$token,
             'mode' => $this->mode,
-        ]);
+        ]));
         $address = trim((string) $response->json('address'));
         // Live, only a real TRON address is ever shown: money sent anywhere else is lost.
         $usable = $address !== '' && ($this->mode !== 'live' || self::isTronAddress($address));
@@ -100,11 +100,11 @@ class UsdtDepositService
     }
 
     /**
-     * Whether Strowallet holds enough for every customer's USDT: the sum of all USDT balances
-     * against Strowallet's USD balance (its API reports no separate USDT balance), plus the
-     * deposits still waiting for a person.
+     * Whether ZiiroPay holds enough for every customer's USDT: the sum of all USDT balances
+     * against its USD balance (its API reports no separate USDT balance), plus the deposits
+     * still waiting for a person.
      *
-     * @return array{owed: float, strowallet_usd: float|null, short_by: float, held_count: int, held_amount: float, ok: bool}
+     * @return array{owed: float, provider_usd: float|null, short_by: float, held_count: int, held_amount: float, ok: bool}
      */
     public function reconcile(): array
     {
@@ -114,26 +114,26 @@ class UsdtDepositService
             ->sum('balance_minor');
         $owed = round($owedMinor / 100, 2);
 
-        $strowallet = null;
+        $provider = null;
         try {
-            $response = Http::timeout(30)->get('https://strowallet.com/api/wallet/balance/USD', ['public_key' => $this->publicKey]);
+            $response = Http::timeout(30)->get(rtrim((string) config('services.ziiropay.base_url'), '/').'/wallet/balance/USD', ['public_key' => $this->publicKey]);
             if ($response->successful() && is_numeric($response->json('balance'))) {
-                $strowallet = round((float) $response->json('balance'), 2);
+                $provider = round((float) $response->json('balance'), 2);
             }
         } catch (\Throwable) {
             // Reported as unknown below.
         }
 
         $held = UsdtDeposit::query()->where('status', UsdtDeposit::HELD);
-        $shortBy = $strowallet === null ? 0.0 : round(max($owed - $strowallet, 0), 2);
+        $shortBy = $provider === null ? 0.0 : round(max($owed - $provider, 0), 2);
 
         return [
             'owed' => $owed,
-            'strowallet_usd' => $strowallet,
+            'provider_usd' => $provider,
             'short_by' => $shortBy,
             'held_count' => (clone $held)->count(),
             'held_amount' => round((float) (clone $held)->sum('amount'), 2),
-            'ok' => $strowallet !== null && $shortBy <= 0,
+            'ok' => $provider !== null && $shortBy <= 0,
         ];
     }
 
@@ -144,24 +144,38 @@ class UsdtDepositService
     }
 
     /**
-     * Looks at what Strowallet says has arrived on the address and settles every incoming
-     * transfer not seen before. Returns the deposits it settled.
+     * Reads what the TRON blockchain shows has arrived on the address and settles every confirmed
+     * USDT transfer not seen before. Returns the deposits it settled.
      *
      * @return list<UsdtDeposit>
      */
     public function sync(UsdtDepositAddress $address): array
     {
-        $response = Http::timeout(30)->get((string) config('services.strowallet.usdt.history_endpoint'), [
-            'address' => $address->address,
-            'public_key' => $this->publicKey,
-        ]);
         $address->forceFill(['last_checked_at' => now()])->save();
+        // A sandbox address is a placeholder no chain knows.
+        if (! self::isTronAddress($address->address)) {
+            return [];
+        }
+
+        $request = Http::timeout(30)->acceptJson();
+        $apiKey = trim((string) config('services.tron.api_key', ''));
+        if ($apiKey !== '') {
+            $request = $request->withHeaders(['TRON-PRO-API-KEY' => $apiKey]);
+        }
+        try {
+            $response = $request->get(
+                rtrim((string) config('services.tron.api_url'), '/').'/v1/accounts/'.$address->address.'/transactions/trc20',
+                ['only_to' => 'true', 'only_confirmed' => 'true', 'limit' => 50, 'contract_address' => (string) config('services.tron.usdt_contract')],
+            );
+        } catch (\Throwable) {
+            return [];
+        }
         if (! $response->successful()) {
             return [];
         }
 
         $settled = [];
-        foreach ($this->incomingTransfers((array) $response->json(), $address->address) as $transfer) {
+        foreach ($this->onChainTransfers((array) $response->json(), $address->address) as $transfer) {
             $deposit = $this->settle($address, $transfer);
             if ($deposit instanceof UsdtDeposit) {
                 $settled[] = $deposit;
@@ -199,7 +213,7 @@ class UsdtDepositService
             'tx_hash' => $hash,
             'amount' => (float) ($payload['amount'] ?? 0),
             'status' => UsdtDeposit::HELD,
-            'hold_reason' => 'Reported by webhook but not found in Strowallet history.',
+            'hold_reason' => 'Reported by webhook but not found on the TRON blockchain.',
             'provider_payload' => ['webhook' => $payload],
         ]);
     }
@@ -232,7 +246,7 @@ class UsdtDepositService
         $existing = UsdtDeposit::query()->where('tx_hash', $transfer['hash'])->first();
         // Held earlier because the history didn't show it yet: now it does.
         if ($existing instanceof UsdtDeposit) {
-            if ($existing->status === UsdtDeposit::HELD && str_contains((string) $existing->hold_reason, 'not found in Strowallet history')) {
+            if ($existing->status === UsdtDeposit::HELD && str_contains((string) $existing->hold_reason, 'not found on the TRON blockchain')) {
                 $existing->update(['amount' => $transfer['amount'], 'hold_reason' => null, 'provider_payload' => ['history' => $transfer['raw']]]);
 
                 return $this->decide($existing->fresh() ?? $existing);
@@ -339,53 +353,37 @@ class UsdtDepositService
     }
 
     /**
-     * The incoming, successful transfers in a history reply. Strowallet hasn't published the
-     * shape of this reply, so it is read loosely: any list of records that carry a hash and an
-     * amount, kept only when clearly incoming to this address and clearly successful.
+     * The confirmed USDT transfers into the address, from TronGrid's TRC20 history. Only Tether's
+     * own contract counts (anyone can mint a token called "USDT"), only transfers to this address,
+     * and amounts are read with the token's own decimals.
      *
      * @param  array<mixed>  $payload
      * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
      */
-    public function incomingTransfers(array $payload, string $address): array
+    public function onChainTransfers(array $payload, string $address): array
     {
-        $records = [];
-        $walk = function ($node) use (&$walk, &$records): void {
-            if (! is_array($node)) {
-                return;
-            }
-            $hash = $node['hash'] ?? $node['txid'] ?? $node['tx_hash'] ?? $node['transaction_hash'] ?? null;
-            if (is_string($hash) && isset($node['amount'])) {
-                $records[] = $node;
-
-                return;
-            }
-            foreach ($node as $child) {
-                $walk($child);
-            }
-        };
-        $walk($payload);
-
-        $mine = strtolower($address);
+        $contract = (string) config('services.tron.usdt_contract');
         $out = [];
-        foreach ($records as $record) {
-            $status = strtolower((string) ($record['status'] ?? ''));
-            if (! in_array($status, ['success', 'successful', 'confirmed', 'completed'], true)) {
+        foreach ((array) ($payload['data'] ?? []) as $row) {
+            if (! is_array($row)) {
                 continue;
             }
-            $type = strtolower((string) ($record['type'] ?? $record['direction'] ?? ''));
-            $to = strtolower((string) ($record['to'] ?? $record['to_address'] ?? ''));
-            $incoming = in_array($type, ['credit', 'receive', 'received', 'deposit', 'incoming', 'in'], true)
-                || ($type === '' && $to !== '' && $to === $mine);
-            $currency = strtoupper((string) ($record['currency'] ?? 'USDT'));
-            $amount = (float) $record['amount'];
-            if (! $incoming || $currency !== 'USDT' || $amount <= 0) {
+            $hash = trim((string) ($row['transaction_id'] ?? ''));
+            $token = (array) ($row['token_info'] ?? []);
+            $decimals = (int) ($token['decimals'] ?? 6);
+            $raw = (string) ($row['value'] ?? '0');
+            if ($hash === ''
+                || (string) ($row['to'] ?? '') !== $address
+                || (string) ($token['address'] ?? '') !== $contract
+                || strtolower((string) ($row['type'] ?? 'transfer')) !== 'transfer'
+                || ! ctype_digit($raw)) {
                 continue;
             }
-            $out[] = [
-                'hash' => (string) ($record['hash'] ?? $record['txid'] ?? $record['tx_hash'] ?? $record['transaction_hash']),
-                'amount' => round($amount, 6),
-                'raw' => $record,
-            ];
+            $amount = round((float) $raw / (10 ** $decimals), 6);
+            if ($amount <= 0) {
+                continue;
+            }
+            $out[] = ['hash' => $hash, 'amount' => $amount, 'raw' => $row];
         }
 
         return $out;

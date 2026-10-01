@@ -137,6 +137,21 @@ return [
         'base_url' => env('PAYMENT_LINK_BASE_URL', 'https://nyzen.one/pay'),
     ],
 
+    // Strowallet's successor for USDT addresses (and, later, cards).
+    'ziiropay' => [
+        'public_key' => env('ZIIROPAY_PUBLIC_KEY'),
+        'mode' => env('ZIIROPAY_MODE', 'live'),
+        'base_url' => env('ZIIROPAY_BASE_URL', 'https://ziiropay.com/api'),
+    ],
+
+    // The TRON blockchain, read directly: a USDT deposit is credited only once the chain itself
+    // shows a confirmed transfer of real USDT (Tether's own contract) to the customer's address.
+    'tron' => [
+        'api_url' => env('TRONGRID_API_URL', 'https://api.trongrid.io'),
+        'api_key' => env('TRONGRID_API_KEY'),
+        'usdt_contract' => env('TRON_USDT_CONTRACT', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'),
+    ],
+
     'strowallet' => [
         'public_key' => env('STROWALLET_PUBLIC_KEY'),
         'secret_key' => env('STROWALLET_SECRET_KEY'),
@@ -158,8 +173,9 @@ return [
         // USDT (TRON, TRC20) deposits: each customer gets a permanent address; what arrives
         // is checked against Strowallet's history before it is added to their USD wallet.
         'usdt' => [
-            'address_endpoint' => env('STROWALLET_USDT_ADDRESS_ENDPOINT', 'https://strowallet.com/api/generate-address/'),
-            'history_endpoint' => env('STROWALLET_USDT_HISTORY_ENDPOINT', 'https://strowallet.com/api/get-usdt-history/'),
+            // Made by ZiiroPay (Strowallet moved USDT addresses there). No trailing slash: ZiiroPay
+            // redirects one, and the redirect turns the POST into a GET.
+            'address_endpoint' => env('USDT_ADDRESS_ENDPOINT', 'https://ziiropay.com/api/generate-address'),
             // Below this nothing is credited (network fees would eat it); it waits for review.
             'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
             // Above this a deposit waits for a person to look at it before it is credited.

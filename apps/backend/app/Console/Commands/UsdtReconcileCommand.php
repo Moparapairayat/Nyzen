@@ -10,25 +10,25 @@ class UsdtReconcileCommand extends Command
 {
     protected $signature = 'usdt:reconcile';
 
-    protected $description = 'Check that Strowallet holds enough for every customer\'s USDT balance, and tell operations when it does not.';
+    protected $description = 'Check that ZiiroPay holds enough for every customer\'s USDT balance, and tell operations when it does not.';
 
     public function handle(UsdtDepositService $deposits): int
     {
         $report = $deposits->reconcile();
-        $strowallet = $report['strowallet_usd'] === null ? 'unknown' : number_format($report['strowallet_usd'], 2).' USD';
+        $provider = $report['provider_usd'] === null ? 'unknown' : number_format($report['provider_usd'], 2).' USD';
 
         $this->table(['', ''], [
             ['Owed to customers', number_format($report['owed'], 2).' USDT'],
-            ['Held at Strowallet', $strowallet],
+            ['Held at ZiiroPay', $provider],
             ['Short by', number_format($report['short_by'], 2)],
             ['Deposits waiting for review', $report['held_count'].' ('.number_format($report['held_amount'], 2).' USDT)'],
         ]);
 
         $problems = [];
-        if ($report['strowallet_usd'] === null) {
-            $problems[] = 'Strowallet\'s balance could not be read.';
+        if ($report['provider_usd'] === null) {
+            $problems[] = 'ZiiroPay\'s balance could not be read.';
         } elseif ($report['short_by'] > 0) {
-            $problems[] = sprintf('Strowallet holds %s less than customers own in USDT.', number_format($report['short_by'], 2));
+            $problems[] = sprintf('ZiiroPay holds %s less than customers own in USDT.', number_format($report['short_by'], 2));
         }
         if ($report['held_count'] > 0) {
             $problems[] = sprintf('%d USDT deposit%s wait for review: php artisan usdt:deposits', $report['held_count'], $report['held_count'] === 1 ? '' : 's');
@@ -51,7 +51,7 @@ class UsdtReconcileCommand extends Command
                 implode(' ', $problems),
                 [
                     'Owed to customers' => number_format($report['owed'], 2).' USDT',
-                    'Held at Strowallet' => $strowallet,
+                    'Held at ZiiroPay' => $provider,
                     'Short by' => number_format($report['short_by'], 2),
                     'Waiting for review' => $report['held_count'].' ('.number_format($report['held_amount'], 2).' USDT)',
                 ],

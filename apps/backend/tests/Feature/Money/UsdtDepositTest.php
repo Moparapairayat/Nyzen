@@ -10,16 +10,17 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 /*
- * USDT deposits: a customer's own TRC20 address, and money on it credited to their USDT balance
- * only once Strowallet's history confirms it. The webhook alone is never believed.
+ * USDT deposits: a customer's own TRC20 address from ZiiroPay, and money on it credited to their
+ * USDT balance only once the TRON blockchain shows a confirmed transfer of real USDT. The webhook
+ * alone is never believed.
  */
 
 const USDT_ADDRESS = 'TXDUzr1QwaaNjL5rnhVEKHHrecpwyfifLF';
 
 beforeEach(function () {
     config([
-        'services.strowallet.public_key' => 'pub_test',
-        'services.strowallet.mode' => 'live',
+        'services.ziiropay.public_key' => 'ziiro_test',
+        'services.ziiropay.mode' => 'live',
         'services.strowallet.usdt.min_deposit' => 5,
         'services.strowallet.usdt.review_above' => 2000,
         'services.strowallet.usdt.fee_percent' => 0,
@@ -29,17 +30,18 @@ beforeEach(function () {
     $this->history = [];
     $this->sentWebhookUrl = null;
     $this->newAddress = USDT_ADDRESS;
-    $this->strowalletBalance = '0';
+    $this->providerBalance = '0';
     Http::fake(function ($request) {
         if (str_contains($request->url(), 'generate-address')) {
-            $this->sentWebhookUrl = $request['webhook_url'];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $this->sentWebhookUrl = $query['webhook_url'] ?? null;
 
             return Http::response(['message' => 'address generated.', 'address' => $this->newAddress]);
         }
         if (str_contains($request->url(), 'wallet/balance/USD')) {
-            return Http::response(['balance' => $this->strowalletBalance]);
+            return Http::response(['balance' => $this->providerBalance]);
         }
-        if (str_contains($request->url(), 'get-usdt-history')) {
+        if (str_contains($request->url(), '/transactions/trc20')) {
             return Http::response(['success' => true, 'data' => $this->history]);
         }
 
@@ -48,11 +50,13 @@ beforeEach(function () {
     $this->user = User::factory()->create();
 });
 
-function usdtArrived($test, string $hash, string $amount, string $status = 'success'): void
+/** A confirmed transfer on the chain, as TronGrid reports it (value in the token's 6 decimals). */
+function usdtArrived($test, string $hash, string $amount, string $to = USDT_ADDRESS, string $contract = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'): void
 {
     $test->history[] = [
-        'hash' => $hash, 'amount' => $amount, 'type' => 'credit', 'status' => $status,
-        'currency' => 'USDT', 'address' => USDT_ADDRESS, 'chain' => 'TRX',
+        'transaction_id' => $hash, 'to' => $to, 'from' => 'TSenderAddressxxxxxxxxxxxxxxxxxxxx', 'type' => 'Transfer',
+        'value' => (string) (int) round((float) $amount * 1_000_000),
+        'token_info' => ['symbol' => 'USDT', 'address' => $contract, 'decimals' => 6, 'name' => 'Tether USD'],
     ];
 }
 
@@ -123,12 +127,13 @@ test('an unknown webhook secret is turned away', function () {
     $this->postJson('/api/v1/webhooks/usdt/'.str_repeat('a', 48), ['hash' => 'x', 'amount' => '10'])->assertNotFound();
 });
 
-test('small, large, failed and outgoing transfers are not credited automatically', function () {
+test('small, large, outgoing and look-alike transfers are not credited automatically', function () {
     openDepositScreen($this);
     usdtArrived($this, 'tiny', '2.00');
     usdtArrived($this, 'huge', '5000.00');
-    usdtArrived($this, 'failed', '50.00', 'failed');
-    $this->history[] = ['hash' => 'out', 'amount' => '30', 'type' => 'debit', 'status' => 'success', 'currency' => 'USDT'];
+    // Sent from this address to someone else, and a look-alike token minted as "USDT".
+    usdtArrived($this, 'out', '30.00', 'TSomeoneElsexxxxxxxxxxxxxxxxxxxxxx');
+    usdtArrived($this, 'fake-token', '50.00', USDT_ADDRESS, 'TFakeUsdtContractxxxxxxxxxxxxxxxxx');
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
 
@@ -182,19 +187,19 @@ test('the daily check finds when Strowallet holds less than customers own', func
     openDepositScreen($this);
     usdtArrived($this, 'hash-1', '25.00');
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check');
-    $this->strowalletBalance = '10';
+    $this->providerBalance = '10';
 
     $report = app(App\Services\UsdtDepositService::class)->reconcile();
 
     expect($report['owed'])->toBe(25.0)
-        ->and($report['strowallet_usd'])->toBe(10.0)
+        ->and($report['provider_usd'])->toBe(10.0)
         ->and($report['short_by'])->toBe(15.0)
         ->and($report['ok'])->toBeFalse();
     $this->artisan('usdt:reconcile')->assertFailed();
 });
 
 test('the daily check is quiet when Strowallet holds enough', function () {
-    $this->strowalletBalance = '500';
+    $this->providerBalance = '500';
 
     expect(app(App\Services\UsdtDepositService::class)->reconcile()['ok'])->toBeTrue();
     $this->artisan('usdt:reconcile')->expectsOutputToContain('USDT adds up')->assertSuccessful();
