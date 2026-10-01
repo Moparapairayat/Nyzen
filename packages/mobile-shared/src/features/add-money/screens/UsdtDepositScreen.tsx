@@ -16,8 +16,8 @@ type ThemeColors = typeof import('../../../ui/theme').lightColors;
 const TETHER = '#26A17B';
 
 /**
- * Adding money with USDT: the customer's own TRON (TRC20) address, the one rule that matters
- * (only USDT, only on TRON), and what has arrived so far.
+ * Receiving USDT: the customer's own TRON (TRC20) address, the one rule that matters (only USDT,
+ * only on TRON), and what has arrived in their USDT balance so far.
  */
 export function UsdtDepositScreen() {
   const navigation = useNavigation<any>();
@@ -55,7 +55,7 @@ export function UsdtDepositScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <PageHeader title="Add with USDT" onBack={() => navigation.goBack()} />
+      <PageHeader title="Receive USDT" onBack={() => navigation.goBack()} />
       <ScrollView
         contentContainerStyle={styles.body}
         refreshControl={
@@ -119,7 +119,7 @@ export function UsdtDepositScreen() {
             </View>
 
             <View style={styles.facts}>
-              <Fact styles={styles} label="You receive" value={`US dollars, 1 USDT = 1 USD${info.fee_percent ? ` less ${info.fee_percent}%` : ''}`} />
+              <Fact styles={styles} label="Lands in" value={`Your USDT balance${info.fee_percent ? `, less ${info.fee_percent}%` : ''}`} />
               <Fact styles={styles} label="Minimum" value={`${info.min_deposit} USDT`} />
               <Fact styles={styles} label="Arrives" value="A few minutes after TRON confirms it" />
               <Fact styles={styles} label="This address" value="Yours for good. Use it every time." last />
@@ -177,7 +177,7 @@ function DepositRow({ deposit, styles, colors }: { deposit: UsdtDeposit; styles:
         </Text>
       </View>
       <Text style={[styles.depositStatus, { color: credited ? colors.success : rejected ? colors.danger : colors.warning }]}>
-        {credited ? `+${deposit.credited_amount.toFixed(2)} USD` : rejected ? 'Not added' : 'Being checked'}
+        {credited ? `+${deposit.credited_amount.toFixed(2)} USDT` : rejected ? 'Not added' : 'Being checked'}
       </Text>
     </View>
   );
