@@ -1,6 +1,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as UserScreens from './userScreens';
+import { RequireVerified } from './RequireVerified';
 
 const Stack = createNativeStackNavigator();
 
@@ -22,6 +23,53 @@ const routes = (Object.entries(UserScreens) as Array<[string, unknown]>)
   .filter((entry): entry is [string, React.ComponentType<any>] => isScreenComponent(entry[1]))
   .sort(([a], [b]) => a.localeCompare(b));
 
+// Every screen that moves money out of the wallet: someone not yet verified meets the
+// verify-first screen instead, at whichever step of the flow they land.
+const MONEY_OUT = new Set([
+  'SendMoneyScreen',
+  'SendMoneyAmountScreen',
+  'SendMoneyReviewScreen',
+  'PaymentScreen',
+  'PaymentAmountScreen',
+  'PaymentReviewScreen',
+  'PayLinkScreen',
+  'MfsScreen',
+  'MfsRecipientScreen',
+  'MfsAmountScreen',
+  'MfsReviewScreen',
+  'BankTransferScreen',
+  'BankTransferAmountScreen',
+  'BankTransferReviewScreen',
+  'BillPayScreen',
+  'BillPayAmountScreen',
+  'BillPayReviewScreen',
+  'EducationFeeScreen',
+  'EducationFeeReviewScreen',
+  'AirtimeRechargeScreen',
+  'AirtimeAmountScreen',
+  'AirtimeReviewScreen',
+  'VirtualCardsScreen',
+  'CardNetworkScreen',
+  'CardDesignScreen',
+  'CreateVCCardScreen',
+  'VirtualCardReviewScreen',
+]);
+
+const gated = new Map<string, React.ComponentType<any>>();
+function screenFor(name: string, Component: React.ComponentType<any>) {
+  if (!MONEY_OUT.has(name)) return Component;
+  let wrapped = gated.get(name);
+  if (!wrapped) {
+    wrapped = (props: any) => (
+      <RequireVerified>
+        <Component {...props} />
+      </RequireVerified>
+    );
+    gated.set(name, wrapped);
+  }
+  return wrapped;
+}
+
 export function UserStack() {
   return (
     <Stack.Navigator
@@ -29,7 +77,7 @@ export function UserStack() {
       initialRouteName="DashboardScreen"
     >
       {routes.map(([name, Component]) => (
-        <Screen key={name} name={name} component={Component} />
+        <Screen key={name} name={name} component={screenFor(name, Component)} />
       ))}
     </Stack.Navigator>
   );
