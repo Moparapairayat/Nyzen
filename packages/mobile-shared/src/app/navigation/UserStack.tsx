@@ -60,11 +60,13 @@ function screenFor(name: string, Component: React.ComponentType<any>) {
   if (!MONEY_OUT.has(name)) return Component;
   let wrapped = gated.get(name);
   if (!wrapped) {
-    wrapped = (props: any) => (
+    const Gated = (props: any) => (
       <RequireVerified>
         <Component {...props} />
       </RequireVerified>
     );
+    Gated.displayName = `RequireVerified(${name})`;
+    wrapped = Gated;
     gated.set(name, wrapped);
   }
   return wrapped;
