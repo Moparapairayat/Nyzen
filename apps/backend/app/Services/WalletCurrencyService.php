@@ -33,6 +33,16 @@ class WalletCurrencyService
             'account_monthly_fee' => 3.0,
             'account_transfer_fee_label' => 'From 1%',
         ],
+        // A dollar stablecoin on TRON (TRC20), held as its own balance and pinned one to one to
+        // the US dollar. Not an ISO currency: it never goes to the rate provider.
+        'USDT' => [
+            'name' => 'Tether USD',
+            'symbol' => 'USDT',
+            'usd_rate' => 1.0,
+            'country_code' => '',
+            'country_name' => 'TRON (TRC20)',
+        ],
+        // Kept for rates only (bank transfers paid out in euros); not a wallet anyone holds.
         'EUR' => [
             'name' => 'Euro',
             'symbol' => 'EUR',
@@ -80,11 +90,31 @@ class WalletCurrencyService
     private const BANK_ACCOUNT_CURRENCIES = ['USD', 'GBP', 'BDT'];
 
     /**
+     * The balances a customer can hold, in the order the app shows them.
+     *
+     * @var list<string>
+     */
+    private const WALLET_CODES = ['USD', 'USDT', 'GBP', 'BDT'];
+
+    /** Pinned to the dollar rather than priced by the rate provider. */
+    private const STABLECOINS = ['USDT' => 1.0];
+
+    /**
      * @return list<string>
      */
     public function supportedWalletCodes(): array
     {
-        return array_keys(self::WALLET_CURRENCIES);
+        return self::WALLET_CODES;
+    }
+
+    /**
+     * The real currencies to price: every wallet and payout currency, without stablecoins.
+     *
+     * @return list<string>
+     */
+    public function rateCodes(): array
+    {
+        return array_values(array_diff(array_keys(self::WALLET_CURRENCIES), array_keys(self::STABLECOINS)));
     }
 
     /**
@@ -109,9 +139,7 @@ class WalletCurrencyService
 
     public function isSupportedWalletCurrency(?string $currency): bool
     {
-        $normalized = strtoupper(trim((string) $currency));
-
-        return array_key_exists($normalized, self::WALLET_CURRENCIES);
+        return in_array(strtoupper(trim((string) $currency)), self::WALLET_CODES, true);
     }
 
     public function isSupportedBankAccountCurrency(?string $currency): bool
@@ -133,12 +161,13 @@ class WalletCurrencyService
             return $storedPreference;
         }
 
-        $existingCurrency = Wallet::query()
+        $existingCurrency = (string) Wallet::query()
             ->where('user_id', $user->id)
+            ->whereIn('currency', self::WALLET_CODES)
             ->orderByDesc('id')
             ->value('currency');
 
-        return $this->normalizeWalletCurrency($existingCurrency);
+        return $this->isSupportedWalletCurrency($existingCurrency) ? strtoupper($existingCurrency) : 'USD';
     }
 
     public function rate(string $fromCurrency, string $toCurrency): float
@@ -185,7 +214,8 @@ class WalletCurrencyService
     {
         $display = $this->normalizeWalletCurrency($displayCurrency);
 
-        return collect(self::WALLET_CURRENCIES)
+        return collect(self::WALLET_CODES)
+            ->mapWithKeys(fn (string $code): array => [$code => self::WALLET_CURRENCIES[$code]])
             ->map(function (array $meta, string $code) use ($display): array {
                 return [
                     'code' => $code,
@@ -310,9 +340,9 @@ class WalletCurrencyService
     private function usdRates(): array
     {
         try {
-            $liveRates = $this->currencyApi->latestRates($this->supportedWalletCodes(), 'USD');
+            $liveRates = $this->currencyApi->latestRates($this->rateCodes(), 'USD');
             if ($liveRates !== []) {
-                return $liveRates;
+                return array_merge($liveRates, self::STABLECOINS);
             }
         } catch (\Throwable) {
             // Fallback to bundled static rates when provider is unavailable.
@@ -322,6 +352,7 @@ class WalletCurrencyService
             ->mapWithKeys(fn (array $meta, string $code): array => [
                 $code => (float) ($meta['usd_rate'] ?? 1.0),
             ])
+            ->merge(self::STABLECOINS)
             ->all();
     }
 }

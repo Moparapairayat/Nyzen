@@ -107,3 +107,33 @@ test('a funded card shows the payment in the wallet and on the card', function (
     expect(usdBalance($this))->toBe(70.0)
         ->and((float) $this->card->fresh()->balance)->toBe(30.0);
 });
+
+test('a card can be funded from the USDT balance, loaded as dollars', function () {
+    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USDT'), 'add_money', 'credit', 50, 0, 50);
+    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+        $mock->shouldReceive('fundCard')->once()->with('prov-card-1', 30.0)->andReturn(['success' => true, 'response' => ['balance' => 30]]);
+    });
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/add/fund/'.$this->card->id, ['amount' => 30, 'pin' => '482915', 'source_currency' => 'USDT'])
+        ->assertOk();
+
+    $ledger = app(App\Services\Ledger\LedgerService::class);
+    expect($this->wallets->displayBalance($this->wallets->walletFor($this->user, 'USDT'), 'USDT'))->toBe(20.0)
+        ->and(usdBalance($this))->toBe(100.0)
+        ->and($ledger->system(App\Services\Ledger\LedgerService::PURPOSE_CARD_FLOAT, 'USDT')->fresh()->balance()->toDecimal())->toBe('0.00')
+        ->and((float) $this->card->fresh()->balance)->toBe(30.0);
+});
+
+test('a USDT card top-up the provider refuses goes back to the USDT balance', function () {
+    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USDT'), 'add_money', 'credit', 50, 0, 50);
+    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+        $mock->shouldReceive('fundCard')->andThrow(new RuntimeException('Card provider is down.'));
+    });
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/add/fund/'.$this->card->id, ['amount' => 30, 'pin' => '482915', 'source_currency' => 'USDT'])
+        ->assertStatus(422);
+
+    expect($this->wallets->displayBalance($this->wallets->walletFor($this->user, 'USDT'), 'USDT'))->toBe(50.0);
+});

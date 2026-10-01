@@ -42,8 +42,8 @@ class WalletFeatureController extends Controller
             'category' => ['nullable', 'string', 'in:all,wallet,payments,banking,growth'],
             'direction' => ['nullable', 'string', 'in:all,credit,debit'],
             'status' => ['nullable', 'string', 'max:80'],
-            'currency' => ['nullable', 'string', 'size:3'],
-            'display_currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
+            'display_currency' => ['nullable', 'string', 'between:3,4'],
             'order' => ['nullable', 'string', 'in:latest,oldest'],
             'search' => ['nullable', 'string', 'max:160'],
         ]);
@@ -230,7 +230,7 @@ class WalletFeatureController extends Controller
         $validated = $request->validate([
             'recipient' => ['required', 'string', 'max:190'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $user = $request->user();
@@ -297,7 +297,7 @@ class WalletFeatureController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
             'status' => ['nullable', 'string', 'max:40'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $limit = (int) ($validated['limit'] ?? 20);
@@ -494,7 +494,7 @@ class WalletFeatureController extends Controller
             'amount' => ['required', 'numeric', 'min:0.01'],
             'pin' => ['required', 'string', 'min:4', 'max:12'],
             'note' => ['nullable', 'string', 'max:200'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
             'safety_confirmed' => ['nullable', 'boolean'],
         ]);
 
@@ -726,7 +726,7 @@ class WalletFeatureController extends Controller
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'note' => ['nullable', 'string', 'max:200'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $user = $request->user();

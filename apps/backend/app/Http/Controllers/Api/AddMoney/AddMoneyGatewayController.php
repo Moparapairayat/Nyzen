@@ -34,7 +34,7 @@ class AddMoneyGatewayController extends Controller
             'status' => ['required', 'string', 'max:40'],
             'provider_reference' => ['nullable', 'string', 'max:120'],
             'amount' => ['nullable', 'numeric', 'min:0.01'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
             'payload' => ['nullable', 'array'],
         ]);
 

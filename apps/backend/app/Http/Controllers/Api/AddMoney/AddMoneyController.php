@@ -64,7 +64,7 @@ class AddMoneyController extends Controller
         $validated = $request->validate([
             'method_code' => ['required', 'string', 'max:80'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
             'note' => ['nullable', 'string', 'max:200'],
         ]);
 
@@ -367,7 +367,7 @@ class AddMoneyController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
             'status' => ['nullable', 'string', 'max:40'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $limit = (int) ($validated['limit'] ?? 20);
@@ -508,10 +508,31 @@ class AddMoneyController extends Controller
 
         foreach ([
             'USD' => ['min' => 5, 'max' => 2500],
-            'EUR' => ['min' => 5, 'max' => 2500],
+            'USDT' => ['min' => 5, 'max' => 2500],
             'GBP' => ['min' => 5, 'max' => 2500],
             'BDT' => ['min' => 100, 'max' => 250000],
         ] as $currency => $limits) {
+            // USDT comes in only as USDT, on the customer's own TRC20 address: never bought with
+            // taka or a card.
+            if ($currency === 'USDT') {
+                if (app(UsdtDepositService::class)->isConfigured()) {
+                    $methods[] = [
+                        'method_code' => 'USDT_TRC20',
+                        'currency' => 'USDT',
+                        'method' => ['name' => 'USDT (TRC20)'],
+                        'provider' => 'NyZen',
+                        'estimated_settlement' => 'A few minutes after it confirms on TRON',
+                        'min_amount' => (float) config('services.strowallet.usdt.min_deposit', 5),
+                        'max_amount' => 0,
+                        'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 0),
+                        'fee_fixed' => 0,
+                        'gateway' => 'usdt_address',
+                    ];
+                }
+
+                continue;
+            }
+
             if ($this->bkashPayments->isConfigured()) {
                 $methods[] = [
                     'method_code' => 'BKASH_PGW',
@@ -527,22 +548,6 @@ class AddMoneyController extends Controller
                     'entry_currency' => 'BDT',
                     'wallet_credit_currency' => $currency,
                     'payable_currency' => 'BDT',
-                ];
-            }
-
-            // USDT arrives on the customer's own TRC20 address and lands in their USD wallet.
-            if ($currency === 'USD' && app(UsdtDepositService::class)->isConfigured()) {
-                $methods[] = [
-                    'method_code' => 'USDT_TRC20',
-                    'currency' => 'USD',
-                    'method' => ['name' => 'USDT (TRC20)'],
-                    'provider' => 'NyZen',
-                    'estimated_settlement' => 'A few minutes after it confirms on TRON',
-                    'min_amount' => (float) config('services.strowallet.usdt.min_deposit', 5),
-                    'max_amount' => 0,
-                    'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 0),
-                    'fee_fixed' => 0,
-                    'gateway' => 'usdt_address',
                 ];
             }
 

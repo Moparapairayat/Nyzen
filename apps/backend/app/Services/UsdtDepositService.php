@@ -13,7 +13,7 @@ use RuntimeException;
 
 /**
  * USDT deposits through Strowallet: each customer gets a permanent TRON (TRC20) address, and
- * what arrives on it goes into their USD wallet one for one.
+ * what arrives on it goes into their USDT balance.
  *
  * Strowallet's webhook carries no signature, so it is only a nudge: a deposit is credited only
  * once Strowallet's own history for that address shows the same hash, amount and success. Anything
@@ -225,7 +225,7 @@ class UsdtDepositService
             // deposit record and only what the customer receives is booked here.
             $tx = $this->walletFlow->record(
                 $user,
-                $this->walletFlow->walletFor($user, 'USD'),
+                $this->walletFlow->walletFor($user, 'USDT'),
                 'add_money',
                 'credit',
                 $credited,
@@ -252,7 +252,7 @@ class UsdtDepositService
 
         $fresh = $deposit->fresh() ?? $deposit;
         if ($fresh->status === UsdtDeposit::CREDITED) {
-            $this->tell($fresh, 'USDT deposit received', sprintf('%.2f USD from your USDT deposit is in your wallet.', $credited));
+            $this->tell($fresh, 'USDT deposit received', sprintf('%.2f USDT is in your wallet.', $credited));
         }
 
         return $fresh;

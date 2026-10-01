@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 /*
- * USDT deposits: a customer's own TRC20 address, and money on it credited to their USD wallet
+ * USDT deposits: a customer's own TRC20 address, and money on it credited to their USDT balance
  * only once Strowallet's history confirms it. The webhook alone is never believed.
  */
 
@@ -50,11 +50,11 @@ function usdtArrived($test, string $hash, string $amount, string $status = 'succ
     ];
 }
 
-function usdOfUser(User $user): float
+function usdtOfUser(User $user): float
 {
     $wallets = app(WalletFlowService::class);
 
-    return $wallets->displayBalance($wallets->walletFor($user, 'USD'), 'USD');
+    return $wallets->displayBalance($wallets->walletFor($user, 'USDT'), 'USDT');
 }
 
 function openDepositScreen($test)
@@ -87,7 +87,7 @@ test('money confirmed by the history is credited once, however often it is repor
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk()
         ->assertJsonPath('deposits.0.status', 'credited');
 
-    expect(usdOfUser($this->user))->toBe(25.0)
+    expect(usdtOfUser($this->user))->toBe(25.0)
         ->and(UsdtDeposit::query()->count())->toBe(1);
 });
 
@@ -98,19 +98,19 @@ test('a webhook for money the history does not show credits nothing', function (
         'event' => 'usdt.receive.success', 'hash' => 'forged', 'type' => 'credit', 'amount' => '5000', 'status' => 'success',
     ])->assertOk();
 
-    expect(usdOfUser($this->user))->toBe(0.0)
+    expect(usdtOfUser($this->user))->toBe(0.0)
         ->and(UsdtDeposit::query()->where('tx_hash', 'forged')->value('status'))->toBe('held');
 });
 
 test('a held deposit is credited once the history shows it', function () {
     openDepositScreen($this);
     $this->postJson('/api/v1/webhooks/usdt/'.webhookToken($this), ['hash' => 'late', 'type' => 'credit', 'amount' => '40'])->assertOk();
-    expect(usdOfUser($this->user))->toBe(0.0);
+    expect(usdtOfUser($this->user))->toBe(0.0);
 
     usdtArrived($this, 'late', '40.00');
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
 
-    expect(usdOfUser($this->user))->toBe(40.0);
+    expect(usdtOfUser($this->user))->toBe(40.0);
 });
 
 test('an unknown webhook secret is turned away', function () {
@@ -126,7 +126,7 @@ test('small, large, failed and outgoing transfers are not credited automatically
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
 
-    expect(usdOfUser($this->user))->toBe(0.0)
+    expect(usdtOfUser($this->user))->toBe(0.0)
         ->and(UsdtDeposit::query()->pluck('status', 'tx_hash')->all())->toBe(['tiny' => 'held', 'huge' => 'held']);
 });
 
@@ -139,15 +139,15 @@ test('operations can approve a held deposit, once', function () {
     $this->artisan('usdt:deposits', ['action' => 'approve', 'id' => $id])->assertSuccessful();
     $this->artisan('usdt:deposits', ['action' => 'approve', 'id' => $id])->assertFailed();
 
-    expect(usdOfUser($this->user))->toBe(5000.0);
+    expect(usdtOfUser($this->user))->toBe(5000.0);
 });
 
-test('USDT appears as a way to add US dollars, and cannot be booked as an intent', function () {
-    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/methods')
+test('USDT appears as the way to add to the USDT balance, and cannot be booked as an intent', function () {
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/methods?currency=USDT')
         ->assertOk()
         ->assertJsonFragment(['method_code' => 'USDT_TRC20', 'gateway' => 'usdt_address']);
 
     $this->actingAs($this->user, 'sanctum')
-        ->postJson('/api/v1/wallet/add-money/intent', ['method_code' => 'USDT_TRC20', 'amount' => 20, 'currency' => 'USD'])
+        ->postJson('/api/v1/wallet/add-money/intent', ['method_code' => 'USDT_TRC20', 'amount' => 20, 'currency' => 'USDT'])
         ->assertStatus(422);
 });

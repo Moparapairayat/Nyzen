@@ -19,7 +19,7 @@ trait ListsPaymentHistory
             'page' => ['nullable', 'integer', 'min:1'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
             'status' => ['nullable', 'string', 'max:40'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $limit = (int) ($validated['limit'] ?? 20);

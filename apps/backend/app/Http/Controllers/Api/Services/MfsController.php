@@ -107,7 +107,7 @@ class MfsController extends Controller
             'recipient_name' => ['nullable', 'string', 'max:120'],
             'purpose' => ['required', 'string', 'max:120'],
             'amount' => ['required', 'numeric', 'min:1'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $quote = $this->buildMfsQuote($request->user(), $validated, false);
@@ -130,7 +130,7 @@ class MfsController extends Controller
             'recipient_name' => ['nullable', 'string', 'max:120'],
             'purpose' => ['required', 'string', 'max:120'],
             'amount' => ['required', 'numeric', 'min:1'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
             'pin' => ['required', 'string', 'min:4', 'max:12'],
             'note' => ['nullable', 'string', 'max:200'],
         ]);

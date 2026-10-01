@@ -16,7 +16,7 @@ class WalletController extends Controller
     public function show(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $walletSummary = $this->walletFlow->summarizeWallets(

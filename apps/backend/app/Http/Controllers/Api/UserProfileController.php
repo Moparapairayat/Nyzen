@@ -302,11 +302,11 @@ class UserProfileController extends Controller
             'low_balance' => ['nullable', 'array'],
             'low_balance.enabled' => ['nullable', 'boolean'],
             'low_balance.threshold' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
-            'low_balance.currency' => ['nullable', 'string', 'size:3'],
+            'low_balance.currency' => ['nullable', 'string', 'between:3,4'],
             'large_payment' => ['nullable', 'array'],
             'large_payment.enabled' => ['nullable', 'boolean'],
             'large_payment.threshold' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
-            'large_payment.currency' => ['nullable', 'string', 'size:3'],
+            'large_payment.currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $settings = $this->ensureNotificationSettings($request->user()->id);

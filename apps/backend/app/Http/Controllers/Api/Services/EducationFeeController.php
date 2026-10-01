@@ -71,7 +71,7 @@ class EducationFeeController extends Controller
             'program' => ['nullable', 'string', 'max:120'],
             'academic_session' => ['nullable', 'string', 'max:80'],
             'amount' => ['required', 'numeric', 'min:1'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $quote = $this->buildEducationQuote($request->user(), $validated, true);
@@ -96,7 +96,7 @@ class EducationFeeController extends Controller
             'amount' => ['required', 'numeric', 'min:1'],
             'pin' => ['required', 'string', 'min:4', 'max:12'],
             'note' => ['nullable', 'string', 'max:200'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $user = $request->user();

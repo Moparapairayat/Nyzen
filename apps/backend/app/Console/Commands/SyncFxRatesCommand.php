@@ -20,7 +20,7 @@ class SyncFxRatesCommand extends Command
             return self::SUCCESS;
         }
 
-        $codes = $currencies->supportedWalletCodes();
+        $codes = $currencies->rateCodes();
         if ($this->option('force')) {
             $currencyApi->clearCache($codes, 'USD');
         }

@@ -23,7 +23,7 @@ class CurrencyConversionController extends Controller
     public function rates(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'base' => ['nullable', 'string', 'size:3'],
+            'base' => ['nullable', 'string', 'between:3,4'],
         ]);
         $base = $this->wallets->resolveCurrency($request->user(), $validated['base'] ?? null);
 
@@ -37,8 +37,8 @@ class CurrencyConversionController extends Controller
     public function quote(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'from_currency' => ['required', 'string', 'size:3'],
-            'to_currency' => ['required', 'string', 'size:3'],
+            'from_currency' => ['required', 'string', 'between:3,4'],
+            'to_currency' => ['required', 'string', 'between:3,4'],
             'amount' => ['required', 'numeric', 'gt:0'],
         ]);
 

@@ -503,7 +503,7 @@ class AuthController extends Controller
             'mobile_verification_token' => ['nullable', 'string', 'max:100'],
             'country_dial_code' => ['nullable', 'string', 'max:12'],
             'country_code' => ['nullable', 'string', 'size:2'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
             'registration_otp_token' => ['required', 'string', 'min:24'],
             ...$this->signupDetailRules(),
             'accept_terms' => ['accepted'],

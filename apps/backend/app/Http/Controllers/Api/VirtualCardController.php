@@ -10,9 +10,12 @@ use App\Models\User;
 use App\Models\UserBankAccount;
 use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
+use App\Services\Ledger\LedgerService;
+use App\Services\Ledger\Leg;
 use App\Services\StrowalletVirtualCardService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Support\Money\Money;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -315,6 +318,8 @@ class VirtualCardController extends Controller
             'amount' => ['required', 'numeric', 'min:0.01'],
             'pin' => ['required', 'string', 'min:4', 'max:12'],
             'note' => ['nullable', 'string', 'max:180'],
+            // Which balance pays: dollars, or USDT turned into dollars one for one.
+            'source_currency' => ['nullable', 'string', 'in:USD,USDT'],
         ]);
 
         $user = $request->user();
@@ -327,7 +332,8 @@ class VirtualCardController extends Controller
         TransactionPin::verify($user, (string) $validated['pin']);
 
         $amount = round((float) $validated['amount'], 2);
-        $wallet = $this->walletFlow->walletFor($user, 'USD');
+        $source = strtoupper((string) ($validated['source_currency'] ?? 'USD'));
+        $wallet = $this->walletFlow->walletFor($user, $source);
 
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
@@ -347,10 +353,11 @@ class VirtualCardController extends Controller
             $amount,
             0,
             -$amount,
-            $validated['note'] ?? 'Virtual card top-up',
+            $validated['note'] ?? ($source === 'USDT' ? 'Card top-up from USDT' : 'Virtual card top-up'),
             [
                 'card_id' => $card->id,
                 'provider_card_id' => $providerCardId,
+                'source_currency' => $source,
             ],
         );
 
@@ -377,6 +384,12 @@ class VirtualCardController extends Controller
             throw ValidationException::withMessages([
                 'card' => [$exception->getMessage()],
             ]);
+        }
+
+        // Paid in USDT, loaded in dollars: the FX position takes the USDT and gives the dollars, so
+        // the card float stays in dollars, as the card provider holds it.
+        if ($source === 'USDT') {
+            $this->moveUsdtFloatToDollars($user, $amount, (string) $tx->tx_ref);
         }
 
         $providerNewBalance = $this->extractProviderBalance($providerPayload);
@@ -667,6 +680,26 @@ class VirtualCardController extends Controller
             'message' => 'Card controls updated successfully.',
             'card' => $this->transformCard($card->fresh() ?? $card),
         ]);
+    }
+
+    private function moveUsdtFloatToDollars(User $user, float $amount, string $reference): void
+    {
+        $usdt = Money::of(number_format($amount, 2, '.', ''), 'USDT');
+        $usd = Money::of(number_format($amount, 2, '.', ''), 'USD');
+        $ledger = app(LedgerService::class);
+        $ledger->post(
+            'card_fund_fx',
+            [
+                Leg::debit($ledger->system(LedgerService::PURPOSE_CARD_FLOAT, 'USDT'), $usdt),
+                Leg::credit($ledger->system(LedgerService::PURPOSE_FX_POSITION, 'USDT'), $usdt),
+                Leg::debit($ledger->system(LedgerService::PURPOSE_FX_POSITION, 'USD'), $usd),
+                Leg::credit($ledger->system(LedgerService::PURPOSE_CARD_FLOAT, 'USD'), $usd),
+            ],
+            $user,
+            'card-fund-fx:'.$reference,
+            'Card top-up from USDT, loaded as dollars',
+            ['transaction' => $reference],
+        );
     }
 
     public function withdraw(

@@ -26,10 +26,10 @@ function debit(WalletFlowService $wallets, User $user, float $amount, string $cu
 
 test('each currency is its own balance, backed by the ledger', function () {
     credit($this->wallets, $this->user, 100, 'USD');
-    credit($this->wallets, $this->user, 40, 'EUR');
+    credit($this->wallets, $this->user, 40, 'GBP');
 
     $usd = $this->ledger->userWallet($this->user, 'USD')->fresh();
-    $eur = $this->ledger->userWallet($this->user, 'EUR')->fresh();
+    $eur = $this->ledger->userWallet($this->user, 'GBP')->fresh();
 
     expect($usd->balance()->toDecimal())->toBe('100.00')
         ->and($eur->balance()->toDecimal())->toBe('40.00')
@@ -41,7 +41,7 @@ test('each currency is its own balance, backed by the ledger', function () {
 test('spending one currency never touches another', function () {
     credit($this->wallets, $this->user, 100, 'USD');
 
-    expect(fn () => debit($this->wallets, $this->user, 10, 'EUR'))
+    expect(fn () => debit($this->wallets, $this->user, 10, 'GBP'))
         ->toThrow(ValidationException::class, 'Insufficient balance.');
 
     expect($this->ledger->userWallet($this->user, 'USD')->fresh()->balance()->toDecimal())->toBe('100.00');
@@ -130,26 +130,26 @@ test('a balance from before the ledger is carried over exactly once', function (
 });
 
 test('the opening-balance command is safe to run twice', function () {
-    Wallet::create(['user_id' => $this->user->id, 'currency' => 'EUR', 'balance' => '15.30', 'status' => 'active']);
+    Wallet::create(['user_id' => $this->user->id, 'currency' => 'GBP', 'balance' => '15.30', 'status' => 'active']);
 
     $this->artisan('ledger:open-balances')->assertSuccessful();
     $this->artisan('ledger:open-balances')->assertSuccessful();
 
     expect(JournalEntry::where('type', 'opening_balance')->count())->toBe(1)
-        ->and($this->ledger->userWallet($this->user, 'EUR')->fresh()->balance()->toDecimal())->toBe('15.30');
+        ->and($this->ledger->userWallet($this->user, 'GBP')->fresh()->balance()->toDecimal())->toBe('15.30');
 });
 
 test('the wallet summary reports real per-currency balances', function () {
     credit($this->wallets, $this->user, 100, 'USD');
-    credit($this->wallets, $this->user, 10, 'EUR');
+    credit($this->wallets, $this->user, 10, 'GBP');
 
     $summary = $this->wallets->summarizeWallets($this->user, 'USD');
     $byCurrency = collect($summary['wallets'])->keyBy('currency');
 
     expect($summary['wallet']['available_balance'])->toEqualMoney(100)
         ->and($byCurrency['USD']['available_balance'])->toEqualMoney(100)
-        ->and($byCurrency['EUR']['available_balance'])->toEqualMoney(10)
-        ->and($byCurrency['GBP']['available_balance'])->toEqualMoney(0)
-        ->and($byCurrency['GBP']['is_opened'])->toBeFalse()
+        ->and($byCurrency['GBP']['available_balance'])->toEqualMoney(10)
+        ->and($byCurrency['USDT']['available_balance'])->toEqualMoney(0)
+        ->and($byCurrency['USDT']['is_opened'])->toBeFalse()
         ->and($summary['total_balance'])->toBeGreaterThan(100.0);
 });

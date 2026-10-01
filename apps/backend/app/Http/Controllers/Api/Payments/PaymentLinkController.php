@@ -58,7 +58,7 @@ class PaymentLinkController extends Controller
     {
         $validated = $request->validate([
             'amount' => ['nullable', 'numeric', 'min:0.01', 'max:1000000'],
-            'currency' => ['required', 'string', 'size:3'],
+            'currency' => ['required', 'string', 'between:3,4'],
             'note' => ['required', 'string', 'min:1', 'max:140'],
             'reusable' => ['required', 'boolean'],
             'expires_in_days' => ['nullable', 'integer', 'in:1,7,30'],

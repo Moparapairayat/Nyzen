@@ -73,7 +73,7 @@ class BillPayController extends Controller
             'amount' => ['required', 'numeric', 'min:1'],
             'billing_month' => ['nullable', 'string', 'max:40'],
             'customer_name' => ['nullable', 'string', 'max:120'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $quote = $this->buildBillPayQuote($request->user(), $validated, true);
@@ -99,7 +99,7 @@ class BillPayController extends Controller
             'billing_month' => ['nullable', 'string', 'max:40'],
             'customer_name' => ['nullable', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:200'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $user = $request->user();

@@ -48,7 +48,7 @@ class MerchantPaymentController extends Controller
             'note' => ['nullable', 'string', 'max:200'],
             'coupon_id' => ['nullable'],
             'coupon_code' => ['nullable', 'string', 'max:80'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         $user = $request->user();

@@ -23,6 +23,8 @@ final class IsoCurrencies
         'PLN' => 2, 'QAR' => 2, 'RON' => 2, 'SAR' => 2, 'SEK' => 2, 'SGD' => 2, 'THB' => 2,
         'TND' => 3, 'TRY' => 2, 'TWD' => 2, 'TZS' => 2, 'UGX' => 0, 'USD' => 2, 'VND' => 0,
         'XAF' => 0, 'XOF' => 0, 'ZAR' => 2,
+        // Not ISO 4217: the TRON dollar stablecoin, kept to the cent like the dollar it tracks.
+        'USDT' => 2,
     ];
 
     public static function exponent(string $currency): int

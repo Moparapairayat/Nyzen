@@ -90,13 +90,13 @@ class BankingController extends Controller
             'bank_name' => ['nullable', 'string', 'max:140'],
             'bank_code' => ['nullable', 'string', 'max:80'],
             'country_code' => ['nullable', 'string', 'size:2'],
-            'payout_currency' => ['nullable', 'string', 'size:3'],
+            'payout_currency' => ['nullable', 'string', 'between:3,4'],
             'account_number' => ['required_without:beneficiary_id', 'string', 'max:80'],
             'account_name' => ['nullable', 'string', 'max:140'],
             'routing_number' => ['nullable', 'string', 'max:80'],
             'swift_code' => ['nullable', 'string', 'max:80'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
             'transfer_type' => ['nullable', 'string', 'max:40'],
         ]);
 
@@ -121,7 +121,7 @@ class BankingController extends Controller
             'bank_name' => ['nullable', 'string', 'max:140'],
             'bank_code' => ['nullable', 'string', 'max:80'],
             'country_code' => ['nullable', 'string', 'size:2'],
-            'payout_currency' => ['nullable', 'string', 'size:3'],
+            'payout_currency' => ['nullable', 'string', 'between:3,4'],
             'account_number' => ['required', 'string', 'max:80'],
             'account_name' => ['nullable', 'string', 'max:140'],
             'routing_number' => ['nullable', 'string', 'max:80'],
@@ -131,7 +131,7 @@ class BankingController extends Controller
             'save_beneficiary' => ['nullable', 'boolean'],
             'beneficiary_nickname' => ['nullable', 'string', 'max:140'],
             'note' => ['nullable', 'string', 'max:200'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
         ]);
 
         /** @var User $user */
@@ -449,7 +449,7 @@ class BankingController extends Controller
     public function accountPayers(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'currency' => ['required', 'string', 'size:3'],
+            'currency' => ['required', 'string', 'between:3,4'],
         ]);
         $currency = strtoupper((string) $validated['currency']);
 
@@ -552,7 +552,7 @@ class BankingController extends Controller
             'routing_number' => ['nullable', 'string', 'max:80'],
             'iban' => ['nullable', 'string', 'max:80'],
             'swift_code' => ['nullable', 'string', 'max:80'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'between:3,4'],
             'is_default' => ['nullable', 'boolean'],
             'full_name' => ['nullable', 'string', 'max:140'],
             'dob' => ['nullable', 'string', 'max:40'],
