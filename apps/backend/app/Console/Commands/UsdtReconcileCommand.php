@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\ResendMailService;
+use App\Services\UsdtDepositService;
+use Illuminate\Console\Command;
+
+class UsdtReconcileCommand extends Command
+{
+    protected $signature = 'usdt:reconcile';
+
+    protected $description = 'Check that Strowallet holds enough for every customer\'s USDT balance, and tell operations when it does not.';
+
+    public function handle(UsdtDepositService $deposits): int
+    {
+        $report = $deposits->reconcile();
+        $strowallet = $report['strowallet_usd'] === null ? 'unknown' : number_format($report['strowallet_usd'], 2).' USD';
+
+        $this->table(['', ''], [
+            ['Owed to customers', number_format($report['owed'], 2).' USDT'],
+            ['Held at Strowallet', $strowallet],
+            ['Short by', number_format($report['short_by'], 2)],
+            ['Deposits waiting for review', $report['held_count'].' ('.number_format($report['held_amount'], 2).' USDT)'],
+        ]);
+
+        $problems = [];
+        if ($report['strowallet_usd'] === null) {
+            $problems[] = 'Strowallet\'s balance could not be read.';
+        } elseif ($report['short_by'] > 0) {
+            $problems[] = sprintf('Strowallet holds %s less than customers own in USDT.', number_format($report['short_by'], 2));
+        }
+        if ($report['held_count'] > 0) {
+            $problems[] = sprintf('%d USDT deposit%s wait for review: php artisan usdt:deposits', $report['held_count'], $report['held_count'] === 1 ? '' : 's');
+        }
+
+        if ($problems === []) {
+            $this->info('USDT adds up.');
+
+            return self::SUCCESS;
+        }
+
+        foreach ($problems as $problem) {
+            $this->warn($problem);
+        }
+        try {
+            app(ResendMailService::class)->sendAppNotification(
+                (string) config('services.strowallet.usdt.ops_inbox'),
+                'USDT needs a look',
+                'USDT reconciliation',
+                implode(' ', $problems),
+                [
+                    'Owed to customers' => number_format($report['owed'], 2).' USDT',
+                    'Held at Strowallet' => $strowallet,
+                    'Short by' => number_format($report['short_by'], 2),
+                    'Waiting for review' => $report['held_count'].' ('.number_format($report['held_amount'], 2).' USDT)',
+                ],
+            );
+        } catch (\Throwable $e) {
+            $this->error('Could not email operations: '.$e->getMessage());
+        }
+
+        return $report['short_by'] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+}

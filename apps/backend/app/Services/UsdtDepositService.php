@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\LedgerAccount;
 use App\Models\ProviderSetting;
 use App\Models\UsdtDeposit;
 use App\Models\UsdtDepositAddress;
 use App\Models\User;
+use App\Services\Ledger\LedgerService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -40,11 +42,15 @@ class UsdtDepositService
         return $this->publicKey !== '';
     }
 
-    /** The customer's address, made on first use and kept for good. */
+    /**
+     * The customer's address, made on first use and kept for good. One made while Strowallet was
+     * in sandbox is a placeholder that can receive nothing, so once live it is replaced by a real
+     * one (the deposit history stays with the customer); a live address is never given up.
+     */
     public function addressFor(User $user): UsdtDepositAddress
     {
         $existing = UsdtDepositAddress::query()->where('user_id', $user->id)->first();
-        if ($existing instanceof UsdtDepositAddress) {
+        if ($existing instanceof UsdtDepositAddress && ! $this->isPlaceholderNow($existing)) {
             return $existing;
         }
         if (! $this->isConfigured()) {
@@ -60,17 +66,75 @@ class UsdtDepositService
             'mode' => $this->mode,
         ]);
         $address = trim((string) $response->json('address'));
-        if (! $response->successful() || $address === '') {
+        // Live, only a real TRON address is ever shown: money sent anywhere else is lost.
+        $usable = $address !== '' && ($this->mode !== 'live' || self::isTronAddress($address));
+        if (! $response->successful() || ! $usable) {
             throw new RuntimeException('We couldn’t make your USDT address just now. Try again in a moment.');
         }
 
-        return UsdtDepositAddress::query()->create([
-            'user_id' => $user->id,
+        $fields = [
             'network' => 'TRC20',
             'address' => $address,
             'mode' => $this->mode,
             'webhook_token_hash' => hash('sha256', $token),
-        ]);
+            'last_checked_at' => null,
+        ];
+        if ($existing instanceof UsdtDepositAddress) {
+            $existing->update($fields);
+
+            return $existing->fresh() ?? $existing;
+        }
+
+        return UsdtDepositAddress::query()->create(['user_id' => $user->id] + $fields);
+    }
+
+    /** A TRON (TRC20) address: base58, starting with T, 34 characters. */
+    public static function isTronAddress(string $address): bool
+    {
+        return (bool) preg_match('/^T[1-9A-HJ-NP-Za-km-z]{33}$/', $address);
+    }
+
+    private function isPlaceholderNow(UsdtDepositAddress $address): bool
+    {
+        return $this->mode === 'live' && ($address->mode !== 'live' || ! self::isTronAddress($address->address));
+    }
+
+    /**
+     * Whether Strowallet holds enough for every customer's USDT: the sum of all USDT balances
+     * against Strowallet's USD balance (its API reports no separate USDT balance), plus the
+     * deposits still waiting for a person.
+     *
+     * @return array{owed: float, strowallet_usd: float|null, short_by: float, held_count: int, held_amount: float, ok: bool}
+     */
+    public function reconcile(): array
+    {
+        $owedMinor = (int) LedgerAccount::query()
+            ->where('purpose', LedgerService::PURPOSE_WALLET)
+            ->where('currency', 'USDT')
+            ->sum('balance_minor');
+        $owed = round($owedMinor / 100, 2);
+
+        $strowallet = null;
+        try {
+            $response = Http::timeout(30)->get('https://strowallet.com/api/wallet/balance/USD', ['public_key' => $this->publicKey]);
+            if ($response->successful() && is_numeric($response->json('balance'))) {
+                $strowallet = round((float) $response->json('balance'), 2);
+            }
+        } catch (\Throwable) {
+            // Reported as unknown below.
+        }
+
+        $held = UsdtDeposit::query()->where('status', UsdtDeposit::HELD);
+        $shortBy = $strowallet === null ? 0.0 : round(max($owed - $strowallet, 0), 2);
+
+        return [
+            'owed' => $owed,
+            'strowallet_usd' => $strowallet,
+            'short_by' => $shortBy,
+            'held_count' => (clone $held)->count(),
+            'held_amount' => round((float) (clone $held)->sum('amount'), 2),
+            'ok' => $strowallet !== null && $shortBy <= 0,
+        ];
     }
 
     /** The address a webhook's secret token belongs to, if any. */

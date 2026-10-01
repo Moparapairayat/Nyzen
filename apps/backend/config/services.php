@@ -158,6 +158,8 @@ return [
             'review_above' => (float) env('USDT_REVIEW_ABOVE', 2000),
             // NyZen's fee on a deposit, as a percentage. 0 = free.
             'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 0),
+            // Where the daily check writes when the numbers don't add up.
+            'ops_inbox' => env('USDT_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
         ],
         'timeout_seconds' => (int) env('STROWALLET_TIMEOUT_SECONDS', 25),
         'create_card_endpoint' => env(

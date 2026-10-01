@@ -27,11 +27,16 @@ beforeEach(function () {
     ]);
     $this->history = [];
     $this->sentWebhookUrl = null;
+    $this->newAddress = USDT_ADDRESS;
+    $this->strowalletBalance = '0';
     Http::fake(function ($request) {
         if (str_contains($request->url(), 'generate-address')) {
             $this->sentWebhookUrl = $request['webhook_url'];
 
-            return Http::response(['message' => 'address generated.', 'address' => USDT_ADDRESS]);
+            return Http::response(['message' => 'address generated.', 'address' => $this->newAddress]);
+        }
+        if (str_contains($request->url(), 'wallet/balance/USD')) {
+            return Http::response(['balance' => $this->strowalletBalance]);
         }
         if (str_contains($request->url(), 'get-usdt-history')) {
             return Http::response(['success' => true, 'data' => $this->history]);
@@ -150,4 +155,46 @@ test('USDT appears as the way to add to the USDT balance, and cannot be booked a
     $this->actingAs($this->user, 'sanctum')
         ->postJson('/api/v1/wallet/add-money/intent', ['method_code' => 'USDT_TRC20', 'amount' => 20, 'currency' => 'USDT'])
         ->assertStatus(422);
+});
+
+test('a placeholder address made in sandbox is replaced by a real one once live, keeping its deposits', function () {
+    UsdtDepositAddress::query()->create([
+        'user_id' => $this->user->id, 'network' => 'TRC20', 'address' => 'FAKEB4MPLTLTSJMVWYC', 'mode' => 'sandbox',
+        'webhook_token_hash' => hash('sha256', 'old'),
+    ]);
+
+    openDepositScreen($this)->assertOk()->assertJsonPath('address', USDT_ADDRESS);
+
+    expect(UsdtDepositAddress::query()->where('user_id', $this->user->id)->count())->toBe(1)
+        ->and(UsdtDepositAddress::query()->value('mode'))->toBe('live');
+});
+
+test('live, an address that is not a real TRON address is never handed out', function () {
+    $this->newAddress = 'FAKEB4MPLTLTSJMVWYC';
+
+    openDepositScreen($this)->assertStatus(503);
+
+    expect(UsdtDepositAddress::query()->count())->toBe(0);
+});
+
+test('the daily check finds when Strowallet holds less than customers own', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'hash-1', '25.00');
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check');
+    $this->strowalletBalance = '10';
+
+    $report = app(App\Services\UsdtDepositService::class)->reconcile();
+
+    expect($report['owed'])->toBe(25.0)
+        ->and($report['strowallet_usd'])->toBe(10.0)
+        ->and($report['short_by'])->toBe(15.0)
+        ->and($report['ok'])->toBeFalse();
+    $this->artisan('usdt:reconcile')->assertFailed();
+});
+
+test('the daily check is quiet when Strowallet holds enough', function () {
+    $this->strowalletBalance = '500';
+
+    expect(app(App\Services\UsdtDepositService::class)->reconcile()['ok'])->toBeTrue();
+    $this->artisan('usdt:reconcile')->expectsOutputToContain('USDT adds up')->assertSuccessful();
 });
