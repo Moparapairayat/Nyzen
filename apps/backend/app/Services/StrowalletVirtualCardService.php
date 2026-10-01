@@ -3,12 +3,18 @@
 namespace App\Services;
 
 use App\Models\ProviderSetting;
+use App\Models\StrowalletCardholder;
 use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
+/**
+ * The card provider. Cards now come from ZiiroPay (where StroWallet moved its card business):
+ * NFC Dollar Cards that work in Google Pay and Apple Pay, after a one-off card KYC. The older
+ * StroWallet cards stay reachable for accounts still on them (CARD_PROVIDER=strowallet).
+ */
 class StrowalletVirtualCardService
 {
     /** Card networks Strowallet can issue. */
@@ -46,9 +52,12 @@ class StrowalletVirtualCardService
 
     private string $cardholderEndpoint;
 
+    private bool $ziiro;
+
     public function __construct()
     {
         $settings = ProviderSetting::resolve();
+        $this->ziiro = strtolower((string) config('services.cards.provider', 'ziiropay')) === 'ziiropay';
 
         $this->enabled = (bool) ($settings?->strowallet_enabled ?? true);
         $this->publicKey = trim((string) ($settings?->strowallet_public_key ?: config('services.strowallet.public_key', '')));
@@ -70,6 +79,63 @@ class StrowalletVirtualCardService
         $this->terminateCardEndpoint = trim((string) ($settings?->strowallet_terminate_card_endpoint ?: config('services.strowallet.terminate_card_endpoint', $this->freezeUnfreezeEndpoint)));
         $this->terminateAction = trim((string) ($settings?->strowallet_terminate_action ?: config('services.strowallet.terminate_action', 'terminate'))) ?: 'terminate';
         $this->cardholderEndpoint = trim((string) config('services.strowallet.cardholder_endpoint', "{$this->baseUrl}/create-user/"));
+
+        if ($this->ziiro) {
+            $this->enabled = true;
+            $this->publicKey = trim((string) config('services.ziiropay.public_key', ''));
+            $this->mode = $this->normalizeMode((string) config('services.ziiropay.mode', 'live')) ?? 'live';
+            $this->cardType = 'visa';
+        }
+    }
+
+    /** Whether cards come from ZiiroPay, whose top-ups and withdrawals settle later. */
+    public function isZiiroPay(): bool
+    {
+        return $this->ziiro;
+    }
+
+    public function isSandbox(): bool
+    {
+        return $this->mode === 'sandbox';
+    }
+
+    /**
+     * Where a customer's card KYC stands at ZiiroPay: approved, pending, rejected, or null when
+     * there is none.
+     *
+     * @return array{status: string, customer_id: string|null}|null
+     */
+    public function cardKycStatus(string $email): ?array
+    {
+        try {
+            $payload = $this->ziiroCall('GET', 'cardkycstatus', ['email' => strtolower(trim($email))], 'read card KYC');
+        } catch (RuntimeException) {
+            return null;
+        }
+        $status = strtolower(trim((string) data_get($payload, 'data.status', '')));
+
+        return $status === '' ? null : [
+            'status' => $status,
+            'customer_id' => data_get($payload, 'data.customer_id') !== null ? (string) data_get($payload, 'data.customer_id') : null,
+        ];
+    }
+
+    /**
+     * One ZiiroPay card call. ZiiroPay redirects a trailing slash, which turns a POST into a
+     * GET, so paths never end in one; POSTs carry JSON (the card KYC image is too big for a URL).
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function ziiroCall(string $method, string $path, array $params, string $operation): array
+    {
+        $this->assertConfigured();
+        $url = rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/bitvcard/'.trim($path, '/');
+        $params = ['public_key' => $this->publicKey, 'mode' => $this->mode] + $params;
+        $request = $this->http()->withoutRedirecting();
+        $response = $method === 'GET' ? $request->get($url, $params) : $request->post($url, $params);
+
+        return $this->decodeResponse($response, $operation) ?? [];
     }
 
     /**
@@ -82,6 +148,10 @@ class StrowalletVirtualCardService
      */
     public function createCardholder(array $profile): array
     {
+        // ZiiroPay's card KYC: the profile already carries its own fields.
+        if ($this->ziiro) {
+            return $this->ziiroCall('POST', 'cardkyc', $profile, 'submit card KYC');
+        }
         $this->assertConfigured();
 
         $payload = ['public_key' => $this->publicKey] + $profile;
@@ -101,6 +171,18 @@ class StrowalletVirtualCardService
      */
     public function createVirtualCard(User $user, string $holderName, float $prefundAmount = 0, ?string $cardType = null): array
     {
+        if ($this->ziiro) {
+            $customerId = (string) StrowalletCardholder::query()->where('user_id', $user->id)->value('customer_id');
+            if ($customerId === '') {
+                throw new RuntimeException('Your card profile isn’t ready yet.');
+            }
+
+            return $this->ziiroCall('POST', 'create-nfc-card', [
+                'name' => trim($holderName) !== '' ? trim($holderName) : 'NYZEN USER',
+                'customer_id' => $customerId,
+                'amount' => $this->formatAmount(max($prefundAmount, 0)),
+            ], 'create virtual card');
+        }
         $this->assertConfigured();
 
         $payload = [
@@ -129,6 +211,9 @@ class StrowalletVirtualCardService
      */
     public function availableCardNetworks(): array
     {
+        if ($this->ziiro) {
+            return ['visa'];
+        }
         $configured = array_map(
             fn (string $network) => strtolower(trim($network)),
             explode(',', (string) config('services.strowallet.card_networks', '')),
@@ -149,6 +234,9 @@ class StrowalletVirtualCardService
      */
     public function fetchCardDetails(string $providerCardId): array
     {
+        if ($this->ziiro) {
+            return $this->ziiroCall('GET', 'fetch-nfccard-detail', ['card_id' => trim($providerCardId)], 'fetch card details');
+        }
         $this->assertConfigured();
 
         $payload = [
@@ -171,6 +259,9 @@ class StrowalletVirtualCardService
      */
     public function fetchCardTransactions(string $providerCardId): array
     {
+        if ($this->ziiro) {
+            return $this->ziiroCall('GET', 'nfc-card-transactions', ['card_id' => trim($providerCardId)], 'fetch card transactions');
+        }
         $this->assertConfigured();
 
         $payload = [
@@ -193,6 +284,13 @@ class StrowalletVirtualCardService
      */
     public function fundCard(string $providerCardId, float $amount): array
     {
+        if ($this->ziiro) {
+            return $this->ziiroCall('POST', 'fund-withdraw-nfccard', [
+                'card_id' => trim($providerCardId),
+                'amount' => $this->formatAmount($amount),
+                'type' => 'fund',
+            ], 'fund card');
+        }
         $this->assertConfigured();
 
         $payload = [
@@ -216,6 +314,13 @@ class StrowalletVirtualCardService
      */
     public function withdrawFromCard(string $providerCardId, float $amount): array
     {
+        if ($this->ziiro) {
+            return $this->ziiroCall('POST', 'fund-withdraw-nfccard', [
+                'card_id' => trim($providerCardId),
+                'amount' => $this->formatAmount($amount),
+                'type' => 'withdraw',
+            ], 'withdraw from card');
+        }
         $this->assertConfigured();
 
         $payload = [
@@ -240,6 +345,9 @@ class StrowalletVirtualCardService
      */
     public function upgradeCardLimit(string $providerCardId, array $profile): array
     {
+        if ($this->ziiro) {
+            throw new RuntimeException('Card limits are set by the card partner and can’t be raised here.');
+        }
         $this->assertConfigured();
 
         $payload = array_filter([
@@ -277,6 +385,12 @@ class StrowalletVirtualCardService
      */
     public function setFreezeStatus(string $providerCardId, bool $freeze): array
     {
+        if ($this->ziiro) {
+            return $this->ziiroCall('POST', 'nfc-cards/status', [
+                'card_id' => trim($providerCardId),
+                'status' => $freeze ? 'frozen' : 'active',
+            ], $freeze ? 'freeze card' : 'unfreeze card');
+        }
         $this->assertConfigured();
 
         $query = [
@@ -302,6 +416,11 @@ class StrowalletVirtualCardService
      */
     public function terminateCard(string $providerCardId): array
     {
+        // ZiiroPay publishes no terminate call yet: a closed card is emptied (by the caller) and
+        // frozen for good, which leaves it unable to pay and holding nothing.
+        if ($this->ziiro) {
+            return $this->setFreezeStatus($providerCardId, true) + ['closed_by' => 'freeze'];
+        }
         $this->assertConfigured();
 
         $query = [

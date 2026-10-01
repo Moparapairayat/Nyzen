@@ -1,0 +1,171 @@
+<?php
+
+use App\Models\KycSubmission;
+use App\Models\StrowalletCardholder;
+use App\Models\User;
+use App\Models\VirtualCard;
+use App\Models\VirtualCardTransaction;
+use App\Services\WalletFlowService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
+
+/*
+ * Cards from ZiiroPay: a few questions answered once, a card KYC that ZiiroPay approves in its
+ * own time, NFC cards ordered with the approved customer id, and withdrawals that reach the
+ * wallet only once ZiiroPay confirms them, for what it actually returned.
+ */
+
+beforeEach(function () {
+    config([
+        'services.cards.provider' => 'ziiropay',
+        'services.ziiropay.public_key' => 'ziiro_test',
+        'services.ziiropay.mode' => 'live',
+        'services.ziiropay.base_url' => 'https://ziiropay.test/api',
+        'services.didit.api_key' => 'didit_test',
+        'services.didit.environment' => 'live',
+        'services.strowallet.card_issue_fee' => 10,
+    ]);
+    $this->user = User::factory()->identityVerified()->create([
+        'firstname' => 'Mopara Pair', 'lastname' => 'Ayat', 'phone' => '01924115550', 'country_code' => 'BD',
+        'address' => '14 Gulshan Avenue', 'city' => 'Dhaka', 'state' => 'Dhaka', 'zip' => '1212', 'date_of_birth' => '1995-01-20',
+        'transaction_pin' => '482915',
+    ]);
+    KycSubmission::query()->where('user_id', $this->user->id)->update(['provider_session_id' => 'sess-1', 'document_type' => 'P', 'document_number' => 'A1234567']);
+    \App\Models\Country::query()->updateOrCreate(['code' => 'BD'], ['name' => 'Bangladesh', 'dial_code' => '+880', 'is_active' => true]);
+    $this->wallets = app(WalletFlowService::class);
+    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 100, 0, 100);
+
+    $this->kycSent = null;
+    $this->kycStatus = 'pending';
+    $this->cardOrdered = null;
+    $this->history = [];
+    Http::fake(function ($request) {
+        $url = $request->url();
+        if (str_contains($url, '/decision')) {
+            return Http::response(['id_verifications' => [[
+                'document_type' => 'Passport', 'document_number' => 'A1234567', 'date_of_birth' => '1995-01-20',
+                'first_name' => 'MOPARA PAIR', 'last_name' => 'AYAT', 'front_image' => 'https://didit.example/front.jpg',
+            ]]]);
+        }
+        if (str_contains($url, 'didit.example/front.jpg')) {
+            return Http::response('JPEGBYTES');
+        }
+        if (str_contains($url, '/bitvcard/cardkycstatus')) {
+            return Http::response(['success' => true, 'data' => ['status' => $this->kycStatus, 'customer_id' => 'cust-77']]);
+        }
+        if (str_contains($url, '/bitvcard/cardkyc')) {
+            $this->kycSent = $request->data();
+
+            return Http::response(['success' => true, 'data' => ['reference' => 'ZIIR_KYC_1', 'customer_id' => 'cust-77', 'status' => 'pending']]);
+        }
+        if (str_contains($url, '/bitvcard/create-nfc-card')) {
+            $this->cardOrdered = $request->data();
+
+            return Http::response(['success' => true, 'response' => ['card_id' => 'nfc-1', 'card_status' => 'pending', 'card_brand' => 'visa', 'reference' => 'CARD_1']]);
+        }
+        if (str_contains($url, '/bitvcard/fetch-nfccard-detail')) {
+            return Http::response(['success' => true, 'response' => ['card_detail' => ['card_id' => 'nfc-1', 'card_status' => 'active', 'balance' => '30.00', 'last4' => '3351']]]);
+        }
+        if (str_contains($url, '/bitvcard/fund-withdraw-nfccard')) {
+            return Http::response(['success' => true, 'response' => ['card_id' => 'nfc-1', 'type' => $request['type'], 'reference' => 'card_wd_1', 'status' => 'pending']]);
+        }
+        if (str_contains($url, '/bitvcard/nfc-card-transactions')) {
+            return Http::response(['success' => true, 'response' => ['card_transactions' => $this->history]]);
+        }
+
+        return Http::response(['success' => false], 404);
+    });
+});
+
+function usdLeft($test): float
+{
+    return $test->wallets->displayBalance($test->wallets->walletFor($test->user, 'USD'), 'USD');
+}
+
+function answerCardQuestions($test)
+{
+    return $test->actingAs($test->user, 'sanctum')->postJson('/api/v1/virtual-card/profile', [
+        'occupation' => 'Software developer', 'employment_status' => 'self_employed', 'account_purpose' => 'online_payments',
+        'annual_income' => 24000, 'monthly_volume' => 1000, 'place_of_birth' => 'Dhaka',
+    ]);
+}
+
+test('a card order first asks the card profile questions, and charges nothing', function () {
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(422)
+        ->assertJsonPath('reason_code', 'CARD_PROFILE_REQUIRED');
+
+    expect(usdLeft($this))->toBe(100.0);
+});
+
+test('answering sends the card KYC at once, in the shape ZiiroPay asks for', function () {
+    answerCardQuestions($this)->assertOk()->assertJsonPath('state', 'in_review');
+
+    expect($this->kycSent)->toMatchArray([
+        'first_name' => 'MOPARA PAIR', 'last_name' => 'AYAT', 'id_type' => 'passport', 'id_number' => 'A1234567',
+        'id_front_image' => base64_encode('JPEGBYTES'), 'country' => 'BGD', 'dial_code' => '+880', 'phone_number' => '8801924115550',
+        'date_of_birth' => '1995-01-20', 'postal_code' => '1212', 'occupation' => 'Software developer',
+        'employment_status' => 'self_employed', 'annual_salary' => 24000, 'expected_monthly_volume' => 1000,
+    ]);
+});
+
+test('while ZiiroPay is still checking, a card order waits and charges nothing', function () {
+    answerCardQuestions($this);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(422)
+        ->assertJsonPath('reason_code', 'CARD_KYC_PENDING');
+
+    expect(usdLeft($this))->toBe(100.0);
+});
+
+test('once approved, the card is ordered with the approved customer id', function () {
+    answerCardQuestions($this);
+    $this->kycStatus = 'approved';
+    StrowalletCardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+    expect(StrowalletCardholder::query()->value('status'))->toBe('registered');
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertSuccessful();
+
+    expect($this->cardOrdered)->toMatchArray(['customer_id' => 'cust-77', 'amount' => '5.00'])
+        ->and(VirtualCard::query()->value('provider_card_id'))->toBe('nfc-1')
+        ->and(usdLeft($this))->toBe(85.0);
+});
+
+test('a withdrawal reaches the wallet only once ZiiroPay confirms it, for what it returned', function () {
+    $card = VirtualCard::query()->create([
+        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'MOPARA PAIR AYAT', 'provider' => 'strowallet',
+        'provider_card_id' => 'nfc-1', 'status' => 'active', 'currency' => 'USD', 'balance' => 30,
+    ]);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])
+        ->assertOk()
+        ->assertJsonPath('pending', true);
+    expect(usdLeft($this))->toBe(100.0)
+        ->and(VirtualCardTransaction::query()->value('status'))->toBe('pending');
+
+    config(['services.strowallet.webhook_token' => 'hook-1']);
+    $this->history = [['id' => 'h1', 'reference' => 'card_wd_1', 'amount' => '20', 'type' => 'debit', 'status' => 'success']];
+    $hook = ['event' => 'virtualcard.withdrawal.success', 'cardId' => 'nfc-1', 'reference' => 'card_wd_1', 'amount' => '20', 'fee' => '1.60', 'credited' => '18.40'];
+    $this->postJson('/api/v1/webhooks/strowallet/hook-1', $hook)->assertOk();
+    $this->postJson('/api/v1/webhooks/strowallet/hook-1', $hook)->assertOk();
+
+    expect(usdLeft($this))->toBe(118.4)
+        ->and(VirtualCardTransaction::query()->where('type', 'withdraw')->value('status'))->toBe('completed');
+});
+
+test('a withdrawal ZiiroPay has not finished stays pending', function () {
+    $card = VirtualCard::query()->create([
+        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'strowallet',
+        'provider_card_id' => 'nfc-1', 'status' => 'active', 'currency' => 'USD', 'balance' => 30,
+    ]);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertOk();
+
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+
+    expect(usdLeft($this))->toBe(100.0)
+        ->and(VirtualCardTransaction::query()->value('status'))->toBe('pending');
+});

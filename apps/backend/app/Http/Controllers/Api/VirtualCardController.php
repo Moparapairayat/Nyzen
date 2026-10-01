@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\KycSubmission;
 use App\Models\ProviderSetting;
+use App\Models\StrowalletCardholder;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\UserBankAccount;
 use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
+use App\Services\CardProfileException;
 use App\Services\Ledger\LedgerService;
 use App\Services\Ledger\Leg;
 use App\Services\StrowalletCardholderService;
@@ -87,6 +89,67 @@ class VirtualCardController extends Controller
         ]);
     }
 
+    /** The card profile questions: what's been answered, and where the card partner's check stands. */
+    public function profile(Request $request): JsonResponse
+    {
+        $record = StrowalletCardholder::query()->where('user_id', $request->user()->id)->first();
+
+        return response()->json($this->profilePayload($record));
+    }
+
+    /** Saves the answers and sends the card KYC straight away, so the partner's check starts now. */
+    public function saveProfile(Request $request, StrowalletCardholderService $cardholders): JsonResponse
+    {
+        $validated = $request->validate([
+            'occupation' => ['required', 'string', 'min:2', 'max:120'],
+            'employment_status' => ['required', 'string', 'in:employed,self_employed,business_owner,student,unemployed,retired'],
+            'account_purpose' => ['required', 'string', 'in:online_payments,subscriptions,travel,business_expenses,personal_spending'],
+            'annual_income' => ['required', 'integer', 'min:0', 'max:100000000'],
+            'monthly_volume' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'place_of_birth' => ['required', 'string', 'min:2', 'max:120'],
+        ]);
+
+        $user = $request->user();
+        $cardholders->saveProfileAnswers($user, $validated);
+        $message = null;
+        try {
+            $cardholders->ensureFor($user);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        $record = StrowalletCardholder::query()->where('user_id', $user->id)->first();
+
+        return response()->json($this->profilePayload($record) + ['message' => $message]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function profilePayload(?StrowalletCardholder $record): array
+    {
+        $state = match (true) {
+            $record === null || ! $record->hasProfileAnswers() => 'needs_answers',
+            $record->status === StrowalletCardholder::REGISTERED => 'approved',
+            $record->status === StrowalletCardholder::PENDING => 'in_review',
+            $record->status === StrowalletCardholder::REJECTED => 'rejected',
+            $record->status === StrowalletCardholder::FAILED => 'failed',
+            default => 'answered',
+        };
+
+        return [
+            'state' => $state,
+            'answers' => $record === null ? null : [
+                'occupation' => $record->occupation,
+                'employment_status' => $record->employment_status,
+                'account_purpose' => $record->account_purpose,
+                'annual_income' => $record->annual_income,
+                'monthly_volume' => $record->monthly_volume,
+                'place_of_birth' => $record->place_of_birth,
+            ],
+        ];
+    }
+
     public function store(
         Request $request,
         StrowalletVirtualCardService $strowallet,
@@ -148,6 +211,12 @@ class VirtualCardController extends Controller
         // can't be ordered without it, and nothing is charged if it can't be done.
         try {
             app(StrowalletCardholderService::class)->ensureFor($user);
+        } catch (CardProfileException $exception) {
+            return response()->json([
+                'status' => 'error',
+                'reason_code' => $exception->reasonCode,
+                'message' => $exception->getMessage(),
+            ], 422);
         } catch (RuntimeException $exception) {
             throw ValidationException::withMessages(['card' => [$exception->getMessage()]]);
         }
@@ -722,6 +791,9 @@ class VirtualCardController extends Controller
         match (true) {
             $event === 'virtualcard.created.failed' => $this->settleFailedCardOrder($card, $strowallet),
             $event === 'virtualcard.topup.failed' => $this->settleFailedTopUp($card, $reference, $strowallet),
+            $event === 'virtualcard.withdrawal.success' => $this->settlePendingWithdrawals($card, $strowallet, [
+                $reference => is_numeric($request->input('credited')) ? (float) $request->input('credited') : null,
+            ]),
             str_contains($event, 'terminated') => $this->markCardClosedByProvider($card),
             default => $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: true),
         };
@@ -896,6 +968,107 @@ class VirtualCardController extends Controller
         );
     }
 
+    /** ZiiroPay live: a withdrawal is only a request until ZiiroPay confirms it. */
+    private function withdrawalsSettleLater(StrowalletVirtualCardService $strowallet): bool
+    {
+        return strtolower((string) config('services.cards.provider', 'ziiropay')) === 'ziiropay'
+            && ! in_array(strtolower((string) config('services.ziiropay.mode', 'live')), ['sandbox', 'test'], true);
+    }
+
+    /**
+     * A withdrawal asked of ZiiroPay: shown on the card as pending, and nothing in the wallet yet.
+     *
+     * @param  array<string, mixed>  $providerPayload
+     */
+    private function startPendingWithdrawal(User $user, VirtualCard $card, float $amount, array $providerPayload, ?string $note): VirtualCardTransaction
+    {
+        $reference = $this->extractProviderReference($providerPayload);
+
+        return VirtualCardTransaction::create([
+            'virtual_card_id' => $card->id,
+            'user_id' => $user->id,
+            'transaction_id' => 'pending-withdraw-'.($reference !== '' ? $reference : uniqid()),
+            'provider_ref' => $reference,
+            'type' => 'withdraw',
+            'direction' => 'debit',
+            'amount' => $amount,
+            'currency' => strtoupper((string) $card->currency),
+            'merchant' => 'Card Withdrawal',
+            'note' => $note,
+            'status' => 'pending',
+            'meta' => ['provider_payload' => Arr::only($providerPayload, ['success', 'message', 'response', 'data'])],
+            'posted_at' => now(),
+        ]);
+    }
+
+    /**
+     * Pays the wallet for withdrawals ZiiroPay has finished: confirmed by its own card history,
+     * for what it actually returned (its fee taken), once each.
+     *
+     * @param  array<string, float|null>  $creditedByReference  what a webhook said was returned
+     */
+    public function settlePendingWithdrawals(VirtualCard $card, StrowalletVirtualCardService $strowallet, array $creditedByReference = []): void
+    {
+        $pending = VirtualCardTransaction::query()
+            ->where('virtual_card_id', $card->id)
+            ->where('type', 'withdraw')
+            ->where('status', 'pending')
+            ->get();
+        if ($pending->isEmpty()) {
+            return;
+        }
+        try {
+            $history = $this->normalizeProviderTransactions($strowallet->fetchCardTransactions((string) $card->provider_card_id));
+        } catch (RuntimeException) {
+            return; // Settled on the next notice or sync.
+        }
+        $owner = $card->user()->first();
+        if (! $owner instanceof User) {
+            return;
+        }
+
+        foreach ($pending as $row) {
+            $done = collect($history)->first(fn (array $entry): bool => ($entry['provider_ref'] === $row->provider_ref || $entry['transaction_id'] === $row->provider_ref)
+                && in_array($entry['status'], ['success', 'successful', 'completed', 'complete'], true));
+            $failed = collect($history)->first(fn (array $entry): bool => ($entry['provider_ref'] === $row->provider_ref || $entry['transaction_id'] === $row->provider_ref)
+                && in_array($entry['status'], ['failed', 'declined', 'reversed'], true));
+            if ($failed !== null) {
+                $row->update(['status' => 'failed']);
+
+                continue;
+            }
+            if ($done === null) {
+                continue;
+            }
+            $fee = (float) data_get($done, 'raw.fee', 0);
+            $credited = $creditedByReference[(string) $row->provider_ref] ?? round(max((float) $row->amount - $fee, 0), 2);
+
+            DB::transaction(function () use ($owner, $card, $row, $credited): void {
+                $locked = VirtualCardTransaction::query()->whereKey($row->id)->lockForUpdate()->first();
+                if (! $locked instanceof VirtualCardTransaction || $locked->status !== 'pending') {
+                    return;
+                }
+                $tx = $credited > 0 ? $this->walletFlow->record(
+                    $owner,
+                    $this->walletFlow->walletFor($owner, 'USD'),
+                    'virtual_card_withdraw',
+                    'credit',
+                    $credited,
+                    0,
+                    $credited,
+                    $locked->note ?: 'Virtual card withdrawal',
+                    ['card_id' => $card->id, 'provider_card_id' => $card->provider_card_id, 'provider_reference' => $locked->provider_ref],
+                    idempotencyKey: 'card-withdraw:'.$locked->id,
+                ) : null;
+                $locked->update([
+                    'status' => 'completed',
+                    'transaction_id' => $tx instanceof Transaction ? $tx->tx_ref : $locked->transaction_id,
+                    'meta' => array_merge((array) $locked->meta, ['credited' => $credited, 'provider_fee' => round((float) $locked->amount - $credited, 2)]),
+                ]);
+            });
+        }
+    }
+
     /** Strowallet's funding fee on a card top-up, passed on to the customer. */
     public static function cardFundFee(float $amount): float
     {
@@ -970,6 +1143,18 @@ class VirtualCardController extends Controller
         } catch (RuntimeException $exception) {
             throw ValidationException::withMessages([
                 'card' => [$exception->getMessage()],
+            ]);
+        }
+
+        if ($this->withdrawalsSettleLater($strowallet)) {
+            $row = $this->startPendingWithdrawal($user, $card, $amount, $providerPayload, $validated['note'] ?? null);
+
+            return response()->json([
+                'message' => 'Your money is on its way back to your wallet. It usually takes a few minutes.',
+                'card' => $this->transformCard($card->fresh() ?? $card),
+                'transaction' => $this->mapTransactionRow($row->fresh(['card'])),
+                'new_balance' => (float) ($this->walletFlow->walletFor($user, 'USD')->fresh()->balance ?? 0),
+                'pending' => true,
             ]);
         }
 
@@ -1166,7 +1351,11 @@ class VirtualCardController extends Controller
                             'card' => ['We couldn’t move the card’s balance back to your wallet, so the card is still open. Try again shortly.'],
                         ]);
                     }
-                    $this->creditCardWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed');
+                    if ($this->withdrawalsSettleLater($strowallet)) {
+                        $this->startPendingWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed');
+                    } else {
+                        $this->creditCardWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed');
+                    }
                     $card->refresh();
                 }
 

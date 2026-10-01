@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    // These cover the older StroWallet cards; ZiiroPay cards have their own tests.
+    config(['services.cards.provider' => 'strowallet']);
     Http::preventStrayRequests();
 
     $this->user = User::factory()->create();

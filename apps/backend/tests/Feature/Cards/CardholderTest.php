@@ -17,6 +17,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     config([
+        'services.cards.provider' => 'strowallet',
         'services.strowallet.public_key' => 'pub_test',
         'services.strowallet.mode' => 'live',
         'services.didit.api_key' => 'didit_test',

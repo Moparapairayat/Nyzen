@@ -13,6 +13,14 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $mode
  * @property string $status
  * @property string|null $last_error
+ * @property string|null $occupation
+ * @property string|null $employment_status
+ * @property string|null $account_purpose
+ * @property int|null $annual_income
+ * @property int|null $monthly_volume
+ * @property string|null $place_of_birth
+ * @property string|null $kyc_reference
+ * @property \Illuminate\Support\Carbon|null $kyc_checked_at
  */
 class StrowalletCardholder extends Model
 {
@@ -20,5 +28,33 @@ class StrowalletCardholder extends Model
 
     public const FAILED = 'failed';
 
-    protected $fillable = ['user_id', 'customer_email', 'card_user_id', 'customer_id', 'mode', 'status', 'last_error'];
+    /** Sent to the card partner, waiting for its decision. */
+    public const PENDING = 'pending';
+
+    public const REJECTED = 'rejected';
+
+    /** The questions answered, not yet sent. */
+    public const ANSWERED = 'answered';
+
+    protected $fillable = [
+        'user_id', 'customer_email', 'card_user_id', 'customer_id', 'mode', 'status', 'last_error',
+        'occupation', 'employment_status', 'account_purpose', 'annual_income', 'monthly_volume', 'place_of_birth',
+        'kyc_reference', 'kyc_checked_at',
+    ];
+
+    protected function casts(): array
+    {
+        return ['annual_income' => 'integer', 'monthly_volume' => 'integer', 'kyc_checked_at' => 'datetime'];
+    }
+
+    public function hasProfileAnswers(): bool
+    {
+        foreach (['occupation', 'employment_status', 'account_purpose', 'annual_income', 'monthly_volume', 'place_of_birth'] as $field) {
+            if ($this->{$field} === null || $this->{$field} === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Http\Controllers\Api\VirtualCardController;
+use App\Models\StrowalletCardholder;
+use App\Models\User;
+use App\Models\VirtualCard;
+use App\Models\VirtualCardTransaction;
+use App\Services\CardProfileException;
+use App\Services\StrowalletCardholderService;
+use App\Services\StrowalletVirtualCardService;
+use App\Services\UserNotificationService;
+use Illuminate\Console\Command;
+
+/**
+ * What the card partner decides later, looked for without waiting on its webhook: card KYC that
+ * was being checked, and card withdrawals still on their way back to a wallet.
+ */
+class SyncPendingCardsCommand extends Command
+{
+    protected $signature = 'cards:sync-pending';
+
+    protected $description = 'Check card KYC still in review and card withdrawals still pending, and settle what has finished.';
+
+    public function handle(
+        StrowalletCardholderService $cardholders,
+        StrowalletVirtualCardService $strowallet,
+        UserNotificationService $notifications,
+    ): int {
+        $approved = 0;
+        $pendingKyc = StrowalletCardholder::query()
+            ->where('status', StrowalletCardholder::PENDING)
+            ->where(fn ($q) => $q->whereNull('kyc_checked_at')->orWhere('kyc_checked_at', '<', now()->subMinutes(5)))
+            ->limit(200)
+            ->get();
+        foreach ($pendingKyc as $record) {
+            try {
+                $cardholders->refreshZiiroKyc($record);
+            } catch (CardProfileException $exception) {
+                if ($exception->reasonCode === CardProfileException::KYC_REJECTED && ($user = User::query()->find($record->user_id))) {
+                    $notifications->notify($user, 'Card profile not approved', 'Our card partner couldn’t verify your details. Check your card profile answers and try again.',
+                        ['category' => 'cards', 'type' => 'card_kyc_rejected'], ['category' => 'cards', 'type' => 'card_kyc_rejected']);
+                }
+
+                continue;
+            }
+            $approved++;
+            if ($user = User::query()->find($record->user_id)) {
+                $notifications->notify($user, 'You can order your card', 'Our card partner approved your details. Your card is one tap away.',
+                    ['category' => 'cards', 'type' => 'card_kyc_approved'], ['category' => 'cards', 'type' => 'card_kyc_approved']);
+            }
+        }
+
+        $controller = app(VirtualCardController::class);
+        $cards = VirtualCard::query()
+            ->whereIn('id', VirtualCardTransaction::query()->where('type', 'withdraw')->where('status', 'pending')->select('virtual_card_id'))
+            ->limit(200)
+            ->get();
+        foreach ($cards as $card) {
+            $controller->settlePendingWithdrawals($card, $strowallet);
+        }
+
+        $this->info("Card KYC approved: {$approved}. Cards with pending withdrawals checked: {$cards->count()}.");
+
+        return self::SUCCESS;
+    }
+}

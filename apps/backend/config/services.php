@@ -137,7 +137,13 @@ return [
         'base_url' => env('PAYMENT_LINK_BASE_URL', 'https://nyzen.one/pay'),
     ],
 
-    // Strowallet's successor for USDT addresses (and, later, cards).
+    // Who issues cards: ziiropay (NFC Dollar Cards, Google Pay and Apple Pay) or the older
+    // strowallet cards. ZiiroPay is where StroWallet moved its card business.
+    'cards' => [
+        'provider' => env('CARD_PROVIDER', 'ziiropay'),
+    ],
+
+    // Strowallet's successor for USDT addresses and cards.
     'ziiropay' => [
         'public_key' => env('ZIIROPAY_PUBLIC_KEY'),
         'mode' => env('ZIIROPAY_MODE', 'live'),

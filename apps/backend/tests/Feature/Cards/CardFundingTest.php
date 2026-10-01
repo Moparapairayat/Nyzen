@@ -16,6 +16,8 @@ uses(RefreshDatabase::class);
  */
 
 beforeEach(function () {
+    // These cover the older StroWallet cards; ZiiroPay cards have their own tests.
+    config(['services.cards.provider' => 'strowallet']);
     Http::preventStrayRequests();
     // These follow the money without the funding fee; the fee has its own test below.
     config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);

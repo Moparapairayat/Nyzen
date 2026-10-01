@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\Route;
 // Virtual cards.
 
 Route::get('/virtual-card/list', [VirtualCardController::class, 'index']);
+// The few questions the card partner asks once, and where its check of them stands.
+Route::get('/virtual-card/profile', [VirtualCardController::class, 'profile']);
+Route::post('/virtual-card/profile', [VirtualCardController::class, 'saveProfile'])->middleware('kyc.verified');
 Route::get('/virtual-card/view/{id}', [VirtualCardController::class, 'show']);
 Route::post('/virtual-card/store', [VirtualCardController::class, 'store'])->middleware('kyc.verified');
 Route::post('/virtual-card/add/fund/{id}', [VirtualCardController::class, 'addFund'])->middleware('kyc.verified');

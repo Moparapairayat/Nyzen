@@ -18,6 +18,8 @@ uses(RefreshDatabase::class);
 const CARD_HOOK = '/api/v1/webhooks/strowallet/hook-secret-123';
 
 beforeEach(function () {
+    // These cover the older StroWallet cards; ZiiroPay cards have their own tests.
+    config(['services.cards.provider' => 'strowallet']);
     Http::preventStrayRequests();
     config(['services.strowallet.webhook_token' => 'hook-secret-123', 'services.strowallet.mode' => 'live']);
     $this->wallets = app(WalletFlowService::class);
