@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Http::fake();
-    $this->user = User::factory()->create(['transaction_pin' => '482915']);
+    $this->user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $wallets = app(WalletFlowService::class);
     $wallets->record($this->user, $wallets->walletFor($this->user, 'BDT'), 'add_money', 'credit', 5000, 0, 5000);
 

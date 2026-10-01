@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/bank-transfer/create', [BankingController::class, 'create']);
 Route::get('/bank-transfer/preview', [BankingController::class, 'preview']);
-Route::post('/bank-transfer/store', [BankingController::class, 'store']);
+Route::post('/bank-transfer/store', [BankingController::class, 'store'])->middleware('kyc.verified');
 Route::get('/bank-transfer/history', [BankingController::class, 'history']);
 Route::get('/bank-transfer/details/{id}', [BankingController::class, 'details']);
 Route::post('/bank-transfer/{id}/cancel', [BankingController::class, 'cancel'])

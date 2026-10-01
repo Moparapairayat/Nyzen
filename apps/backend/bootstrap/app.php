@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnforceModuleSettings;
 use App\Http\Middleware\HandleIdempotency;
+use App\Http\Middleware\RequireVerifiedIdentity;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'module.guard' => EnforceModuleSettings::class,
             'idempotency' => HandleIdempotency::class,
+            'kyc.verified' => RequireVerifiedIdentity::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

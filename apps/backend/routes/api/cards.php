@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/virtual-card/list', [VirtualCardController::class, 'index']);
 Route::get('/virtual-card/view/{id}', [VirtualCardController::class, 'show']);
-Route::post('/virtual-card/store', [VirtualCardController::class, 'store']);
-Route::post('/virtual-card/add/fund/{id}', [VirtualCardController::class, 'addFund']);
+Route::post('/virtual-card/store', [VirtualCardController::class, 'store'])->middleware('kyc.verified');
+Route::post('/virtual-card/add/fund/{id}', [VirtualCardController::class, 'addFund'])->middleware('kyc.verified');
 Route::post('/virtual-card/withdraw/{id}', [VirtualCardController::class, 'withdraw']);
 Route::post('/virtual-card/upgrade-limit/{id}', [VirtualCardController::class, 'upgradeLimit']);
 Route::post('/virtual-card/controls/{id}', [VirtualCardController::class, 'controls']);

@@ -19,7 +19,7 @@ beforeEach(function () {
 });
 
 test('five wrong PINs lock the PIN, even against the right one', function () {
-    $user = User::factory()->create(['transaction_pin' => '482915']);
+    $user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     RateLimiter::clear('transaction-pin:'.$user->id);
 
     foreach (range(1, TransactionPin::MAX_ATTEMPTS) as $attempt) {
@@ -32,7 +32,7 @@ test('five wrong PINs lock the PIN, even against the right one', function () {
 });
 
 test('the right PIN clears earlier mistakes', function () {
-    $user = User::factory()->create(['transaction_pin' => '482915']);
+    $user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     RateLimiter::clear('transaction-pin:'.$user->id);
 
     foreach (range(1, TransactionPin::MAX_ATTEMPTS - 1) as $attempt) {
@@ -73,7 +73,7 @@ test('the add-money webhook refuses a wrong secret', function () {
 });
 
 test('send money needs the PIN; a "fingerprint said yes" flag is not enough', function () {
-    $sender = User::factory()->create(['transaction_pin' => '482915', 'biometric_enabled' => true]);
+    $sender = User::factory()->identityVerified()->create(['transaction_pin' => '482915', 'biometric_enabled' => true]);
     $recipient = User::factory()->create(['username' => 'recipient']);
     $wallets = app(WalletFlowService::class);
     $wallets->record($sender, $wallets->walletFor($sender, 'USD'), 'add_money', 'credit', 500, 0, 500);
@@ -92,7 +92,7 @@ test('send money needs the PIN; a "fingerprint said yes" flag is not enough', fu
 });
 
 test('nobody can credit their own wallet without paying', function () {
-    $user = User::factory()->create(['transaction_pin' => '482915']);
+    $user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $wallets = app(WalletFlowService::class);
 
     $this->actingAs($user, 'sanctum')->postJson('/api/v1/transactions', [
@@ -114,7 +114,7 @@ test('test money exists only on a developer machine', function () {
 });
 
 test('if the recipient cannot be credited, the sender is not charged', function () {
-    $sender = User::factory()->create(['transaction_pin' => '482915']);
+    $sender = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     User::factory()->create(['username' => 'payee']);
     $wallets = app(WalletFlowService::class);
     $wallets->record($sender, $wallets->walletFor($sender, 'USD'), 'add_money', 'credit', 100, 0, 100);
@@ -183,7 +183,7 @@ test('without a card processor, card top-ups are not offered and cannot be confi
 });
 
 test('money sent to someone who keeps another currency arrives as that currency', function () {
-    $sender = User::factory()->create(['transaction_pin' => '482915']);
+    $sender = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $payee = User::factory()->create(['username' => 'payee']);
     App\Models\UserAppPreference::query()->create(['user_id' => $payee->id, 'currency' => 'BDT']);
     $wallets = app(WalletFlowService::class);

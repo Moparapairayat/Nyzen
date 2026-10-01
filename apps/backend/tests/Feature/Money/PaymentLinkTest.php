@@ -15,8 +15,8 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     Http::fake();
     $this->wallets = app(WalletFlowService::class);
-    $this->owner = User::factory()->create(['name' => 'Rafi Owner']);
-    $this->payer = User::factory()->create(['name' => 'Mina Payer', 'transaction_pin' => '482915']);
+    $this->owner = User::factory()->identityVerified()->create(['name' => 'Rafi Owner']);
+    $this->payer = User::factory()->identityVerified()->create(['name' => 'Mina Payer', 'transaction_pin' => '482915']);
     $this->wallets->record($this->payer, $this->wallets->walletFor($this->payer, 'USD'), 'add_money', 'credit', 100, 0, 100);
 });
 

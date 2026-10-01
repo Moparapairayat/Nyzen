@@ -26,7 +26,7 @@ Route::get('/wallet/recipient/favorites', [WalletFeatureController::class, 'reci
 Route::post('/wallet/recipient/favorite', [WalletFeatureController::class, 'recipientFavorite']);
 Route::get('/wallet/transfer/preview', [WalletFeatureController::class, 'transferPreview']);
 Route::get('/wallet/transfer/history', [WalletFeatureController::class, 'transferHistory']);
-Route::post('/wallet/transfer', [WalletFeatureController::class, 'transfer']);
+Route::post('/wallet/transfer', [WalletFeatureController::class, 'transfer'])->middleware('kyc.verified');
 Route::post('/wallet/dev/fund', [WalletFeatureController::class, 'devFund']);
 Route::get('/qr-code', [QrCodeController::class, 'show']);
 Route::post('/qr-code/scan', [QrCodeController::class, 'scan']);

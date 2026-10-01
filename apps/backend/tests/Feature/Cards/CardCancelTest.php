@@ -17,7 +17,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     Http::preventStrayRequests();
 
-    $this->user = User::factory()->create(['transaction_pin' => '482915']);
+    $this->user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $this->wallets = app(WalletFlowService::class);
     $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 100, 0, 100);
 

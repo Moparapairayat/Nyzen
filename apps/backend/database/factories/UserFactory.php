@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\KycSubmission;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -40,5 +42,13 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /** Someone whose identity check is approved, who can send and pay. */
+    public function identityVerified(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            KycSubmission::query()->create(['user_id' => $user->id, 'level' => 1, 'status' => 'approved']);
+        });
     }
 }
