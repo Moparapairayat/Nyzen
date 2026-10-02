@@ -42,7 +42,7 @@ function walletUsd($test): float
 
 function cancelCard($test)
 {
-    return $test->actingAs($test->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$test->card->id);
+    return $test->actingAs($test->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$test->card->id, ['pin' => '482915']);
 }
 
 test('closing a card returns its balance to the wallet', function () {

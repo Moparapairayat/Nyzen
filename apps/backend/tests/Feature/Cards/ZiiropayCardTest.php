@@ -48,6 +48,8 @@ beforeEach(function () {
     $this->detailBalance = '30.00';
     $this->detailMissing = false;
     $this->newCardStatus = 'pending';
+    $this->createRefusal = null;
+    $this->accountBalance = '500.00';
     Http::fake(function ($request) {
         $url = $request->url();
         foreach ($this->unreachable as $path) {
@@ -79,6 +81,12 @@ beforeEach(function () {
             }
 
             return Http::response(['success' => true, 'message' => 'Card creation in progress', 'response' => ['card_id' => 'card_lite1', 'card_status' => 'processing', 'card_brand' => 'mastercard', 'reference' => 'LITE_1']]);
+        }
+        if (str_contains($url, '/wallet/balance/USD')) {
+            return Http::response(['balance' => $this->accountBalance]);
+        }
+        if (str_contains($url, '/bitvcard/create-nfc-card') && $this->createRefusal !== null) {
+            return Http::response(['success' => false, 'message' => $this->createRefusal], 400);
         }
         if (str_contains($url, '/bitvcard/create-nfc-card')) {
             $this->cardOrdered = $request->data();
@@ -660,7 +668,7 @@ test('a new card not listed yet is not taken for failed, until an hour has passe
 test('a card whose closing balance never came back is open again, frozen, with its money', function () {
     $card = aCard($this);
 
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$card->id)->assertOk();
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$card->id, ['pin' => '482915'])->assertOk();
     expect($card->fresh()->status)->toBe('canceled');
 
     $this->history = [['id' => 'h1', 'reference' => 'card_wd_1', 'amount' => '30', 'type' => 'debit', 'status' => 'failed']];
@@ -702,4 +710,85 @@ test('a withdrawal webhook can never pay more than was taken off the card', func
     $this->postJson('/api/v1/webhooks/strowallet/hook-1', ['event' => 'virtualcard.withdrawal.success', 'cardId' => 'nfc-1', 'reference' => 'card_wd_1', 'credited' => '5000'])->assertOk();
 
     expect(usdLeft($this))->toBe(120.0);
+});
+
+test('closing a card takes the PIN', function () {
+    $card = aCard($this);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$card->id)->assertStatus(422);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$card->id, ['pin' => '111111'])->assertStatus(422);
+
+    expect($card->fresh()->status)->toBe('active');
+});
+
+test('a second card order sent while one is going through is turned away', function () {
+    approvedForCards($this);
+    Illuminate\Support\Facades\Cache::lock('card-order:'.$this->user->id, 120)->get();
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(409)
+        ->assertJsonPath('reason_code', 'CARD_ORDER_IN_PROGRESS');
+
+    expect(usdLeft($this))->toBe(100.0);
+});
+
+test('a reloadable card is printed in the verified name, whatever name the app sends', function () {
+    approvedForCards($this);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5, 'holder_name' => 'SOMEONE ELSE'])->assertSuccessful();
+
+    expect($this->cardOrdered['name'])->toBe('MOPARA PAIR AYAT')
+        ->and(VirtualCard::query()->value('holder_name'))->toBe('MOPARA PAIR AYAT');
+});
+
+test('money already on its way off a card cannot be withdrawn again', function () {
+    $card = aCard($this);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertOk();
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.amount.0', fn ($message) => str_contains((string) $message, 'already on its way'));
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 10, 'pin' => '482915'])->assertOk();
+});
+
+test('ZiiroPay cards say their limit cannot be raised here', function () {
+    aCard($this);
+
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list')
+        ->assertJsonPath('cards.0.limit_upgrade_available', false);
+});
+
+test('the customer sees the card partner\'s reason, without our plumbing', function () {
+    config(['services.cards.one_time.enabled' => true]);
+    $this->oneTimePaused = true;
+
+    orderOneTimeCard($this)->assertStatus(422)
+        ->assertJsonPath('errors.card.0', 'Card creation is temporarily unavailable. Please use a reloadable card for now.');
+});
+
+test('our account running low at the card partner is never told to the customer as theirs', function () {
+    approvedForCards($this);
+    $this->createRefusal = 'Insufficient balance';
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.card.0', 'Card services are busy right now. Please try again in a little while.');
+
+    expect(usdLeft($this))->toBe(100.0);
+});
+
+test('the card check passes when ZiiroPay holds enough and nothing waits', function () {
+    $this->artisan('cards:reconcile')->expectsOutputToContain('Cards add up.')->assertSuccessful();
+});
+
+test('the card check speaks up when ZiiroPay runs low', function () {
+    $this->accountBalance = '40.00';
+
+    $this->artisan('cards:reconcile')->expectsOutputToContain('top it up')->assertFailed();
+});
+
+test('the card check points at what waits for a person', function () {
+    heldForReview($this, 'withdraw');
+
+    $this->artisan('cards:reconcile')->expectsOutputToContain('cards:review')->assertFailed();
 });

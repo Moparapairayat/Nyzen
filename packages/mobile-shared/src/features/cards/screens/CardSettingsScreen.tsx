@@ -29,6 +29,7 @@ import {
   RenameSheet,
   UpgradeSheet } from '../components/CardSettingsSheets';
 import { cardDesignLabel, faceForTheme } from '../components/cardTheme';
+import { serverAnswered, useIdempotencyKey } from '../idempotency';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 type Sheet = 'rename' | 'design' | 'limits' | 'upgrade' | 'lost' | 'cancel' | null;
@@ -48,6 +49,9 @@ export function CardSettingsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
+  // The PIN sheet serves raising the limit and closing the card.
+  const [pinFor, setPinFor] = useState<'limit' | 'cancel'>('limit');
+  const closeKey = useIdempotencyKey('card-close');
   const [nameDraft, setNameDraft] = useState('');
   const [dailyDraft, setDailyDraft] = useState<number | null>(null);
   const [monthlyDraft, setMonthlyDraft] = useState<number | null>(null);
@@ -154,18 +158,31 @@ export function CardSettingsScreen() {
       returnTo: 'CardSettingsScreen' });
   };
 
-  const cancelCard = async () => {
+  // Closing can't be undone and moves the card's money, so it asks for the PIN first.
+  const cancelCard = () => {
+    if (!card) return;
+    setSheet(null);
+    setPinError(null);
+    setPinFor('cancel');
+    setPinOpen(true);
+  };
+
+  const closeCard = async (pin: string) => {
     if (!card) return;
     setBusy('cancel');
+    setPinError(null);
     try {
-      await cardsApi.cancelVirtualCard(card.cardId);
+      await cardsApi.cancelVirtualCard(card.cardId, pin, closeKey.key());
+      closeKey.renew();
       haptics.success();
+      setPinOpen(false);
       setCanceled(true);
+      setSheet('cancel');
       refresh();
     } catch (error) {
+      if (serverAnswered(error)) closeKey.renew();
       haptics.error();
-      setSheet(null);
-      setBanner({ tone: 'bad', text: extractCardApiErrorMessage(error, 'cancel') });
+      setPinError(extractCardApiErrorMessage(error, 'cancel'));
     } finally {
       setBusy(null);
     }
@@ -308,8 +325,10 @@ export function CardSettingsScreen() {
                 subtitle={limitsLine}
                 onPress={() => openSheet('limits')}
               />
-              <SettingsRow
-                icon="rocket"
+              {/* ZiiroPay sets card limits itself: nothing to raise here. */}
+              {raw?.limit_upgrade_available === false ? null : (
+                <SettingsRow
+                  icon="rocket"
                 title={upgradeStatus === 'approved' ? 'Card limit upgraded' : 'Raise card limit'}
                 subtitle={
                   upgradeStatus === 'approved'
@@ -341,6 +360,7 @@ export function CardSettingsScreen() {
                   upgradeStatus === 'approved' || upgradeStatus === 'pending' ? undefined : () => openSheet('upgrade')
                 }
               />
+              )}
             </SettingsGroup>
 
             <SettingsGroup title="Personalise" style={styles.group}>
@@ -389,13 +409,17 @@ export function CardSettingsScreen() {
 
       <PinSheet
         visible={pinOpen}
-        title="Raise your card limit"
-        subtitle="We send your verified details to the card provider. A missing date of birth or address will stop the request."
-        icon="rocket"
-        busy={busy === 'limit'}
+        title={pinFor === 'cancel' ? 'Close this card' : 'Raise your card limit'}
+        subtitle={
+          pinFor === 'cancel'
+            ? 'Anything left on the card goes back to your wallet. A closed card can’t be opened again.'
+            : 'We send your verified details to the card provider. A missing date of birth or address will stop the request.'
+        }
+        icon={pinFor === 'cancel' ? 'lock' : 'rocket'}
+        busy={busy === pinFor}
         error={pinError}
-        onClose={() => (busy === 'limit' ? undefined : setPinOpen(false))}
-        onSubmit={(pin) => void raiseLimit(pin)}
+        onClose={() => (busy === pinFor ? undefined : setPinOpen(false))}
+        onSubmit={(pin) => void (pinFor === 'cancel' ? closeCard(pin) : raiseLimit(pin))}
       />
 
       <CardSheet visible={sheet !== null} locked={busy !== null} onClose={() => setSheet(null)}>
@@ -444,6 +468,7 @@ export function CardSettingsScreen() {
             onContinue={() => {
               setSheet(null);
               setPinError(null);
+              setPinFor('limit');
               setPinOpen(true);
             }}
           />
@@ -454,7 +479,7 @@ export function CardSettingsScreen() {
             onStep={(step) => {
               if (step === 'freeze') void setControl('freeze', true);
               else if (step === 'move') moveBalanceOff();
-              else if (step === 'cancel') void cancelCard();
+              else if (step === 'cancel') cancelCard();
               else {
                 setSheet(null);
                 navigation.navigate('VirtualCardsScreen');
@@ -475,7 +500,7 @@ export function CardSettingsScreen() {
             understood={understood}
             onUnderstood={() => setUnderstood((value) => !value)}
             cancelling={busy === 'cancel'}
-            onCancel={() => void cancelCard()}
+            onCancel={cancelCard}
             onMoveBalance={moveBalanceOff}
             onFreezeInstead={() => {
               setSheet(null);

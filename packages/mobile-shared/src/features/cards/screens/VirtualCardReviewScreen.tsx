@@ -20,6 +20,7 @@ import {
 } from '../components/cardTheme';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshCardData } from '../cardData';
+import { serverAnswered, useIdempotencyKey } from '../idempotency';
 
 type RouteParams = {
   cardType?: 'virtual' | 'physical';
@@ -64,6 +65,8 @@ export function VirtualCardReviewScreen() {
   const network = networkFromApi(params.network);
   const cardWidth = Math.min(width - spacing.xl * 2, 300);
   const oneTime = params.kind === 'one_time';
+  // A retry after a dropped connection can't order a second card.
+  const orderKey = useIdempotencyKey('card-order');
 
   const onSubmit = async () => {
     if (!accepted || loading) {
@@ -82,7 +85,8 @@ export function VirtualCardReviewScreen() {
         theme,
         network,
         kind: oneTime ? 'one_time' : 'reloadable',
-      });
+      }, orderKey.key());
+      orderKey.renew();
 
       refreshCardData(queryClient);
       const createdCard = response?.card ?? {};
@@ -98,6 +102,7 @@ export function VirtualCardReviewScreen() {
         prefundAmount,
       });
     } catch (error: any) {
+      if (serverAnswered(error)) orderKey.renew();
       // The card partner's one-off questions, or its check of them, come first.
       const reason = String(error?.response?.data?.reason_code ?? '');
       if (reason.startsWith('CARD_PROFILE') || reason.startsWith('CARD_KYC')) {

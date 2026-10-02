@@ -151,10 +151,11 @@ export const cardsApi = {
       (payload) => (payload && typeof payload === 'object' ? payload : {}),
     );
   },
-  createVirtualCard(payload: Record<string, any>) {
+  createVirtualCard(payload: Record<string, any>, idempotencyKey?: string) {
     return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.store, {
       requiresAuth: true,
       body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     });
   },
   addVirtualCardFund(id: string | number, payload: Record<string, any>, idempotencyKey?: string) {
@@ -210,10 +211,11 @@ export const cardsApi = {
       body: payload,
     });
   },
-  cancelVirtualCard(id: string | number) {
+  cancelVirtualCard(id: string | number, pin: string, idempotencyKey?: string) {
     return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.cancel(id), {
       requiresAuth: true,
-      body: {},
+      body: { pin },
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     });
   },
 };

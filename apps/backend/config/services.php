@@ -142,6 +142,8 @@ return [
     'cards' => [
         // Reloadable cards a customer may hold at once: the card partner's own limit per email.
         'max_per_customer' => (int) env('CARD_MAX_PER_CUSTOMER', 3),
+        // Below this, our ZiiroPay balance can't fund many more cards or top-ups: operations is told.
+        'float_alert_below' => (float) env('CARD_FLOAT_ALERT_BELOW', 100),
         // One-time (non-reloadable) cards: loaded once, no card KYC. Off while ZiiroPay has them paused.
         'one_time' => [
             'enabled' => (bool) env('ONE_TIME_CARDS_ENABLED', false),

@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { walletApi } from '../../../lib/api/wallet';
 import { refreshCardData } from '../cardData';
 import { CARD_FUND_FEE, cardFundFee } from '../components/cardTheme';
+import { serverAnswered, useIdempotencyKey } from '../idempotency';
 
 const TOP_UPS = [10, 25, 50, 100];
 
@@ -63,6 +64,8 @@ export function CardMoveMoneyScreen() {
   const [amountText, setAmountText] = useState(params.amount ? String(params.amount) : '');
   const [pinOpen, setPinOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A retry after a dropped connection can't move the money twice.
+  const moveKey = useIdempotencyKey('card-move');
   const [pinError, setPinError] = useState<string | null>(null);
 
   // A top-up costs the card partner's fee on top; the card gets the whole amount.
@@ -88,8 +91,9 @@ export function CardMoveMoneyScreen() {
     try {
       const payload = funding ? { amount, pin, source_currency: source } : { amount, pin };
       const result = funding
-        ? await cardsApi.addVirtualCardFund(cardId, payload)
-        : await cardsApi.withdrawVirtualCardFund(cardId, payload);
+        ? await cardsApi.addVirtualCardFund(cardId, payload, moveKey.key())
+        : await cardsApi.withdrawVirtualCardFund(cardId, payload, moveKey.key());
+      moveKey.renew();
       // The card partner may finish a top-up or withdrawal a little later.
       const onItsWay = Boolean((result as any)?.pending);
 
@@ -112,6 +116,7 @@ export function CardMoveMoneyScreen() {
         merge: true,
       });
     } catch (error) {
+      if (serverAnswered(error)) moveKey.renew();
       setPinError(extractCardApiErrorMessage(error, funding ? 'fund' : 'withdraw'));
     } finally {
       setBusy(false);

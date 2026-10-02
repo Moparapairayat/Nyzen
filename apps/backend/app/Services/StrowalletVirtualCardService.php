@@ -264,6 +264,22 @@ class StrowalletVirtualCardService
         return $networks;
     }
 
+    /** What our ZiiroPay account holds in dollars, to fund new cards and top-ups; null if unread. */
+    public function accountBalance(): ?float
+    {
+        try {
+            $response = $this->send(fn () => Http::timeout($this->timeoutSeconds)->acceptJson()->get(
+                rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/wallet/balance/USD',
+                ['public_key' => $this->publicKey],
+            ), 'read account balance');
+        } catch (RuntimeException) {
+            return null;
+        }
+        $balance = $response->json('balance') ?? $response->json('data.balance');
+
+        return $response->successful() && is_numeric($balance) ? round((float) $balance, 2) : null;
+    }
+
     /**
      * @return array<string, mixed>
      */
