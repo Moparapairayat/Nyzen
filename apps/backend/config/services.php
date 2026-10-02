@@ -142,6 +142,17 @@ return [
     'cards' => [
         // Reloadable cards a customer may hold at once: the card partner's own limit per email.
         'max_per_customer' => (int) env('CARD_MAX_PER_CUSTOMER', 3),
+        // One-time (non-reloadable) cards: loaded once, no card KYC. Off while ZiiroPay has them paused.
+        'one_time' => [
+            'enabled' => (bool) env('ONE_TIME_CARDS_ENABLED', false),
+            'networks' => env('ONE_TIME_CARD_NETWORKS', 'visa,mastercard'),
+            // What the customer pays to make one: ZiiroPay charges 2.00 USD + 2%, we add a dollar.
+            'fee_fixed' => (float) env('ONE_TIME_CARD_FEE_FIXED', 3.00),
+            'fee_percent' => (float) env('ONE_TIME_CARD_FEE_PERCENT', 2.0),
+            'min_amount' => (float) env('ONE_TIME_CARD_MIN', 5),
+            'max_amount' => (float) env('ONE_TIME_CARD_MAX', 1000),
+            'max_per_customer' => (int) env('ONE_TIME_CARD_MAX_PER_CUSTOMER', 10),
+        ],
         'provider' => env('CARD_PROVIDER', 'ziiropay'),
     ],
 

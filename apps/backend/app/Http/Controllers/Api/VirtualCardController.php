@@ -71,9 +71,63 @@ class VirtualCardController extends Controller
             // How many cards a customer may hold at once, and how many they hold now.
             'card_limit' => [
                 'max' => $this->maxCardsPerCustomer(),
-                'active' => $cards->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card))->count(),
+                'active' => $cards->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card, 'reloadable'))->count(),
+            ],
+            // Cards loaded once, for a trial, an ad account or a site not trusted with a real card.
+            'one_time' => [
+                'available' => $this->oneTimeCardsEnabled(),
+                'networks' => $this->oneTimeNetworks(),
+                'fee_fixed' => round((float) config('services.cards.one_time.fee_fixed', 3), 2),
+                'fee_percent' => round((float) config('services.cards.one_time.fee_percent', 2), 2),
+                'min_amount' => round((float) config('services.cards.one_time.min_amount', 5), 2),
+                'max_amount' => round((float) config('services.cards.one_time.max_amount', 1000), 2),
+                'max' => $this->maxOneTimeCards(),
+                'active' => $cards->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card, 'one_time'))->count(),
             ],
         ]);
+    }
+
+    private function oneTimeCardsEnabled(): bool
+    {
+        return (bool) config('services.cards.one_time.enabled', false);
+    }
+
+    /** @return list<string> */
+    private function oneTimeNetworks(): array
+    {
+        $networks = array_values(array_intersect(
+            array_map('trim', explode(',', strtolower((string) config('services.cards.one_time.networks', 'visa,mastercard')))),
+            StrowalletVirtualCardService::CARD_NETWORKS,
+        ));
+
+        return $networks !== [] ? $networks : ['visa'];
+    }
+
+    private function maxOneTimeCards(): int
+    {
+        return max(1, (int) config('services.cards.one_time.max_per_customer', 10));
+    }
+
+    /** What making a one-time card costs: ZiiroPay's 2.00 USD + 2%, plus our share. */
+    private function oneTimeCardFee(float $amount): float
+    {
+        return round(
+            (float) config('services.cards.one_time.fee_fixed', 3)
+            + $amount * (float) config('services.cards.one_time.fee_percent', 2) / 100,
+            2,
+        );
+    }
+
+    /** ZiiroPay's spelling of the verified ID type for a one-time card. */
+    private function oneTimeIdType(string $idType): string
+    {
+        $type = strtolower($idType);
+
+        return match (true) {
+            str_contains($type, 'passport') => 'passport',
+            str_contains($type, 'driv') => 'driver_license',
+            default => 'national_id',
+        };
     }
 
     /** The card partner allows this many reloadable cards per customer at once. */
@@ -82,10 +136,11 @@ class VirtualCardController extends Controller
         return max(1, (int) config('services.cards.max_per_customer', 3));
     }
 
-    /** Every card the customer still holds, ordered or working: not one that failed or was closed. */
-    private function countsTowardCardLimit(VirtualCard $card): bool
+    /** Every card of this kind the customer still holds, ordered or working: not one that failed or was closed. */
+    private function countsTowardCardLimit(VirtualCard $card, string $kind): bool
     {
-        return ! in_array(strtolower((string) $card->status), ['failed', 'canceled', 'cancelled'], true);
+        return ($card->kind ?: 'reloadable') === $kind
+            && ! in_array(strtolower((string) $card->status), ['failed', 'canceled', 'cancelled'], true);
     }
 
     public function show(
@@ -181,9 +236,12 @@ class VirtualCardController extends Controller
             'prefund_amount' => ['nullable', 'numeric', 'min:0'],
             'theme' => ['nullable', 'string', 'in:'.implode(',', self::CARD_THEMES)],
             'network' => ['nullable', 'string', 'in:'.implode(',', StrowalletVirtualCardService::CARD_NETWORKS)],
+            // reloadable: topped up any time; one_time: loaded once when made, never topped up.
+            'kind' => ['nullable', 'string', 'in:reloadable,one_time'],
         ]);
         $theme = (string) ($validated['theme'] ?? self::CARD_THEMES[0]);
-        $networks = $strowallet->availableCardNetworks();
+        $oneTime = ($validated['kind'] ?? 'reloadable') === 'one_time';
+        $networks = $oneTime ? $this->oneTimeNetworks() : $strowallet->availableCardNetworks();
         $network = (string) ($validated['network'] ?? $networks[0]);
         if (! in_array($network, $networks, true)) {
             throw ValidationException::withMessages([
@@ -199,14 +257,25 @@ class VirtualCardController extends Controller
             ]);
         }
 
+        if ($oneTime && ! $this->oneTimeCardsEnabled()) {
+            return response()->json([
+                'status' => 'error',
+                'reason_code' => 'ONE_TIME_UNAVAILABLE',
+                'message' => 'One-time cards aren’t available right now. A reloadable card works today.',
+            ], 422);
+        }
+
         // Turned away before anything is charged: the card partner would refuse one more.
-        $max = $this->maxCardsPerCustomer();
-        $held = $user->virtualCards()->get()->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card))->count();
+        $kind = $oneTime ? 'one_time' : 'reloadable';
+        $max = $oneTime ? $this->maxOneTimeCards() : $this->maxCardsPerCustomer();
+        $held = $user->virtualCards()->get()->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card, $kind))->count();
         if ($held >= $max) {
             return response()->json([
                 'status' => 'error',
                 'reason_code' => 'CARD_LIMIT_REACHED',
-                'message' => "You can have up to {$max} cards at a time. Close one you don't use to order a new one.",
+                'message' => $oneTime
+                    ? "You can have up to {$max} one-time cards at a time. Close one you’ve used up to make a new one."
+                    : "You can have up to {$max} cards at a time. Close one you don't use to order a new one.",
                 'card_limit' => ['max' => $max, 'active' => $held],
             ], 422);
         }
@@ -238,8 +307,17 @@ class VirtualCardController extends Controller
 
         // The owner is registered at Strowallet as a card holder before any money moves: a card
         // can't be ordered without it, and nothing is charged if it can't be done.
+        $oneTimeId = null;
         try {
-            app(StrowalletCardholderService::class)->ensureFor($user);
+            if ($oneTime) {
+                // No card KYC: only the verified ID, sent with the card itself.
+                $identity = app(StrowalletCardholderService::class)->profileFor($user, (string) $user->email, requireSelfie: false, testDocument: $strowallet->isSandbox());
+                $oneTimeId = ['number' => $identity['idNumber'], 'type' => $this->oneTimeIdType($identity['idType'])];
+                // ZiiroPay would print any name; ours prints only the verified one.
+                $fullName = trim($identity['firstName'].' '.$identity['lastName']);
+            } else {
+                app(StrowalletCardholderService::class)->ensureFor($user);
+            }
         } catch (CardProfileException $exception) {
             return response()->json([
                 'status' => 'error',
@@ -252,7 +330,17 @@ class VirtualCardController extends Controller
 
         $issueFee = round(max((float) config('services.strowallet.card_issue_fee', 10), 0), 2);
         $prefundAmount = round(max((float) ($validated['prefund_amount'] ?? 5), 0), 2);
-        if ($this->isStrowalletSandboxMode() && $prefundAmount < 3) {
+        if ($oneTime) {
+            // A one-time card holds exactly what it is loaded with, so the amount is the customer's.
+            $min = (float) config('services.cards.one_time.min_amount', 5);
+            $maxAmount = (float) config('services.cards.one_time.max_amount', 1000);
+            if ($prefundAmount < $min || $prefundAmount > $maxAmount) {
+                throw ValidationException::withMessages([
+                    'prefund_amount' => [sprintf('Load a one-time card with $%s to $%s.', rtrim(rtrim(number_format($min, 2, '.', ''), '0'), '.'), rtrim(rtrim(number_format($maxAmount, 2, '.', ''), '0'), '.'))],
+                ]);
+            }
+            $issueFee = $this->oneTimeCardFee($prefundAmount);
+        } elseif ($this->isStrowalletSandboxMode() && $prefundAmount < 3) {
             $prefundAmount = 3.00;
         }
 
@@ -289,7 +377,9 @@ class VirtualCardController extends Controller
         };
 
         try {
-            $providerPayload = $strowallet->createVirtualCard($user, strtoupper($fullName), $prefundAmount, $network);
+            $providerPayload = $oneTimeId !== null
+                ? $strowallet->createOneTimeCard(strtoupper($fullName), $prefundAmount, $network, $oneTimeId['number'], $oneTimeId['type'])
+                : $strowallet->createVirtualCard($user, strtoupper($fullName), $prefundAmount, $network);
         } catch (RuntimeException $exception) {
             $giveBack();
 
@@ -328,7 +418,8 @@ class VirtualCardController extends Controller
             $prefundAmount,
             $totalDebit,
             $feeTx,
-            $fundingTx
+            $fundingTx,
+            $kind
         ): VirtualCard {
             $card = VirtualCard::create([
                 'user_id' => $user->id,
@@ -336,6 +427,7 @@ class VirtualCardController extends Controller
                 'name' => $cardName,
                 'holder_name' => strtoupper($fullName),
                 'provider' => $virtualProvider,
+                'kind' => $kind,
                 'provider_card_id' => $providerCardId,
                 'provider_customer_id' => $this->extractProviderCustomerId($providerPayload),
                 'status' => $providerStatus,
@@ -440,6 +532,11 @@ class VirtualCardController extends Controller
         if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
             throw ValidationException::withMessages([
                 'card' => ['Canceled card cannot be funded.'],
+            ]);
+        }
+        if ($card->kind === 'one_time') {
+            throw ValidationException::withMessages([
+                'card' => ['A one-time card can’t be topped up. Make a new one for another payment.'],
             ]);
         }
         TransactionPin::verify($user, (string) $validated['pin']);
@@ -1935,6 +2032,7 @@ class VirtualCardController extends Controller
             'id' => (string) $card->id,
             'card_id' => (string) ($card->provider_card_id ?: $card->id),
             'name' => (string) $card->name,
+            'reloadable' => ($card->kind ?: 'reloadable') !== 'one_time',
             'holder_name' => (string) $card->holder_name,
             'last4' => (string) ($card->last4 ?: '0000'),
             'balance' => (float) $card->balance,

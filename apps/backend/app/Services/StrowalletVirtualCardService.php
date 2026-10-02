@@ -169,6 +169,27 @@ class StrowalletVirtualCardService
     /**
      * @return array<string, mixed>
      */
+    /**
+     * A one-time (non-reloadable) card at ZiiroPay: loaded once, with no card KYC, only the
+     * verified ID. Visa or Mastercard.
+     *
+     * @return array<string, mixed>
+     */
+    public function createOneTimeCard(string $holderName, float $amount, string $network, string $idNumber, string $idType): array
+    {
+        if (! $this->ziiro) {
+            throw new RuntimeException('One-time cards are only available from ZiiroPay.');
+        }
+
+        return $this->ziiroCall('POST', 'create_litecard', [
+            'amount' => $this->formatAmount(max($amount, 0)),
+            'brand' => strtolower($network) === 'mastercard' ? 'MASTERCARD' : 'VISA',
+            'name_on_card' => trim($holderName) !== '' ? trim($holderName) : 'NYZEN USER',
+            'id_number' => $idNumber,
+            'id_type' => in_array($idType, ['national_id', 'passport', 'driver_license'], true) ? $idType : 'national_id',
+        ], 'create one-time card');
+    }
+
     public function createVirtualCard(User $user, string $holderName, float $prefundAmount = 0, ?string $cardType = null): array
     {
         if ($this->ziiro) {
