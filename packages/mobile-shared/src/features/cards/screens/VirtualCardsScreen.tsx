@@ -52,6 +52,7 @@ export function VirtualCardsScreen() {
   const [nameFocused, setNameFocused] = useState(false);
   const [existingCards, setExistingCards] = useState<ExistingCard[]>([]);
   const [cardsError, setCardsError] = useState<string | null>(null);
+  const [limit, setLimit] = useState<{ max: number; active: number } | null>(null);
   const holderName = useMemo(() => cardHolderName(session?.user), [session?.user]);
 
   // The design and network screens come back with their answer on the route.
@@ -75,6 +76,7 @@ export function VirtualCardsScreen() {
       const response = await queryClient.fetchQuery(cardsQueryOptions(String(session?.user?.id ?? 'guest')));
       const offered = availableNetworksFromApi(response?.available_networks);
       setNetwork((current) => (offered.includes(current) ? current : offered[0]));
+      setLimit(response?.card_limit ?? null);
       setExistingCards(
         cardsFrom(response).map((card) => ({
           cardId: card.cardId,
@@ -95,6 +97,8 @@ export function VirtualCardsScreen() {
   );
 
   const latestCard = existingCards[0] ?? null;
+  // The card partner allows only so many cards at once: say so here, not after paying.
+  const atLimit = !!limit && limit.active >= limit.max;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -195,7 +199,7 @@ export function VirtualCardsScreen() {
             </View>
             <View style={styles.rowText}>
               <Text style={styles.existingTitle} numberOfLines={1}>
-                {existingCards.length > 1 ? `You have ${existingCards.length} cards` : 'You already have a card'}
+                {limit ? `${limit.active} of ${limit.max} cards in use` : existingCards.length > 1 ? `You have ${existingCards.length} cards` : 'You already have a card'}
               </Text>
               <Text style={styles.existingBody} numberOfLines={1}>
                 {latestCard.name} •••• {latestCard.last4}
@@ -209,16 +213,36 @@ export function VirtualCardsScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Text style={styles.priceLine}>
-          ${CARD_ISSUE_FEE} card fee + ${CARD_FIRST_TOP_UP} first top-up, which stays on your card
-        </Text>
-        <Pressable
-          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-          onPress={() => navigation.navigate('CardDesignScreen', { cardName: cleanCardName, holderName })}
-          accessibilityRole="button"
-        >
-          <Text style={styles.primaryText}>{`Continue · $${total.toFixed(2)}`}</Text>
-        </Pressable>
+        {atLimit ? (
+          <>
+            <View style={styles.limitNote}>
+              <AppIcon name="info" size={16} color={colors.warning} weight="fill" />
+              <Text style={styles.limitText}>
+                You can have up to {limit?.max} cards at a time. Close one you don’t use to make room for a new one.
+              </Text>
+            </View>
+            <Pressable
+              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              onPress={() => latestCard && navigation.navigate('SingleCardsScreen', { cardId: latestCard.cardId })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.primaryText}>See my cards</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Text style={styles.priceLine}>
+              ${CARD_ISSUE_FEE} card fee + ${CARD_FIRST_TOP_UP} first top-up, which stays on your card
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              onPress={() => navigation.navigate('CardDesignScreen', { cardName: cleanCardName, holderName })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.primaryText}>{`Continue · $${total.toFixed(2)}`}</Text>
+            </Pressable>
+          </>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -231,6 +255,22 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     safe: {
       flex: 1,
       backgroundColor: colors.background,
+    },
+    limitNote: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+      marginBottom: spacing.s,
+      padding: spacing.s,
+      borderRadius: 14,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.14)' : 'rgba(251,191,36,0.12)',
+    },
+    limitText: {
+      flex: 1,
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      lineHeight: 19,
+      color: colors.body,
     },
     pressed: {
       opacity: 0.85,

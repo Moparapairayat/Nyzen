@@ -2,6 +2,9 @@ import { UI_ROUTES } from '../../lib/api/routes';
 import { backendGet, backendPost } from '../../lib/api/transport';
 
 /** What a card top-up costs on top of the amount: a fixed part plus a share of it. */
+/** How many cards a customer may hold at once (the card partner's limit), and how many they hold. */
+export type CardLimit = { max: number; active: number };
+
 export type CardFundFee = { fixed: number; percent: number };
 
 export type CardProfileAnswers = {
@@ -28,7 +31,7 @@ export const cardsApi = {
     return backendPost<CardProfile>(UI_ROUTES.virtualCard.profile, { requiresAuth: true, body: answers });
   },
   getVirtualCards(params?: { sync?: boolean; sync_transactions?: boolean }) {
-    return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee }>(
+    return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee; card_limit?: CardLimit }>(
       UI_ROUTES.virtualCard.list,
       {
         requiresAuth: true,
@@ -40,6 +43,10 @@ export const cardsApi = {
         fund_fee:
           payload?.fund_fee && typeof payload.fund_fee === 'object'
             ? { fixed: Number(payload.fund_fee.fixed) || 0, percent: Number(payload.fund_fee.percent) || 0 }
+            : undefined,
+        card_limit:
+          payload?.card_limit && typeof payload.card_limit === 'object'
+            ? { max: Number(payload.card_limit.max) || 3, active: Number(payload.card_limit.active) || 0 }
             : undefined,
       }),
     );

@@ -169,3 +169,53 @@ test('a withdrawal ZiiroPay has not finished stays pending', function () {
     expect(usdLeft($this))->toBe(100.0)
         ->and(VirtualCardTransaction::query()->value('status'))->toBe('pending');
 });
+
+function holdCards($test, int $count, string $status = 'active'): void
+{
+    foreach (range(1, $count) as $n) {
+        VirtualCard::query()->create([
+            'user_id' => $test->user->id, 'name' => "Card {$n}", 'holder_name' => 'X', 'provider' => 'strowallet',
+            'provider_card_id' => "held-{$status}-{$n}", 'status' => $status, 'currency' => 'USD', 'balance' => 0,
+        ]);
+    }
+}
+
+test('a fourth card is turned away before anything is charged', function () {
+    holdCards($this, 3);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(422)
+        ->assertJsonPath('reason_code', 'CARD_LIMIT_REACHED')
+        ->assertJsonPath('card_limit.max', 3);
+
+    expect(usdLeft($this))->toBe(100.0)
+        ->and($this->cardOrdered)->toBeNull();
+});
+
+test('closed and failed cards do not count toward the limit', function () {
+    holdCards($this, 2);
+    holdCards($this, 2, 'canceled');
+    holdCards($this, 1, 'failed');
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(422)
+        ->assertJsonPath('reason_code', 'CARD_PROFILE_REQUIRED');
+});
+
+test('the card list says how many cards are held and how many are allowed', function () {
+    holdCards($this, 2);
+    holdCards($this, 1, 'canceled');
+
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list')
+        ->assertOk()
+        ->assertJsonPath('card_limit.max', 3)
+        ->assertJsonPath('card_limit.active', 2);
+});
+
+test('a closed card stays closed when the list is refreshed, though ZiiroPay only froze it', function () {
+    holdCards($this, 1, 'canceled');
+
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1')->assertOk();
+
+    expect(VirtualCard::query()->value('status'))->toBe('canceled');
+});

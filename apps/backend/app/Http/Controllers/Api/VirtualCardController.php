@@ -68,7 +68,24 @@ class VirtualCardController extends Controller
                 'percent' => round((float) config('services.strowallet.card_fund_fee_percent', 1.9), 2),
             ],
             'issue_fee' => round((float) config('services.strowallet.card_issue_fee', 10), 2),
+            // How many cards a customer may hold at once, and how many they hold now.
+            'card_limit' => [
+                'max' => $this->maxCardsPerCustomer(),
+                'active' => $cards->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card))->count(),
+            ],
         ]);
+    }
+
+    /** The card partner allows this many reloadable cards per customer at once. */
+    private function maxCardsPerCustomer(): int
+    {
+        return max(1, (int) config('services.cards.max_per_customer', 3));
+    }
+
+    /** Every card the customer still holds, ordered or working: not one that failed or was closed. */
+    private function countsTowardCardLimit(VirtualCard $card): bool
+    {
+        return ! in_array(strtolower((string) $card->status), ['failed', 'canceled', 'cancelled'], true);
     }
 
     public function show(
@@ -180,6 +197,18 @@ class VirtualCardController extends Controller
             throw ValidationException::withMessages([
                 'card' => ['KYC must be approved before creating a virtual card.'],
             ]);
+        }
+
+        // Turned away before anything is charged: the card partner would refuse one more.
+        $max = $this->maxCardsPerCustomer();
+        $held = $user->virtualCards()->get()->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card))->count();
+        if ($held >= $max) {
+            return response()->json([
+                'status' => 'error',
+                'reason_code' => 'CARD_LIMIT_REACHED',
+                'message' => "You can have up to {$max} cards at a time. Close one you don't use to order a new one.",
+                'card_limit' => ['max' => $max, 'active' => $held],
+            ], 422);
         }
 
         $fullName = trim((string) (
@@ -2099,6 +2128,11 @@ class VirtualCardController extends Controller
 
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
+            return false;
+        }
+        // A closed card stays closed. ZiiroPay can't terminate a card, so closing only freezes it
+        // there, and its "frozen" (or "active") would otherwise bring the card back.
+        if (in_array(strtolower((string) $card->status), ['canceled', 'cancelled'], true)) {
             return false;
         }
 

@@ -140,6 +140,8 @@ return [
     // Who issues cards: ziiropay (NFC Dollar Cards, Google Pay and Apple Pay) or the older
     // strowallet cards. ZiiroPay is where StroWallet moved its card business.
     'cards' => [
+        // Reloadable cards a customer may hold at once: the card partner's own limit per email.
+        'max_per_customer' => (int) env('CARD_MAX_PER_CUSTOMER', 3),
         'provider' => env('CARD_PROVIDER', 'ziiropay'),
     ],
 
