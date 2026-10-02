@@ -72,6 +72,9 @@ class HomeScreenSetting extends Model
         ];
     }
 
+    /** How a service shows in the app; a hidden one is simply left out (is_active false). */
+    public const STATES = ['live', 'soon', 'new'];
+
     public static function current(): self
     {
         $setting = static::query()
@@ -95,7 +98,7 @@ class HomeScreenSetting extends Model
      */
     public function quickActions(): array
     {
-        return $this->normalizeItems($this->quick_actions, ['label', 'icon', 'screen']);
+        return $this->normalizeItems($this->quick_actions, ['label', 'icon', 'screen', 'state']);
     }
 
     /**
@@ -103,7 +106,7 @@ class HomeScreenSetting extends Model
      */
     public function serviceItems(): array
     {
-        return $this->normalizeItems($this->services, ['label', 'icon', 'color', 'screen']);
+        return $this->normalizeItems($this->services, ['label', 'icon', 'color', 'screen', 'state']);
     }
 
     /**
@@ -111,7 +114,7 @@ class HomeScreenSetting extends Model
      */
     public function featureTiles(): array
     {
-        return $this->normalizeItems($this->feature_tiles, ['label', 'icon', 'color', 'screen']);
+        return $this->normalizeItems($this->feature_tiles, ['label', 'icon', 'color', 'screen', 'state']);
     }
 
     protected static function booted(): void
@@ -186,6 +189,10 @@ class HomeScreenSetting extends Model
                     $mapped[$key] = trim((string) ($row[$key] ?? ''));
                 }
 
+                // live (opens), soon (shown, doesn't open yet) or new (opens, with a "New" tag).
+                if (array_key_exists('state', $mapped)) {
+                    $mapped['state'] = in_array($mapped['state'], self::STATES, true) ? $mapped['state'] : 'live';
+                }
                 if (array_key_exists('color', $mapped)) {
                     $mapped['color'] = self::normalizeColor($mapped['color'], '#8E44FF');
                 }

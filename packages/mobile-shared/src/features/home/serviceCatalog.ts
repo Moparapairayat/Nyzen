@@ -5,6 +5,8 @@ export type ServiceItem = {
   label: string;
   icon: string;
   screen: string;
+  /** Set by the admin panel: live, soon (shown, doesn't open yet) or new. */
+  state?: 'live' | 'soon' | 'new';
 };
 
 // Money movement that is not on the header, then every service.
@@ -55,6 +57,7 @@ function mapItems(source: unknown, fallback: ServiceItem[]): ServiceItem[] {
       label: String(item?.label ?? '').trim(),
       icon: String(item?.icon ?? '').trim() || 'grid-outline',
       screen: String(item?.screen ?? '').trim(),
+      state: ['live', 'soon', 'new'].includes(String(item?.state)) ? (String(item.state) as ServiceItem['state']) : undefined,
     }))
     .map((item) => ({ ...item, screen: MOVED_SCREENS[item.screen] ?? item.screen }))
     .filter((item) => item.label !== '' && item.screen !== '' && !REMOVED_SCREENS.has(item.screen));
@@ -166,3 +169,9 @@ export const COMING_SOON = new Set([
 
 // Services shown with a "New" tag for a while after they arrive.
 export const NEW_SERVICES = new Set(['PaymentLinksScreen']);
+
+/** Shown but not open yet: as the admin panel says, or the app's own list for an older server. */
+export const isComingSoon = (item: ServiceItem) => (item.state ? item.state === 'soon' : COMING_SOON.has(item.screen));
+
+/** Tagged "New": as the admin panel says, or the app's own list. */
+export const isNewService = (item: ServiceItem) => (item.state ? item.state === 'new' : NEW_SERVICES.has(item.screen));

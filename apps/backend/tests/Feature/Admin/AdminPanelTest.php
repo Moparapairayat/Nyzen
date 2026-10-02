@@ -212,3 +212,38 @@ test('signing in is written down', function () {
     expect(App\Models\AdminAuditLog::query()->where('action', 'admin.login')->where('admin_id', $admin->id)->exists())->toBeTrue()
         ->and($admin->fresh()->last_login_at)->not->toBeNull();
 });
+
+test('the owner sets a service live, hides another, and the app sees it at once', function () {
+    $owner = teamMember();
+    App\Models\HomeScreenSetting::current();
+
+    $page = Livewire\Livewire::actingAs($owner, 'admin')->test(App\Filament\Pages\AppControls::class);
+    $services = collect($page->get('data.services'))->map(function (array $row): array {
+        $row['state'] = match ($row['screen']) {
+            'LoanScreen' => 'soon',
+            'DonationScreen' => 'hidden',
+            'MfsScreen' => 'new',
+            default => $row['state'],
+        };
+
+        return $row;
+    })->all();
+    $page->set('data.services', $services)->set('data.airtime_enabled', false)->call('save')->assertHasNoErrors();
+
+    $customer = User::factory()->create();
+    $home = $this->actingAs($customer, 'sanctum')->getJson('/api/v1/dashboard')->assertOk()->json('home.services');
+    $byScreen = collect($home)->keyBy('screen');
+
+    expect($byScreen->has('DonationScreen'))->toBeFalse()
+        ->and($byScreen['LoanScreen']['state'])->toBe('soon')
+        ->and($byScreen['MfsScreen']['state'])->toBe('new')
+        ->and($byScreen['BillPayScreen']['state'])->toBe('live')
+        ->and((bool) App\Models\AppModuleSetting::current()->airtime_enabled)->toBeFalse()
+        ->and(App\Models\AdminAuditLog::query()->where('action', 'app.controls')->exists())->toBeTrue();
+});
+
+test('only the owner changes what the app offers', function () {
+    $this->actingAs(teamMember(Admin::OPERATIONS), 'admin')->get('/admin/app-controls')->assertForbidden();
+    $this->flushSession();
+    $this->actingAs(teamMember(), 'admin')->get('/admin/app-controls')->assertOk();
+});

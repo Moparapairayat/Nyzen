@@ -11,8 +11,8 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
 import { homeApi } from '../api';
 import {
-  COMING_SOON,
-  NEW_SERVICES,
+  isComingSoon,
+  isNewService,
   SERVICE_GROUPS,
   type ServiceGroupKey,
   type ServiceItem,
@@ -62,7 +62,7 @@ export function AllServicesScreen() {
   const open = (item: ServiceItem) => {
     haptics.select();
     // Not open yet: say so briefly, and leave it out of recents.
-    if (COMING_SOON.has(item.screen)) {
+    if (isComingSoon(item)) {
       setNotice(`${item.label} is coming soon.`);
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
       noticeTimer.current = setTimeout(() => setNotice(null), 2200);
@@ -79,7 +79,7 @@ export function AllServicesScreen() {
   const results = needle ? services.filter((item) => serviceMatches(item, needle)) : [];
   const recentItems = recent
     .map((screen) => services.find((item) => item.screen === screen))
-    .filter((item): item is ServiceItem => Boolean(item) && !COMING_SOON.has(String(item?.screen)));
+    .filter((item): item is ServiceItem => Boolean(item) && !isComingSoon(item as ServiceItem));
   const groups = SERVICE_GROUPS.map((group) => ({
     ...group,
     items: services.filter((item) => groupOfService(item.screen) === group.key),
@@ -89,7 +89,7 @@ export function AllServicesScreen() {
 
   const renderTile = (item: ServiceItem, keyPrefix = '') => {
     const tint = tintFor(item.screen);
-    const soon = COMING_SOON.has(item.screen);
+    const soon = isComingSoon(item);
     return (
       <Pressable
         key={`${keyPrefix}${item.screen}`}
@@ -106,7 +106,7 @@ export function AllServicesScreen() {
             <View style={styles.soonBadge}>
               <Text style={styles.soonText}>Soon</Text>
             </View>
-          ) : NEW_SERVICES.has(item.screen) ? (
+          ) : isNewService(item) ? (
             <View style={styles.newBadge}>
               <Text style={styles.newText}>New</Text>
             </View>
