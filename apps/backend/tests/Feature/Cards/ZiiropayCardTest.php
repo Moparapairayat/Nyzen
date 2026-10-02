@@ -43,8 +43,14 @@ beforeEach(function () {
     $this->oneTimeOrdered = null;
     $this->oneTimePaused = false;
     $this->history = [];
+    $this->unreachable = [];
     Http::fake(function ($request) {
         $url = $request->url();
+        foreach ($this->unreachable as $path) {
+            if (str_contains($url, $path)) {
+                throw new Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out');
+            }
+        }
         if (str_contains($url, '/decision')) {
             return Http::response(['id_verifications' => [[
                 'document_type' => 'Passport', 'document_number' => 'A1234567', 'date_of_birth' => '1995-01-20',
@@ -76,7 +82,7 @@ beforeEach(function () {
             return Http::response(['success' => true, 'response' => ['card_id' => 'nfc-1', 'card_status' => 'pending', 'card_brand' => 'visa', 'reference' => 'CARD_1']]);
         }
         if (str_contains($url, '/bitvcard/fetch-nfccard-detail')) {
-            return Http::response(['success' => true, 'response' => ['card_detail' => ['card_id' => 'nfc-1', 'card_status' => 'active', 'balance' => '30.00', 'last4' => '3351']]]);
+            return Http::response(['success' => true, 'response' => ['card_detail' => ['card_id' => 'nfc-1', 'card_status' => 'active', 'balance' => '30.00', 'last4' => '3351', 'card_number' => '4865530012343351', 'cvv' => '512', 'expiry' => '04/2029']]]);
         }
         if (str_contains($url, '/bitvcard/fund-withdraw-nfccard')) {
             return Http::response(['success' => true, 'response' => ['card_id' => 'nfc-1', 'type' => $request['type'], 'reference' => 'card_wd_1', 'status' => 'pending']]);
@@ -348,4 +354,111 @@ test('a reloadable card is first loaded with at least 4 USD, and costs 6 USD to 
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 4])->assertSuccessful();
     expect(usdLeft($this))->toBe(90.0);
+});
+
+function aCard($test, float $balance = 30): VirtualCard
+{
+    return VirtualCard::query()->create([
+        'user_id' => $test->user->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'strowallet',
+        'provider_card_id' => 'nfc-1', 'status' => 'active', 'currency' => 'USD', 'balance' => $balance,
+    ]);
+}
+
+test('the card number and security code are never kept, though the customer can still see them', function () {
+    $card = aCard($this);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/confidential/'.$card->id, ['pin' => '482915'])
+        ->assertOk()
+        ->assertJsonPath('card.cvv', '512');
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1')->assertOk();
+
+    $stored = json_encode(VirtualCard::query()->value('meta'));
+    expect($stored)->not->toContain('4865530012343351')
+        ->and($stored)->not->toContain('"cvv"')
+        ->and($stored)->toContain('3351');
+});
+
+test('card numbers kept by earlier versions are taken out', function () {
+    $card = aCard($this);
+    $card->update(['meta' => ['provider_payload_last' => ['response' => ['card_detail' => ['card_number' => '4865530012343351', 'cvv' => '512', 'last4' => '3351']]]]]);
+
+    (include database_path('migrations/2026_10_11_000000_scrub_card_numbers_from_card_records.php'))->up();
+
+    expect(data_get($card->fresh()->meta, 'provider_payload_last.response.card_detail'))->toBe(['last4' => '3351']);
+});
+
+test('a card order the card partner does not answer is paid back in full', function () {
+    config(['services.cards.one_time.enabled' => true]);
+    $this->unreachable = ['/bitvcard/create_litecard'];
+
+    orderOneTimeCard($this, 20)->assertStatus(422);
+
+    expect(usdLeft($this))->toBe(100.0)
+        ->and(VirtualCard::query()->count())->toBe(0);
+});
+
+test('a top-up the card partner does not answer stays paid, and is loaded once its history shows it', function () {
+    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    $card = aCard($this, 0);
+    $this->unreachable = ['/bitvcard/fund-withdraw-nfccard'];
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/add/fund/'.$card->id, ['amount' => 20, 'pin' => '482915'])
+        ->assertStatus(202)
+        ->assertJsonPath('pending', true);
+    expect(usdLeft($this))->toBe(80.0)
+        ->and(VirtualCardTransaction::query()->value('status'))->toBe('pending');
+
+    // Not in the history yet: still waiting, nothing given back.
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+    expect(VirtualCardTransaction::query()->value('status'))->toBe('pending');
+
+    $this->history = [['id' => 'h9', 'reference' => 'card_fund_9', 'amount' => '20', 'type' => 'credit', 'status' => 'success', 'created_at' => now()->toIso8601String()]];
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+
+    expect(VirtualCardTransaction::query()->where('type', 'top_up')->value('status'))->toBe('completed')
+        ->and((float) $card->fresh()->balance)->toBe(20.0)
+        ->and(usdLeft($this))->toBe(80.0);
+});
+
+test('an unconfirmed top-up still unmatched after two hours goes to a person, not back to the wallet', function () {
+    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    $card = aCard($this, 0);
+    $this->unreachable = ['/bitvcard/fund-withdraw-nfccard'];
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/add/fund/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertStatus(202);
+
+    $this->travel(3)->hours();
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+
+    expect(VirtualCardTransaction::query()->value('status'))->toBe('review')
+        ->and(usdLeft($this))->toBe(80.0);
+});
+
+test('a withdrawal the card partner does not answer pays the wallet only once its history shows it', function () {
+    $card = aCard($this);
+    $this->unreachable = ['/bitvcard/fund-withdraw-nfccard'];
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])
+        ->assertStatus(202)
+        ->assertJsonPath('pending', true);
+    expect(usdLeft($this))->toBe(100.0);
+
+    // A card payment of the same amount is not the withdrawal.
+    $this->history = [['id' => 'p1', 'reference' => 'pay_1', 'amount' => '20', 'type' => 'debit', 'merchant' => 'Netflix', 'status' => 'success']];
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+    expect(usdLeft($this))->toBe(100.0);
+
+    $this->history[] = ['id' => 'w1', 'reference' => 'card_wd_77', 'amount' => '20', 'type' => 'withdraw', 'status' => 'success'];
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+
+    expect(usdLeft($this))->toBe(120.0)
+        ->and(VirtualCardTransaction::query()->where('type', 'withdraw')->value('status'))->toBe('completed');
+});
+
+test('the card list still opens while the card partner is not answering', function () {
+    aCard($this);
+    $this->unreachable = ['/bitvcard/'];
+
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1')->assertOk()->assertJsonCount(1, 'cards');
 });

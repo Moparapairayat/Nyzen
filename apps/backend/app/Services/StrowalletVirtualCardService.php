@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ProviderSetting;
 use App\Models\StrowalletCardholder;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -134,7 +135,7 @@ class StrowalletVirtualCardService
         $url = rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/bitvcard/'.trim($path, '/');
         $params = ['public_key' => $this->publicKey, 'mode' => $this->mode] + $params;
         $request = $this->http()->withoutRedirecting();
-        $response = $method === 'GET' ? $request->get($url, $params) : $request->post($url, $params);
+        $response = $this->send(fn () => $method === 'GET' ? $request->get($url, $params) : $request->post($url, $params), $operation);
 
         return $this->decodeResponse($response, $operation) ?? [];
     }
@@ -509,9 +510,24 @@ class StrowalletVirtualCardService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
+    /**
+     * A timeout or a dropped connection proves nothing about whether the card partner acted, so it
+     * is told apart from a refusal.
+     *
+     * @param  callable(): Response  $request
+     */
+    private function send(callable $request, string $operation): Response
+    {
+        try {
+            return $request();
+        } catch (ConnectionException $exception) {
+            throw new CardProviderUnreachable($operation, $exception);
+        }
+    }
+
     private function postJson(string $endpoint, array $payload, string $operation): array
     {
-        $response = $this->http()->post($this->normalizeEndpoint($endpoint), $payload);
+        $response = $this->send(fn () => $this->http()->post($this->normalizeEndpoint($endpoint), $payload), $operation);
 
         return $this->decodeResponse($response, $operation) ?? [];
     }
@@ -531,10 +547,10 @@ class StrowalletVirtualCardService
         $normalizedMethod = strtoupper(trim($method));
         $url = $this->appendQuery($this->normalizeEndpoint($endpoint), $query);
 
-        $response = match ($normalizedMethod) {
+        $response = $this->send(fn () => match ($normalizedMethod) {
             'GET' => $this->http()->get($url),
             default => $this->http()->post($url, $payload),
-        };
+        }, $operation);
 
         return $this->decodeResponse($response, $operation) ?? [];
     }

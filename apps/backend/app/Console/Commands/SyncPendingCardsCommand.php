@@ -15,7 +15,7 @@ use Illuminate\Console\Command;
 
 /**
  * What the card partner decides later, looked for without waiting on its webhook: card KYC that
- * was being checked, and card withdrawals still on their way back to a wallet.
+ * was being checked, and card top-ups and withdrawals the card partner hasn't confirmed yet.
  */
 class SyncPendingCardsCommand extends Command
 {
@@ -44,6 +44,11 @@ class SyncPendingCardsCommand extends Command
                 }
 
                 continue;
+            } catch (\Throwable $exception) {
+                // One customer failing (the card partner not answering) doesn't stop the rest.
+                report($exception);
+
+                continue;
             }
             $approved++;
             if ($user = User::query()->find($record->user_id)) {
@@ -54,14 +59,19 @@ class SyncPendingCardsCommand extends Command
 
         $controller = app(VirtualCardController::class);
         $cards = VirtualCard::query()
-            ->whereIn('id', VirtualCardTransaction::query()->where('type', 'withdraw')->where('status', 'pending')->select('virtual_card_id'))
+            ->whereIn('id', VirtualCardTransaction::query()->whereIn('type', ['withdraw', 'top_up'])->where('status', 'pending')->select('virtual_card_id'))
             ->limit(200)
             ->get();
         foreach ($cards as $card) {
-            $controller->settlePendingWithdrawals($card, $strowallet);
+            try {
+                $controller->settlePendingWithdrawals($card, $strowallet);
+                $controller->settlePendingTopUps($card, $strowallet);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
 
-        $this->info("Card KYC approved: {$approved}. Cards with pending withdrawals checked: {$cards->count()}.");
+        $this->info("Card KYC approved: {$approved}. Cards with pending top-ups or withdrawals checked: {$cards->count()}.");
 
         return self::SUCCESS;
     }

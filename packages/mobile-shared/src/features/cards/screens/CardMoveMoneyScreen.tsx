@@ -90,8 +90,8 @@ export function CardMoveMoneyScreen() {
       const result = funding
         ? await cardsApi.addVirtualCardFund(cardId, payload)
         : await cardsApi.withdrawVirtualCardFund(cardId, payload);
-      // The card partner may finish a withdrawal a little later.
-      const onItsWay = !funding && Boolean((result as any)?.pending);
+      // The card partner may finish a top-up or withdrawal a little later.
+      const onItsWay = Boolean((result as any)?.pending);
 
       refreshCardData(queryClient);
       const moved = formatCurrencyAmount(amount, funding ? 'USD' : currency);
@@ -102,7 +102,9 @@ export function CardMoveMoneyScreen() {
         params: {
           cardId,
           flash: funding
-            ? `${moved} added to your card.`
+            ? onItsWay
+              ? `We’re confirming your ${moved} top-up with our card partner.`
+              : `${moved} added to your card.`
             : onItsWay
               ? `${moved} is on its way to your ${String(currency)} balance.`
               : `${moved} moved to your ${String(currency)} balance.`,
