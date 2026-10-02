@@ -286,3 +286,44 @@ test('only the owner changes fees', function () {
     $this->flushSession();
     $this->actingAs(teamMember(), 'admin')->get('/admin/fees-and-limits')->assertOk();
 });
+
+test('support writes an FAQ and the app shows it', function () {
+    Livewire\Livewire::actingAs(teamMember(Admin::SUPPORT), 'admin')
+        ->test(App\Filament\Resources\Faqs\Pages\CreateFaq::class)
+        ->fillForm(['question' => 'How long does a USDT deposit take?', 'answer' => 'A few minutes after TRON confirms it.', 'sort_order' => 1, 'is_active' => true])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(App\Models\AppFaq::query()->where('question', 'like', 'How long%')->exists())->toBeTrue()
+        ->and(App\Models\AdminAuditLog::query()->where('action', 'faq.add')->exists())->toBeTrue();
+});
+
+test('a policy is never removed, only changed or hidden', function () {
+    $policy = App\Models\AppPolicy::query()->create(['key' => 'terms', 'title' => 'Terms', 'content' => 'v1', 'is_active' => true, 'sort_order' => 0]);
+
+    expect(App\Filament\Resources\Policies\PolicyResource::canDelete($policy))->toBeFalse();
+});
+
+test('coupons are the owner\'s: support cannot open them', function () {
+    $this->actingAs(teamMember(Admin::SUPPORT), 'admin')->get('/admin/coupons')->assertForbidden();
+    $this->flushSession();
+    $this->actingAs(teamMember(), 'admin')->get('/admin/coupons')->assertOk();
+});
+
+test('the owner adds a coupon with its code in capitals, and a percent above 90 is refused', function () {
+    $owner = teamMember();
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Resources\Coupons\Pages\CreateCoupon::class)
+        ->fillForm(['title' => 'Too good', 'coupon_code' => 'huge', 'discount_type' => 'percent', 'discount_value' => 95, 'is_active' => true])
+        ->call('create')
+        ->assertHasFormErrors(['discount_value']);
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Resources\Coupons\Pages\CreateCoupon::class)
+        ->fillForm(['title' => 'Launch week', 'coupon_code' => 'launch10', 'discount_type' => 'percent', 'discount_value' => 10, 'is_active' => true])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(App\Models\BenefitCoupon::query()->where('coupon_code', 'LAUNCH10')->exists())->toBeTrue();
+});

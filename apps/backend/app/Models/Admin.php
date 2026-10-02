@@ -16,7 +16,7 @@ use Illuminate\Notifications\Notifiable;
  * Someone on the NyZen team, signed in to the admin panel. What they may do follows their role:
  *   owner:       everything, including the team itself and the audit log;
  *   operations:  the money queues (USDT, cards, MFS, payouts), customers, the dashboard;
- *   support:     customers (read), support tickets;
+ *   support:     customers (read), support tickets, FAQs and policies;
  *   compliance:  KYC, customers and the audit log, to read.
  *
  * @property int $id
@@ -44,7 +44,7 @@ class Admin extends Authenticatable implements FilamentUser, HasAppAuthenticatio
     /** What each role may do; the owner may do everything. */
     private const ABILITIES = [
         self::OPERATIONS => ['dashboard', 'customers.view', 'customers.manage', 'money.queues', 'tickets.view'],
-        self::SUPPORT => ['dashboard', 'customers.view', 'tickets.view', 'tickets.reply'],
+        self::SUPPORT => ['dashboard', 'customers.view', 'tickets.view', 'tickets.reply', 'content.manage'],
         self::COMPLIANCE => ['dashboard', 'customers.view', 'kyc.view', 'audit.view', 'tickets.view'],
     ];
 
