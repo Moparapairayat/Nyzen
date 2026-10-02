@@ -152,6 +152,8 @@ return [
             'min_amount' => (float) env('ONE_TIME_CARD_MIN', 5),
             'max_amount' => (float) env('ONE_TIME_CARD_MAX', 1000),
             'max_per_customer' => (int) env('ONE_TIME_CARD_MAX_PER_CUSTOMER', 10),
+            // Sandbox only: make a pretend card instead of asking ZiiroPay, to try the flow while they're paused.
+            'simulate_in_sandbox' => (bool) env('ONE_TIME_CARDS_SANDBOX_SIMULATE', false),
         ],
         'provider' => env('CARD_PROVIDER', 'ziiropay'),
     ],

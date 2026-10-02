@@ -312,3 +312,24 @@ test('one-time cards have their own limit, apart from the three reloadable ones'
         ->assertJsonPath('one_time.active', 2)
         ->assertJsonPath('one_time.max', 2);
 });
+
+test('in sandbox, a one-time card can be simulated while ZiiroPay has them paused', function () {
+    config(['services.cards.one_time.enabled' => true, 'services.cards.one_time.simulate_in_sandbox' => true, 'services.ziiropay.mode' => 'sandbox']);
+    $this->oneTimePaused = true;
+
+    orderOneTimeCard($this, 20)->assertSuccessful();
+
+    expect($this->oneTimeOrdered)->toBeNull()
+        ->and(VirtualCard::query()->value('provider_card_id'))->toStartWith('sim_lite_')
+        ->and(usdLeft($this))->toBe(76.6);
+});
+
+test('live, a one-time card is never simulated', function () {
+    config(['services.cards.one_time.enabled' => true, 'services.cards.one_time.simulate_in_sandbox' => true]);
+    $this->oneTimePaused = true;
+
+    orderOneTimeCard($this, 20)->assertStatus(422);
+
+    expect(VirtualCard::query()->count())->toBe(0)
+        ->and(usdLeft($this))->toBe(100.0);
+});

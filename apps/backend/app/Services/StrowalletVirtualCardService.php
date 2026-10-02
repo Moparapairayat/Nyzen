@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -179,6 +180,18 @@ class StrowalletVirtualCardService
     {
         if (! $this->ziiro) {
             throw new RuntimeException('One-time cards are only available from ZiiroPay.');
+        }
+        // While ZiiroPay has one-time cards paused (sandbox too), the flow can still be tried end
+        // to end with a made-up card. Sandbox only: live always asks ZiiroPay.
+        if ($this->isSandbox() && (bool) config('services.cards.one_time.simulate_in_sandbox', false)) {
+            return ['success' => true, 'message' => 'Simulated one-time card (sandbox)', 'response' => [
+                'card_id' => 'sim_lite_'.Str::lower(Str::random(10)),
+                'card_status' => 'active',
+                'card_brand' => strtolower($network) === 'mastercard' ? 'mastercard' : 'visa',
+                'name_on_card' => $holderName,
+                'last4' => (string) random_int(1000, 9999),
+                'reference' => 'SIM_'.Str::upper(Str::random(10)),
+            ]];
         }
 
         return $this->ziiroCall('POST', 'create_litecard', [

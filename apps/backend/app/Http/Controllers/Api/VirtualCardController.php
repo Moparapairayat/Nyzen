@@ -87,6 +87,12 @@ class VirtualCardController extends Controller
         ]);
     }
 
+    /** A one-time card made up in sandbox while ZiiroPay has them paused. */
+    private function isSimulatedCard(string $providerCardId): bool
+    {
+        return str_starts_with($providerCardId, 'sim_lite_');
+    }
+
     private function oneTimeCardsEnabled(): bool
     {
         return (bool) config('services.cards.one_time.enabled', false);
@@ -486,7 +492,7 @@ class VirtualCardController extends Controller
             return $card;
         });
 
-        if (! $this->isStrowalletSandboxMode()) {
+        if (! $this->isStrowalletSandboxMode() && ! $this->isSimulatedCard($providerCardId)) {
             try {
                 $detailsPayload = $strowallet->fetchCardDetails($providerCardId);
                 $card = $this->syncCardFromProviderDetails($card, $detailsPayload);
@@ -2226,6 +2232,10 @@ class VirtualCardController extends Controller
 
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
+            return false;
+        }
+        // A made-up sandbox card exists nowhere at ZiiroPay.
+        if ($this->isSimulatedCard($providerCardId)) {
             return false;
         }
         // A closed card stays closed. ZiiroPay can't terminate a card, so closing only freezes it
