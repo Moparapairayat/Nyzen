@@ -175,10 +175,10 @@ return [
         'cardholder_endpoint' => env('STROWALLET_CARDHOLDER_ENDPOINT', 'https://strowallet.com/api/bitvcard/create-user/'),
         // Strowallet's card webhook (set once in their dashboard) goes to /api/v1/webhooks/strowallet/<this token>.
         'webhook_token' => env('STROWALLET_WEBHOOK_TOKEN'),
-        // What a card top-up costs the customer: Strowallet's own funding fee, passed on as it is
-        // (Regular plan: 1.90 USD + 1.9%; lower it here after moving to a cheaper plan).
+        // What a card top-up costs the customer: the card partner's funding fee plus a little
+        // (ZiiroPay charges 1.50 USD + 2%; this keeps a small margin on every amount).
         'card_fund_fee_fixed' => (float) env('STROWALLET_CARD_FUND_FEE_FIXED', 1.90),
-        'card_fund_fee_percent' => (float) env('STROWALLET_CARD_FUND_FEE_PERCENT', 1.9),
+        'card_fund_fee_percent' => (float) env('STROWALLET_CARD_FUND_FEE_PERCENT', 2.0),
         // USDT (TRON, TRC20) deposits: each customer gets a permanent address; what arrives
         // is checked against Strowallet's history before it is added to their USD wallet.
         'usdt' => [

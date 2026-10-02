@@ -65,7 +65,7 @@ class VirtualCardController extends Controller
             // What a top-up costs, so the app can show it before the customer confirms.
             'fund_fee' => [
                 'fixed' => round((float) config('services.strowallet.card_fund_fee_fixed', 1.90), 2),
-                'percent' => round((float) config('services.strowallet.card_fund_fee_percent', 1.9), 2),
+                'percent' => round((float) config('services.strowallet.card_fund_fee_percent', 2.0), 2),
             ],
             'issue_fee' => round((float) config('services.strowallet.card_issue_fee', 10), 2),
             // How many cards a customer may hold at once, and how many they hold now.
@@ -1107,7 +1107,7 @@ class VirtualCardController extends Controller
 
         return round(
             (float) config('services.strowallet.card_fund_fee_fixed', 1.90)
-            + $amount * (float) config('services.strowallet.card_fund_fee_percent', 1.9) / 100,
+            + $amount * (float) config('services.strowallet.card_fund_fee_percent', 2.0) / 100,
             2,
         );
     }
