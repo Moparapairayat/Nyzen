@@ -5,6 +5,18 @@ import { backendGet, backendPost } from '../../lib/api/transport';
 /** How many cards a customer may hold at once (the card partner's limit), and how many they hold. */
 export type CardLimit = { max: number; active: number };
 
+/** One-time cards: whether they can be made now, what they cost and how much they may hold. */
+export type OneTimeCardInfo = {
+  available: boolean;
+  networks: string[];
+  fee_fixed: number;
+  fee_percent: number;
+  min_amount: number;
+  max_amount: number;
+  max: number;
+  active: number;
+};
+
 export type CardFundFee = { fixed: number; percent: number };
 
 export type CardProfileAnswers = {
@@ -31,7 +43,7 @@ export const cardsApi = {
     return backendPost<CardProfile>(UI_ROUTES.virtualCard.profile, { requiresAuth: true, body: answers });
   },
   getVirtualCards(params?: { sync?: boolean; sync_transactions?: boolean }) {
-    return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee; card_limit?: CardLimit }>(
+    return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee; card_limit?: CardLimit; one_time?: OneTimeCardInfo }>(
       UI_ROUTES.virtualCard.list,
       {
         requiresAuth: true,
@@ -47,6 +59,19 @@ export const cardsApi = {
         card_limit:
           payload?.card_limit && typeof payload.card_limit === 'object'
             ? { max: Number(payload.card_limit.max) || 3, active: Number(payload.card_limit.active) || 0 }
+            : undefined,
+        one_time:
+          payload?.one_time && typeof payload.one_time === 'object'
+            ? {
+                available: payload.one_time.available === true,
+                networks: Array.isArray(payload.one_time.networks) ? payload.one_time.networks.map(String) : ['visa'],
+                fee_fixed: Number(payload.one_time.fee_fixed) || 0,
+                fee_percent: Number(payload.one_time.fee_percent) || 0,
+                min_amount: Number(payload.one_time.min_amount) || 5,
+                max_amount: Number(payload.one_time.max_amount) || 1000,
+                max: Number(payload.one_time.max) || 10,
+                active: Number(payload.one_time.active) || 0,
+              }
             : undefined,
       }),
     );

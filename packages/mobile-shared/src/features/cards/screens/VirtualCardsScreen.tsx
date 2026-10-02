@@ -53,6 +53,7 @@ export function VirtualCardsScreen() {
   const [existingCards, setExistingCards] = useState<ExistingCard[]>([]);
   const [cardsError, setCardsError] = useState<string | null>(null);
   const [limit, setLimit] = useState<{ max: number; active: number } | null>(null);
+  const [oneTime, setOneTime] = useState<{ available: boolean; fee_fixed: number; fee_percent: number } | null>(null);
   const holderName = useMemo(() => cardHolderName(session?.user), [session?.user]);
 
   // The design and network screens come back with their answer on the route.
@@ -77,6 +78,7 @@ export function VirtualCardsScreen() {
       const offered = availableNetworksFromApi(response?.available_networks);
       setNetwork((current) => (offered.includes(current) ? current : offered[0]));
       setLimit(response?.card_limit ?? null);
+      setOneTime(response?.one_time ?? null);
       setExistingCards(
         cardsFrom(response).map((card) => ({
           cardId: card.cardId,
@@ -209,6 +211,35 @@ export function VirtualCardsScreen() {
           </Pressable>
         ) : null}
 
+        {oneTime ? (
+          <Pressable
+            style={({ pressed }) => [styles.existingRow, pressed && styles.pressed]}
+            onPress={() => navigation.navigate('OneTimeCardScreen')}
+            accessibilityRole="button"
+            accessibilityLabel="One-time card"
+          >
+            <View style={styles.benefitIcon}>
+              <AppIcon name="lightning" size={18} color={colors.primary} weight="fill" />
+            </View>
+            <View style={styles.rowText}>
+              <View style={styles.oneTimeTitleRow}>
+                <Text style={styles.existingTitle} numberOfLines={1}>
+                  One-time card
+                </Text>
+                {!oneTime.available ? (
+                  <View style={styles.pausedPill}>
+                    <Text style={styles.pausedText}>Paused</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.existingBody} numberOfLines={2}>
+                {`For one payment or a trial. Visa or Mastercard, $${oneTime.fee_fixed} + ${oneTime.fee_percent}%.`}
+              </Text>
+            </View>
+            <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
+          </Pressable>
+        ) : null}
+
         {cardsError ? <Text style={styles.errorText}>{cardsError}</Text> : null}
       </ScrollView>
 
@@ -256,6 +287,14 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
+    oneTimeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    pausedPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 999,
+      backgroundColor: isDark ? 'rgba(251,191,36,0.18)' : 'rgba(251,191,36,0.16)',
+    },
+    pausedText: { fontFamily: fonts.bold, fontSize: 11, color: colors.warning },
     limitNote: {
       flexDirection: 'row',
       alignItems: 'flex-start',

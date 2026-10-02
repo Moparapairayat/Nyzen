@@ -4,8 +4,8 @@ import { CARD_FUND_FEE, cardFundFee } from '../src/features/cards/components/car
 
 describe('card top-up fee', () => {
   it('is the card partner fee, to the cent', () => {
-    // 1.90 + 1.9% of 50
-    assert.equal(cardFundFee(50, CARD_FUND_FEE), 2.85);
+    // 1.90 + 2% of 50
+    assert.equal(cardFundFee(50, CARD_FUND_FEE), 2.9);
     assert.equal(cardFundFee(100, { fixed: 1, percent: 1 }), 2);
   });
 

@@ -53,6 +53,7 @@ const MONEY_OUT = new Set([
   'CardDesignScreen',
   'CreateVCCardScreen',
   'CardProfileScreen',
+  'OneTimeCardScreen',
   'VirtualCardReviewScreen',
 ]);
 
