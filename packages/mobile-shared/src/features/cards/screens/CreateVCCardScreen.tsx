@@ -68,8 +68,8 @@ export function CreateVCCardScreen() {
 
   const issueFee = oneTime
     ? Math.round(((oneTimeInfo?.fee_fixed ?? 3) + (oneTimeAmount * (oneTimeInfo?.fee_percent ?? 2)) / 100) * 100) / 100
-    : CARD_ISSUE_FEE;
-  const prefundAmount = oneTime ? oneTimeAmount : CARD_FIRST_TOP_UP;
+    : (cards.data?.issue_fee ?? CARD_ISSUE_FEE);
+  const prefundAmount = oneTime ? oneTimeAmount : (cards.data?.first_top_up ?? CARD_FIRST_TOP_UP);
   const totalDebit = issueFee + prefundAmount;
   const shortfall = usdBalance === null ? 0 : Math.max(totalDebit - usdBalance, 0);
   // If the balance cannot be read, the server still checks it when the card is issued.

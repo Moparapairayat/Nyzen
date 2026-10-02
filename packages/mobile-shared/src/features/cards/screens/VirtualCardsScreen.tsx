@@ -71,7 +71,9 @@ export function VirtualCardsScreen() {
   const cleanCardName = cardName.trim() || 'NyZen Card';
   const cardWidth = Math.min(width - spacing.m * 2, 380);
   const cardHeight = Math.round(cardWidth * 0.63);
-  const total = CARD_ISSUE_FEE + CARD_FIRST_TOP_UP;
+  // The server's prices, set in the admin panel; the built-in ones only until it answers.
+  const [prices, setPrices] = useState({ issueFee: CARD_ISSUE_FEE, firstTopUp: CARD_FIRST_TOP_UP });
+  const total = prices.issueFee + prices.firstTopUp;
 
   const loadCards = useCallback(async () => {
     try {
@@ -81,6 +83,10 @@ export function VirtualCardsScreen() {
       setNetwork((current) => (offered.includes(current) ? current : offered[0]));
       setLimit(response?.card_limit ?? null);
       setOneTime(response?.one_time ?? null);
+      setPrices({
+        issueFee: response?.issue_fee ?? CARD_ISSUE_FEE,
+        firstTopUp: response?.first_top_up ?? CARD_FIRST_TOP_UP,
+      });
       setExistingCards(
         cardsFrom(response).map((card) => ({
           cardId: card.cardId,
@@ -149,7 +155,7 @@ export function VirtualCardsScreen() {
                 id: 'reloadable',
                 icon: 'card',
                 title: 'Reloadable',
-                body: `Top up any time · $${CARD_ISSUE_FEE} to make`,
+                body: `Top up any time · $${prices.issueFee} to make`,
                 paused: false,
               },
               {
@@ -300,7 +306,7 @@ export function VirtualCardsScreen() {
             <Text style={styles.priceLine}>
               {isOneTime
                 ? `You choose the amount next · $${oneTime?.fee_fixed ?? 3} + ${oneTime?.fee_percent ?? 2}% to make`
-                : `$${CARD_ISSUE_FEE} card fee + $${CARD_FIRST_TOP_UP} first top-up, which stays on your card`}
+                : `$${prices.issueFee} card fee + $${prices.firstTopUp} first top-up, which stays on your card`}
             </Text>
             <Pressable
               style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}

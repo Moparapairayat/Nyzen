@@ -12,6 +12,7 @@ use App\Models\Transaction;
 use App\Observers\FinancialAuditObserver;
 use App\Observers\TransactionObserver;
 use App\Services\Fx\WalletCurrencyFxRateProvider;
+use App\Support\AdjustableSettings;
 use App\Support\AdminAudit;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -41,6 +42,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        // Fees and limits the owner set in the admin panel take the place of the .env ones.
+        AdjustableSettings::apply();
 
         // Every sign-in to the admin panel, and every failed one, is written down.
         Event::listen(Login::class, function (Login $event): void {

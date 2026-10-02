@@ -43,7 +43,7 @@ export const cardsApi = {
     return backendPost<CardProfile>(UI_ROUTES.virtualCard.profile, { requiresAuth: true, body: answers });
   },
   getVirtualCards(params?: { sync?: boolean; sync_transactions?: boolean }) {
-    return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee; card_limit?: CardLimit; one_time?: OneTimeCardInfo }>(
+    return backendGet<{ cards: any[]; available_networks?: string[]; fund_fee?: CardFundFee; card_limit?: CardLimit; one_time?: OneTimeCardInfo; issue_fee?: number; first_top_up?: number }>(
       UI_ROUTES.virtualCard.list,
       {
         requiresAuth: true,
@@ -56,6 +56,9 @@ export const cardsApi = {
           payload?.fund_fee && typeof payload.fund_fee === 'object'
             ? { fixed: Number(payload.fund_fee.fixed) || 0, percent: Number(payload.fund_fee.percent) || 0 }
             : undefined,
+        // What a reloadable card costs to make, as the server charges it (set in the admin panel).
+        issue_fee: Number.isFinite(Number(payload?.issue_fee)) ? Number(payload.issue_fee) : undefined,
+        first_top_up: Number.isFinite(Number(payload?.first_top_up)) ? Number(payload.first_top_up) : undefined,
         card_limit:
           payload?.card_limit && typeof payload.card_limit === 'object'
             ? { max: Number(payload.card_limit.max) || 3, active: Number(payload.card_limit.active) || 0 }
