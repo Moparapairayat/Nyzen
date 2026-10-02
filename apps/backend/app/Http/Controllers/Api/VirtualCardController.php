@@ -67,7 +67,8 @@ class VirtualCardController extends Controller
                 'fixed' => round((float) config('services.strowallet.card_fund_fee_fixed', 1.90), 2),
                 'percent' => round((float) config('services.strowallet.card_fund_fee_percent', 2.0), 2),
             ],
-            'issue_fee' => round((float) config('services.strowallet.card_issue_fee', 10), 2),
+            'issue_fee' => round((float) config('services.strowallet.card_issue_fee', 6), 2),
+            'first_top_up' => round((float) config('services.strowallet.card_first_top_up', 4), 2),
             // How many cards a customer may hold at once, and how many they hold now.
             'card_limit' => [
                 'max' => $this->maxCardsPerCustomer(),
@@ -334,8 +335,9 @@ class VirtualCardController extends Controller
             throw ValidationException::withMessages(['card' => [$exception->getMessage()]]);
         }
 
-        $issueFee = round(max((float) config('services.strowallet.card_issue_fee', 10), 0), 2);
-        $prefundAmount = round(max((float) ($validated['prefund_amount'] ?? 5), 0), 2);
+        $issueFee = round(max((float) config('services.strowallet.card_issue_fee', 6), 0), 2);
+        $firstTopUp = round(max((float) config('services.strowallet.card_first_top_up', 4), 0), 2);
+        $prefundAmount = round(max((float) ($validated['prefund_amount'] ?? $firstTopUp), 0), 2);
         if ($oneTime) {
             // A one-time card holds exactly what it is loaded with, so the amount is the customer's.
             $min = (float) config('services.cards.one_time.min_amount', 5);
@@ -346,8 +348,10 @@ class VirtualCardController extends Controller
                 ]);
             }
             $issueFee = $this->oneTimeCardFee($prefundAmount);
-        } elseif ($this->isStrowalletSandboxMode() && $prefundAmount < 3) {
-            $prefundAmount = 3.00;
+        } elseif ($prefundAmount < $firstTopUp) {
+            throw ValidationException::withMessages([
+                'prefund_amount' => [sprintf('A new card is loaded with at least $%s.', rtrim(rtrim(number_format($firstTopUp, 2, '.', ''), '0'), '.'))],
+            ]);
         }
 
         $totalDebit = round($issueFee + $prefundAmount, 2);

@@ -109,10 +109,10 @@ test('the app cannot choose its own card fee', function () {
     $this->actingAs($this->user, 'sanctum')
         ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Free', 'issue_fee' => 0, 'prefund_amount' => 5])
         ->assertCreated()
-        ->assertJsonPath('charged.issue_fee', 10);
+        ->assertJsonPath('charged.issue_fee', 6);
 
     $wallets = app(WalletFlowService::class);
-    expect($wallets->displayBalance($wallets->walletFor($this->user, 'USD'), 'USD'))->toBe(85.0);
+    expect($wallets->displayBalance($wallets->walletFor($this->user, 'USD'), 'USD'))->toBe(89.0);
 });
 
 test('a card the provider refuses to issue costs nothing', function () {

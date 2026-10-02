@@ -333,3 +333,19 @@ test('live, a one-time card is never simulated', function () {
     expect(VirtualCard::query()->count())->toBe(0)
         ->and(usdLeft($this))->toBe(100.0);
 });
+
+test('a reloadable card is first loaded with at least 4 USD, and costs 6 USD to make', function () {
+    config(['services.strowallet.card_issue_fee' => 6, 'services.strowallet.card_first_top_up' => 4]);
+    answerCardQuestions($this);
+    $this->kycStatus = 'approved';
+    StrowalletCardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
+    $this->artisan('cards:sync-pending')->assertSuccessful();
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 3])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('prefund_amount');
+    expect(usdLeft($this))->toBe(100.0);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 4])->assertSuccessful();
+    expect(usdLeft($this))->toBe(90.0);
+});

@@ -182,7 +182,9 @@ return [
         // provider has lost access to its Mastercard issuer (add mastercard back once restored).
         'card_networks' => env('STROWALLET_CARD_NETWORKS', 'visa'),
         // What NyZen charges, in USD, to issue a virtual card. Set here, never by the app.
-        'card_issue_fee' => env('STROWALLET_CARD_ISSUE_FEE', 10),
+        'card_issue_fee' => env('STROWALLET_CARD_ISSUE_FEE', 6),
+        // The least a reloadable card is first loaded with when it's made (it stays on the card).
+        'card_first_top_up' => (float) env('CARD_FIRST_TOP_UP', 4),
         'base_url' => env('STROWALLET_BASE_URL', 'https://strowallet.com/api/bitvcard'),
         // Every card needs its owner registered at Strowallet first, as a card holder.
         'cardholder_endpoint' => env('STROWALLET_CARDHOLDER_ENDPOINT', 'https://strowallet.com/api/bitvcard/create-user/'),

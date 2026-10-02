@@ -55,8 +55,8 @@ export function themeForCard(
 }
 
 /** What a new virtual card costs today: a one-off fee plus a first top-up that stays on the card. */
-export const CARD_ISSUE_FEE = 10;
-export const CARD_FIRST_TOP_UP = 5;
+export const CARD_ISSUE_FEE = 6;
+export const CARD_FIRST_TOP_UP = 4;
 
 /** The card partner's top-up fee, passed on: used until the server's own figures arrive. */
 export const CARD_FUND_FEE = { fixed: 1.9, percent: 2 };

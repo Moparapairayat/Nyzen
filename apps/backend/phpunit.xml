@@ -28,6 +28,9 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
+        <env name="ONE_TIME_CARDS_ENABLED" value="false"/>
+        <env name="ONE_TIME_CARDS_SANDBOX_SIMULATE" value="false"/>
+        <env name="USDT_MODE" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
