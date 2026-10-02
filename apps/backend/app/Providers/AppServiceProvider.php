@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\FxRateProvider;
+use App\Models\Admin;
 use App\Models\AirtimeTopup;
 use App\Models\BillPayment;
 use App\Models\EducationFeePayment;
@@ -11,8 +12,12 @@ use App\Models\Transaction;
 use App\Observers\FinancialAuditObserver;
 use App\Observers\TransactionObserver;
 use App\Services\Fx\WalletCurrencyFxRateProvider;
+use App\Support\AdminAudit;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -36,6 +41,19 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        // Every sign-in to the admin panel, and every failed one, is written down.
+        Event::listen(Login::class, function (Login $event): void {
+            if ($event->guard === 'admin' && $event->user instanceof Admin) {
+                $event->user->forceFill(['last_login_at' => now(), 'last_login_ip' => request()->ip()])->save();
+                AdminAudit::record('admin.login', $event->user->email.' signed in', $event->user);
+            }
+        });
+        Event::listen(Failed::class, function (Failed $event): void {
+            if ($event->guard === 'admin') {
+                AdminAudit::record('admin.login_failed', 'Failed sign-in for '.mb_substr((string) ($event->credentials['email'] ?? ''), 0, 120));
+            }
+        });
 
         Transaction::observe(TransactionObserver::class);
         Transaction::observe(FinancialAuditObserver::class);

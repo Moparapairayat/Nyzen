@@ -169,6 +169,11 @@ return [
 
     // The TRON blockchain, read directly: a USDT deposit is credited only once the chain itself
     // shows a confirmed transfer of real USDT (Tether's own contract) to the customer's address.
+    // The admin panel's own domain (e.g. admin.nyzen.one); empty serves it at /admin.
+    'admin' => [
+        'domain' => env('ADMIN_DOMAIN'),
+    ],
+
     'tron' => [
         'api_url' => env('TRONGRID_API_URL', 'https://api.trongrid.io'),
         'api_key' => env('TRONGRID_API_KEY'),
