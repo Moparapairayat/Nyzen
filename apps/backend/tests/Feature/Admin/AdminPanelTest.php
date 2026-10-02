@@ -73,3 +73,142 @@ test('approving a held USDT deposit credits the customer and is written down', f
         ->and($wallets->displayBalance($wallets->walletFor($deposit->user, 'USDT'), 'USDT'))->toBe(25.0)
         ->and(App\Models\AdminAuditLog::query()->where('action', 'usdt.approve')->where('admin_id', $admin->id)->exists())->toBeTrue();
 });
+
+test('every screen opens for the owner', function () {
+    $customer = User::factory()->create();
+    $ticket = App\Models\SupportTicket::query()->create(['user_id' => $customer->id, 'ticket' => 'T-1001', 'subject' => 'Card question', 'priority' => 'MEDIUM', 'status' => 'OPEN', 'last_reply_at' => now()]);
+    $owner = teamMember();
+
+    foreach (['/admin', '/admin/usdt-deposits', '/admin/card-checks', '/admin/mfs-transfers', '/admin/payouts', '/admin/customers',
+        '/admin/customers/'.$customer->id, '/admin/tickets', '/admin/tickets/'.$ticket->id, '/admin/team', '/admin/team/create', '/admin/audit-log'] as $path) {
+        $this->actingAs($owner, 'admin')->get($path)->assertOk();
+    }
+});
+
+test('each role sees only its part', function () {
+    $support = teamMember(Admin::SUPPORT);
+    $this->actingAs($support, 'admin')->get('/admin/tickets')->assertOk();
+    $this->actingAs($support, 'admin')->get('/admin/customers')->assertOk();
+    foreach (['/admin/payouts', '/admin/mfs-transfers', '/admin/card-checks', '/admin/team', '/admin/audit-log'] as $path) {
+        $this->actingAs($support, 'admin')->get($path)->assertForbidden();
+    }
+
+    // A new person signing in starts a new session.
+    $this->flushSession();
+    $operations = teamMember(Admin::OPERATIONS);
+    $this->actingAs($operations, 'admin')->get('/admin/payouts')->assertOk();
+    $this->actingAs($operations, 'admin')->get('/admin/team')->assertForbidden();
+    $this->actingAs($operations, 'admin')->get('/admin/audit-log')->assertForbidden();
+
+    $this->flushSession();
+    $compliance = teamMember(Admin::COMPLIANCE);
+    $this->actingAs($compliance, 'admin')->get('/admin/audit-log')->assertOk();
+    $this->actingAs($compliance, 'admin')->get('/admin/usdt-deposits')->assertForbidden();
+});
+
+test('a turned-off team member cannot get in', function () {
+    $admin = teamMember(Admin::OPERATIONS);
+    $admin->update(['is_active' => false]);
+
+    $this->actingAs($admin, 'admin')->get('/admin/payouts')->assertForbidden();
+});
+
+test('support can reply to a ticket and close it, compliance cannot', function () {
+    $customer = User::factory()->create();
+    $ticket = App\Models\SupportTicket::query()->create(['user_id' => $customer->id, 'ticket' => 'T-3003', 'subject' => 'Hello', 'priority' => 'LOW', 'status' => 'OPEN', 'last_reply_at' => now()]);
+
+    Livewire\Livewire::actingAs(teamMember(Admin::SUPPORT), 'admin')
+        ->test(App\Filament\Resources\SupportTickets\Pages\ViewSupportTicket::class, ['record' => $ticket->id])
+        ->callAction('reply', ['message' => 'Hi, how can we help?'])
+        ->callAction('close');
+
+    expect($ticket->fresh()->status)->toBe('CLOSED')
+        ->and(App\Models\SupportTicketReply::query()->where('sender_type', 'SUPPORT')->count())->toBe(1)
+        ->and(App\Models\AdminAuditLog::query()->whereIn('action', ['ticket.reply', 'ticket.close'])->count())->toBe(2);
+
+    Livewire\Livewire::actingAs(teamMember(Admin::COMPLIANCE), 'admin')
+        ->test(App\Filament\Resources\SupportTickets\Pages\ViewSupportTicket::class, ['record' => $ticket->id])
+        ->assertActionHidden('reply');
+});
+
+test('operations suspends a customer, who is signed out everywhere', function () {
+    $customer = User::factory()->create(['account_status' => 'active']);
+    $customer->createToken('phone');
+
+    Livewire\Livewire::actingAs(teamMember(Admin::OPERATIONS), 'admin')
+        ->test(App\Filament\Resources\Customers\Pages\ViewCustomer::class, ['record' => $customer->id])
+        ->callAction('suspend', ['reason' => 'Reported stolen phone']);
+
+    expect($customer->fresh()->account_status)->toBe('suspended')
+        ->and($customer->tokens()->count())->toBe(0)
+        ->and(App\Models\AdminAuditLog::query()->where('action', 'customer.suspend')->exists())->toBeTrue();
+});
+
+test('support can look at a customer but not suspend them, and looking is written down', function () {
+    $customer = User::factory()->create(['account_status' => 'active']);
+
+    Livewire\Livewire::actingAs(teamMember(Admin::SUPPORT), 'admin')
+        ->test(App\Filament\Resources\Customers\Pages\ViewCustomer::class, ['record' => $customer->id])
+        ->assertActionHidden('suspend')
+        ->assertActionHidden('clearPinLock');
+
+    expect(App\Models\AdminAuditLog::query()->where('action', 'customer.view')->where('subject_id', $customer->id)->exists())->toBeTrue();
+});
+
+test('a mobile wallet transfer is marked arrived only with the wallet\'s transaction ID', function () {
+    $transfer = Mockery::mock(App\Services\MfsLifecycleService::class);
+    $transfer->shouldReceive('manuallySetStatus')->once()
+        ->withArgs(fn ($record, $status, $note, $by, $ref) => $status === 'completed' && $ref === 'BK123456')
+        ->andReturnUsing(fn () => (new App\Models\Transaction)->forceFill(['status' => 'completed', 'tx_ref' => 'TX-MFS-1']));
+    app()->instance(App\Services\MfsLifecycleService::class, $transfer);
+    $sender = User::factory()->create();
+    $row = App\Models\MfsTransfer::query()->forceCreate([
+        'user_id' => $sender->id, 'reference' => 'MFS-1', 'status' => 'pending', 'provider' => 'bkash', 'recipient_name' => 'Rahim',
+        'source_currency' => 'USD', 'source_amount' => 10, 'source_fee' => 0, 'source_total_debit' => 10, 'payout_currency' => 'BDT', 'payout_amount' => 1200,
+    ]);
+
+    $operations = teamMember(Admin::OPERATIONS);
+    Livewire\Livewire::actingAs($operations, 'admin')
+        ->test(App\Filament\Resources\MfsTransfers\Pages\ListMfsTransfers::class)
+        ->callAction(Filament\Actions\Testing\TestAction::make('complete')->table($row), ['provider_ref' => ''])
+        ->assertHasFormErrors(['provider_ref' => 'required']);
+    Livewire\Livewire::actingAs($operations, 'admin')
+        ->test(App\Filament\Resources\MfsTransfers\Pages\ListMfsTransfers::class)
+        ->callAction(Filament\Actions\Testing\TestAction::make('complete')->table($row), ['provider_ref' => 'BK123456']);
+
+    expect(App\Models\AdminAuditLog::query()->where('action', 'mfs.completed')->exists())->toBeTrue();
+});
+
+test('only the owner adds team members, and the last owner stays an owner', function () {
+    $owner = teamMember();
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Resources\Admins\Pages\CreateAdmin::class)
+        ->fillForm(['name' => 'Rina', 'email' => 'rina@nyzen.test', 'role' => Admin::SUPPORT, 'is_active' => true, 'password' => 'a-very-long-password'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+    expect(Admin::query()->where('email', 'rina@nyzen.test')->value('role'))->toBe(Admin::SUPPORT);
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Resources\Admins\Pages\EditAdmin::class, ['record' => $owner->id])
+        ->fillForm(['role' => Admin::SUPPORT])
+        ->call('save');
+    expect($owner->fresh()->role)->toBe(Admin::OWNER);
+});
+
+test('admin:create adds a team member from the server, with a one-time password', function () {
+    $this->artisan('admin:create', ['email' => 'boss@nyzen.test', '--role' => 'owner', '--name' => 'Boss'])
+        ->expectsOutputToContain('One-time password')
+        ->assertSuccessful();
+
+    expect(Admin::query()->where('email', 'boss@nyzen.test')->value('role'))->toBe('owner');
+});
+
+test('signing in is written down', function () {
+    $admin = teamMember(Admin::SUPPORT);
+
+    Illuminate\Support\Facades\Auth::guard('admin')->login($admin);
+
+    expect(App\Models\AdminAuditLog::query()->where('action', 'admin.login')->where('admin_id', $admin->id)->exists())->toBeTrue()
+        ->and($admin->fresh()->last_login_at)->not->toBeNull();
+});
