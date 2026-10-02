@@ -376,3 +376,58 @@ test('operations freezes a card at the card partner, with a reason, and it is wr
     expect($card->fresh()->status)->toBe('frozen')
         ->and(App\Models\AdminAuditLog::query()->where('action', 'card.freeze')->exists())->toBeTrue();
 });
+
+test('admin daily report command runs successfully', function () {
+    $service = Mockery::mock(App\Services\StrowalletVirtualCardService::class);
+    $service->shouldReceive('accountBalance')->andReturn(1250.50);
+    app()->instance(App\Services\StrowalletVirtualCardService::class, $service);
+
+    teamMember(Admin::OWNER);
+
+    $this->artisan('admin:daily-report')
+        ->assertExitCode(0);
+});
+
+test('owner sends broadcast announcement and reaches users', function () {
+    $user1 = User::factory()->create();
+    $user2 = User::factory()->create();
+
+    $owner = teamMember(Admin::OWNER);
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Resources\Broadcasts\Pages\CreateBroadcast::class)
+        ->fillForm([
+            'audience' => 'everyone',
+            'title' => 'Scheduled Maintenance',
+            'message' => 'System will be updated tonight at 2 AM.',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $broadcast = App\Models\AdminBroadcast::latest('id')->first();
+    expect($broadcast)->not->toBeNull()
+        ->and($broadcast->title)->toBe('Scheduled Maintenance');
+
+    // Run the job
+    (new App\Jobs\SendAdminBroadcast($broadcast->id))->handle(app(App\Services\UserNotificationService::class));
+
+    expect($broadcast->fresh()->finished_at)->not->toBeNull()
+        ->and($broadcast->fresh()->recipients)->toBeGreaterThanOrEqual(2)
+        ->and(App\Models\AdminAuditLog::query()->where('action', 'broadcast.send')->exists())->toBeTrue();
+});
+
+test('analytics widgets render cleanly for authorized admins', function () {
+    $owner = teamMember(Admin::OWNER);
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Widgets\GrowthChart::class)
+        ->assertSuccessful();
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Widgets\MoneyChart::class)
+        ->assertSuccessful();
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Widgets\PopularServicesChart::class)
+        ->assertSuccessful();
+});

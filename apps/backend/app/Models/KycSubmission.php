@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Crypt;
 
+/**
+ * @property-read ?User $user
+ * @property array<string>|null $risk_flags
+ * @property string|null $escalation_reason
+ */
 class KycSubmission extends Model
 {
     private const ENCRYPT_PREFIX = 'enc::';
@@ -110,6 +115,7 @@ class KycSubmission extends Model
         }
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -4,10 +4,15 @@ namespace App\Filament\Resources\Customers\Pages;
 
 use App\Filament\Resources\Customers\CustomerResource;
 use App\Models\User;
+use App\Models\Wallet;
+use App\Services\WalletCurrencyService;
+use App\Services\WalletFlowService;
 use App\Support\AdminAudit;
 use App\Support\TransactionPin;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
@@ -58,6 +63,131 @@ class ViewCustomer extends ViewRecord
                     $user->forceFill(['account_status' => 'active', 'account_closure_reason' => null])->save();
                     AdminAudit::record('customer.reactivate', 'Reactivated customer #'.$user->id, $user);
                     Notification::make()->title('Account active again')->success()->send();
+                }),
+            Action::make('adjustBalance')
+                ->label('Adjust balance')
+                ->icon(Heroicon::OutlinedBanknotes)
+                ->color('warning')
+                ->visible($canManage)
+                ->modalHeading('Manual balance adjustment')
+                ->modalDescription('Record a double-entry financial adjustment directly to the customer wallet with an immutable audit log trail.')
+                ->schema([
+                    Select::make('currency')
+                        ->label('Wallet currency')
+                        ->options(function (): array {
+                            $user = $this->customer();
+                            $wallets = $user->wallets()->get()->keyBy(fn (Wallet $w): string => strtoupper((string) $w->currency));
+                            $supported = app(WalletCurrencyService::class)->supportedWalletCodes();
+                            $options = [];
+                            foreach ($supported as $code) {
+                                $balance = (float) ($wallets->get($code)?->balance ?? 0);
+                                $options[$code] = "{$code} Wallet — Current: ".number_format($balance, 2)." {$code}";
+                            }
+
+                            return $options;
+                        })
+                        ->required()
+                        ->default('USD'),
+                    Select::make('direction')
+                        ->label('Adjustment type')
+                        ->options([
+                            'credit' => 'Credit (Add funds to customer wallet)',
+                            'debit' => 'Debit (Deduct funds from customer wallet)',
+                        ])
+                        ->default('credit')
+                        ->required(),
+                    TextInput::make('amount')
+                        ->label('Amount')
+                        ->numeric()
+                        ->required()
+                        ->minValue(0.01)
+                        ->step(0.01),
+                    Textarea::make('reason')
+                        ->label('Reason / Audit note')
+                        ->placeholder('e.g. Refund for failed payment reference #12345, or operational balance correction.')
+                        ->required()
+                        ->minLength(5)
+                        ->maxLength(255),
+                ])
+                ->action(function (array $data): void {
+                    $user = $this->customer();
+                    $currency = strtoupper((string) $data['currency']);
+                    $direction = (string) $data['direction'];
+                    $amount = round((float) $data['amount'], 2);
+                    $reason = trim((string) $data['reason']);
+
+                    $walletFlow = app(WalletFlowService::class);
+                    $wallet = $walletFlow->walletFor($user, $currency);
+
+                    if ($direction === 'debit' && (float) $wallet->balance < $amount) {
+                        Notification::make()
+                            ->title('Adjustment failed: Insufficient balance')
+                            ->body(sprintf('Customer has %.2f %s, which is less than the requested deduction of %.2f %s.', (float) $wallet->balance, $currency, $amount, $currency))
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    $admin = AdminAudit::admin();
+                    $idempotencyKey = 'admin_adj:'.$user->id.':'.bin2hex(random_bytes(8));
+                    $description = 'Admin balance adjustment: '.$reason;
+
+                    try {
+                        $delta = $direction === 'debit' ? -abs($amount) : abs($amount);
+
+                        $tx = $walletFlow->record(
+                            $user,
+                            $wallet,
+                            'adjustment',
+                            $direction,
+                            $amount,
+                            0.0,
+                            $delta,
+                            $description,
+                            [
+                                'admin_id' => $admin?->id,
+                                'admin_email' => $admin?->email,
+                                'reason' => $reason,
+                                'counterparty' => ['type' => 'SYSTEM', 'name' => 'Platform Adjustment'],
+                            ],
+                            idempotencyKey: $idempotencyKey,
+                        );
+                    } catch (\Throwable $e) {
+                        if (app()->environment('testing')) {
+                            throw $e;
+                        }
+
+                        Notification::make()
+                            ->title('Adjustment error')
+                            ->body($e->getMessage())
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    $newBalance = (float) $wallet->fresh()->balance;
+
+                    AdminAudit::record(
+                        'customer.balance_adjustment',
+                        sprintf('%s %.2f %s for customer #%d (%s)', ucfirst($direction), $amount, $currency, $user->id, $reason),
+                        $user,
+                        [
+                            'currency' => $currency,
+                            'direction' => $direction,
+                            'amount' => $amount,
+                            'reason' => $reason,
+                            'tx_ref' => $tx->tx_ref,
+                            'new_balance' => $newBalance,
+                        ],
+                    );
+
+                    Notification::make()
+                        ->title('Wallet balance adjusted')
+                        ->body(sprintf('Successfully recorded %s of %.2f %s. New balance: %.2f %s.', $direction, $amount, $currency, $newBalance, $currency))
+                        ->success()
+                        ->send();
                 }),
             Action::make('clearPinLock')
                 ->label('Lift PIN lock')

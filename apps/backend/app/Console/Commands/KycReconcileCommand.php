@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 
 class KycReconcileCommand extends Command
 {
-    protected $signature = 'kyc:reconcile {--limit=200 : Max submissions to sync}';
+    protected $signature = 'kyc:reconcile {--limit=200 : Max submissions to sync} {--id= : Only this submission (from the admin panel)}';
 
     protected $description = 'Sync pending KYC submissions with provider status and decision.';
 
@@ -25,6 +25,7 @@ class KycReconcileCommand extends Command
             ->where('provider', 'didit')
             ->whereIn('status', ['session_created', 'in_review', 'escalated', 'pending'])
             ->whereNotNull('provider_session_id')
+            ->when($this->option('id'), fn ($query, $id) => $query->whereKey((int) $id))
             ->orderBy('id')
             ->limit($limit)
             ->get();

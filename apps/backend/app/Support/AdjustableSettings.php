@@ -37,6 +37,9 @@ final class AdjustableSettings
         'services.strowallet.usdt.review_above' => ['USDT deposits', 'Checked by a person above (USDT)', 'money', 50, 1000000, ''],
         'services.strowallet.usdt.fee_fixed' => ['USDT deposits', 'Deposit fee, fixed part (USDT)', 'money', 0, 20, 'ZiiroPay charges 0.20 USDT + 1.5%.'],
         'services.strowallet.usdt.fee_percent' => ['USDT deposits', 'Deposit fee, share (%)', 'percent', 0, 10, ''],
+        'fx.spread_percent' => ['Foreign exchange (FX)', 'Exchange spread markup (%)', 'percent', 0, 20, 'NyZen margin applied over mid-market rate.'],
+        'fx.manual_mode' => ['Foreign exchange (FX)', 'Manual exchange rate overrides', 'bool'],
+        'fx.rates.bdt' => ['Foreign exchange (FX)', 'BDT manual rate per USD', 'money', 1, 500, 'Fixed BDT rate when manual overrides are enabled.'],
     ];
 
     /** Puts every saved value in place of its .env setting. */
