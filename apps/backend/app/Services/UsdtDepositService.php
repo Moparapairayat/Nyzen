@@ -34,7 +34,8 @@ class UsdtDepositService
         private readonly UserNotificationService $notifications,
     ) {
         $this->publicKey = trim((string) config('services.ziiropay.public_key', ''));
-        $mode = strtolower(trim((string) config('services.ziiropay.mode', 'live')));
+        // USDT can run live while cards are still tried in sandbox.
+        $mode = strtolower(trim((string) (config('services.strowallet.usdt.mode') ?: config('services.ziiropay.mode', 'live'))));
         $this->mode = in_array($mode, ['sandbox', 'test'], true) ? 'sandbox' : 'live';
     }
 
