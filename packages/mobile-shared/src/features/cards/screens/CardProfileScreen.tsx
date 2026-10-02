@@ -96,7 +96,10 @@ export function CardProfileScreen() {
       };
       const result = await cardsApi.saveCardProfile(answers);
       queryClient.setQueryData(['card-profile'], result);
-      if (result?.state === 'failed') setError(result?.message ?? 'Couldn’t send your details. Try again.');
+      // Saved but not sent (or refused): say why, instead of leaving the form as it was.
+      if (result?.state !== 'in_review' && result?.state !== 'approved') {
+        setError(result?.message ?? 'Couldn’t send your details to the card partner. Try again.');
+      }
     } catch (e: any) {
       setError(String(e?.message ?? '').trim() || 'Couldn’t save your answers. Try again.');
     } finally {

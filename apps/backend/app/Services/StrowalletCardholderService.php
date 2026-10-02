@@ -23,6 +23,12 @@ class StrowalletCardholderService
 
     private string $mode;
 
+    /** Stands in for the ID photo in sandbox when none is on file. */
+    private const SANDBOX_ID_IMAGE = 'sandbox:test-id';
+
+    /** A 1x1 PNG: sandbox doesn't look at the photo, only that one is sent. */
+    private const SANDBOX_ID_IMAGE_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
     public function __construct(
         private readonly StrowalletVirtualCardService $strowallet,
         private readonly DiditService $didit,
@@ -175,7 +181,10 @@ class StrowalletCardholderService
      */
     private function ziiroProfileFor(User $user, string $email, StrowalletCardholder $answers): array
     {
-        $base = $this->profileFor($user, $email, requireSelfie: false);
+        // In sandbox nothing is really checked, so an identity marked verified by hand (no ID
+        // document on file) can still be tried end to end with a test ID. Never live.
+        $sandbox = $this->strowallet->isSandbox();
+        $base = $this->profileFor($user, $email, requireSelfie: false, testDocument: $sandbox);
         $country = strtoupper(trim((string) $user->country_code));
         $dialCode = (string) (Country::query()->whereRaw('UPPER(code) = ?', [$country])->value('dial_code') ?? '');
         $phone = $base['phoneNumber'];
@@ -184,7 +193,9 @@ class StrowalletCardholderService
             $phone = $dialDigits.ltrim($phone, '0');
         }
 
-        $image = $this->imageAsBase64($base['idImage']);
+        $image = $base['idImage'] === self::SANDBOX_ID_IMAGE
+            ? self::SANDBOX_ID_IMAGE_BASE64
+            : $this->imageAsBase64($base['idImage']);
         if ($image === null) {
             throw new RuntimeException('We couldn’t read the ID photo from your identity check. Verify your identity again, then order the card.');
         }
@@ -287,7 +298,7 @@ class StrowalletCardholderService
      *
      * @return array<string, string>
      */
-    public function profileFor(User $user, string $email, bool $requireSelfie = true): array
+    public function profileFor(User $user, string $email, bool $requireSelfie = true, bool $testDocument = false): array
     {
         $kyc = KycSubmission::effectiveForUser((int) $user->id);
         if (! $kyc instanceof KycSubmission || ! KycSubmission::isApprovedStatus((string) $kyc->status)) {
@@ -328,6 +339,12 @@ class StrowalletCardholderService
             'zipCode' => trim((string) ($user->zip ?: data_get($document, 'parsed_address.postal_code', ''))),
             'country' => $this->country((string) $user->country_code),
         ];
+
+        if ($testDocument) {
+            $profile['idNumber'] = $profile['idNumber'] !== '' ? $profile['idNumber'] : 'SANDBOX'.str_pad((string) $user->id, 6, '0', STR_PAD_LEFT);
+            $profile['idImage'] = $profile['idImage'] !== '' ? $profile['idImage'] : self::SANDBOX_ID_IMAGE;
+            $profile['idType'] = $profile['idType'] !== '' ? $profile['idType'] : 'passport';
+        }
 
         $missing = array_keys(array_filter($profile, fn (string $value, string $key): bool => $value === '' && ($requireSelfie || $key !== 'userPhoto'), ARRAY_FILTER_USE_BOTH));
         if ($missing !== []) {

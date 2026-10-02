@@ -219,3 +219,24 @@ test('a closed card stays closed when the list is refreshed, though ZiiroPay onl
 
     expect(VirtualCard::query()->value('status'))->toBe('canceled');
 });
+
+test('in sandbox, an identity with no ID document on file is sent with a test ID', function () {
+    config(['services.ziiropay.mode' => 'sandbox']);
+    KycSubmission::query()->where('user_id', $this->user->id)->update(['provider_session_id' => null, 'document_type' => null, 'document_number' => null]);
+
+    answerCardQuestions($this)->assertOk();
+
+    expect($this->kycSent['id_number'])->toStartWith('SANDBOX')
+        ->and($this->kycSent['id_type'])->toBe('national_id')
+        ->and($this->kycSent['id_front_image'])->not->toBe('');
+});
+
+test('live, an identity with no ID document on file is never sent, and the customer is told why', function () {
+    KycSubmission::query()->where('user_id', $this->user->id)->update(['provider_session_id' => null, 'document_type' => null, 'document_number' => null]);
+
+    answerCardQuestions($this)->assertOk()
+        ->assertJsonPath('state', 'answered')
+        ->assertJsonPath('message', fn ($message) => str_contains((string) $message, 'ID number'));
+
+    expect($this->kycSent)->toBeNull();
+});
