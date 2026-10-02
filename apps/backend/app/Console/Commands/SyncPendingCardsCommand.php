@@ -15,7 +15,8 @@ use Illuminate\Console\Command;
 
 /**
  * What the card partner decides later, looked for without waiting on its webhook: card KYC that
- * was being checked, and card top-ups and withdrawals the card partner hasn't confirmed yet.
+ * was being checked, cards still being made, and card top-ups and withdrawals the card partner
+ * hasn't confirmed yet.
  */
 class SyncPendingCardsCommand extends Command
 {
@@ -71,7 +72,21 @@ class SyncPendingCardsCommand extends Command
             }
         }
 
-        $this->info("Card KYC approved: {$approved}. Cards with pending top-ups or withdrawals checked: {$cards->count()}.");
+        // Cards still being made: announced when ready, paid back if the card partner couldn't.
+        $making = VirtualCard::query()
+            ->whereIn('status', ['processing', 'pending'])
+            ->where('created_at', '<', now()->subMinutes(2))
+            ->limit(200)
+            ->get();
+        foreach ($making as $card) {
+            try {
+                $controller->settleNewCard($card, $strowallet);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        $this->info("Card KYC approved: {$approved}. Cards with pending top-ups or withdrawals checked: {$cards->count()}. Cards being made checked: {$making->count()}.");
 
         return self::SUCCESS;
     }

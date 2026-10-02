@@ -535,7 +535,9 @@ class VirtualCardController extends Controller
             $user,
             $card->fresh() ?? $card,
             'Virtual card created',
-            'Your new virtual card is ready to use.',
+            ($card->fresh() ?? $card)->status === 'active'
+                ? 'Your new virtual card is ready to use.'
+                : 'Your new virtual card is being made. We’ll let you know the moment it’s ready.',
             'virtual_card_created',
         );
 
@@ -643,6 +645,33 @@ class VirtualCardController extends Controller
             throw ValidationException::withMessages([
                 'card' => [$exception->getMessage()],
             ]);
+        }
+
+        // ZiiroPay loads a card a little later: counted on the card once its history shows it, and
+        // paid back if it shows it failed.
+        if ($this->withdrawalsSettleLater($strowallet) && $this->answerIsPending($providerPayload)) {
+            $row = VirtualCardTransaction::create([
+                'virtual_card_id' => $card->id,
+                'user_id' => $user->id,
+                'transaction_id' => $tx->tx_ref,
+                'provider_ref' => $this->extractProviderReference($providerPayload),
+                'type' => 'top_up',
+                'direction' => 'credit',
+                'amount' => $amount,
+                'currency' => strtoupper((string) $card->currency),
+                'merchant' => 'Wallet Top-up',
+                'note' => $validated['note'] ?? null,
+                'status' => 'pending',
+                'meta' => ['wallet_reference' => $tx->tx_ref, 'source_currency' => $source, 'fee' => $fee, 'provider_payload' => $this->providerSnapshot($providerPayload)],
+                'posted_at' => now(),
+            ]);
+
+            return response()->json([
+                'message' => 'Your top-up is on its way to your card. It usually takes a few minutes.',
+                'card' => $this->transformCard($card->fresh() ?? $card),
+                'transaction' => $this->mapTransactionRow($row->fresh(['card'])),
+                'pending' => true,
+            ], 202);
         }
 
         // Paid in USDT, loaded in dollars: the FX position takes the USDT and gives the dollars, so
@@ -966,7 +995,7 @@ class VirtualCardController extends Controller
             $event === 'virtualcard.withdrawal.success' => $this->settlePendingWithdrawals($card, $strowallet, [
                 $reference => is_numeric($request->input('credited')) ? (float) $request->input('credited') : null,
             ]),
-            str_contains($event, 'terminated') => $this->markCardClosedByProvider($card),
+            str_contains($event, 'terminated') => $this->markCardClosedByProvider($card, $strowallet),
             default => $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: true),
         };
 
@@ -1001,13 +1030,41 @@ class VirtualCardController extends Controller
     }
 
     /** A card Strowallet couldn't make: once it confirms that, the order is paid back in full. */
-    private function settleFailedCardOrder(VirtualCard $card, StrowalletVirtualCardService $strowallet): void
+    /**
+     * A card still being made: active, it's announced; failed, the order is paid back. Checked on
+     * the schedule, so the webhook isn't needed.
+     */
+    public function settleNewCard(VirtualCard $card, StrowalletVirtualCardService $strowallet): void
+    {
+        if ($this->isSimulatedCard((string) $card->provider_card_id)) {
+            return;
+        }
+        // A card not found while still being made may just not be listed yet: only after an hour
+        // does "no such card" mean it was never made.
+        $this->settleFailedCardOrder($card, $strowallet, notFoundMeansFailed: $card->created_at !== null && $card->created_at->lt(now()->subHour()));
+        $card->refresh();
+        if ($card->status === 'failed') {
+            return;
+        }
+        $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true);
+        $card->refresh();
+        if ($card->status === 'active' && ! data_get($card->meta, 'ready_notified_at')) {
+            $card->update(['meta' => array_merge((array) $card->meta, ['ready_notified_at' => now()->toIso8601String()])]);
+            if ($owner = $card->user()->first()) {
+                $this->notifyCardEvent($owner, $card, 'Your card is ready', 'Your virtual card is active and ready to use.', 'virtual_card_ready');
+            }
+        }
+    }
+
+    private function settleFailedCardOrder(VirtualCard $card, StrowalletVirtualCardService $strowallet, bool $notFoundMeansFailed = true): void
     {
         try {
-            $status = strtolower($this->extractProviderStatus($strowallet->fetchCardDetails((string) $card->provider_card_id), ''));
+            // ZiiroPay puts the card under response.card_detail; Strowallet at the top.
+            $payload = $strowallet->fetchCardDetails((string) $card->provider_card_id);
+            $status = strtolower($this->extractProviderStatus($payload, '', $this->extractCardDetailsPayload($payload)));
         } catch (RuntimeException $exception) {
             // Only Strowallet saying it has no such card counts; a timeout proves nothing.
-            if (! str_contains($exception->getMessage(), 'HTTP 404')) {
+            if (! $notFoundMeansFailed || ! str_contains($exception->getMessage(), 'HTTP 404')) {
                 return;
             }
             $status = 'failed';
@@ -1069,14 +1126,18 @@ class VirtualCardController extends Controller
         } catch (RuntimeException) {
             return; // Try again on the next notice or sync; never refund on an unread history.
         }
-        foreach ($history as $entry) {
-            if (($entry['provider_ref'] === $reference || $entry['transaction_id'] === $reference)
-                && in_array($entry['status'], ['success', 'successful', 'completed', 'complete'], true)) {
-                return;
-            }
+        // Paid back only when its own entry says it failed: one not listed yet may still go through.
+        $entry = collect($history)->first(fn (array $item): bool => $item['provider_ref'] === $reference || $item['transaction_id'] === $reference);
+        if ($entry === null || ! $this->isFailed((string) $entry['status'])) {
+            return;
         }
 
         $owner = $card->user()->first();
+        if ($owner instanceof User && $row->status === 'pending') {
+            $this->refundHeldTopUp($owner, $card, $row);
+
+            return;
+        }
         $paid = Transaction::query()->where('tx_ref', (string) $row->transaction_id)->first();
         if (! $owner instanceof User || ! $paid instanceof Transaction) {
             return;
@@ -1108,16 +1169,88 @@ class VirtualCardController extends Controller
         $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Card top-up didn’t go through', 'The card partner couldn’t load it. The amount and fee are back in your wallet.', 'virtual_card_topup_failed');
     }
 
-    private function markCardClosedByProvider(VirtualCard $card): void
+    /**
+     * The card partner closed a card itself, and kept what was on it: that is paid to the customer.
+     * The webhook is unsigned, so the card partner is asked first.
+     */
+    private function markCardClosedByProvider(VirtualCard $card, StrowalletVirtualCardService $strowallet): void
     {
         if (in_array(strtolower((string) $card->status), ['canceled', 'cancelled'], true)) {
             return;
         }
+        try {
+            $payload = $strowallet->fetchCardDetails((string) $card->provider_card_id);
+            $details = $this->extractCardDetailsPayload($payload);
+            $status = strtolower($this->extractProviderStatus($payload, '', $details));
+            $providerBalance = $this->extractProviderBalance($payload, $details);
+        } catch (RuntimeException $exception) {
+            if (! str_contains($exception->getMessage(), 'HTTP 404')) {
+                return; // Asked again on the next notice.
+            }
+            $status = 'terminated';
+            $providerBalance = null;
+        }
+        if (! preg_match('/terminat|closed|cancel|delet/', $status)) {
+            return;
+        }
+        $owner = $card->user()->first();
+        if (! $owner instanceof User) {
+            return;
+        }
+
+        $returned = 0.0;
+        DB::transaction(function () use ($card, $owner, $providerBalance, &$returned): void {
+            $locked = VirtualCard::query()->whereKey($card->id)->lockForUpdate()->first();
+            if (! $locked instanceof VirtualCard || in_array(strtolower((string) $locked->status), ['canceled', 'cancelled'], true)) {
+                return;
+            }
+            $returned = round(max($providerBalance !== null && $providerBalance > 0 ? $providerBalance : (float) $locked->balance, 0), 2);
+            if ($returned > 0) {
+                $this->walletFlow->record(
+                    $owner,
+                    $this->walletFlow->walletFor($owner, 'USD'),
+                    'virtual_card_withdraw',
+                    'credit',
+                    $returned,
+                    0,
+                    $returned,
+                    'Balance of a card closed by the card partner',
+                    ['card_id' => $locked->id, 'provider_card_id' => $locked->provider_card_id],
+                    idempotencyKey: 'card-closed-by-provider:'.$locked->id,
+                );
+            }
+            $locked->update([
+                'status' => 'canceled',
+                'canceled_at' => now(),
+                'balance' => 0,
+                'meta' => array_merge((array) $locked->meta, ['provider_status' => 'terminated', 'terminated_by_provider_at' => now()->toIso8601String(), 'balance_returned' => $returned]),
+            ]);
+        });
+
+        $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Your card was closed',
+            $returned > 0
+                ? sprintf('Our card partner closed this card. The %.2f USD on it is back in your wallet.', $returned)
+                : 'Our card partner closed this card.',
+            'virtual_card_closed_by_provider');
+    }
+
+    /** A card being closed whose balance didn't come back: open again (frozen), so no money is hidden. */
+    private function reopenIfClosing(VirtualCard $card, VirtualCardTransaction $row): void
+    {
+        if (! data_get($row->meta, 'closing') || ! in_array(strtolower((string) $card->status), ['canceled', 'cancelled'], true)) {
+            return;
+        }
         $card->update([
-            'status' => 'canceled',
-            'canceled_at' => now(),
-            'meta' => array_merge((array) $card->meta, ['provider_status' => 'terminated', 'terminated_by_provider_at' => now()->toIso8601String()]),
+            'status' => 'frozen',
+            'canceled_at' => null,
+            'controls' => array_merge((array) $card->controls, ['freeze_card' => true]),
+            'meta' => array_merge((array) $card->meta, ['reopened_at' => now()->toIso8601String()]),
         ]);
+        if ($owner = $card->user()->first()) {
+            $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Your card is still open',
+                'We couldn’t move its balance back to your wallet, so the card stays open (frozen). Try closing it again.',
+                'virtual_card_close_failed');
+        }
     }
 
     private function moveDollarFloatBackToUsdt(User $user, float $amount, string $reference): void
@@ -1152,7 +1285,7 @@ class VirtualCardController extends Controller
      *
      * @param  array<string, mixed>  $providerPayload
      */
-    private function startPendingWithdrawal(User $user, VirtualCard $card, float $amount, array $providerPayload, ?string $note): VirtualCardTransaction
+    private function startPendingWithdrawal(User $user, VirtualCard $card, float $amount, array $providerPayload, ?string $note, bool $closing = false): VirtualCardTransaction
     {
         $reference = $this->extractProviderReference($providerPayload);
 
@@ -1168,7 +1301,7 @@ class VirtualCardController extends Controller
             'merchant' => 'Card Withdrawal',
             'note' => $note,
             'status' => 'pending',
-            'meta' => ['provider_payload' => $this->providerSnapshot($providerPayload)],
+            'meta' => array_filter(['provider_payload' => $this->providerSnapshot($providerPayload), 'closing' => $closing ?: null]),
             'posted_at' => now(),
         ]);
     }
@@ -1220,6 +1353,7 @@ class VirtualCardController extends Controller
                 && in_array($entry['status'], ['failed', 'declined', 'reversed'], true));
             if ($failed !== null) {
                 $row->update(['status' => 'failed']);
+                $this->reopenIfClosing($card, $row);
 
                 continue;
             }
@@ -1227,7 +1361,8 @@ class VirtualCardController extends Controller
                 continue;
             }
             $fee = (float) data_get($done, 'raw.fee', 0);
-            $credited = $creditedByReference[(string) $row->provider_ref] ?? round(max((float) $row->amount - $fee, 0), 2);
+            // The webhook is unsigned: what it says arrived is believed only up to what was taken.
+            $credited = round(min(max((float) ($creditedByReference[(string) $row->provider_ref] ?? ((float) $row->amount - $fee)), 0), (float) $row->amount), 2);
 
             DB::transaction(function () use ($owner, $card, $row, $credited): void {
                 $locked = VirtualCardTransaction::query()->whereKey($row->id)->lockForUpdate()->first();
@@ -1281,14 +1416,83 @@ class VirtualCardController extends Controller
         }
 
         foreach ($pending as $row) {
-            $entry = $this->claimHistoryEntry($card, $row, $history);
-            if ($entry === null) {
-                $this->reviewIfStale($row);
+            $reference = trim((string) $row->provider_ref);
+            if ($reference !== '') {
+                // Asked and answered "pending": its own entry says how it ended.
+                $entry = collect($history)->first(fn (array $item): bool => $item['provider_ref'] === $reference || $item['transaction_id'] === $reference);
+                if ($entry === null || ! $this->isFinished($entry['status'])) {
+                    $this->reviewIfStale($row);
 
-                continue;
+                    continue;
+                }
+                if ($this->isFailed($entry['status'])) {
+                    $this->refundHeldTopUp($owner, $card, $row);
+
+                    continue;
+                }
+            } else {
+                // Asked while the card partner wasn't answering: find the top-up it became.
+                $entry = $this->claimHistoryEntry($card, $row, $history);
+                if ($entry === null) {
+                    $this->reviewIfStale($row);
+
+                    continue;
+                }
             }
             $this->completeHeldTopUp($owner, $card, $row, (string) $entry['provider_ref']);
             $this->dropHistoryCopies($card, $entry);
+        }
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private function answerIsPending(array $payload): bool
+    {
+        $status = strtolower((string) (data_get($payload, 'response.status') ?? data_get($payload, 'data.status') ?? data_get($payload, 'status') ?? ''));
+
+        return in_array($status, ['pending', 'processing', 'queued', 'in_progress'], true);
+    }
+
+    private function isFailed(string $status): bool
+    {
+        return in_array(strtolower($status), ['failed', 'declined', 'reversed', 'rejected', 'cancelled', 'canceled'], true);
+    }
+
+    private function isFinished(string $status): bool
+    {
+        return $this->isFailed($status) || in_array(strtolower($status), ['success', 'successful', 'completed', 'complete'], true);
+    }
+
+    /** A top-up that never reached the card: the amount and its fee back to the wallet, once. */
+    private function refundHeldTopUp(User $owner, VirtualCard $card, VirtualCardTransaction $row): void
+    {
+        $paid = Transaction::query()->where('tx_ref', (string) $row->transaction_id)->first();
+        if (! $paid instanceof Transaction) {
+            throw new RuntimeException('The wallet payment for this top-up was not found.');
+        }
+        $refunded = DB::transaction(function () use ($owner, $row, $paid): bool {
+            $locked = VirtualCardTransaction::query()->whereKey($row->id)->lockForUpdate()->first();
+            if (! $locked instanceof VirtualCardTransaction || ! in_array($locked->status, ['pending', 'review'], true)) {
+                return false;
+            }
+            $amount = abs((float) $paid->net_amount ?: (float) $paid->amount);
+            $this->walletFlow->record(
+                $owner,
+                $this->walletFlow->walletFor($owner, (string) $paid->currency),
+                'virtual_card_fund',
+                'credit',
+                $amount,
+                min((float) $paid->fee, $amount),
+                $amount,
+                'Card top-up returned',
+                ['reversal_for' => $paid->tx_ref, 'card_id' => $row->virtual_card_id],
+                idempotencyKey: 'refund:'.$paid->tx_ref,
+            );
+            $locked->update(['status' => 'failed']);
+
+            return true;
+        });
+        if ($refunded) {
+            $this->notifyCardEvent($owner, $card, 'Card top-up didn’t go through', 'The card partner couldn’t load it. The amount and fee are back in your wallet.', 'virtual_card_topup_failed');
         }
     }
 
@@ -1327,27 +1531,7 @@ class VirtualCardController extends Controller
             $this->completeHeldTopUp($owner, $card, $row, $providerRef);
             $this->notifyCardEvent($owner, $card, 'Card top-up done', sprintf('%.2f %s is on your card.', (float) $row->amount, $row->currency), 'virtual_card_topup_confirmed');
         } elseif ($row->type === 'top_up') {
-            $paid = Transaction::query()->where('tx_ref', (string) $row->transaction_id)->first();
-            if (! $paid instanceof Transaction) {
-                throw new RuntimeException('The wallet payment for this top-up was not found.');
-            }
-            DB::transaction(function () use ($owner, $row, $paid): void {
-                $amount = abs((float) $paid->net_amount ?: (float) $paid->amount);
-                $this->walletFlow->record(
-                    $owner,
-                    $this->walletFlow->walletFor($owner, (string) $paid->currency),
-                    'virtual_card_fund',
-                    'credit',
-                    $amount,
-                    min((float) $paid->fee, $amount),
-                    $amount,
-                    'Card top-up returned',
-                    ['reversal_for' => $paid->tx_ref, 'card_id' => $row->virtual_card_id],
-                    idempotencyKey: 'refund:'.$paid->tx_ref,
-                );
-                $row->update(['status' => 'failed']);
-            });
-            $this->notifyCardEvent($owner, $card, 'Card top-up didn’t go through', 'The card partner couldn’t load it. The amount and fee are back in your wallet.', 'virtual_card_topup_failed');
+            $this->refundHeldTopUp($owner, $card, $row);
         } elseif ($happened) {
             $amount = round($credited ?? (float) $row->amount, 2);
             if ($amount <= 0 || $amount > (float) $row->amount) {
@@ -1377,6 +1561,7 @@ class VirtualCardController extends Controller
         } else {
             $row->update(['status' => 'failed']);
             $this->notifyCardEvent($owner, $card, 'Card withdrawal didn’t go through', 'Nothing left your card. Try the withdrawal again.', 'virtual_card_withdraw_failed');
+            $this->reopenIfClosing($card, $row);
         }
 
         return $row->fresh() ?? $row;
@@ -1491,11 +1676,13 @@ class VirtualCardController extends Controller
     /** Still unmatched after two hours: a person looks, rather than anyone guessing. */
     private function reviewIfStale(VirtualCardTransaction $row): void
     {
-        if (! data_get($row->meta, 'unconfirmed') || $row->created_at === null || $row->created_at->gt(now()->subHours(2))) {
+        // Unanswered requests get two hours; ones the card partner said were pending, a day.
+        $hours = data_get($row->meta, 'unconfirmed') ? 2 : 24;
+        if ($row->created_at === null || $row->created_at->gt(now()->subHours($hours))) {
             return;
         }
         $row->update(['status' => 'review', 'meta' => array_merge((array) $row->meta, ['review_since' => now()->toIso8601String()])]);
-        Log::critical('Card '.$row->type.' unconfirmed for two hours: check it in the ZiiroPay dashboard.', [
+        Log::critical('Card '.$row->type.' still unconfirmed after '.$hours.' hours: check it in the ZiiroPay dashboard.', [
             'card_transaction_id' => $row->id, 'card_id' => $row->virtual_card_id, 'user_id' => $row->user_id, 'amount' => (float) $row->amount,
         ]);
     }
@@ -1799,7 +1986,7 @@ class VirtualCardController extends Controller
                         ]);
                     }
                     if ($this->withdrawalsSettleLater($strowallet)) {
-                        $this->startPendingWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed');
+                        $this->startPendingWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed', closing: true);
                     } else {
                         $this->creditCardWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed');
                     }
