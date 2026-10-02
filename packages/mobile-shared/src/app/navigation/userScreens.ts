@@ -104,7 +104,6 @@ export { CardDesignScreen } from '../../features/cards/screens/CardDesignScreen'
 export { CardProfileScreen } from '../../features/cards/screens/CardProfileScreen';
 export { CardMoveMoneyScreen } from '../../features/cards/screens/CardMoveMoneyScreen';
 export { CardNetworkScreen } from '../../features/cards/screens/CardNetworkScreen';
-export { OneTimeCardScreen } from '../../features/cards/screens/OneTimeCardScreen';
 export { CreateVCCardScreen } from '../../features/cards/screens/CreateVCCardScreen';
 export { SingleCardsScreen } from '../../features/cards/screens/SingleCardsScreen';
 export { CardSettingsScreen } from '../../features/cards/screens/CardSettingsScreen';

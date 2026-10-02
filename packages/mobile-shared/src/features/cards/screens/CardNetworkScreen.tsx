@@ -48,6 +48,7 @@ export function CardNetworkScreen() {
               network,
               chipStyle: 'gold',
               steps: 4,
+              kind: params.kind,
             })
           }
         />

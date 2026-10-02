@@ -53,7 +53,9 @@ export function VirtualCardsScreen() {
   const [existingCards, setExistingCards] = useState<ExistingCard[]>([]);
   const [cardsError, setCardsError] = useState<string | null>(null);
   const [limit, setLimit] = useState<{ max: number; active: number } | null>(null);
-  const [oneTime, setOneTime] = useState<{ available: boolean; fee_fixed: number; fee_percent: number } | null>(null);
+  const [oneTime, setOneTime] = useState<{ available: boolean; fee_fixed: number; fee_percent: number; max: number; active: number } | null>(null);
+  // Reloadable (topped up any time) or one-time (loaded once, for a single payment).
+  const [kind, setKind] = useState<'reloadable' | 'one_time'>('reloadable');
   const holderName = useMemo(() => cardHolderName(session?.user), [session?.user]);
 
   // The design and network screens come back with their answer on the route.
@@ -100,7 +102,9 @@ export function VirtualCardsScreen() {
 
   const latestCard = existingCards[0] ?? null;
   // The card partner allows only so many cards at once: say so here, not after paying.
-  const atLimit = !!limit && limit.active >= limit.max;
+  const isOneTime = kind === 'one_time';
+  const atLimit = isOneTime ? !!oneTime && oneTime.active >= oneTime.max : !!limit && limit.active >= limit.max;
+  const oneTimePaused = !oneTime || !oneTime.available;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -136,6 +140,64 @@ export function VirtualCardsScreen() {
             palette={theme}
           />
         </View>
+
+        <Text style={styles.sectionTitle}>Card type</Text>
+        <View style={styles.kinds}>
+          {(
+            [
+              {
+                id: 'reloadable',
+                icon: 'card',
+                title: 'Reloadable',
+                body: `Top up any time · $${CARD_ISSUE_FEE} to make`,
+                paused: false,
+              },
+              {
+                id: 'one_time',
+                icon: 'lightning',
+                title: 'One-time',
+                body: oneTime
+                  ? `One payment or trial · Visa or Mastercard · $${oneTime.fee_fixed} + ${oneTime.fee_percent}%`
+                  : 'One payment or trial · Visa or Mastercard',
+                paused: oneTimePaused,
+              },
+            ] as const
+          ).map((option) => {
+            const selected = kind === option.id;
+            return (
+              <Pressable
+                key={option.id}
+                style={({ pressed }) => [
+                  styles.kind,
+                  selected && styles.kindOn,
+                  option.paused && styles.kindPaused,
+                  pressed && !option.paused && styles.pressed,
+                ]}
+                onPress={() => !option.paused && setKind(option.id)}
+                disabled={option.paused}
+                accessibilityRole="radio"
+                accessibilityState={{ selected, disabled: option.paused }}
+                accessibilityLabel={`${option.title} card`}
+              >
+                <View style={styles.kindHead}>
+                  <AppIcon name={option.icon} size={18} color={selected ? colors.primary : colors.muted} weight="fill" />
+                  {option.paused ? (
+                    <View style={styles.pausedPill}>
+                      <Text style={styles.pausedText}>Paused</Text>
+                    </View>
+                  ) : selected ? (
+                    <AppIcon name="checkCircle" size={18} color={colors.primary} weight="fill" />
+                  ) : null}
+                </View>
+                <Text style={[styles.kindTitle, selected && styles.kindTitleOn]}>{option.title}</Text>
+                <Text style={styles.kindBody}>{option.body}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {oneTime && oneTimePaused ? (
+          <Text style={styles.kindNote}>One-time cards are paused by our card partner for now. They’ll be back soon.</Text>
+        ) : null}
 
         <Text style={styles.sectionTitle}>Name your card</Text>
         <View style={[styles.inputBox, nameFocused && styles.inputBoxFocused]}>
@@ -211,35 +273,6 @@ export function VirtualCardsScreen() {
           </Pressable>
         ) : null}
 
-        {oneTime ? (
-          <Pressable
-            style={({ pressed }) => [styles.existingRow, pressed && styles.pressed]}
-            onPress={() => navigation.navigate('OneTimeCardScreen')}
-            accessibilityRole="button"
-            accessibilityLabel="One-time card"
-          >
-            <View style={styles.benefitIcon}>
-              <AppIcon name="lightning" size={18} color={colors.primary} weight="fill" />
-            </View>
-            <View style={styles.rowText}>
-              <View style={styles.oneTimeTitleRow}>
-                <Text style={styles.existingTitle} numberOfLines={1}>
-                  One-time card
-                </Text>
-                {!oneTime.available ? (
-                  <View style={styles.pausedPill}>
-                    <Text style={styles.pausedText}>Paused</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={styles.existingBody} numberOfLines={2}>
-                {`For one payment or a trial. Visa or Mastercard, $${oneTime.fee_fixed} + ${oneTime.fee_percent}%.`}
-              </Text>
-            </View>
-            <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
-          </Pressable>
-        ) : null}
-
         {cardsError ? <Text style={styles.errorText}>{cardsError}</Text> : null}
       </ScrollView>
 
@@ -249,7 +282,9 @@ export function VirtualCardsScreen() {
             <View style={styles.limitNote}>
               <AppIcon name="info" size={16} color={colors.warning} weight="fill" />
               <Text style={styles.limitText}>
-                You can have up to {limit?.max} cards at a time. Close one you don’t use to make room for a new one.
+                {isOneTime
+                  ? `You can have up to ${oneTime?.max} one-time cards at a time. Close one you’ve used up to make a new one.`
+                  : `You can have up to ${limit?.max} cards at a time. Close one you don’t use to make room for a new one.`}
               </Text>
             </View>
             <Pressable
@@ -263,14 +298,16 @@ export function VirtualCardsScreen() {
         ) : (
           <>
             <Text style={styles.priceLine}>
-              ${CARD_ISSUE_FEE} card fee + ${CARD_FIRST_TOP_UP} first top-up, which stays on your card
+              {isOneTime
+                ? `You choose the amount next · $${oneTime?.fee_fixed ?? 3} + ${oneTime?.fee_percent ?? 2}% to make`
+                : `$${CARD_ISSUE_FEE} card fee + $${CARD_FIRST_TOP_UP} first top-up, which stays on your card`}
             </Text>
             <Pressable
               style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-              onPress={() => navigation.navigate('CardDesignScreen', { cardName: cleanCardName, holderName })}
+              onPress={() => navigation.navigate('CardDesignScreen', { cardName: cleanCardName, holderName, kind })}
               accessibilityRole="button"
             >
-              <Text style={styles.primaryText}>{`Continue · $${total.toFixed(2)}`}</Text>
+              <Text style={styles.primaryText}>{isOneTime ? 'Continue' : `Continue · $${total.toFixed(2)}`}</Text>
             </Pressable>
           </>
         )}
@@ -287,7 +324,23 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flex: 1,
       backgroundColor: colors.background,
     },
-    oneTimeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    kinds: { flexDirection: 'row', gap: spacing.s, marginBottom: spacing.s },
+    kind: {
+      flex: 1,
+      padding: spacing.s + 4,
+      borderRadius: 18,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+      backgroundColor: colors.surface,
+      gap: 4,
+    },
+    kindOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    kindPaused: { opacity: 0.6 },
+    kindHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+    kindTitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.text },
+    kindTitleOn: { color: colors.primary },
+    kindBody: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.muted },
+    kindNote: { marginBottom: spacing.m, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: colors.muted },
     pausedPill: {
       paddingHorizontal: 8,
       paddingVertical: 2,
