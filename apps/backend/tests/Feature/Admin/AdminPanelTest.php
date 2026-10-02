@@ -327,3 +327,52 @@ test('the owner adds a coupon with its code in capitals, and a percent above 90 
 
     expect(App\Models\BenefitCoupon::query()->where('coupon_code', 'LAUNCH10')->exists())->toBeTrue();
 });
+
+test('transactions and cards open for anyone who sees customers', function () {
+    $customer = User::factory()->create();
+    app(WalletFlowService::class)->record($customer, app(WalletFlowService::class)->walletFor($customer, 'USD'), 'add_money', 'credit', 25, 0, 25);
+
+    $support = teamMember(Admin::SUPPORT);
+    $this->actingAs($support, 'admin')->get('/admin/transactions')->assertOk()->assertSee('add_money');
+    $this->actingAs($support, 'admin')->get('/admin/cards')->assertOk();
+});
+
+test('operations downloads transactions as CSV, safe for spreadsheets, and the download is written down', function () {
+    $customer = User::factory()->create(['name' => '=HYPERLINK("http://evil")']);
+    app(WalletFlowService::class)->record($customer, app(WalletFlowService::class)->walletFor($customer, 'USD'), 'add_money', 'credit', 25, 0, 25);
+
+    $page = Livewire\Livewire::actingAs(teamMember(Admin::OPERATIONS), 'admin')
+        ->test(App\Filament\Resources\Transactions\Pages\ListTransactions::class);
+    $response = $page->instance()->exportCsv();
+    ob_start();
+    $response->sendContent();
+    $csv = (string) ob_get_clean();
+
+    expect($csv)->toContain('add_money')
+        ->and($csv)->toContain("'=HYPERLINK")
+        ->and(App\Models\AdminAuditLog::query()->where('action', 'transactions.export')->exists())->toBeTrue();
+});
+
+test('support cannot download transactions', function () {
+    Livewire\Livewire::actingAs(teamMember(Admin::SUPPORT), 'admin')
+        ->test(App\Filament\Resources\Transactions\Pages\ListTransactions::class)
+        ->assertActionHidden('export');
+});
+
+test('operations freezes a card at the card partner, with a reason, and it is written down', function () {
+    $service = Mockery::mock(App\Services\StrowalletVirtualCardService::class);
+    $service->shouldReceive('setFreezeStatus')->once()->with('nfc-9', true)->andReturn(['success' => true]);
+    app()->instance(App\Services\StrowalletVirtualCardService::class, $service);
+    $customer = User::factory()->create();
+    $card = App\Models\VirtualCard::query()->create([
+        'user_id' => $customer->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'strowallet', 'provider_card_id' => 'nfc-9',
+        'status' => 'active', 'currency' => 'USD', 'balance' => 10, 'last4' => '1234',
+    ]);
+
+    Livewire\Livewire::actingAs(teamMember(Admin::OPERATIONS), 'admin')
+        ->test(App\Filament\Resources\Cards\Pages\ListCards::class)
+        ->callAction(Filament\Actions\Testing\TestAction::make('freeze')->table($card), ['reason' => 'Customer reported fraud']);
+
+    expect($card->fresh()->status)->toBe('frozen')
+        ->and(App\Models\AdminAuditLog::query()->where('action', 'card.freeze')->exists())->toBeTrue();
+});
