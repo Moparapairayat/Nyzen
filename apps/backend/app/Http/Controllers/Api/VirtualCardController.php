@@ -1212,6 +1212,7 @@ class VirtualCardController extends Controller
                 }
                 $row->update(['provider_ref' => $entry['provider_ref']]);
                 $row->refresh();
+                $this->dropHistoryCopies($card, $entry);
             }
             $done = collect($history)->first(fn (array $entry): bool => ($entry['provider_ref'] === $row->provider_ref || $entry['transaction_id'] === $row->provider_ref)
                 && in_array($entry['status'], ['success', 'successful', 'completed', 'complete'], true));
@@ -1286,19 +1287,131 @@ class VirtualCardController extends Controller
 
                 continue;
             }
-            DB::transaction(function () use ($owner, $card, $row, $entry): void {
-                $locked = VirtualCardTransaction::query()->whereKey($row->id)->lockForUpdate()->first();
-                if (! $locked instanceof VirtualCardTransaction || $locked->status !== 'pending') {
-                    return;
-                }
-                if (strtoupper((string) data_get($locked->meta, 'source_currency', 'USD')) === 'USDT') {
-                    $this->moveUsdtFloatToDollars($owner, (float) $locked->amount, (string) $locked->transaction_id);
-                }
-                $locked->update(['status' => 'completed', 'provider_ref' => $entry['provider_ref']]);
-                $card->refresh();
-                $card->update(['balance' => round((float) $card->balance + (float) $locked->amount, 2)]);
-            });
+            $this->completeHeldTopUp($owner, $card, $row, (string) $entry['provider_ref']);
+            $this->dropHistoryCopies($card, $entry);
         }
+    }
+
+    /** A held top-up that did reach the card: counted on it, once. */
+    private function completeHeldTopUp(User $owner, VirtualCard $card, VirtualCardTransaction $row, string $providerRef): void
+    {
+        DB::transaction(function () use ($owner, $card, $row, $providerRef): void {
+            $locked = VirtualCardTransaction::query()->whereKey($row->id)->lockForUpdate()->first();
+            if (! $locked instanceof VirtualCardTransaction || ! in_array($locked->status, ['pending', 'review'], true)) {
+                return;
+            }
+            if (strtoupper((string) data_get($locked->meta, 'source_currency', 'USD')) === 'USDT') {
+                $this->moveUsdtFloatToDollars($owner, (float) $locked->amount, (string) $locked->transaction_id);
+            }
+            $locked->update(['status' => 'completed', 'provider_ref' => $providerRef]);
+            $card->refresh();
+            $card->update(['balance' => round((float) $card->balance + (float) $locked->amount, 2)]);
+        });
+    }
+
+    /**
+     * A person's answer on a top-up or withdrawal the card partner never confirmed, after checking
+     * the ZiiroPay dashboard: it happened (the card was loaded, or the money left it), or it didn't.
+     */
+    public function resolveHeld(VirtualCardTransaction $row, bool $happened, ?float $credited = null, string $providerRef = ''): VirtualCardTransaction
+    {
+        if (! in_array($row->status, ['pending', 'review'], true) || ! in_array($row->type, ['top_up', 'withdraw'], true)
+            || data_get($row->meta, 'provider_row') !== null) {
+            throw new RuntimeException("Card transaction {$row->id} is {$row->status}; only a held top-up or withdrawal can be settled here.");
+        }
+        $card = VirtualCard::query()->findOrFail($row->virtual_card_id);
+        $owner = User::query()->findOrFail($row->user_id);
+        $providerRef = $providerRef !== '' ? $providerRef : 'manual-'.$row->id;
+
+        if ($row->type === 'top_up' && $happened) {
+            $this->completeHeldTopUp($owner, $card, $row, $providerRef);
+            $this->notifyCardEvent($owner, $card, 'Card top-up done', sprintf('%.2f %s is on your card.', (float) $row->amount, $row->currency), 'virtual_card_topup_confirmed');
+        } elseif ($row->type === 'top_up') {
+            $paid = Transaction::query()->where('tx_ref', (string) $row->transaction_id)->first();
+            if (! $paid instanceof Transaction) {
+                throw new RuntimeException('The wallet payment for this top-up was not found.');
+            }
+            DB::transaction(function () use ($owner, $row, $paid): void {
+                $amount = abs((float) $paid->net_amount ?: (float) $paid->amount);
+                $this->walletFlow->record(
+                    $owner,
+                    $this->walletFlow->walletFor($owner, (string) $paid->currency),
+                    'virtual_card_fund',
+                    'credit',
+                    $amount,
+                    min((float) $paid->fee, $amount),
+                    $amount,
+                    'Card top-up returned',
+                    ['reversal_for' => $paid->tx_ref, 'card_id' => $row->virtual_card_id],
+                    idempotencyKey: 'refund:'.$paid->tx_ref,
+                );
+                $row->update(['status' => 'failed']);
+            });
+            $this->notifyCardEvent($owner, $card, 'Card top-up didn’t go through', 'The card partner couldn’t load it. The amount and fee are back in your wallet.', 'virtual_card_topup_failed');
+        } elseif ($happened) {
+            $amount = round($credited ?? (float) $row->amount, 2);
+            if ($amount <= 0 || $amount > (float) $row->amount) {
+                throw new RuntimeException('What reached the wallet must be more than 0 and no more than the withdrawal.');
+            }
+            DB::transaction(function () use ($owner, $card, $row, $amount, $providerRef): void {
+                $tx = $this->walletFlow->record(
+                    $owner,
+                    $this->walletFlow->walletFor($owner, 'USD'),
+                    'virtual_card_withdraw',
+                    'credit',
+                    $amount,
+                    0,
+                    $amount,
+                    $row->note ?: 'Virtual card withdrawal',
+                    ['card_id' => $card->id, 'provider_card_id' => $card->provider_card_id, 'provider_reference' => $providerRef],
+                    idempotencyKey: 'card-withdraw:'.$row->id,
+                );
+                $row->update([
+                    'status' => 'completed',
+                    'provider_ref' => $providerRef,
+                    'transaction_id' => $tx->tx_ref,
+                    'meta' => array_merge((array) $row->meta, ['credited' => $amount, 'provider_fee' => round((float) $row->amount - $amount, 2)]),
+                ]);
+            });
+            $this->notifyCardEvent($owner, $card, 'Card withdrawal done', sprintf('%.2f USD is in your wallet.', $amount), 'virtual_card_withdraw_confirmed');
+        } else {
+            $row->update(['status' => 'failed']);
+            $this->notifyCardEvent($owner, $card, 'Card withdrawal didn’t go through', 'Nothing left your card. Try the withdrawal again.', 'virtual_card_withdraw_failed');
+        }
+
+        return $row->fresh() ?? $row;
+    }
+
+    /**
+     * Whether a history entry is one of our own top-ups or withdrawals, by the card partner's
+     * reference.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private function isOwnMovement(VirtualCard $card, array $entry): bool
+    {
+        $refs = array_values(array_filter([(string) $entry['provider_ref'], (string) $entry['transaction_id']]));
+
+        return $refs !== [] && VirtualCardTransaction::query()
+            ->where('virtual_card_id', $card->id)
+            ->whereIn('type', ['top_up', 'withdraw'])
+            ->whereNull('meta->provider_row')
+            ->whereIn('provider_ref', $refs)
+            ->exists();
+    }
+
+    /**
+     * Copies of a history entry made before it was known to be ours.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private function dropHistoryCopies(VirtualCard $card, array $entry): void
+    {
+        VirtualCardTransaction::query()
+            ->where('virtual_card_id', $card->id)
+            ->whereNotNull('meta->provider_row')
+            ->where('transaction_id', (string) $entry['transaction_id'])
+            ->delete();
     }
 
     /**
@@ -2753,6 +2866,13 @@ class VirtualCardController extends Controller
         $firstSync = empty(data_get($card->meta, 'provider_transactions_sync_at'));
         $fresh = [];
         foreach ($rows as $row) {
+            // Our own top-ups and withdrawals come back in the history too: shown once, as ours,
+            // and never taken for a card payment.
+            if ($this->isOwnMovement($card, $row)) {
+                $this->dropHistoryCopies($card, $row);
+
+                continue;
+            }
             $postedAt = null;
             if (trim((string) $row['posted_at']) !== '') {
                 try {
@@ -2858,7 +2978,8 @@ class VirtualCardController extends Controller
             'direction' => (string) $row->direction,
             'amount' => (float) $row->amount,
             'currency' => strtoupper((string) $row->currency),
-            'status' => (string) $row->status,
+            // Waiting on a person is still pending, as far as the customer is concerned.
+            'status' => $row->status === 'review' ? 'pending' : (string) $row->status,
             'decline_reason' => $this->storedDeclineReason($row),
             'provider_reference' => (string) ($row->provider_ref ?: ''),
             'created_at' => optional($row->posted_at)->toIso8601String() ?? optional($row->created_at)->toIso8601String(),

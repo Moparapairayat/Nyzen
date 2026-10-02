@@ -462,3 +462,87 @@ test('the card list still opens while the card partner is not answering', functi
 
     $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1')->assertOk()->assertJsonCount(1, 'cards');
 });
+
+test('a withdrawal shows once in the card history, though the card partner lists it too', function () {
+    $card = aCard($this);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertOk();
+
+    $this->history = [
+        ['id' => 'h1', 'reference' => 'card_wd_1', 'amount' => '20', 'type' => 'debit', 'status' => 'success'],
+        ['id' => 'p1', 'reference' => 'pay_1', 'amount' => '7', 'type' => 'debit', 'merchant' => 'Spotify', 'status' => 'success'],
+    ];
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1&sync_transactions=1')->assertOk();
+
+    expect(VirtualCardTransaction::query()->count())->toBe(2)
+        ->and(VirtualCardTransaction::query()->where('provider_ref', 'card_wd_1')->count())->toBe(1)
+        ->and(VirtualCardTransaction::query()->where('merchant', 'Spotify')->exists())->toBeTrue();
+});
+
+test('copies of our own withdrawals made by earlier syncs are cleared', function () {
+    $card = aCard($this);
+    VirtualCardTransaction::query()->create([
+        'virtual_card_id' => $card->id, 'user_id' => $this->user->id, 'transaction_id' => 'tx-ours', 'provider_ref' => 'card_wd_1',
+        'type' => 'withdraw', 'direction' => 'debit', 'amount' => 20, 'currency' => 'USD', 'merchant' => 'Card Withdrawal', 'status' => 'completed', 'posted_at' => now(),
+    ]);
+    VirtualCardTransaction::query()->create([
+        'virtual_card_id' => $card->id, 'user_id' => $this->user->id, 'transaction_id' => 'h1', 'provider_ref' => 'card_wd_1',
+        'type' => 'debit', 'direction' => 'debit', 'amount' => 20, 'currency' => 'USD', 'merchant' => 'Card activity', 'status' => 'success',
+        'meta' => ['provider_row' => ['id' => 'h1']], 'posted_at' => now(),
+    ]);
+
+    $this->history = [['id' => 'h1', 'reference' => 'card_wd_1', 'amount' => '20', 'type' => 'debit', 'status' => 'success']];
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1&sync_transactions=1')->assertOk();
+
+    expect(VirtualCardTransaction::query()->pluck('transaction_id')->all())->toBe(['tx-ours']);
+});
+
+function heldForReview($test, string $type): VirtualCardTransaction
+{
+    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    $card = aCard($test, $type === 'top_up' ? 0 : 30);
+    $test->unreachable = ['/bitvcard/fund-withdraw-nfccard'];
+    $path = $type === 'top_up' ? '/api/v1/virtual-card/add/fund/' : '/api/v1/virtual-card/withdraw/';
+    $test->actingAs($test->user, 'sanctum')->postJson($path.$card->id, ['amount' => 20, 'pin' => '482915'])->assertStatus(202);
+    $test->travel(3)->hours();
+    $test->artisan('cards:sync-pending')->assertSuccessful();
+
+    return VirtualCardTransaction::query()->where('type', $type)->firstOrFail();
+}
+
+test('a person can say a held top-up never happened, and the customer is paid back', function () {
+    $row = heldForReview($this, 'top_up');
+    expect($row->status)->toBe('review')->and(usdLeft($this))->toBe(80.0);
+
+    $this->artisan('cards:review', ['action' => 'failed', 'id' => $row->id])->assertSuccessful();
+    $this->artisan('cards:review', ['action' => 'failed', 'id' => $row->id])->assertFailed();
+
+    expect($row->fresh()->status)->toBe('failed')
+        ->and(usdLeft($this))->toBe(100.0);
+});
+
+test('a person can say a held top-up did happen, and the card counts it', function () {
+    $row = heldForReview($this, 'top_up');
+
+    $this->artisan('cards:review', ['action' => 'done', 'id' => $row->id, '--reference' => 'card_fund_42'])->assertSuccessful();
+
+    expect($row->fresh()->status)->toBe('completed')
+        ->and((float) VirtualCard::query()->value('balance'))->toBe(20.0)
+        ->and(usdLeft($this))->toBe(80.0);
+});
+
+test('a person can settle a held withdrawal for what reached the wallet, never more than was taken', function () {
+    $row = heldForReview($this, 'withdraw');
+
+    $this->artisan('cards:review', ['action' => 'done', 'id' => $row->id, '--credited' => '25'])->assertFailed();
+    $this->artisan('cards:review', ['action' => 'done', 'id' => $row->id, '--credited' => '18.40'])->assertSuccessful();
+    $this->artisan('cards:review', ['action' => 'done', 'id' => $row->id, '--credited' => '18.40'])->assertFailed();
+
+    expect($row->fresh()->status)->toBe('completed')
+        ->and(usdLeft($this))->toBe(118.4);
+});
+
+test('the review list shows what waits', function () {
+    heldForReview($this, 'withdraw');
+
+    $this->artisan('cards:review')->expectsOutputToContain('needs a person')->assertSuccessful();
+});
