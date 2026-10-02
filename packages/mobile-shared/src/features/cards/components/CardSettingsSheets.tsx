@@ -6,6 +6,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -137,19 +138,23 @@ export function DesignSheet({
 export function CapsSheet({
   daily,
   monthly,
+  freezeOnCap,
   onDaily,
   onMonthly,
+  onFreezeOnCap,
   money,
   onSave,
 }: {
   daily: number | null;
   monthly: number | null;
+  freezeOnCap: boolean;
   onDaily: (value: number | null) => void;
   onMonthly: (value: number | null) => void;
+  onFreezeOnCap: (value: boolean) => void;
   money: (value: number) => string;
   onSave: () => void;
 }) {
-  const { styles } = useStyles();
+  const { colors, styles } = useStyles();
   const rows = [
     { label: 'Each day', caps: DAILY_CAPS, value: daily, set: onDaily },
     { label: 'Each month', caps: MONTHLY_CAPS, value: monthly, set: onMonthly },
@@ -157,7 +162,10 @@ export function CapsSheet({
   return (
     <>
       <Text style={styles.sheetTitle}>Spending caps</Text>
-      <Text style={styles.sheetBody}>Set your own ceiling. Payments that would go over it are declined.</Text>
+      <Text style={styles.sheetBody}>
+        Set your own ceiling and we’ll tell you the moment your spending passes it. The card partner can’t hold a
+        payment at your cap, so turn on the freeze below to stop the card there.
+      </Text>
       {rows.map((row) => (
         <View key={row.label}>
           <Text style={styles.capLabel}>{row.label}</Text>
@@ -184,6 +192,23 @@ export function CapsSheet({
           </View>
         </View>
       ))}
+      <Pressable
+        style={styles.freezeRow}
+        onPress={() => onFreezeOnCap(!freezeOnCap)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: freezeOnCap }}
+      >
+        <View style={styles.freezeText}>
+          <Text style={styles.freezeTitle}>Freeze the card when I pass a cap</Text>
+          <Text style={styles.freezeBody}>Payments after that are declined until you unfreeze it.</Text>
+        </View>
+        <Switch
+          value={freezeOnCap}
+          onValueChange={onFreezeOnCap}
+          trackColor={{ true: colors.primary, false: colors.borderLight }}
+          thumbColor="#FFFFFF"
+        />
+      </Pressable>
       <View style={styles.sheetAction}>
         <ActionButton label="Save caps" onPress={onSave} />
       </View>
@@ -617,6 +642,19 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     designLabelOn: {
       color: colors.primary,
     },
+    freezeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s,
+      marginTop: spacing.m,
+      padding: spacing.s + 4,
+      borderRadius: radius.l,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    freezeText: { flex: 1 },
+    freezeTitle: { fontSize: 14, fontFamily: fonts.bold, color: colors.text },
+    freezeBody: { marginTop: 2, fontSize: 12.5, lineHeight: 17, fontFamily: fonts.regular, color: colors.muted },
     capLabel: {
       marginTop: spacing.s,
       marginBottom: spacing.s,

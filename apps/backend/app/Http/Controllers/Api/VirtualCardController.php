@@ -38,6 +38,9 @@ class VirtualCardController extends Controller
     /** Card designs the app offers; the first is the default. */
     private const CARD_THEMES = ['nebula', 'sunset', 'signature', 'pulse', 'marble', 'aurora'];
 
+    /** Set when the card partner didn't answer during this request, so no more is asked of it. */
+    private bool $providerUnreachable = false;
+
     public function __construct(
         private readonly WalletFlowService $walletFlow,
         private readonly UserNotificationService $notifications,
@@ -54,7 +57,14 @@ class VirtualCardController extends Controller
             ->latest('id')
             ->get();
 
+        // The list never waits long on the card partner: if it doesn't answer, or this takes more
+        // than a few seconds, the rest are shown as last read.
+        $started = microtime(true);
+        $this->providerUnreachable = false;
         foreach ($cards as $card) {
+            if ($this->providerUnreachable || microtime(true) - $started > 8) {
+                break;
+            }
             $this->syncCardFromProviderIfNeeded(
                 $card,
                 $strowallet,
@@ -811,6 +821,7 @@ class VirtualCardController extends Controller
             'monthly_limit' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
             'spend_alerts' => ['nullable', 'boolean'],
             'decline_alerts' => ['nullable', 'boolean'],
+            'freeze_on_cap' => ['nullable', 'boolean'],
         ]);
 
         $card = $this->findUserCard($request, $id);
@@ -826,7 +837,7 @@ class VirtualCardController extends Controller
                 $settings[$cap] = isset($validated[$cap]) ? round((float) $validated[$cap], 2) : null;
             }
         }
-        foreach (['spend_alerts', 'decline_alerts'] as $alert) {
+        foreach (['spend_alerts', 'decline_alerts', 'freeze_on_cap'] as $alert) {
             if (array_key_exists($alert, $validated) && $validated[$alert] !== null) {
                 $settings[$alert] = (bool) $validated[$alert];
             }
@@ -854,7 +865,7 @@ class VirtualCardController extends Controller
     }
 
     /**
-     * @return array{daily_limit: ?float, monthly_limit: ?float, spend_alerts: bool, decline_alerts: bool}
+     * @return array{daily_limit: ?float, monthly_limit: ?float, spend_alerts: bool, decline_alerts: bool, freeze_on_cap: bool}
      */
     private function cardSettings(VirtualCard $card): array
     {
@@ -865,6 +876,9 @@ class VirtualCardController extends Controller
             'monthly_limit' => isset($saved['monthly_limit']) ? (float) $saved['monthly_limit'] : null,
             'spend_alerts' => ($saved['spend_alerts'] ?? true) !== false,
             'decline_alerts' => ($saved['decline_alerts'] ?? true) !== false,
+            // The card partner can't hold a payment at our caps; freezing the card is the one
+            // real stop, so a customer can ask for it.
+            'freeze_on_cap' => ($saved['freeze_on_cap'] ?? false) === true,
         ];
     }
 
@@ -875,7 +889,7 @@ class VirtualCardController extends Controller
      *
      * @param  list<VirtualCardTransaction>  $fresh
      */
-    private function alertOnNewCardPayments(VirtualCard $card, array $fresh): void
+    private function alertOnNewCardPayments(VirtualCard $card, array $fresh, ?StrowalletVirtualCardService $strowallet = null): void
     {
         $user = $card->user()->first();
         if (! $user instanceof User || $fresh === []) {
@@ -918,10 +932,12 @@ class VirtualCardController extends Controller
             }
             $spent = $spentSince($from);
             if ($spent > $cap) {
-                $this->notifyCardEvent($user, $card, 'Spending cap passed',
-                    sprintf('You have spent %.2f %s on this card %s, over your %.2f cap.', $spent, $card->currency, $period, $cap),
+                $frozen = $settings['freeze_on_cap'] && $strowallet !== null && $this->freezeForCap($card, $strowallet);
+                $this->notifyCardEvent($user, $card, $frozen ? 'Card frozen: spending cap passed' : 'Spending cap passed',
+                    sprintf('You have spent %.2f %s on this card %s, over your %.2f cap.', $spent, $card->currency, $period, $cap)
+                    .($frozen ? ' We froze the card, as you asked. Unfreeze it in the app when you need it.' : ''),
                     'virtual_card_cap_passed');
-                $meta[$warnedKey] = $periodId;
+                $meta = array_merge((array) ($card->fresh()?->meta ?? $meta), [$warnedKey => $periodId]);
             }
         }
         $card->update(['meta' => $meta]);
@@ -1285,6 +1301,26 @@ class VirtualCardController extends Controller
                 ? sprintf('Our card partner closed this card. The %.2f USD on it is back in your wallet.', $returned)
                 : 'Our card partner closed this card.',
             'virtual_card_closed_by_provider');
+    }
+
+    /** Freezes a card at the card partner once a cap the customer set is passed; false if it couldn't. */
+    private function freezeForCap(VirtualCard $card, StrowalletVirtualCardService $strowallet): bool
+    {
+        if ((bool) data_get($card->controls, 'freeze_card') || $card->status === 'frozen') {
+            return false;
+        }
+        try {
+            $strowallet->setFreezeStatus((string) $card->provider_card_id, true);
+        } catch (RuntimeException) {
+            return false;
+        }
+        $card->update([
+            'status' => 'frozen',
+            'controls' => array_merge((array) $card->controls, ['freeze_card' => true]),
+            'meta' => array_merge((array) $card->meta, ['frozen_for_cap_at' => now()->toIso8601String()]),
+        ]);
+
+        return true;
     }
 
     /** A card being closed whose balance didn't come back: open again (frozen), so no money is hidden. */
@@ -2826,6 +2862,10 @@ class VirtualCardController extends Controller
             }
 
             return true;
+        } catch (CardProviderUnreachable) {
+            $this->providerUnreachable = true;
+
+            return false;
         } catch (RuntimeException) {
             return false;
         }
@@ -3172,7 +3212,7 @@ class VirtualCardController extends Controller
             ]),
         ]);
 
-        $this->alertOnNewCardPayments($card, $fresh);
+        $this->alertOnNewCardPayments($card, $fresh, $strowallet);
     }
 
     /**

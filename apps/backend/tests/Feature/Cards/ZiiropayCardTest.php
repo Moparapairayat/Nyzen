@@ -50,8 +50,10 @@ beforeEach(function () {
     $this->newCardStatus = 'pending';
     $this->createRefusal = null;
     $this->accountBalance = '500.00';
+    $this->asked = [];
     Http::fake(function ($request) {
         $url = $request->url();
+        $this->asked[] = $url;
         foreach ($this->unreachable as $path) {
             if (str_contains($url, $path)) {
                 throw new Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out');
@@ -791,4 +793,47 @@ test('the card check points at what waits for a person', function () {
     heldForReview($this, 'withdraw');
 
     $this->artisan('cards:reconcile')->expectsOutputToContain('cards:review')->assertFailed();
+});
+
+function cardWithCap($test, bool $freezeOnCap): VirtualCard
+{
+    $card = aCard($test);
+    $test->actingAs($test->user, 'sanctum')->postJson('/api/v1/virtual-card/settings/'.$card->id, ['daily_limit' => 10, 'freeze_on_cap' => $freezeOnCap])
+        ->assertOk()
+        ->assertJsonPath('settings.freeze_on_cap', $freezeOnCap);
+    // The card's history was read before: what comes now is new.
+    $card->update(['meta' => array_merge((array) $card->fresh()->meta, ['provider_transactions_sync_at' => now()->subHour()->toIso8601String()])]);
+    $test->history = [['id' => 'p1', 'reference' => 'pay_1', 'amount' => '15', 'type' => 'debit', 'merchant' => 'Steam', 'status' => 'success', 'created_at' => now()->toIso8601String()]];
+    $test->actingAs($test->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1&sync_transactions=1')->assertOk();
+
+    return $card->fresh();
+}
+
+test('passing a cap freezes the card at the card partner, when the customer asked for that', function () {
+    $card = cardWithCap($this, true);
+
+    expect($card->status)->toBe('frozen')
+        ->and((bool) data_get($card->controls, 'freeze_card'))->toBeTrue();
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/bitvcard/nfc-cards/status'));
+});
+
+test('passing a cap only warns, when the customer did not ask for a freeze', function () {
+    $card = cardWithCap($this, false);
+
+    expect($card->status)->toBe('active');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/bitvcard/nfc-cards/status'));
+});
+
+test('the card list asks the card partner once, not once per card, when it is not answering', function () {
+    foreach (range(1, 3) as $n) {
+        VirtualCard::query()->create([
+            'user_id' => $this->user->id, 'name' => "Card {$n}", 'holder_name' => 'X', 'provider' => 'strowallet',
+            'provider_card_id' => "nfc-{$n}", 'status' => 'active', 'currency' => 'USD', 'balance' => 5,
+        ]);
+    }
+    $this->unreachable = ['/bitvcard/'];
+
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1')->assertOk()->assertJsonCount(3, 'cards');
+
+    expect(count(array_filter($this->asked, fn ($url) => str_contains($url, '/bitvcard/'))))->toBe(1);
 });

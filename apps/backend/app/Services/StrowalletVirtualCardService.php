@@ -135,6 +135,10 @@ class StrowalletVirtualCardService
         $url = rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/bitvcard/'.trim($path, '/');
         $params = ['public_key' => $this->publicKey, 'mode' => $this->mode] + $params;
         $request = $this->http()->withoutRedirecting();
+        // Reading a card or its history is quick or not happening; orders and money get the full wait.
+        if ($method === 'GET') {
+            $request = $request->timeout(min($this->timeoutSeconds, 10));
+        }
         $response = $this->send(fn () => $method === 'GET' ? $request->get($url, $params) : $request->post($url, $params), $operation);
 
         return $this->decodeResponse($response, $operation) ?? [];

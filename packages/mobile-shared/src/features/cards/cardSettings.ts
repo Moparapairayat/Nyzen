@@ -22,6 +22,8 @@ export type CardSettings = {
   monthly: number | null;
   spendAlerts: boolean;
   declineAlerts: boolean;
+  /** Freeze the card once spending passes a cap: the one real stop, as the card partner can't. */
+  freezeOnCap: boolean;
 };
 
 /**
@@ -41,6 +43,7 @@ export function readCardSettings(
     monthly: 'monthly_limit' in local ? local.monthly_limit : numberOrNull(saved.monthly_limit),
     spendAlerts: local.spend_alerts ?? saved.spend_alerts !== false,
     declineAlerts: local.decline_alerts ?? saved.decline_alerts !== false,
+    freezeOnCap: local.freeze_on_cap ?? saved.freeze_on_cap === true,
   };
 }
 

@@ -55,6 +55,7 @@ export function CardSettingsScreen() {
   const [nameDraft, setNameDraft] = useState('');
   const [dailyDraft, setDailyDraft] = useState<number | null>(null);
   const [monthlyDraft, setMonthlyDraft] = useState<number | null>(null);
+  const [freezeDraft, setFreezeDraft] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const [canceled, setCanceled] = useState(false);
   const [upgradeSent, setUpgradeSent] = useState(false);
@@ -195,6 +196,7 @@ export function CardSettingsScreen() {
     if (next === 'limits') {
       setDailyDraft(settings.daily);
       setMonthlyDraft(settings.monthly);
+      setFreezeDraft(settings.freezeOnCap);
     }
     setSheet(next);
   };
@@ -297,16 +299,6 @@ export function CardSettingsScreen() {
                   disabled: busy !== null }}
               />
               <SettingsRow
-                icon="laptop"
-                title="Online payments"
-                subtitle="Shops, apps and subscriptions"
-                busy={busy === 'online_enabled'}
-                toggle={{
-                  value: card.controls.online_enabled,
-                  onChange: (value) => void setControl('online_enabled', value),
-                  disabled: busy !== null }}
-              />
-              <SettingsRow
                 icon="shieldHalf"
                 title="Report lost or compromised"
                 subtitle="Freeze, save your money and replace the card"
@@ -317,7 +309,11 @@ export function CardSettingsScreen() {
             <SettingsGroup
               title="Limits"
               style={styles.group}
-              footer="Caps are your own; payments above them are declined."
+              footer={
+                settings.freezeOnCap
+                  ? 'Passing a cap freezes the card, so payments after it are declined.'
+                  : 'Caps are alerts: we tell you when spending passes one.'
+              }
             >
               <SettingsRow
                 icon="options"
@@ -447,12 +443,17 @@ export function CardSettingsScreen() {
           <CapsSheet
             daily={dailyDraft}
             monthly={monthlyDraft}
+            freezeOnCap={freezeDraft}
             onDaily={setDailyDraft}
             onMonthly={setMonthlyDraft}
+            onFreezeOnCap={setFreezeDraft}
             money={money}
             onSave={() => {
               setSheet(null);
-              void saveSettings({ daily_limit: dailyDraft, monthly_limit: monthlyDraft }, 'Spending caps saved.');
+              void saveSettings(
+                { daily_limit: dailyDraft, monthly_limit: monthlyDraft, freeze_on_cap: freezeDraft },
+                'Spending caps saved.',
+              );
             }}
           />
         ) : sheet === 'upgrade' ? (
