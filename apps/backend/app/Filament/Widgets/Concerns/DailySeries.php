@@ -12,10 +12,6 @@ use Illuminate\Support\Carbon;
  */
 trait DailySeries
 {
-    public ?string $filter = '30';
-
-    protected ?string $maxHeight = '260px';
-
     public static function canView(): bool
     {
         return AdminAudit::may('money.queues') || AdminAudit::may('audit.view');

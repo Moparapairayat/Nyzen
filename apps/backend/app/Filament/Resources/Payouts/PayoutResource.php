@@ -30,6 +30,8 @@ class PayoutResource extends Resource
 {
     use GuardedByAbility;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static ?string $model = Transaction::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingLibrary;

@@ -2,13 +2,13 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Middleware\SetAdminLocale;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -38,7 +38,7 @@ class AdminPanelProvider extends PanelProvider
             ->multiFactorAuthentication([
                 AppAuthentication::make()->recoverable(),
             ], isRequired: true)
-            ->brandName('NyZen Admin')
+            ->brandName(fn (): string => __('admin.brand'))
             ->colors([
                 'primary' => Color::hex('#007A6C'),
                 'danger' => Color::Rose,
@@ -48,17 +48,14 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->sidebarCollapsibleOnDesktop()
             ->navigationGroups([
-                NavigationGroup::make('Needs attention'),
-                NavigationGroup::make('Customers'),
-                NavigationGroup::make('Support'),
-                NavigationGroup::make('App'),
-                NavigationGroup::make('Team'),
+                NavigationGroup::make(fn (): string => __('admin.groups.needs_attention')),
+                NavigationGroup::make(fn (): string => __('admin.groups.customers')),
+                NavigationGroup::make(fn (): string => __('admin.groups.support')),
+                NavigationGroup::make(fn (): string => __('admin.groups.app')),
+                NavigationGroup::make(fn (): string => __('admin.groups.team')),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
-            ->pages([
-                Dashboard::class,
-            ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([])
             ->middleware([
@@ -74,6 +71,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                SetAdminLocale::class,
             ]);
 
         $domain = trim((string) config('services.admin.domain', ''));

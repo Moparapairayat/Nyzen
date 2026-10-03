@@ -28,7 +28,9 @@ const { otpText, toJid, validPhone, validCode } = require('./message');
 
 const config = {
   host: process.env.WA_GATEWAY_HOST || '127.0.0.1',
-  port: Number(process.env.WA_GATEWAY_PORT || 3001),
+  // Passenger supplies the public application port through PORT. Keep the local port as a
+  // fallback for development and direct operation outside the hosting platform.
+  port: Number(process.env.PORT || process.env.WA_GATEWAY_PORT || 3001),
   token: process.env.WA_GATEWAY_TOKEN || '',
   authDir: process.env.WA_AUTH_DIR || path.join(__dirname, '..', 'auth'),
   minGapMs: Number(process.env.WA_MIN_GAP_MS || 4000),

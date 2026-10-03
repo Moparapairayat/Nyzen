@@ -1,6 +1,8 @@
 import { LanguageCode } from '../storage/languageStore';
 
-const bnMap: Record<string, string> = {
+export type LanguageApp = 'user' | 'merchant' | 'admin';
+
+const userBnMap: Record<string, string> = {
   'Language': 'ভাষা',
   'Apply Language': 'ভাষা প্রয়োগ করুন',
   'Applying...': 'প্রয়োগ করা হচ্ছে...',
@@ -60,11 +62,49 @@ const bnMap: Record<string, string> = {
   'No results found': 'কোনো ফলাফল পাওয়া যায়নি',
 };
 
+const commonBnMap: Record<string, string> = {
+  Language: 'ভাষা',
+  English: 'ইংরেজি',
+  Bangla: 'বাংলা',
+  Save: 'সংরক্ষণ',
+  Cancel: 'বাতিল',
+  Close: 'বন্ধ করুন',
+  Search: 'খুঁজুন',
+  Settings: 'সেটিংস',
+  Profile: 'প্রোফাইল',
+  Notifications: 'নোটিফিকেশন',
+  Support: 'সহায়তা',
+  Dashboard: 'ড্যাশবোর্ড',
+  Transactions: 'লেনদেন',
+  Customers: 'গ্রাহক',
+};
+
+const appBnMaps: Record<LanguageApp, Record<string, string>> = {
+  user: userBnMap,
+  merchant: {
+    Payments: 'পেমেন্ট',
+    Refunds: 'রিফান্ড',
+    Settlements: 'সেটেলমেন্ট',
+    'Payment links': 'পেমেন্ট লিংক',
+    Customers: 'গ্রাহক',
+  },
+  admin: {
+    'System health': 'সিস্টেম স্বাস্থ্য',
+    'Failed jobs': 'ব্যর্থ জব',
+    'Bank payouts': 'ব্যাংক পেআউট',
+    'Bill payouts': 'বিল পেআউট',
+    'School payouts': 'স্কুল পেআউট',
+    'KYC webhook events': 'KYC ওয়েবহুক ইভেন্ট',
+    'Identity checks': 'পরিচয় যাচাই',
+    'Audit log': 'অডিট লগ',
+  },
+};
+
 function normalizeText(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
-export function translateText(text: string, language: LanguageCode): string {
+export function translateText(text: string, language: LanguageCode, app: LanguageApp = 'user'): string {
   const source = String(text ?? '');
   if (!source.trim()) {
     return source;
@@ -75,7 +115,7 @@ export function translateText(text: string, language: LanguageCode): string {
   }
 
   const normalized = normalizeText(source);
-  const mapped = bnMap[normalized];
+  const mapped = appBnMaps[app][normalized] ?? commonBnMap[normalized];
   if (!mapped) {
     return source;
   }

@@ -48,7 +48,7 @@ class Admin extends Authenticatable implements FilamentUser, HasAppAuthenticatio
         self::COMPLIANCE => ['dashboard', 'customers.view', 'kyc.view', 'audit.view', 'tickets.view'],
     ];
 
-    protected $fillable = ['name', 'email', 'password', 'role', 'is_active'];
+    protected $fillable = ['name', 'email', 'password', 'role', 'locale', 'is_active'];
 
     protected $hidden = ['password', 'remember_token'];
 
