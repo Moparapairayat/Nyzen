@@ -339,6 +339,24 @@ class WalletCurrencyService
      */
     private function usdRates(): array
     {
+        $rates = [];
+
+        if ((bool) config('fx.manual_mode', false)) {
+            $rates = collect(self::WALLET_CURRENCIES)
+                ->mapWithKeys(fn (array $meta, string $code): array => [
+                    $code => (float) ($meta['usd_rate'] ?? 1.0),
+                ])
+                ->merge(self::STABLECOINS)
+                ->all();
+
+            $manualBdt = (float) config('fx.rates.bdt', 0);
+            if ($manualBdt > 0) {
+                $rates['BDT'] = $manualBdt;
+            }
+
+            return $rates;
+        }
+
         try {
             $liveRates = $this->currencyApi->latestRates($this->rateCodes(), 'USD');
             if ($liveRates !== []) {

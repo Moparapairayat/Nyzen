@@ -112,7 +112,11 @@ class FeesAndLimits extends Page
         $changes = [];
 
         foreach (AdjustableSettings::DEFINITIONS as $path => $definition) {
-            $value = $data[self::field($path)] ?? null;
+            $field = self::field($path);
+            if (! array_key_exists($field, $data) || $data[$field] === null) {
+                continue;
+            }
+            $value = $data[$field];
             if (! AdjustableSettings::allows($path, $value)) {
                 Notification::make()->title($definition[1].' is out of range. Nothing was saved.')->danger()->send();
 

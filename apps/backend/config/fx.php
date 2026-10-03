@@ -20,4 +20,10 @@ return [
     // Smallest amount that can be converted, in the source currency's major unit.
     'min_amount' => (string) env('FX_MIN_AMOUNT', '1'),
 
+    'manual_mode' => (bool) env('FX_MANUAL_MODE', false),
+
+    'rates' => [
+        'bdt' => (float) env('FX_RATE_BDT', 120.00),
+    ],
+
 ];

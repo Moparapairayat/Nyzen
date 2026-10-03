@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Encryption\EncryptedProviderSecret;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 
@@ -70,6 +71,18 @@ class ProviderSetting extends Model
     protected function casts(): array
     {
         return [
+            'didit_api_key' => EncryptedProviderSecret::class,
+            'didit_webhook_secret' => EncryptedProviderSecret::class,
+            'strowallet_public_key' => EncryptedProviderSecret::class,
+            'strowallet_secret_key' => EncryptedProviderSecret::class,
+            'resend_api_key' => EncryptedProviderSecret::class,
+            'bkash_password' => EncryptedProviderSecret::class,
+            'bkash_app_key' => EncryptedProviderSecret::class,
+            'bkash_app_secret' => EncryptedProviderSecret::class,
+            'reloadly_client_id' => EncryptedProviderSecret::class,
+            'reloadly_client_secret' => EncryptedProviderSecret::class,
+            'reloadly_giftcards_client_id' => EncryptedProviderSecret::class,
+            'reloadly_giftcards_client_secret' => EncryptedProviderSecret::class,
             'didit_enabled' => 'boolean',
             'didit_send_notification_emails' => 'boolean',
             'didit_timeout_seconds' => 'integer',
@@ -110,7 +123,7 @@ class ProviderSetting extends Model
             'strowallet_fund_card_endpoint' => 'https://strowallet.com/api/bitvcard/fund-card',
             'strowallet_withdraw_card_endpoint' => 'https://strowallet.com/api/bitvcard/card_withdraw',
             'strowallet_freeze_unfreeze_endpoint' => 'https://strowallet.com/api/bitvcard/action/status',
-            'strowallet_terminate_card_endpoint' => 'https://strowallet.com/api/bitvcard/action/status',
+            'strowallet_terminate_card_endpoint' => 'https://strowallet.com/api/bitvcard/cards/terminate',
             'strowallet_terminate_action' => 'terminate',
             'virtual_card_provider' => 'strowallet',
             'physical_card_provider' => 'coming_soon',

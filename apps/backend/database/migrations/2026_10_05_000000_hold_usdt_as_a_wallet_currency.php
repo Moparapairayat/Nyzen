@@ -40,6 +40,7 @@ return new class extends Migration
 
     public function up(): void
     {
+        $this->dropCurrencyForeignKeys();
         $this->resize(8);
 
         if (Schema::hasTable('currencies')) {
@@ -50,16 +51,58 @@ return new class extends Migration
             );
             DB::table('currencies')->where('code', 'EUR')->update(['wallet_enabled' => false, 'sort_order' => 5, 'updated_at' => now()]);
         }
+
+        $this->restoreCurrencyForeignKeys();
     }
 
     public function down(): void
     {
+        $this->dropCurrencyForeignKeys();
         if (Schema::hasTable('currencies')) {
             DB::table('currencies')->where('code', 'USDT')->delete();
             DB::table('currencies')->where('code', 'EUR')->update(['wallet_enabled' => true, 'sort_order' => 2]);
             Schema::table('currencies', fn (Blueprint $table) => $table->string('code', 3)->change());
         }
         $this->resize(3);
+        $this->restoreCurrencyForeignKeys();
+    }
+
+    private function dropCurrencyForeignKeys(): void
+    {
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            return;
+        }
+
+        if (Schema::hasTable('transactions') && Schema::hasColumn('transactions', 'currency')) {
+            Schema::table('transactions', function (Blueprint $table): void {
+                $table->dropForeign('transactions_currency_foreign');
+            });
+        }
+
+        if (Schema::hasTable('wallets') && Schema::hasColumn('wallets', 'currency')) {
+            Schema::table('wallets', function (Blueprint $table): void {
+                $table->dropForeign('wallets_currency_foreign');
+            });
+        }
+    }
+
+    private function restoreCurrencyForeignKeys(): void
+    {
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            return;
+        }
+
+        if (Schema::hasTable('currencies') && Schema::hasTable('transactions') && Schema::hasColumn('transactions', 'currency')) {
+            Schema::table('transactions', function (Blueprint $table): void {
+                $table->foreign('currency')->references('code')->on('currencies')->restrictOnDelete();
+            });
+        }
+
+        if (Schema::hasTable('currencies') && Schema::hasTable('wallets') && Schema::hasColumn('wallets', 'currency')) {
+            Schema::table('wallets', function (Blueprint $table): void {
+                $table->foreign('currency')->references('code')->on('currencies')->restrictOnDelete();
+            });
+        }
     }
 
     private function resize(int $length): void

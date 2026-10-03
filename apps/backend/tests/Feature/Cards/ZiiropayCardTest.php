@@ -105,6 +105,9 @@ beforeEach(function () {
         if (str_contains($url, '/bitvcard/fund-withdraw-nfccard')) {
             return Http::response(['success' => true, 'response' => ['card_id' => 'nfc-1', 'type' => $request['type'], 'reference' => 'card_wd_1', 'status' => 'pending']]);
         }
+        if (str_contains($url, '/bitvcard/cards/terminate')) {
+            return Http::response(['success' => true, 'message' => 'Card termination request has been initiated successfully.']);
+        }
         if (str_contains($url, '/bitvcard/nfc-cards/status')) {
             return Http::response(['success' => true, 'response' => ['card_id' => 'nfc-1', 'status' => $request['status'] ?? 'frozen']]);
         }

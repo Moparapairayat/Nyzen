@@ -78,7 +78,11 @@ class StrowalletVirtualCardService
         $this->withdrawCardEndpoint = trim((string) ($settings?->strowallet_withdraw_card_endpoint ?: config('services.strowallet.withdraw_card_endpoint', "{$this->baseUrl}/card_withdraw")));
         $this->upgradeCardLimitEndpoint = trim((string) ($settings?->strowallet_upgrade_card_limit_endpoint ?: config('services.strowallet.upgrade_card_limit_endpoint', "{$this->baseUrl}/upgradecardlimit")));
         $this->freezeUnfreezeEndpoint = trim((string) ($settings?->strowallet_freeze_unfreeze_endpoint ?: config('services.strowallet.freeze_unfreeze_endpoint', "{$this->baseUrl}/action/status")));
-        $this->terminateCardEndpoint = trim((string) ($settings?->strowallet_terminate_card_endpoint ?: config('services.strowallet.terminate_card_endpoint', $this->freezeUnfreezeEndpoint)));
+        $rawTerminateEndpoint = trim((string) ($settings?->strowallet_terminate_card_endpoint ?: config('services.strowallet.terminate_card_endpoint', '')));
+        if ($rawTerminateEndpoint === '' || $rawTerminateEndpoint === 'https://strowallet.com/api/bitvcard/action/status') {
+            $rawTerminateEndpoint = "{$this->baseUrl}/cards/terminate";
+        }
+        $this->terminateCardEndpoint = $rawTerminateEndpoint;
         $this->terminateAction = trim((string) ($settings?->strowallet_terminate_action ?: config('services.strowallet.terminate_action', 'terminate'))) ?: 'terminate';
         $this->cardholderEndpoint = trim((string) config('services.strowallet.cardholder_endpoint', "{$this->baseUrl}/create-user/"));
 
@@ -467,30 +471,37 @@ class StrowalletVirtualCardService
     }
 
     /**
+     * Terminate / cancel a virtual card.
+     * Documented at: https://strowallet.readme.io/reference/fund-card
+     * Endpoint: POST https://ziiropay.com/api/bitvcard/cards/terminate (or https://strowallet.com/api/bitvcard/cards/terminate)
+     *
      * @return array<string, mixed>
      */
     public function terminateCard(string $providerCardId): array
     {
-        // ZiiroPay publishes no terminate call yet: a closed card is emptied (by the caller) and
-        // frozen for good, which leaves it unable to pay and holding nothing.
-        if ($this->ziiro) {
-            return $this->setFreezeStatus($providerCardId, true) + ['closed_by' => 'freeze'];
-        }
         $this->assertConfigured();
 
-        $query = [
-            'action' => $this->terminateAction,
+        $endpoint = $this->ziiro
+            ? rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/bitvcard/cards/terminate'
+            : $this->terminateCardEndpoint;
+
+        $params = [
             'card_id' => trim($providerCardId),
             'public_key' => $this->publicKey,
         ];
         if ($this->mode !== null) {
-            $query['mode'] = $this->mode;
+            $params['mode'] = $this->mode;
+        }
+
+        // Backward compatibility if endpoint was customized to action/status
+        if (str_contains($endpoint, 'action/status')) {
+            $params['action'] = $this->terminateAction;
         }
 
         return $this->requestWithQuery(
-            endpoint: $this->terminateCardEndpoint,
-            query: $query,
-            payload: [],
+            endpoint: $endpoint,
+            query: $params,
+            payload: $params,
             operation: 'terminate card',
             method: 'POST',
         );

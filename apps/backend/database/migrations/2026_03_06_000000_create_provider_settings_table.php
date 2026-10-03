@@ -39,7 +39,7 @@ return new class extends Migration
             $table->string('strowallet_fund_card_endpoint', 255)->default('https://strowallet.com/api/bitvcard/fund-card');
             $table->string('strowallet_withdraw_card_endpoint', 255)->default('https://strowallet.com/api/bitvcard/card_withdraw');
             $table->string('strowallet_freeze_unfreeze_endpoint', 255)->default('https://strowallet.com/api/bitvcard/action/status');
-            $table->string('strowallet_terminate_card_endpoint', 255)->default('https://strowallet.com/api/bitvcard/action/status');
+            $table->string('strowallet_terminate_card_endpoint', 255)->default('https://strowallet.com/api/bitvcard/cards/terminate');
             $table->string('strowallet_terminate_action', 40)->default('terminate');
 
             $table->string('virtual_card_provider', 80)->default('strowallet');
@@ -65,7 +65,7 @@ return new class extends Migration
             'strowallet_fund_card_endpoint' => 'https://strowallet.com/api/bitvcard/fund-card',
             'strowallet_withdraw_card_endpoint' => 'https://strowallet.com/api/bitvcard/card_withdraw',
             'strowallet_freeze_unfreeze_endpoint' => 'https://strowallet.com/api/bitvcard/action/status',
-            'strowallet_terminate_card_endpoint' => 'https://strowallet.com/api/bitvcard/action/status',
+            'strowallet_terminate_card_endpoint' => 'https://strowallet.com/api/bitvcard/cards/terminate',
             'strowallet_terminate_action' => 'terminate',
             'virtual_card_provider' => 'strowallet',
             'physical_card_provider' => 'coming_soon',

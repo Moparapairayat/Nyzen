@@ -254,7 +254,7 @@ return [
         ),
         'terminate_card_endpoint' => env(
             'STROWALLET_TERMINATE_CARD_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/action/status',
+            'https://strowallet.com/api/bitvcard/cards/terminate',
         ),
         'terminate_action' => env('STROWALLET_TERMINATE_ACTION', 'terminate'),
     ],
