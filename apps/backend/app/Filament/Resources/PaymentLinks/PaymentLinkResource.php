@@ -119,6 +119,20 @@ class PaymentLinkResource extends Resource
                         AdminAudit::record('payment_link.deactivate', "Payment link {$link->slug} deactivated by admin", $link);
                         Notification::make()->title('Payment link deactivated')->success()->send();
                     }),
+                Action::make('reactivate')
+                    ->label('Reactivate')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->color('success')
+                    ->visible(fn (PaymentLink $link): bool => AdminAudit::may('customers.manage') && $link->status === PaymentLink::STATUS_INACTIVE)
+                    ->requiresConfirmation()
+                    ->action(function (PaymentLink $link): void {
+                        $link->update([
+                            'status' => PaymentLink::STATUS_ACTIVE,
+                            'deactivated_at' => null,
+                        ]);
+                        AdminAudit::record('payment_link.reactivate', "Payment link {$link->slug} reactivated by admin", $link);
+                        Notification::make()->title('Payment link reactivated')->success()->send();
+                    }),
             ]);
     }
 

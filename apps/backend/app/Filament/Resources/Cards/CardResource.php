@@ -115,6 +115,52 @@ class CardResource extends Resource
                         AdminAudit::record('card.freeze', 'Froze card •••• '.$card->last4.' of customer #'.$card->user_id, $card, ['reason' => $data['reason']]);
                         Notification::make()->title('Card frozen')->success()->send();
                     }),
+                Action::make('unfreeze')
+                    ->label('Unfreeze')
+                    ->icon(Heroicon::OutlinedLockOpen)
+                    ->color('success')
+                    ->visible(fn (VirtualCard $card): bool => AdminAudit::may('customers.manage') && $card->status === 'frozen')
+                    ->requiresConfirmation()
+                    ->modalDescription('Unfreezes the card at the card partner so the customer can resume spending.')
+                    ->action(function (VirtualCard $card): void {
+                        try {
+                            app(StrowalletVirtualCardService::class)->setFreezeStatus((string) $card->provider_card_id, false);
+                        } catch (RuntimeException $exception) {
+                            Notification::make()->title('The card partner didn’t unfreeze it: '.$exception->getMessage())->danger()->send();
+
+                            return;
+                        }
+                        $card->update([
+                            'status' => 'active',
+                            'controls' => array_merge((array) $card->controls, ['freeze_card' => false]),
+                            'meta' => array_merge((array) $card->meta, ['unfrozen_by_team_at' => now()->toIso8601String()]),
+                        ]);
+                        AdminAudit::record('card.unfreeze', 'Unfroze card •••• '.$card->last4.' of customer #'.$card->user_id, $card);
+                        Notification::make()->title('Card unfrozen')->success()->send();
+                    }),
+                Action::make('terminate')
+                    ->label('Close card')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->color('danger')
+                    ->visible(fn (VirtualCard $card): bool => AdminAudit::may('customers.manage') && in_array($card->status, ['active', 'frozen'], true))
+                    ->requiresConfirmation()
+                    ->modalDescription('Permanently terminates this card at the provider. This action cannot be undone.')
+                    ->schema([Textarea::make('reason')->label('Reason for closing')->required()->maxLength(255)])
+                    ->action(function (VirtualCard $card, array $data): void {
+                        try {
+                            app(StrowalletVirtualCardService::class)->terminateCard((string) $card->provider_card_id);
+                        } catch (RuntimeException $exception) {
+                            Notification::make()->title('Card termination failed at partner: '.$exception->getMessage())->danger()->send();
+
+                            return;
+                        }
+                        $card->update([
+                            'status' => 'canceled',
+                            'meta' => array_merge((array) $card->meta, ['terminated_by_team_at' => now()->toIso8601String(), 'terminated_reason' => $data['reason']]),
+                        ]);
+                        AdminAudit::record('card.terminate', 'Terminated card •••• '.$card->last4.' of customer #'.$card->user_id, $card, ['reason' => $data['reason']]);
+                        Notification::make()->title('Card permanently closed')->success()->send();
+                    }),
             ]);
     }
 

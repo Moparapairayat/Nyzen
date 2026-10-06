@@ -29,6 +29,10 @@ return [
         'reconciliation' => 'রিকনসিলিয়েশন সমস্যা',
         'waitlist' => 'ওয়েটলিস্ট ও আর্লি এক্সেস',
         'statements' => 'স্টেটমেন্ট',
+        'service_catalog' => 'সার্ভিস ক্যাটালগ',
+        'usdt_deposit_addresses' => 'USDT ডিপোজিট ঠিকানা',
+        'wallets' => 'গ্রাহক ওয়ালেট',
+        'reserved_usernames' => 'সংরক্ষিত ইউজারনেম',
     ],
     'language' => 'ভাষা',
 ];

@@ -6,10 +6,12 @@ use App\Filament\Concerns\GuardedByAbility;
 use App\Filament\Resources\Customers\CustomerResource;
 use App\Filament\Resources\RequestMoneys\Pages\ListRequestMoneys;
 use App\Models\RequestMoney;
+use App\Support\AdminAudit;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
@@ -103,6 +105,21 @@ class RequestMoneyResource extends Resource
                             TextEntry::make('completed_at')->label('Completed At')->state($req->completed_at?->toDayDateTimeString() ?? '—'),
                         ]),
                     ]),
+                Action::make('cancel')
+                    ->label('Cancel request')
+                    ->icon(Heroicon::OutlinedXMark)
+                    ->color('danger')
+                    ->visible(fn (RequestMoney $req): bool => AdminAudit::may('customers.manage') && $req->status === 'pending')
+                    ->requiresConfirmation()
+                    ->modalDescription('Cancel this pending money request so the recipient is no longer prompted to pay.')
+                    ->action(function (RequestMoney $req): void {
+                        $req->update([
+                            'status' => 'cancelled',
+                            'responded_at' => now(),
+                        ]);
+                        AdminAudit::record('request_money.cancel', "Cancelled money request {$req->reference} by admin", $req);
+                        Notification::make()->title('Money request cancelled')->success()->send();
+                    }),
             ]);
     }
 

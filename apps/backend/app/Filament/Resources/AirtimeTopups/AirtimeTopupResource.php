@@ -6,6 +6,8 @@ use App\Filament\Concerns\GuardedByAbility;
 use App\Filament\Resources\AirtimeTopups\Pages\ListAirtimeTopups;
 use App\Filament\Resources\Customers\CustomerResource;
 use App\Models\AirtimeTopup;
+use App\Models\User;
+use App\Services\WalletFlowService;
 use App\Support\AdminAudit;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -114,6 +116,45 @@ class AirtimeTopupResource extends Resource
                         $topup->update(['status' => 'completed']);
                         AdminAudit::record('airtime.complete', "Airtime top-up {$topup->reference} manually marked completed", $topup);
                         Notification::make()->title('Airtime marked completed')->success()->send();
+                    }),
+                Action::make('cancelAndRefund')
+                    ->label('Refund to wallet')
+                    ->icon(Heroicon::OutlinedArrowUturnLeft)
+                    ->color('danger')
+                    ->visible(fn (AirtimeTopup $topup): bool => AdminAudit::may('money.queues') && in_array($topup->status, ['pending', 'processing', 'failed'], true))
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (AirtimeTopup $topup): string => sprintf('Refund %.2f %s back to customer wallet and mark this top-up as refunded.', (float) $topup->source_total_debit, $topup->source_currency))
+                    ->action(function (AirtimeTopup $topup): void {
+                        $user = $topup->user;
+                        $debit = (float) $topup->source_total_debit;
+                        $currency = (string) $topup->source_currency;
+
+                        if ($user instanceof User && $debit > 0) {
+                            $walletFlow = app(WalletFlowService::class);
+                            $wallet = $topup->wallet ?: $walletFlow->walletFor($user, $currency);
+
+                            $walletFlow->record(
+                                user: $user,
+                                wallet: $wallet,
+                                type: 'airtime',
+                                direction: 'credit',
+                                amount: $debit,
+                                fee: 0.00,
+                                walletDelta: $debit,
+                                description: 'Airtime recharge refunded: '.$topup->reference,
+                                meta: [
+                                    'reversal_for' => $topup->reference,
+                                    'operator' => $topup->operator_name,
+                                    'recipient_mobile' => $topup->recipient_mobile,
+                                ],
+                                status: 'success',
+                                idempotencyKey: 'refund:airtime:'.$topup->reference,
+                            );
+                        }
+
+                        $topup->update(['status' => 'refunded']);
+                        AdminAudit::record('airtime.refund', "Airtime {$topup->reference} cancelled and refunded to wallet", $topup);
+                        Notification::make()->title('Airtime refunded to customer wallet')->success()->send();
                     }),
             ]);
     }

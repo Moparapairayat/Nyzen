@@ -29,6 +29,10 @@ return [
         'reconciliation' => 'Reconciliation issues',
         'waitlist' => 'Waitlist & early access',
         'statements' => 'Statements',
+        'service_catalog' => 'Service catalog',
+        'usdt_deposit_addresses' => 'USDT deposit addresses',
+        'wallets' => 'Customer wallets',
+        'reserved_usernames' => 'Reserved usernames',
     ],
     'language' => 'Language',
 ];

@@ -4,12 +4,16 @@ namespace App\Filament\Pages;
 
 use App\Models\AppModuleSetting;
 use App\Models\HomeScreenSetting;
+use App\Models\RegistrationSuccessSetting;
+use App\Models\TransactionPinPolicy;
+use App\Models\UsernamePolicy;
 use App\Support\AdminAudit;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -76,6 +80,9 @@ class AppControls extends Page
     {
         $modules = AppModuleSetting::current();
         $home = HomeScreenSetting::current();
+        $reg = RegistrationSuccessSetting::current();
+        $pin = TransactionPinPolicy::current();
+        $userPolicy = UsernamePolicy::current();
         $items = fn (mixed $rows): array => collect(is_array($rows) ? $rows : [])->filter(fn ($row) => is_array($row))->map(fn (array $row): array => [
             'label' => (string) ($row['label'] ?? ''),
             'screen' => (string) ($row['screen'] ?? ''),
@@ -90,6 +97,14 @@ class AppControls extends Page
             'quick_actions' => $items($home->quick_actions),
             'services' => $items($home->services),
             'feature_tiles' => $items($home->feature_tiles),
+            'welcome_title' => $reg->title,
+            'welcome_subtitle' => $reg->subtitle,
+            'welcome_kyc_required' => (bool) $reg->kyc_required,
+            'welcome_next_steps' => $reg->next_steps,
+            'pin_min_length' => $pin->min_length,
+            'pin_max_length' => $pin->max_length,
+            'username_min_length' => $userPolicy->min_length,
+            'username_max_length' => $userPolicy->max_length,
         ]);
     }
 
@@ -128,6 +143,28 @@ class AppControls extends Page
                     Repeater::make('feature_tiles')->label('')->schema($item(true))->columns(5)->reorderable()->addActionLabel('Add a tile')
                         ->itemLabel(fn (array $state): string => trim(($state['label'] ?? '').' · '.(self::STATES[$state['state'] ?? 'live'] ?? ''))),
                 ]),
+                Section::make('Welcome & Onboarding screen')
+                    ->description('Copy and verification requirements shown right after account creation.')
+                    ->collapsible()
+                    ->collapsed()
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('welcome_title')->label('Welcome title')->required()->maxLength(100),
+                        TextInput::make('welcome_subtitle')->label('Subtitle')->required()->maxLength(200),
+                        Toggle::make('welcome_kyc_required')->label('Require identity verification (KYC)')->helperText('Prompts users to start Didit verification immediately.'),
+                        Textarea::make('welcome_next_steps')->label('Next steps list (one per line)')->rows(4)->columnSpanFull(),
+                    ]),
+                Section::make('Security & policy rules')
+                    ->description('Rules enforced across account registration and transaction authentication.')
+                    ->collapsible()
+                    ->collapsed()
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('pin_min_length')->label('Minimum PIN digits')->numeric()->minValue(4)->maxValue(10)->required(),
+                        TextInput::make('pin_max_length')->label('Maximum PIN digits')->numeric()->minValue(4)->maxValue(12)->required(),
+                        TextInput::make('username_min_length')->label('Minimum username length')->numeric()->minValue(3)->maxValue(20)->required(),
+                        TextInput::make('username_max_length')->label('Maximum username length')->numeric()->minValue(3)->maxValue(30)->required(),
+                    ]),
             ]);
     }
 
@@ -168,8 +205,31 @@ class AppControls extends Page
             'feature_tiles' => $toRows($data['feature_tiles'] ?? []),
         ]);
 
+        if (isset($data['welcome_title'])) {
+            RegistrationSuccessSetting::current()->update([
+                'title' => trim((string) $data['welcome_title']),
+                'subtitle' => trim((string) $data['welcome_subtitle']),
+                'kyc_required' => (bool) ($data['welcome_kyc_required'] ?? false),
+                'next_steps' => trim((string) ($data['welcome_next_steps'] ?? '')),
+            ]);
+        }
+
+        if (isset($data['pin_min_length'], $data['pin_max_length'])) {
+            TransactionPinPolicy::current()->update([
+                'min_length' => (int) $data['pin_min_length'],
+                'max_length' => (int) $data['pin_max_length'],
+            ]);
+        }
+
+        if (isset($data['username_min_length'], $data['username_max_length'])) {
+            UsernamePolicy::current()->update([
+                'min_length' => (int) $data['username_min_length'],
+                'max_length' => (int) $data['username_max_length'],
+            ]);
+        }
+
         $after = $modules->fresh()?->only(['maintenance_mode', ...array_keys(self::MODULES)]) ?? [];
-        AdminAudit::record('app.controls', 'Changed the app’s services and switches', null, [
+        AdminAudit::record('app.controls', 'Changed the app’s services, switches and policies', null, [
             'switches_changed' => array_keys(array_diff_assoc(array_map('intval', $after), array_map('intval', $before))),
         ]);
         Notification::make()->title('Saved. The app picks it up on its next refresh.')->success()->send();
