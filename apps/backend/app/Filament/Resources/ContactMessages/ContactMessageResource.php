@@ -54,6 +54,11 @@ class ContactMessageResource extends Resource
         return $unhandled > 0 ? (string) $unhandled : null;
     }
 
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
+
     public static function topicColor(?string $topic): string
     {
         return match (strtolower((string) $topic)) {

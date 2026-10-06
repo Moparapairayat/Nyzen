@@ -37,6 +37,23 @@ class SupportTicketResource extends Resource
 
     protected static ?string $slug = 'tickets';
 
+    protected static ?string $recordTitleAttribute = 'ticket';
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['ticket', 'subject'];
+    }
+
+    public static function getGlobalSearchResultDetails(\Illuminate\Database\Eloquent\Model $record): array
+    {
+        /** @var SupportTicket $record */
+        return [
+            'Subject' => $record->subject,
+            'Status' => strtoupper((string) $record->status),
+            'Customer' => $record->user?->name ?? '—',
+        ];
+    }
+
     protected static function ability(): string
     {
         return 'tickets.view';
@@ -47,6 +64,11 @@ class SupportTicketResource extends Resource
         $open = SupportTicket::query()->where('status', 'OPEN')->count();
 
         return $open > 0 ? (string) $open : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'danger';
     }
 
     public static function statusColor(?string $status): string

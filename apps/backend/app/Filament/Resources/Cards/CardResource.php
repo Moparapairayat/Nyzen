@@ -42,6 +42,24 @@ class CardResource extends Resource
 
     protected static ?int $navigationSort = 3;
 
+    protected static ?string $recordTitleAttribute = 'name';
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'holder_name', 'last4'];
+    }
+
+    public static function getGlobalSearchResultDetails(\Illuminate\Database\Eloquent\Model $record): array
+    {
+        /** @var VirtualCard $record */
+        return [
+            'Cardholder' => $record->holder_name,
+            'Last 4' => '•••• '.$record->last4,
+            'Status' => strtoupper((string) $record->status),
+            'Balance' => number_format((float) $record->balance, 2).' '.$record->currency,
+        ];
+    }
+
     protected static function ability(): string
     {
         return 'customers.view';

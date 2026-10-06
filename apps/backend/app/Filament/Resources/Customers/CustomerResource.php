@@ -55,6 +55,22 @@ class CustomerResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'username', 'email', 'phone', 'wallet_id'];
+    }
+
+    public static function getGlobalSearchResultDetails(\Illuminate\Database\Eloquent\Model $record): array
+    {
+        /** @var User $record */
+        return array_filter([
+            'Email' => $record->email,
+            'Phone' => $record->phone,
+            'Username' => $record->username ? '@'.$record->username : null,
+            'Wallet' => $record->wallet_id,
+        ]);
+    }
+
     protected static function ability(): string
     {
         return 'customers.view';

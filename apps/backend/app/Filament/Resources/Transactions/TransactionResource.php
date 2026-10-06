@@ -41,6 +41,23 @@ class TransactionResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    protected static ?string $recordTitleAttribute = 'tx_ref';
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['tx_ref'];
+    }
+
+    public static function getGlobalSearchResultDetails(\Illuminate\Database\Eloquent\Model $record): array
+    {
+        /** @var Transaction $record */
+        return [
+            'Amount' => ($record->direction === 'credit' ? '+' : '−').number_format(abs((float) $record->amount), 2).' '.$record->currency,
+            'Status' => strtoupper((string) $record->status),
+            'Customer' => $record->user?->name ?? '—',
+        ];
+    }
+
     protected static function ability(): string
     {
         return 'customers.view';

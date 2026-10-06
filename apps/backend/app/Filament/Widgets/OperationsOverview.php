@@ -12,6 +12,7 @@ use App\Models\VirtualCardTransaction;
 use App\Services\ManualPayoutService;
 use App\Services\StrowalletVirtualCardService;
 use App\Support\AdminAudit;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Cache;
@@ -24,15 +25,26 @@ class OperationsOverview extends StatsOverviewWidget
 {
     protected static ?int $sort = 1;
 
+    protected int|string|array $columnSpan = 'full';
+
     protected ?string $pollingInterval = '60s';
 
     protected function getStats(): array
     {
+        $todayUsers = User::query()->where('created_at', '>=', now()->startOfDay())->count();
+
         $stats = [
-            Stat::make('Customers', number_format(User::query()->count()))
-                ->description(User::query()->where('created_at', '>=', now()->startOfDay())->count().' joined today')
+            Stat::make('Total Customers', number_format(User::query()->count()))
+                ->description($todayUsers.' joined today')
+                ->descriptionIcon(Heroicon::OutlinedUserPlus)
+                ->icon(Heroicon::OutlinedUsers)
+                ->url('/admin/customers')
                 ->color('primary'),
             Stat::make('Identity checks in progress', (string) KycSubmission::query()->whereIn('status', ['pending', 'in_review', 'submitted', 'processing'])->count())
+                ->description('Pending KYC review')
+                ->descriptionIcon(Heroicon::OutlinedIdentification)
+                ->icon(Heroicon::OutlinedShieldCheck)
+                ->url('/admin/identity-checks')
                 ->color('gray'),
         ];
 
@@ -44,18 +56,43 @@ class OperationsOverview extends StatsOverviewWidget
             $float = Cache::remember('admin:ziiropay-balance', 600, fn () => app(StrowalletVirtualCardService::class)->accountBalance());
             $low = (float) config('services.cards.float_alert_below', 100);
 
-            $stats[] = Stat::make('USDT deposits waiting', (string) $usdt)->color($usdt > 0 ? 'warning' : 'success');
-            $stats[] = Stat::make('Card checks waiting', (string) $cards)->color($cards > 0 ? 'danger' : 'success');
-            $stats[] = Stat::make('Mobile wallet transfers to send', (string) $mfs)->color($mfs > 0 ? 'warning' : 'success');
-            $stats[] = Stat::make('Bank, bill & school payouts', (string) $payouts)->color($payouts > 0 ? 'warning' : 'success');
-            $stats[] = Stat::make('ZiiroPay balance', $float === null ? 'unknown' : number_format($float, 2).' USD')
-                ->description($float === null ? 'Could not be read' : ($float < $low ? 'Low: top it up' : 'Funds new cards and top-ups'))
+            $stats[] = Stat::make('USDT deposits waiting', (string) $usdt)
+                ->description($usdt > 0 ? 'Requires credit action' : 'All deposits clear')
+                ->icon(Heroicon::OutlinedCurrencyDollar)
+                ->url('/admin/usdt-deposits')
+                ->color($usdt > 0 ? 'warning' : 'success');
+
+            $stats[] = Stat::make('Card checks waiting', (string) $cards)
+                ->description($cards > 0 ? 'Review pending' : 'All cards funded')
+                ->icon(Heroicon::OutlinedCreditCard)
+                ->url('/admin/card-checks')
+                ->color($cards > 0 ? 'danger' : 'success');
+
+            $stats[] = Stat::make('Mobile wallet transfers', (string) $mfs)
+                ->description($mfs > 0 ? 'MFS transfers pending' : 'All transfers dispatched')
+                ->icon(Heroicon::OutlinedDevicePhoneMobile)
+                ->url('/admin/mfs-transfers')
+                ->color($mfs > 0 ? 'warning' : 'success');
+
+            $stats[] = Stat::make('Bank & bill payouts', (string) $payouts)
+                ->description($payouts > 0 ? 'Disbursements waiting' : 'All payouts clear')
+                ->icon(Heroicon::OutlinedBuildingLibrary)
+                ->url('/admin/payouts')
+                ->color($payouts > 0 ? 'warning' : 'success');
+
+            $stats[] = Stat::make('ZiiroPay float balance', $float === null ? 'Unknown' : number_format($float, 2).' USD')
+                ->description($float === null ? 'Could not be read' : ($float < $low ? 'Low balance: top it up' : 'Funds new cards & top-ups'))
+                ->icon(Heroicon::OutlinedBanknotes)
                 ->color($float === null || $float < $low ? 'danger' : 'success');
         }
 
         if (AdminAudit::may('tickets.view')) {
             $open = SupportTicket::query()->where('status', 'OPEN')->count();
-            $stats[] = Stat::make('Tickets waiting for us', (string) $open)->color($open > 0 ? 'warning' : 'success');
+            $stats[] = Stat::make('Tickets waiting', (string) $open)
+                ->description($open > 0 ? 'Requires staff reply' : 'Inbox zero')
+                ->icon(Heroicon::OutlinedChatBubbleLeftRight)
+                ->url('/admin/tickets')
+                ->color($open > 0 ? 'warning' : 'success');
         }
 
         return $stats;

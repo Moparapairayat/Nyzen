@@ -12,6 +12,8 @@ use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -39,21 +41,38 @@ class AdminPanelProvider extends PanelProvider
                 AppAuthentication::make()->recoverable(),
             ], isRequired: true)
             ->brandName(fn (): string => __('admin.brand'))
+            ->brandLogo(fn () => view('filament.admin.logo'))
+            ->brandLogoHeight('2.4rem')
+            ->font('Plus Jakarta Sans')
             ->colors([
                 'primary' => Color::hex('#007A6C'),
+                'secondary' => Color::hex('#2563EB'),
                 'danger' => Color::Rose,
                 'warning' => Color::Amber,
                 'success' => Color::Emerald,
-                'gray' => Color::Slate,
+                'info' => Color::Cyan,
+                'gray' => Color::Zinc,
             ])
+            ->spa()
+            ->unsavedChangesAlerts()
+            ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->sidebarCollapsibleOnDesktop()
+            ->sidebarWidth('17.5rem')
+            ->collapsedSidebarWidth('4.75rem')
             ->navigationGroups([
-                NavigationGroup::make(fn (): string => __('admin.groups.needs_attention')),
-                NavigationGroup::make(fn (): string => __('admin.groups.customers')),
-                NavigationGroup::make(fn (): string => __('admin.groups.support')),
-                NavigationGroup::make(fn (): string => __('admin.groups.app')),
-                NavigationGroup::make(fn (): string => __('admin.groups.team')),
+                NavigationGroup::make(fn (): string => __('admin.groups.needs_attention'))
+                    ->icon(Heroicon::OutlinedExclamationTriangle),
+                NavigationGroup::make(fn (): string => __('admin.groups.customers'))
+                    ->icon(Heroicon::OutlinedUsers),
+                NavigationGroup::make(fn (): string => __('admin.groups.support'))
+                    ->icon(Heroicon::OutlinedLifebuoy),
+                NavigationGroup::make(fn (): string => __('admin.groups.app'))
+                    ->icon(Heroicon::OutlinedSquares2x2),
+                NavigationGroup::make(fn (): string => __('admin.groups.team'))
+                    ->icon(Heroicon::OutlinedShieldCheck),
             ])
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.admin.styles'))
+            ->renderHook(PanelsRenderHook::TOPBAR_END, fn () => view('filament.admin.topbar-status'))
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
