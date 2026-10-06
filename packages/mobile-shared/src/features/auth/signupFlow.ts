@@ -224,13 +224,14 @@ export function useSignupCountries() {
       const simLookup = getSimCountryCode();
       try {
         const response = await authService.getCountries();
-        const loaded = buildCountryList(Array.isArray(response?.countries) ? response.countries : [], {
+        // The server's list is the one the team curates, so it stands even when it is empty: a
+        // country they stopped offering must not quietly come back from the built-in copy.
+        list = buildCountryList(Array.isArray(response?.countries) ? response.countries : [], {
           includeSeed: false,
         });
-        if (loaded.length) list = loaded;
         networkCode = response?.detected_country_code;
       } catch {
-        // The built-in list is good enough to sign up with.
+        // The server did not answer, so the built-in list stands in until it does.
       }
       // Best guess first, all without asking for a permission: the SIM card (right even on a VPN),
       // then where the connection comes from, then the phone's Region and language settings.

@@ -38,6 +38,16 @@ test('a country the app asks for still wins', function () {
         ->assertJsonPath('detected_country_code', 'GB');
 });
 
+test('a country the team stopped offering is not reported', function () {
+    Country::query()->where('code', 'GB')->update(['is_active' => false]);
+
+    $this->getJson('/api/v1/countries', ['CF-IPCountry' => 'GB'])
+        ->assertOk()
+        ->assertJsonPath('countries', [['id' => 1, 'name' => 'Bangladesh', 'code' => 'BD', 'dial_code' => '+880', 'mobile_number_digit' => 10]])
+        ->assertJsonPath('detected_country_code', null)
+        ->assertJsonPath('selected_country_code', 'BD');
+});
+
 test('private addresses and a missing database give no guess', function () {
     config(['services.geoip.database' => storage_path('app/geoip/missing.mmdb')]);
 

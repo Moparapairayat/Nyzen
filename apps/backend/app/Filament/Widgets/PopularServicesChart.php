@@ -18,6 +18,8 @@ class PopularServicesChart extends ChartWidget
 
     protected static ?int $sort = 4;
 
+    protected int|string|array $columnSpan = 'full';
+
     private const SERVICE_NAMES = [
         'virtual_card_fund' => 'Virtual card top-up',
         'virtual_card_issue' => 'Card creation',

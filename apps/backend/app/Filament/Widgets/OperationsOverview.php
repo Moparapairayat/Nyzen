@@ -29,6 +29,17 @@ class OperationsOverview extends StatsOverviewWidget
 
     protected ?string $pollingInterval = '60s';
 
+    /**
+     * Balanced 4-column layout on desktop: clean 2 rows of 4 cards.
+     */
+    protected int|array|null $columns = [
+        'default' => 1,
+        'sm' => 2,
+        'md' => 2,
+        'lg' => 4,
+        'xl' => 4,
+    ];
+
     protected function getStats(): array
     {
         $todayUsers = User::query()->where('created_at', '>=', now()->startOfDay())->count();

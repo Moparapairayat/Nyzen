@@ -2,7 +2,10 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Widgets\SystemHealthOverview;
+use App\Filament\Widgets\GrowthChart;
+use App\Filament\Widgets\MoneyChart;
+use App\Filament\Widgets\OperationsOverview;
+use App\Filament\Widgets\PopularServicesChart;
 use Filament\Pages\Dashboard as BaseDashboard;
 
 class Dashboard extends BaseDashboard
@@ -18,9 +21,11 @@ class Dashboard extends BaseDashboard
 
     public function getWidgets(): array
     {
-        return array_values(array_filter(
-            parent::getWidgets(),
-            fn (mixed $widget): bool => $widget !== SystemHealthOverview::class,
-        ));
+        return [
+            OperationsOverview::class,
+            GrowthChart::class,
+            MoneyChart::class,
+            PopularServicesChart::class,
+        ];
     }
 }

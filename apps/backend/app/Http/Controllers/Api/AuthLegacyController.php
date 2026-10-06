@@ -30,7 +30,6 @@ class AuthLegacyController extends Controller
 
     private const LOGIN_OTP_MAX_RESENDS = 5;
 
-
     public function __construct(private readonly ResendMailService $mailService) {}
 
     public function loginStart(Request $request): JsonResponse

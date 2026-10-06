@@ -35,15 +35,11 @@
         box-shadow: 0 4px 12px -2px rgba(0, 210, 180, 0.08), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
     }
 
-    /* Sleek Topbar Glassmorphism */
+    /* Clean Topbar */
     .fi-topbar {
-        backdrop-filter: blur(12px) !important;
-        -webkit-backdrop-filter: blur(12px) !important;
-        background-color: rgba(255, 255, 255, 0.85) !important;
         border-bottom: 1px solid rgba(228, 228, 231, 0.8) !important;
     }
     .dark .fi-topbar {
-        background-color: rgba(18, 18, 21, 0.85) !important;
         border-bottom: 1px solid rgba(39, 39, 42, 0.8) !important;
     }
 
@@ -69,19 +65,15 @@
         background: rgba(113, 113, 122, 0.7);
     }
 
-    /* Navigation item active state polish */
+    /* Clean navigation item active state */
     .fi-sidebar-item-active .fi-sidebar-item-button {
         background-color: rgba(0, 122, 108, 0.08) !important;
-        border-left: 3px solid #007A6C !important;
-        border-top-left-radius: 2px !important;
-        border-bottom-left-radius: 2px !important;
     }
     .dark .fi-sidebar-item-active .fi-sidebar-item-button {
-        background-color: rgba(0, 210, 180, 0.08) !important;
-        border-left: 3px solid #00D2B4 !important;
+        background-color: rgba(0, 210, 180, 0.1) !important;
     }
 
-    /* Badge glowing animations */
+    /* Badge typography */
     .fi-badge {
         font-weight: 600 !important;
         letter-spacing: 0.02em;

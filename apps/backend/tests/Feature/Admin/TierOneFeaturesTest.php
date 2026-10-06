@@ -7,7 +7,6 @@ use App\Models\AdminAuditLog;
 use App\Models\ContactMessage;
 use App\Models\Transaction;
 use App\Models\User;
-use App\Models\Wallet;
 use App\Services\WalletFlowService;
 use Livewire\Livewire;
 

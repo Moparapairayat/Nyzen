@@ -12,7 +12,6 @@
  *   POST /send-otp          { phone, code, minutes }          (token)
  */
 
-const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -23,7 +22,6 @@ const {
   DisconnectReason,
   fetchLatestBaileysVersion,
   useMultiFileAuthState,
-  Browsers,
 } = require('@whiskeysockets/baileys');
 const { createQueue } = require('./queue');
 const { otpText, toJid, validPhone, validCode } = require('./message');
@@ -50,115 +48,43 @@ const logger = pino({ level: process.env.WA_LOG_LEVEL || 'warn' });
 const queue = createQueue(config);
 const state = { sock: null, connected: false, me: null, qr: null };
 
-let reconnectTimer = null;
-let isConnecting = false;
-
-function cleanAuthDir() {
-  try {
-    if (fs.existsSync(config.authDir)) {
-      fs.rmSync(config.authDir, { recursive: true, force: true });
-      console.log('Cleaned WhatsApp auth directory.');
-    }
-  } catch (err) {
-    logger.error({ err }, 'Failed to remove auth dir');
-  }
-}
-
-async function safeCloseSocket() {
-  if (state.sock) {
-    try {
-      state.sock.ev.removeAllListeners();
-      state.sock.ws?.close();
-    } catch {}
-    state.sock = null;
-  }
-}
-
-function scheduleReconnect(delayMs = 3000) {
-  if (reconnectTimer) clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    connect().catch((error) => logger.error(error));
-  }, delayMs);
-}
-
-async function resetSession() {
-  console.log('Resetting WhatsApp session and clearing auth...');
-  state.connected = false;
-  state.qr = null;
-  state.me = null;
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-  await safeCloseSocket();
-  cleanAuthDir();
-  await connect().catch((error) => logger.error(error));
-}
-
 async function connect() {
-  if (isConnecting) return;
-  isConnecting = true;
+  const { state: auth, saveCreds } = await useMultiFileAuthState(config.authDir);
+  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
 
-  try {
-    if (!fs.existsSync(config.authDir)) {
-      fs.mkdirSync(config.authDir, { recursive: true });
+  const sock = makeWASocket({
+    version,
+    auth,
+    logger,
+    browser: ['NyZen', 'Chrome', '1.0'],
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
+  });
+  state.sock = sock;
+
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (qr) {
+      state.qr = qr;
+      console.log(`Not linked yet. Open http://${config.host}:${config.port}/qr?token=<WA_GATEWAY_TOKEN> and scan it in WhatsApp → Linked devices.`);
     }
-
-    const { state: auth, saveCreds } = await useMultiFileAuthState(config.authDir);
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-
-    await safeCloseSocket();
-
-    const sock = makeWASocket({
-      version,
-      auth,
-      logger,
-      browser: Browsers.ubuntu('Chrome'),
-      markOnlineOnConnect: false,
-      syncFullHistory: false,
-      connectTimeoutMs: 60000,
-      defaultQueryTimeoutMs: 60000,
-    });
-    state.sock = sock;
-
-    sock.ev.on('creds.update', saveCreds);
-    sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-      if (qr) {
-        state.qr = qr;
-        console.log(`New WhatsApp QR code generated. Scan in WhatsApp → Linked devices.`);
+    if (connection === 'open') {
+      state.connected = true;
+      state.qr = null;
+      state.me = sock.user?.id?.split(':')[0] ?? null;
+      console.log(`Linked to WhatsApp as +${state.me}.`);
+    }
+    if (connection === 'close') {
+      state.connected = false;
+      const status = lastDisconnect?.error?.output?.statusCode;
+      if (status === DisconnectReason.loggedOut) {
+        console.error('This number was logged out (or unlinked). Delete the auth folder and link it again.');
+        return;
       }
-      if (connection === 'open') {
-        state.connected = true;
-        state.qr = null;
-        state.me = sock.user?.id?.split(':')[0] ?? null;
-        console.log(`Linked to WhatsApp as +${state.me}.`);
-      }
-      if (connection === 'close') {
-        state.connected = false;
-        state.qr = null;
-        const statusCode = lastDisconnect?.error?.output?.statusCode;
-        console.log(`WhatsApp connection closed (statusCode: ${statusCode}).`);
-
-        const isLoggedOut = statusCode === DisconnectReason.loggedOut;
-        const isRestartRequired = statusCode === DisconnectReason.restartRequired;
-        const isRegistered = Boolean(auth?.creds?.registered);
-
-        if (isLoggedOut || (!isRegistered && !isRestartRequired)) {
-          console.log(`Clearing unauthenticated or logged-out session for fresh QR...`);
-          cleanAuthDir();
-        }
-
-        const delay = isRestartRequired ? 1000 : 3000;
-        scheduleReconnect(delay);
-      }
-    });
-  } catch (error) {
-    logger.error({ error }, 'Failed to initialize WhatsApp connection');
-    scheduleReconnect(5000);
-  } finally {
-    isConnecting = false;
-  }
+      // Dropped connections are normal: come back after a short pause.
+      setTimeout(() => connect().catch((error) => logger.error(error)), 3000);
+    }
+  });
 }
 
 function authorised(req, url) {
@@ -223,95 +149,13 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && url.pathname === '/qr') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-
-      const tokenParam = encodeURIComponent(url.searchParams.get('token') || '');
-
-      // Allow manual reset / force fresh QR
-      if (url.searchParams.get('reset') === '1' || url.searchParams.get('action') === 'reset') {
-        await resetSession();
-        return res.end(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <meta http-equiv="refresh" content="3;url=/qr?token=${tokenParam}">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <style>body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 80vh; text-align: center; background: #f8fafc; color: #1e293b; }</style>
-            </head>
-            <body>
-              <div style="background: white; padding: 32px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); max-width: 400px;">
-                <h3 style="margin-top:0">🔄 Resetting WhatsApp Session...</h3>
-                <p style="color: #64748b;">Clearing old session data and generating a fresh QR code. Please wait 3 seconds...</p>
-              </div>
-            </body>
-          </html>
-        `);
-      }
-
-      if (state.connected) {
-        return res.end(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <style>body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 80vh; text-align: center; background: #f8fafc; color: #1e293b; } .card { background: white; padding: 36px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); max-width: 420px; } .btn { display: inline-block; margin-top: 20px; padding: 10px 20px; background: #ef4444; color: white; text-decoration: none; border-radius: 8px; font-weight: 500; font-size: 14px; }</style>
-            </head>
-            <body>
-              <div class="card">
-                <div style="font-size: 48px; margin-bottom: 12px;">✅</div>
-                <h2 style="margin: 0 0 8px 0; color: #059669;">Linked & Connected</h2>
-                <p style="color: #475569; font-size: 16px;">WhatsApp number: <strong>+${state.me}</strong></p>
-                <p style="color: #64748b; font-size: 14px;">The gateway is ready and sending OTP messages.</p>
-                <a href="/qr?token=${tokenParam}&reset=1" class="btn" onclick="return confirm('Disconnect this number and link a new one?')">Disconnect & Link New Number</a>
-              </div>
-            </body>
-          </html>
-        `);
-      }
-
-      if (!state.qr) {
-        if (!isConnecting && !state.sock) {
-          scheduleReconnect(100);
-        }
-        return res.end(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <meta http-equiv="refresh" content="3">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <style>body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 80vh; text-align: center; background: #f8fafc; color: #1e293b; } .card { background: white; padding: 36px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); max-width: 420px; } .btn { display: inline-block; margin-top: 20px; padding: 10px 20px; background: #0284c7; color: white; text-decoration: none; border-radius: 8px; font-weight: 500; font-size: 14px; }</style>
-            </head>
-            <body>
-              <div class="card">
-                <div style="font-size: 36px; margin-bottom: 12px;">⏳</div>
-                <h3 style="margin-top:0">Waiting for a QR code…</h3>
-                <p style="color: #64748b; font-size: 14px;">Connecting to WhatsApp servers. Page will refresh automatically.</p>
-                <a href="/qr?token=${tokenParam}&reset=1" class="btn">🔄 Reset & Force New QR Code</a>
-              </div>
-            </body>
-          </html>
-        `);
-      }
-
+      if (state.connected) return res.end(`<p style="font:16px system-ui">Linked as +${state.me}. Nothing to scan.</p>`);
+      if (!state.qr) return res.end('<meta http-equiv="refresh" content="2"><p style="font:16px system-ui">Waiting for a QR code…</p>');
       const image = await QRCode.toDataURL(state.qr, { margin: 1, width: 320 });
-      return res.end(`
-        <!DOCTYPE html>
-        <html>
-          <head>
-            <meta http-equiv="refresh" content="18">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <style>body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 80vh; text-align: center; background: #f8fafc; color: #1e293b; } .card { background: white; padding: 32px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); max-width: 420px; } .btn { display: inline-block; margin-top: 16px; padding: 8px 16px; background: #f1f5f9; color: #475569; text-decoration: none; border-radius: 8px; font-weight: 500; font-size: 13px; border: 1px solid #cbd5e1; }</style>
-          </head>
-          <body>
-            <div class="card">
-              <h2 style="margin: 0 0 12px 0; color: #0f172a;">Link WhatsApp Gateway</h2>
-              <p style="color: #475569; font-size: 14px; margin-bottom: 20px;">Open <strong>WhatsApp</strong> → <strong>Settings</strong> → <strong>Linked devices</strong> → <strong>Link a device</strong> and scan:</p>
-              <img src="${image}" alt="WhatsApp QR Code" style="width: 280px; height: 280px; display: block; margin: 0 auto; border-radius: 8px; border: 1px solid #e2e8f0;">
-              <p style="color: #94a3b8; font-size: 12px; margin-top: 12px;">Auto-refreshes every 18 seconds</p>
-              <a href="/qr?token=${tokenParam}&reset=1" class="btn">🔄 Refresh / Generate New QR</a>
-            </div>
-          </body>
-        </html>
-      `);
+      return res.end(
+        `<meta http-equiv="refresh" content="20"><div style="font:16px system-ui;text-align:center;margin-top:40px">` +
+          `<p>WhatsApp → Settings → Linked devices → Link a device</p><img src="${image}" alt="QR code"></div>`,
+      );
     }
 
     if (req.method === 'POST' && url.pathname === '/send-otp') {

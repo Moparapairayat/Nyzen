@@ -14,10 +14,11 @@ import { type Contact, contactFromPhone, recipientKey, toContact } from './recip
  */
 export function useRecipientDirectory(asking: boolean) {
   const [country, setCountry] = useState<Country | null>(null);
-  const [countries, setCountries] = useState<Country[]>([]);
+  // null until the server answers, then the team's own list — which may be empty on purpose.
+  const [countries, setCountries] = useState<Country[] | null>(null);
   const [isLoadingCountries, setIsLoadingCountries] = useState(false);
   const defaultCountries = useMemo(() => buildCountryList(), []);
-  const availableCountries = countries.length ? countries : defaultCountries;
+  const availableCountries = countries ?? defaultCountries;
 
   const [localContacts, setLocalContacts] = useState<LocalPhoneContact[]>([]);
   const [isLoadingLocalContacts, setIsLoadingLocalContacts] = useState(false);
@@ -57,8 +58,9 @@ export function useRecipientDirectory(asking: boolean) {
       try {
         const response = await authService.getCountries();
         const apiCountries = Array.isArray(response?.countries) ? response.countries : [];
-        const loaded = buildCountryList(apiCountries, { includeSeed: false });
-        const source = loaded.length ? loaded : defaultCountries;
+        // The team's list stands even when it is empty, so a country they stopped offering
+        // does not quietly come back from the built-in copy.
+        const source = buildCountryList(apiCountries, { includeSeed: false });
         if (!active) return;
         setCountries(source);
         const preferredCountry = getPreferredCountry(source, {

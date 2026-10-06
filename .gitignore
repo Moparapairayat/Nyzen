@@ -60,7 +60,9 @@ node_modules/
 tmp_*
 .tmp_*
 *.tmp
+*.zip
 **/.codex/
+.kilo/
 
 # Logs
 *.log

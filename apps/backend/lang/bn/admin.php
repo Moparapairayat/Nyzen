@@ -18,6 +18,7 @@ return [
         'kyc_webhooks' => 'KYC ওয়েবহুক ইভেন্ট',
         'identity_checks' => 'পরিচয় যাচাই',
         'audit_log' => 'অডিট লগ',
+        'countries' => 'দেশসমূহ',
     ],
     'language' => 'ভাষা',
 ];

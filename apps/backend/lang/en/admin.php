@@ -18,6 +18,7 @@ return [
         'kyc_webhooks' => 'KYC webhook events',
         'identity_checks' => 'Identity checks',
         'audit_log' => 'Audit log',
+        'countries' => 'Countries',
     ],
     'language' => 'Language',
 ];

@@ -1,27 +1,22 @@
-<div class="flex items-center gap-2.5 select-none py-1">
-    <div class="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-[#007A6C] via-[#009E8C] to-[#00D2B4] shadow-md shadow-emerald-950/20 ring-1 ring-white/20">
-        <svg class="w-4.5 h-4.5 text-white" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2L3 7V17L12 22L21 17V7L12 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M12 22V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M21 7L12 12L3 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+<div class="flex items-center gap-2.5 select-none" style="height: 36px; max-height: 36px; overflow: hidden;">
+    <div class="flex items-center justify-center rounded-xl bg-gradient-to-br from-[#007A6C] to-[#009E8C] text-white shadow-xs" style="width: 32px; height: 32px; min-width: 32px; min-height: 32px; max-width: 32px; max-height: 32px; flex-shrink: 0;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 18px; height: 18px; min-width: 18px; min-height: 18px; display: block;">
+            <polygon points="12 2 2 7 12 12 22 7 12 2" fill="rgba(255,255,255,0.2)"/>
+            <polyline points="2 17 12 22 22 17"/>
+            <polyline points="2 12 12 17 22 12"/>
         </svg>
-        <span class="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
-        </span>
     </div>
-    <div class="flex flex-col text-left leading-none">
+    <div class="flex flex-col text-left leading-tight" style="line-height: 1.15;">
         <div class="flex items-center gap-1.5">
-            <span class="font-extrabold tracking-tight text-lg text-zinc-900 dark:text-zinc-50 font-sans">
+            <span class="font-extrabold tracking-tight text-base text-zinc-900 dark:text-zinc-50" style="font-family: inherit;">
                 Ny<span class="text-[#007A6C] dark:text-[#00D2B4]">Zen</span>
             </span>
-            <span class="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-md bg-[#007A6C]/10 text-[#007A6C] dark:bg-emerald-400/10 dark:text-[#00D2B4] border border-[#007A6C]/20 dark:border-[#00D2B4]/20">
-                FinTech
+            <span class="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                PRO
             </span>
         </div>
-        <span class="text-[10px] font-medium tracking-wide text-zinc-400 dark:text-zinc-500 uppercase mt-0.5">
-            Admin Console
+        <span class="text-[10px] font-medium tracking-wider text-zinc-400 dark:text-zinc-500 uppercase">
+            Operations
         </span>
     </div>
 </div>
