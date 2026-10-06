@@ -202,6 +202,54 @@ test('customer view page renders full profile with wallets, cards, transactions,
         ->assertSee('Everyday Card');
 });
 
+test('operations can edit customer profile, reset pin, force logout, and override kyc', function () {
+    $customer = User::factory()->create([
+        'name' => 'Old Name',
+        'username' => 'olduser',
+        'email' => 'old@example.com',
+        'phone' => '+8801711111111',
+        'transaction_pin' => 'hashed_pin_123',
+    ]);
+    $customer->createToken('phone');
+
+    $page = Livewire\Livewire::actingAs(teamMember(Admin::OPERATIONS), 'admin')
+        ->test(App\Filament\Resources\Customers\Pages\ViewCustomer::class, ['record' => $customer->id]);
+
+    // 1. Edit Profile
+    $page->callAction('editProfile', [
+        'name' => 'New Name',
+        'username' => 'newuser',
+        'email' => 'new@example.com',
+        'phone' => '+8801722222222',
+        'country_code' => 'BD',
+        'city' => 'Chittagong',
+    ])->assertHasNoActionErrors();
+
+    expect($customer->fresh()->name)->toBe('New Name')
+        ->and($customer->fresh()->email)->toBe('new@example.com')
+        ->and($customer->fresh()->city)->toBe('Chittagong');
+
+    // 2. Reset PIN
+    $page->callAction('resetPin')->assertHasNoActionErrors();
+    expect($customer->fresh()->transaction_pin)->toBeNull();
+
+    // 3. Force Sign-out
+    $page->callAction('forceSignOut')->assertHasNoActionErrors();
+    expect($customer->fresh()->tokens()->count())->toBe(0);
+
+    // 4. Override KYC
+    $page->callAction('overrideKyc', [
+        'status' => 'approved',
+        'tier' => 2,
+        'reason' => 'Physical document verified manually by operations',
+    ])->assertHasNoActionErrors();
+
+    $kyc = App\Models\KycSubmission::query()->where('user_id', $customer->id)->latest('id')->first();
+    expect($kyc)->not->toBeNull()
+        ->and($kyc->status)->toBe('approved')
+        ->and((int) $kyc->tier)->toBe(2);
+});
+
 test('a mobile wallet transfer is marked arrived only with the wallet\'s transaction ID', function () {
     $transfer = Mockery::mock(App\Services\MfsLifecycleService::class);
     $transfer->shouldReceive('manuallySetStatus')->once()

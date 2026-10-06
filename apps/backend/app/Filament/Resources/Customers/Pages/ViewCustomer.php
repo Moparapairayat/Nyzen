@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Customers\Pages;
 
 use App\Filament\Resources\Customers\CustomerResource;
+use App\Models\Country;
+use App\Models\KycSubmission;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Services\WalletCurrencyService;
@@ -10,16 +12,20 @@ use App\Services\WalletFlowService;
 use App\Support\AdminAudit;
 use App\Support\TransactionPin;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Grid;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Password;
 
 /**
- * One customer in full. Owner and operations can suspend or reactivate the account and lift a
- * PIN lock; support and compliance only look. Opening a customer is itself written down.
+ * One customer in full. Owner and operations can suspend or reactivate the account, edit profile,
+ * adjust balances, and manage security/KYC credentials; support and compliance only look.
  */
 class ViewCustomer extends ViewRecord
 {
@@ -39,7 +45,6 @@ class ViewCustomer extends ViewRecord
             $user->username ? '@'.$user->username : null,
             $user->wallet_id ? 'Wallet: '.$user->wallet_id : null,
             'Customer #'.$user->id,
-            'Member since '.optional($user->created_at)->format('M d, Y'),
         ]);
 
         return implode('  •  ', $parts);
@@ -50,34 +55,119 @@ class ViewCustomer extends ViewRecord
         $canManage = fn (): bool => AdminAudit::may('customers.manage');
 
         return [
-            Action::make('suspend')
-                ->label('Suspend account')
-                ->icon(Heroicon::OutlinedNoSymbol)
-                ->color('danger')
-                ->visible(fn (): bool => $canManage() && $this->customer()->account_status === 'active')
-                ->modalDescription('They are signed out everywhere and can’t sign in or move money until reactivated. Their money stays where it is.')
+            // 1. Edit Profile Action
+            Action::make('editProfile')
+                ->label('Edit profile')
+                ->icon(Heroicon::OutlinedPencilSquare)
+                ->color('primary')
+                ->visible($canManage)
+                ->modalHeading('Edit customer profile')
+                ->modalDescription('Update customer contact, personal details, and residential address. Changes are written to the audit log.')
+                ->fillForm(function (): array {
+                    $user = $this->customer();
+
+                    return [
+                        'name' => $user->name,
+                        'username' => $user->username,
+                        'email' => $user->email,
+                        'phone' => $user->phone,
+                        'country_code' => strtoupper((string) ($user->country_code ?: 'BD')),
+                        'date_of_birth' => $user->date_of_birth?->format('Y-m-d'),
+                        'gender' => $user->gender,
+                        'address' => $user->address,
+                        'city' => $user->city,
+                        'state' => $user->state,
+                        'zip' => $user->zip,
+                    ];
+                })
                 ->schema([
-                    Textarea::make('reason')->label('Why (kept with the account)')->required()->maxLength(255),
+                    Grid::make(2)->schema([
+                        TextInput::make('name')
+                            ->label('Full Name')
+                            ->required()
+                            ->maxLength(100),
+                        TextInput::make('username')
+                            ->label('Username')
+                            ->prefix('@')
+                            ->nullable()
+                            ->maxLength(50),
+                        TextInput::make('email')
+                            ->label('Email Address')
+                            ->email()
+                            ->required(),
+                        TextInput::make('phone')
+                            ->label('Phone Number')
+                            ->tel()
+                            ->nullable()
+                            ->maxLength(25),
+                        Select::make('country_code')
+                            ->label('Country')
+                            ->options(fn (): array => Country::query()->where('is_active', true)->pluck('name', 'code')->all() ?: ['BD' => 'Bangladesh'])
+                            ->searchable()
+                            ->default('BD'),
+                        DatePicker::make('date_of_birth')
+                            ->label('Date of Birth')
+                            ->nullable(),
+                        Select::make('gender')
+                            ->label('Gender')
+                            ->options([
+                                'male' => 'Male',
+                                'female' => 'Female',
+                                'other' => 'Other',
+                            ])
+                            ->nullable(),
+                        TextInput::make('zip')
+                            ->label('Postal / Zip Code')
+                            ->nullable()
+                            ->maxLength(20),
+                        TextInput::make('address')
+                            ->label('Street Address')
+                            ->columnSpanFull()
+                            ->nullable()
+                            ->maxLength(255),
+                        TextInput::make('city')
+                            ->label('City')
+                            ->nullable()
+                            ->maxLength(100),
+                        TextInput::make('state')
+                            ->label('State / Division')
+                            ->nullable()
+                            ->maxLength(100),
+                    ]),
                 ])
                 ->action(function (array $data): void {
                     $user = $this->customer();
-                    $user->forceFill(['account_status' => 'suspended', 'account_closure_reason' => (string) $data['reason']])->save();
-                    $user->tokens()->delete();
-                    AdminAudit::record('customer.suspend', 'Suspended customer #'.$user->id, $user, ['reason' => $data['reason']]);
-                    Notification::make()->title('Account suspended')->success()->send();
+                    $old = [
+                        'name' => $user->name,
+                        'username' => $user->username,
+                        'email' => $user->email,
+                        'phone' => $user->phone,
+                        'address' => $user->address,
+                    ];
+
+                    $user->update([
+                        'name' => trim((string) $data['name']),
+                        'username' => filled($data['username']) ? trim((string) $data['username']) : null,
+                        'email' => trim((string) $data['email']),
+                        'phone' => filled($data['phone']) ? trim((string) $data['phone']) : null,
+                        'country_code' => filled($data['country_code']) ? strtoupper((string) $data['country_code']) : null,
+                        'date_of_birth' => $data['date_of_birth'] ?? null,
+                        'gender' => $data['gender'] ?? null,
+                        'address' => filled($data['address']) ? trim((string) $data['address']) : null,
+                        'city' => filled($data['city']) ? trim((string) $data['city']) : null,
+                        'state' => filled($data['state']) ? trim((string) $data['state']) : null,
+                        'zip' => filled($data['zip']) ? trim((string) $data['zip']) : null,
+                    ]);
+
+                    AdminAudit::record('customer.profile_update', 'Updated profile for customer #'.$user->id, $user, [
+                        'old' => $old,
+                        'new' => array_intersect_key($data, $old),
+                    ]);
+
+                    Notification::make()->title('Customer profile updated successfully')->success()->send();
                 }),
-            Action::make('reactivate')
-                ->label('Reactivate account')
-                ->icon(Heroicon::OutlinedCheckCircle)
-                ->color('success')
-                ->visible(fn (): bool => $canManage() && $this->customer()->account_status === 'suspended')
-                ->requiresConfirmation()
-                ->action(function (): void {
-                    $user = $this->customer();
-                    $user->forceFill(['account_status' => 'active', 'account_closure_reason' => null])->save();
-                    AdminAudit::record('customer.reactivate', 'Reactivated customer #'.$user->id, $user);
-                    Notification::make()->title('Account active again')->success()->send();
-                }),
+
+            // 2. Adjust Balance Action
             Action::make('adjustBalance')
                 ->label('Adjust balance')
                 ->icon(Heroicon::OutlinedBanknotes)
@@ -203,19 +293,189 @@ class ViewCustomer extends ViewRecord
                         ->success()
                         ->send();
                 }),
-            Action::make('clearPinLock')
-                ->label('Lift PIN lock')
-                ->icon(Heroicon::OutlinedLockOpen)
-                ->color('gray')
-                ->visible($canManage)
+
+            // 3. Suspend Account Action
+            Action::make('suspend')
+                ->label('Suspend account')
+                ->icon(Heroicon::OutlinedNoSymbol)
+                ->color('danger')
+                ->visible(fn (): bool => $canManage() && $this->customer()->account_status === 'active')
+                ->modalDescription('They are signed out everywhere and can’t sign in or move money until reactivated. Their money stays where it is.')
+                ->schema([
+                    Textarea::make('reason')->label('Why (kept with the account)')->required()->maxLength(255),
+                ])
+                ->action(function (array $data): void {
+                    $user = $this->customer();
+                    $user->forceFill(['account_status' => 'suspended', 'account_closure_reason' => (string) $data['reason']])->save();
+                    $user->tokens()->delete();
+                    AdminAudit::record('customer.suspend', 'Suspended customer #'.$user->id, $user, ['reason' => $data['reason']]);
+                    Notification::make()->title('Account suspended')->success()->send();
+                }),
+
+            // 4. Reactivate Account Action
+            Action::make('reactivate')
+                ->label('Reactivate account')
+                ->icon(Heroicon::OutlinedCheckCircle)
+                ->color('success')
+                ->visible(fn (): bool => $canManage() && $this->customer()->account_status === 'suspended')
                 ->requiresConfirmation()
-                ->modalDescription('For a customer locked out after too many wrong PINs, once you are sure it is really them.')
                 ->action(function (): void {
                     $user = $this->customer();
-                    TransactionPin::clearLock($user);
-                    AdminAudit::record('customer.pin_unlock', 'Lifted the PIN lock of customer #'.$user->id, $user);
-                    Notification::make()->title('PIN lock lifted')->success()->send();
+                    $user->forceFill(['account_status' => 'active', 'account_closure_reason' => null])->save();
+                    AdminAudit::record('customer.reactivate', 'Reactivated customer #'.$user->id, $user);
+                    Notification::make()->title('Account active again')->success()->send();
                 }),
+
+            // 5. More Actions Dropdown
+            ActionGroup::make([
+                // A: Lift PIN Lock
+                Action::make('clearPinLock')
+                    ->label('Lift PIN lock')
+                    ->icon(Heroicon::OutlinedLockOpen)
+                    ->color('gray')
+                    ->visible($canManage)
+                    ->requiresConfirmation()
+                    ->modalDescription('For a customer locked out after too many wrong PIN guesses. This clears the rate limit so they can try again.')
+                    ->action(function (): void {
+                        $user = $this->customer();
+                        TransactionPin::clearLock($user);
+                        AdminAudit::record('customer.pin_unlock', 'Lifted the PIN lock of customer #'.$user->id, $user);
+                        Notification::make()->title('PIN lock lifted')->success()->send();
+                    }),
+
+                // B: Reset / Wipe Transaction PIN
+                Action::make('resetPin')
+                    ->label('Reset transaction PIN')
+                    ->icon(Heroicon::OutlinedKey)
+                    ->color('warning')
+                    ->visible($canManage)
+                    ->requiresConfirmation()
+                    ->modalHeading('Reset transaction PIN')
+                    ->modalDescription('This wipes the customer transaction PIN so they will be prompted to set a new 4-digit PIN in the mobile app.')
+                    ->action(function (): void {
+                        $user = $this->customer();
+                        $user->forceFill(['transaction_pin' => null])->save();
+                        TransactionPin::clearLock($user);
+                        AdminAudit::record('customer.pin_reset', 'Reset transaction PIN for customer #'.$user->id, $user);
+                        Notification::make()->title('Transaction PIN has been reset')->success()->send();
+                    }),
+
+                // C: Send Password Reset Link
+                Action::make('sendPasswordReset')
+                    ->label('Send password reset email')
+                    ->icon(Heroicon::OutlinedEnvelope)
+                    ->color('gray')
+                    ->visible($canManage)
+                    ->requiresConfirmation()
+                    ->modalHeading('Send password reset link')
+                    ->modalDescription('Send an official password reset email link to the customer email address.')
+                    ->action(function (): void {
+                        $user = $this->customer();
+                        try {
+                            Password::sendResetLink(['email' => $user->email]);
+                            AdminAudit::record('customer.password_reset_sent', 'Sent password reset link to customer #'.$user->id, $user);
+                            Notification::make()->title('Password reset email sent')->success()->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()->title('Failed to send reset email')->body($e->getMessage())->danger()->send();
+                        }
+                    }),
+
+                // D: Toggle Email Verification
+                Action::make('toggleEmailVerified')
+                    ->label(fn (): string => $this->customer()->email_verified_at ? 'Mark email unverified' : 'Mark email verified')
+                    ->icon(Heroicon::OutlinedCheckBadge)
+                    ->color('gray')
+                    ->visible($canManage)
+                    ->requiresConfirmation()
+                    ->action(function (): void {
+                        $user = $this->customer();
+                        $newState = $user->email_verified_at ? null : now();
+                        $user->forceFill(['email_verified_at' => $newState])->save();
+                        AdminAudit::record('customer.email_verification_toggle', 'Toggled email verification for customer #'.$user->id, $user, ['verified' => (bool) $newState]);
+                        Notification::make()->title($newState ? 'Email marked as verified' : 'Email marked as unverified')->success()->send();
+                    }),
+
+                // E: Force Sign-Out All Devices
+                Action::make('forceSignOut')
+                    ->label('Force sign-out all devices')
+                    ->icon(Heroicon::OutlinedArrowRightStartOnRectangle)
+                    ->color('danger')
+                    ->visible($canManage)
+                    ->requiresConfirmation()
+                    ->modalDescription('Revoke all active login sessions immediately. The customer must sign in again.')
+                    ->action(function (): void {
+                        $user = $this->customer();
+                        $user->tokens()->delete();
+                        AdminAudit::record('customer.force_logout', 'Revoked all sessions for customer #'.$user->id, $user);
+                        Notification::make()->title('Customer signed out of all devices')->success()->send();
+                    }),
+
+                // F: Override KYC Status
+                Action::make('overrideKyc')
+                    ->label('Override KYC status')
+                    ->icon(Heroicon::OutlinedShieldCheck)
+                    ->color('primary')
+                    ->visible($canManage)
+                    ->modalHeading('Manual KYC Status Override')
+                    ->modalDescription('Manually update customer KYC verification decision and tier.')
+                    ->schema([
+                        Select::make('status')
+                            ->label('Decision Status')
+                            ->options([
+                                'approved' => 'Approved (Verified)',
+                                'in_review' => 'In Review (Pending)',
+                                'rejected' => 'Rejected (Declined)',
+                            ])
+                            ->required()
+                            ->default('approved'),
+                        Select::make('tier')
+                            ->label('KYC Tier')
+                            ->options([
+                                1 => 'Tier 1 (Standard / Basic)',
+                                2 => 'Tier 2 (Enhanced / Advanced)',
+                            ])
+                            ->default(1)
+                            ->required(),
+                        Textarea::make('reason')
+                            ->label('Admin Audit Reason')
+                            ->placeholder('e.g. Manually verified physical passport or resolved facial recognition lighting issue.')
+                            ->required(),
+                    ])
+                    ->action(function (array $data): void {
+                        $user = $this->customer();
+                        $status = (string) $data['status'];
+                        $tier = (int) $data['tier'];
+                        $reason = trim((string) $data['reason']);
+
+                        $submission = KycSubmission::query()->where('user_id', $user->id)->latest('id')->first();
+                        if (! $submission instanceof KycSubmission) {
+                            $submission = new KycSubmission();
+                            $submission->user_id = $user->id;
+                            $submission->provider = 'manual_admin';
+                        }
+
+                        $submission->status = $status;
+                        $submission->tier = $tier;
+                        $submission->reviewed_at = now();
+                        $submission->reviewed_by = AdminAudit::admin()?->id;
+                        if ($status === 'rejected') {
+                            $submission->rejection_reason = $reason;
+                        }
+                        $submission->save();
+
+                        AdminAudit::record('customer.kyc_override', 'Manually changed KYC to '.$status.' for customer #'.$user->id, $user, [
+                            'status' => $status,
+                            'tier' => $tier,
+                            'reason' => $reason,
+                        ]);
+
+                        Notification::make()->title('KYC status updated to '.strtoupper($status))->success()->send();
+                    }),
+            ])
+                ->label('More actions')
+                ->icon(Heroicon::OutlinedEllipsisVertical)
+                ->button()
+                ->color('gray'),
         ];
     }
 
