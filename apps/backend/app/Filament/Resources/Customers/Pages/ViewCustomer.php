@@ -7,12 +7,14 @@ use App\Models\Country;
 use App\Models\KycSubmission;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Services\UserNotificationService;
 use App\Services\WalletCurrencyService;
 use App\Services\WalletFlowService;
 use App\Support\AdminAudit;
 use App\Support\TransactionPin;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -470,6 +472,140 @@ class ViewCustomer extends ViewRecord
                         ]);
 
                         Notification::make()->title('KYC status updated to '.strtoupper($status))->success()->send();
+                    }),
+
+                // G: Send Direct Notification / Alert
+                Action::make('sendNotification')
+                    ->label('Send notification / alert')
+                    ->icon(Heroicon::OutlinedBellAlert)
+                    ->color('warning')
+                    ->visible($canManage)
+                    ->modalHeading('Send Direct Customer Notification')
+                    ->modalDescription('Dispatch an instant in-app notification, mobile push alert, or email message directly to this customer.')
+                    ->schema([
+                        TextInput::make('title')
+                            ->label('Notification Title')
+                            ->required()
+                            ->maxLength(120)
+                            ->placeholder('e.g. Account Security Alert or KYC Update'),
+                        Textarea::make('message')
+                            ->label('Message Body')
+                            ->required()
+                            ->rows(4)
+                            ->placeholder('Enter the message text to be delivered to the customer...'),
+                        Select::make('type')
+                            ->label('Category / Priority')
+                            ->options([
+                                'system' => 'System Notice (General)',
+                                'security' => 'Security Alert (High Priority)',
+                                'kyc' => 'KYC & Verification Alert',
+                                'promo' => 'Announcement / Promo',
+                            ])
+                            ->default('system')
+                            ->required(),
+                        CheckboxList::make('channels')
+                            ->label('Delivery Channels')
+                            ->options([
+                                'in_app' => 'In-App Notification Feed',
+                                'push' => 'Mobile Push Notification (OneSignal)',
+                                'email' => 'Customer Email Notification',
+                            ])
+                            ->default(['in_app', 'push'])
+                            ->required(),
+                    ])
+                    ->action(function (array $data): void {
+                        $user = $this->customer();
+                        $channels = (array) ($data['channels'] ?? ['in_app']);
+                        $sendInApp = in_array('in_app', $channels, true);
+                        $sendPush = in_array('push', $channels, true);
+                        $sendEmail = in_array('email', $channels, true);
+                        $type = (string) $data['type'];
+                        $title = trim((string) $data['title']);
+                        $message = trim((string) $data['message']);
+
+                        try {
+                            /** @var UserNotificationService $notifier */
+                            $notifier = app(UserNotificationService::class);
+                            $notifier->notify(
+                                $user,
+                                $title,
+                                $message,
+                                [
+                                    'category' => 'admin_direct',
+                                    'type' => $type,
+                                    'admin_id' => AdminAudit::admin()?->id,
+                                    'admin_name' => AdminAudit::admin()?->name,
+                                ],
+                                [
+                                    'send_in_app' => $sendInApp,
+                                    'send_push' => $sendPush,
+                                    'send_email' => $sendEmail,
+                                ]
+                            );
+
+                            AdminAudit::record('customer.direct_notification', 'Sent notification "'.$title.'" to customer #'.$user->id, $user, [
+                                'title' => $title,
+                                'message' => $message,
+                                'type' => $type,
+                                'channels' => $channels,
+                            ]);
+
+                            Notification::make()
+                                ->title('Notification dispatched successfully')
+                                ->body('Channels: '.implode(', ', $channels))
+                                ->success()
+                                ->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Failed to send notification')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+
+                // H: Add Internal Admin Note
+                Action::make('addNote')
+                    ->label('Add internal note')
+                    ->icon(Heroicon::OutlinedChatBubbleBottomCenterText)
+                    ->color('primary')
+                    ->visible($canManage)
+                    ->modalHeading('Add Internal Admin Note')
+                    ->modalDescription('Add a private note or compliance remark to this customer account. This is strictly internal and never visible to the customer.')
+                    ->schema([
+                        Select::make('importance')
+                            ->label('Importance / Flag')
+                            ->options([
+                                'normal' => 'Normal Note',
+                                'important' => 'Important (Flagged)',
+                                'critical' => 'Critical (High Attention / Risk)',
+                            ])
+                            ->default('normal')
+                            ->required(),
+                        Textarea::make('note')
+                            ->label('Internal Note')
+                            ->required()
+                            ->rows(4)
+                            ->placeholder('Enter internal observation, phone call notes, verification findings...'),
+                    ])
+                    ->action(function (array $data): void {
+                        $user = $this->customer();
+                        $note = trim((string) $data['note']);
+                        $importance = (string) $data['importance'];
+                        $admin = AdminAudit::admin();
+
+                        AdminAudit::record('customer.internal_note', 'Admin Note: '.mb_substr($note, 0, 80), $user, [
+                            'note' => $note,
+                            'importance' => $importance,
+                            'admin_id' => $admin?->id,
+                            'admin_name' => $admin?->name,
+                            'admin_email' => $admin?->email,
+                        ]);
+
+                        Notification::make()
+                            ->title('Internal note saved successfully')
+                            ->success()
+                            ->send();
                     }),
             ])
                 ->label('More actions')

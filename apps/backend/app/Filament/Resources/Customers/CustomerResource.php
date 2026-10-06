@@ -5,9 +5,15 @@ namespace App\Filament\Resources\Customers;
 use App\Filament\Concerns\GuardedByAbility;
 use App\Filament\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Resources\Customers\Pages\ViewCustomer;
+use App\Models\AdminAuditLog;
+use App\Models\BankBeneficiary;
 use App\Models\KycSubmission;
+use App\Models\SupportTicket;
 use App\Models\Transaction;
+use App\Models\TrustedDevice;
 use App\Models\User;
+use App\Models\UserBankAccount;
+use App\Models\UserDeviceToken;
 use App\Models\VirtualCard;
 use App\Models\Wallet;
 use App\Services\WalletFlowService;
@@ -26,6 +32,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\RateLimiter;
 use UnitEnum;
 
@@ -489,6 +496,335 @@ class CustomerResource extends Resource
                                                     ->since(),
                                             ])
                                             ->placeholder('No transactions recorded yet.'),
+                                    ]),
+                            ]),
+
+                        Tab::make('Support Tickets')
+                            ->icon(Heroicon::OutlinedTicket)
+                            ->badge(fn (User $user): ?string => ($c = $user->supportTickets()->count()) > 0 ? (string) $c : null)
+                            ->schema([
+                                Section::make('Customer Support Tickets')
+                                    ->description('All support inquiries, trouble tickets, and conversation threads opened by this customer.')
+                                    ->icon(Heroicon::OutlinedTicket)
+                                    ->columnSpanFull()
+                                    ->schema([
+                                        RepeatableEntry::make('support_tickets_list')
+                                            ->label('')
+                                            ->columns(['default' => 1, 'sm' => 2, 'md' => 6])
+                                            ->state(fn (User $user) => $user->supportTickets()->with('replies')->latest('id')->limit(30)->get())
+                                            ->schema([
+                                                TextEntry::make('ticket')
+                                                    ->label('Ticket #')
+                                                    ->fontFamily('mono')
+                                                    ->weight('bold')
+                                                    ->copyable(),
+
+                                                TextEntry::make('subject')
+                                                    ->label('Subject')
+                                                    ->columnSpan(['default' => 1, 'md' => 2])
+                                                    ->weight('semibold'),
+
+                                                TextEntry::make('priority')
+                                                    ->label('Priority')
+                                                    ->badge()
+                                                    ->color(fn (?string $val): string => match (strtolower((string) $val)) {
+                                                        'urgent', 'critical' => 'danger',
+                                                        'high' => 'warning',
+                                                        'medium' => 'info',
+                                                        default => 'gray',
+                                                    }),
+
+                                                TextEntry::make('status')
+                                                    ->label('Status')
+                                                    ->badge()
+                                                    ->color(fn (?string $val): string => match (strtolower((string) $val)) {
+                                                        'open' => 'warning',
+                                                        'in_progress', 'answered' => 'info',
+                                                        'closed', 'resolved' => 'success',
+                                                        default => 'gray',
+                                                    }),
+
+                                                TextEntry::make('replies_count')
+                                                    ->label('Replies')
+                                                    ->state(fn (?SupportTicket $t): string => $t ? $t->replies->count().' replies' : '0 replies'),
+
+                                                TextEntry::make('last_reply_at')
+                                                    ->label('Last Activity')
+                                                    ->since()
+                                                    ->placeholder('—'),
+                                            ])
+                                            ->placeholder('No support tickets submitted by this customer.'),
+                                    ]),
+                            ]),
+
+                        Tab::make('Bank & Beneficiaries')
+                            ->icon(Heroicon::OutlinedBuildingLibrary)
+                            ->schema([
+                                Grid::make(['default' => 1, 'lg' => 2])
+                                    ->schema([
+                                        Section::make('Linked Bank Accounts')
+                                            ->description('Withdrawal and payout accounts linked by the customer.')
+                                            ->icon(Heroicon::OutlinedBuildingLibrary)
+                                            ->columnSpan(['default' => 1, 'lg' => 1])
+                                            ->schema([
+                                                RepeatableEntry::make('linked_bank_accounts')
+                                                    ->label('')
+                                                    ->columns(['default' => 1, 'sm' => 2])
+                                                    ->state(fn (User $user) => $user->bankAccounts()->latest('id')->get())
+                                                    ->schema([
+                                                        TextEntry::make('bank_name')
+                                                            ->label('Bank')
+                                                            ->weight('bold'),
+
+                                                        TextEntry::make('account_name')
+                                                            ->label('Account Holder'),
+
+                                                        TextEntry::make('account_number_display')
+                                                            ->label('Account Number')
+                                                            ->fontFamily('mono')
+                                                            ->state(fn (?UserBankAccount $a): string => $a?->account_number_last4 ? '•••• '.$a->account_number_last4 : ($a?->account_number ? (string) $a->account_number : '—')),
+
+                                                        TextEntry::make('currency')
+                                                            ->label('Currency')
+                                                            ->badge()
+                                                            ->color('info'),
+
+                                                        TextEntry::make('status')
+                                                            ->label('Status')
+                                                            ->badge()
+                                                            ->color(fn (?string $s): string => match (strtolower((string) $s)) {
+                                                                'active', 'verified' => 'success',
+                                                                'pending' => 'warning',
+                                                                default => 'gray',
+                                                            }),
+
+                                                        TextEntry::make('is_default')
+                                                            ->label('Type')
+                                                            ->badge()
+                                                            ->state(fn (?UserBankAccount $a): string => $a?->is_default ? 'Primary Account' : 'Secondary')
+                                                            ->color(fn (?UserBankAccount $a): string => $a?->is_default ? 'success' : 'gray'),
+                                                    ])
+                                                    ->placeholder('No linked bank accounts found.'),
+                                            ]),
+
+                                        Section::make('Saved Bank Beneficiaries')
+                                            ->description('Frequently used recipient bank accounts.')
+                                            ->icon(Heroicon::OutlinedUserGroup)
+                                            ->columnSpan(['default' => 1, 'lg' => 1])
+                                            ->schema([
+                                                RepeatableEntry::make('bank_beneficiaries')
+                                                    ->label('')
+                                                    ->columns(['default' => 1, 'sm' => 2])
+                                                    ->state(fn (User $user) => $user->bankBeneficiaries()->latest('id')->get())
+                                                    ->schema([
+                                                        TextEntry::make('beneficiary_name')
+                                                            ->label('Recipient')
+                                                            ->weight('bold'),
+
+                                                        TextEntry::make('bank_name')
+                                                            ->label('Bank'),
+
+                                                        TextEntry::make('account_number_display')
+                                                            ->label('Account Number')
+                                                            ->fontFamily('mono')
+                                                            ->state(fn (?BankBeneficiary $b): string => $b?->account_number_last4 ? '•••• '.$b->account_number_last4 : ($b?->account_number ? (string) $b->account_number : '—')),
+
+                                                        TextEntry::make('country_code')
+                                                            ->label('Country')
+                                                            ->badge()
+                                                            ->color('gray'),
+
+                                                        TextEntry::make('is_active')
+                                                            ->label('Status')
+                                                            ->badge()
+                                                            ->state(fn (?BankBeneficiary $b): string => $b?->is_active ? 'Active Beneficiary' : 'Inactive')
+                                                            ->color(fn (?BankBeneficiary $b): string => $b?->is_active ? 'success' : 'gray'),
+
+                                                        TextEntry::make('created_at')
+                                                            ->label('Added')
+                                                            ->since(),
+                                                    ])
+                                                    ->placeholder('No saved beneficiaries found.'),
+                                            ]),
+                                    ]),
+                            ]),
+
+                        Tab::make('Devices & Sessions')
+                            ->icon(Heroicon::OutlinedDevicePhoneMobile)
+                            ->schema([
+                                Grid::make(['default' => 1, 'lg' => 3])
+                                    ->schema([
+                                        Section::make('Registered Device Tokens')
+                                            ->description('Push notification tokens (OneSignal / FCM).')
+                                            ->icon(Heroicon::OutlinedBell)
+                                            ->columnSpan(['default' => 1, 'lg' => 1])
+                                            ->schema([
+                                                RepeatableEntry::make('push_device_tokens')
+                                                    ->label('')
+                                                    ->state(fn (User $user) => $user->deviceTokens()->latest('id')->get())
+                                                    ->schema([
+                                                        TextEntry::make('platform')
+                                                            ->label('Platform')
+                                                            ->badge()
+                                                            ->color('primary'),
+
+                                                        TextEntry::make('token_masked')
+                                                            ->label('Token')
+                                                            ->fontFamily('mono')
+                                                            ->state(fn (?UserDeviceToken $t): string => $t?->token ? (mb_substr((string) $t->token, 0, 14).'•••'.mb_substr((string) $t->token, -8)) : '—'),
+
+                                                        TextEntry::make('updated_at')
+                                                            ->label('Registered')
+                                                            ->since(),
+                                                    ])
+                                                    ->placeholder('No registered push devices.'),
+                                            ]),
+
+                                        Section::make('Trusted Devices (Biometrics)')
+                                            ->description('Devices with biometric passkey authentication.')
+                                            ->icon(Heroicon::OutlinedFingerPrint)
+                                            ->columnSpan(['default' => 1, 'lg' => 1])
+                                            ->schema([
+                                                RepeatableEntry::make('trusted_devices_list')
+                                                    ->label('')
+                                                    ->state(fn (User $user) => $user->trustedDevices()->latest('id')->get())
+                                                    ->schema([
+                                                        TextEntry::make('name')
+                                                            ->label('Device Name')
+                                                            ->weight('bold'),
+
+                                                        TextEntry::make('platform')
+                                                            ->label('OS / Platform')
+                                                            ->badge()
+                                                            ->color('info'),
+
+                                                        TextEntry::make('status')
+                                                            ->label('Status')
+                                                            ->badge()
+                                                            ->state(fn (?TrustedDevice $d): string => $d?->revoked_at ? 'Revoked' : 'Active')
+                                                            ->color(fn (?TrustedDevice $d): string => $d?->revoked_at ? 'danger' : 'success'),
+
+                                                        TextEntry::make('last_used_at')
+                                                            ->label('Last Active')
+                                                            ->since()
+                                                            ->placeholder('Never'),
+                                                    ])
+                                                    ->placeholder('No trusted biometric devices.'),
+                                            ]),
+
+                                        Section::make('Active Login Tokens (Sanctum)')
+                                            ->description('Authorized API tokens and app sessions.')
+                                            ->icon(Heroicon::OutlinedKey)
+                                            ->columnSpan(['default' => 1, 'lg' => 1])
+                                            ->schema([
+                                                RepeatableEntry::make('sanctum_tokens_list')
+                                                    ->label('')
+                                                    ->state(fn (User $user) => $user->tokens()->latest('id')->get())
+                                                    ->schema([
+                                                        TextEntry::make('name')
+                                                            ->label('Session Name')
+                                                            ->weight('bold'),
+
+                                                        TextEntry::make('last_used_at')
+                                                            ->label('Last Used')
+                                                            ->since()
+                                                            ->placeholder('Never'),
+
+                                                        TextEntry::make('created_at')
+                                                            ->label('Signed In')
+                                                            ->since()
+                                                            ->placeholder('—'),
+                                                    ])
+                                                    ->placeholder('No active login sessions.'),
+                                            ]),
+                                    ]),
+                            ]),
+
+                        Tab::make('Admin Notes & Audit')
+                            ->icon(Heroicon::OutlinedClipboardDocumentList)
+                            ->badge(fn (User $user): ?string => ($c = AdminAuditLog::query()->where('subject_type', User::class)->where('subject_id', $user->id)->count()) > 0 ? (string) $c : null)
+                            ->schema([
+                                Section::make('Internal Admin Notes')
+                                    ->description('Private notes, staff observations, and compliance flags. Hidden from customer.')
+                                    ->icon(Heroicon::OutlinedChatBubbleBottomCenterText)
+                                    ->columnSpanFull()
+                                    ->schema([
+                                        RepeatableEntry::make('admin_internal_notes')
+                                            ->label('')
+                                            ->columns(['default' => 1, 'sm' => 2, 'md' => 4])
+                                            ->state(fn (User $user) => AdminAuditLog::query()
+                                                ->where('subject_type', User::class)
+                                                ->where('subject_id', $user->id)
+                                                ->where('action', 'customer.internal_note')
+                                                ->with('admin')
+                                                ->latest('id')
+                                                ->get())
+                                            ->schema([
+                                                TextEntry::make('importance')
+                                                    ->label('Flag')
+                                                    ->badge()
+                                                    ->state(fn (?AdminAuditLog $l): string => strtoupper((string) ($l?->details['importance'] ?? 'normal')))
+                                                    ->color(fn (?AdminAuditLog $l): string => match (strtolower((string) ($l?->details['importance'] ?? 'normal'))) {
+                                                        'critical' => 'danger',
+                                                        'important' => 'warning',
+                                                        default => 'gray',
+                                                    }),
+
+                                                TextEntry::make('note_body')
+                                                    ->label('Note Details')
+                                                    ->columnSpan(['default' => 1, 'md' => 2])
+                                                    ->weight('semibold')
+                                                    ->state(fn (?AdminAuditLog $l): string => (string) ($l?->details['note'] ?? $l?->summary ?? '—')),
+
+                                                TextEntry::make('recorded_by')
+                                                    ->label('Staff Member')
+                                                    ->state(fn (?AdminAuditLog $l): string => $l ? (($l->admin?->name ?? 'Admin').($l->ip ? ' • '.$l->ip : '')) : '—'),
+
+                                                TextEntry::make('created_at')
+                                                    ->label('Recorded')
+                                                    ->since(),
+                                            ])
+                                            ->placeholder('No internal admin notes recorded yet.'),
+                                    ]),
+
+                                Section::make('Customer Admin Audit Trail')
+                                    ->description('Full event history of administrative interventions and modifications.')
+                                    ->icon(Heroicon::OutlinedShieldCheck)
+                                    ->columnSpanFull()
+                                    ->schema([
+                                        RepeatableEntry::make('admin_audit_history')
+                                            ->label('')
+                                            ->columns(['default' => 1, 'sm' => 2, 'md' => 5])
+                                            ->state(fn (User $user) => AdminAuditLog::query()
+                                                ->where('subject_type', User::class)
+                                                ->where('subject_id', $user->id)
+                                                ->with('admin')
+                                                ->latest('id')
+                                                ->limit(50)
+                                                ->get())
+                                            ->schema([
+                                                TextEntry::make('action')
+                                                    ->label('Action')
+                                                    ->badge()
+                                                    ->color('primary'),
+
+                                                TextEntry::make('summary')
+                                                    ->label('Summary')
+                                                    ->columnSpan(['default' => 1, 'md' => 2]),
+
+                                                TextEntry::make('operator')
+                                                    ->label('Operator')
+                                                    ->state(fn (?AdminAuditLog $l): string => $l?->admin?->name ?? 'System / Anonymous'),
+
+                                                TextEntry::make('created_at')
+                                                    ->label('Date & Time')
+                                                    ->since(),
+
+                                                TextEntry::make('ip')
+                                                    ->label('IP Address')
+                                                    ->fontFamily('mono'),
+                                            ])
+                                            ->placeholder('No audit trail entries for this customer.'),
                                     ]),
                             ]),
                     ]),

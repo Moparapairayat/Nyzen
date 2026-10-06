@@ -190,6 +190,30 @@ test('customer view page renders full profile with wallets, cards, transactions,
         'document_type' => 'national_id',
         'reviewed_at' => now(),
     ]);
+    App\Models\SupportTicket::query()->create([
+        'user_id' => $customer->id,
+        'ticket' => 'TKT-9999',
+        'subject' => 'Need help with transfer',
+        'priority' => 'high',
+        'status' => 'open',
+    ]);
+    App\Models\UserBankAccount::query()->create([
+        'user_id' => $customer->id,
+        'bank_name' => 'Eastern Bank Ltd',
+        'account_name' => 'Ayat Test',
+        'account_number' => '123456789876',
+        'account_number_last4' => '9876',
+        'currency' => 'BDT',
+        'status' => 'active',
+        'is_default' => true,
+    ]);
+    App\Models\AdminAuditLog::query()->create([
+        'action' => 'customer.internal_note',
+        'subject_type' => User::class,
+        'subject_id' => $customer->id,
+        'summary' => 'Admin Note: VIP Customer verification done',
+        'details' => ['note' => 'VIP Customer verification done', 'importance' => 'normal'],
+    ]);
 
     Livewire\Livewire::actingAs(teamMember(Admin::OPERATIONS), 'admin')
         ->test(App\Filament\Resources\Customers\Pages\ViewCustomer::class, ['record' => $customer->id])
@@ -199,7 +223,10 @@ test('customer view page renders full profile with wallets, cards, transactions,
         ->assertSee('WALLET123')
         ->assertSee('BDT')
         ->assertSee('USD')
-        ->assertSee('Everyday Card');
+        ->assertSee('Everyday Card')
+        ->assertSee('TKT-9999')
+        ->assertSee('Eastern Bank Ltd')
+        ->assertSee('VIP Customer verification done');
 });
 
 test('operations can edit customer profile, reset pin, force logout, and override kyc', function () {
@@ -248,6 +275,48 @@ test('operations can edit customer profile, reset pin, force logout, and overrid
     expect($kyc)->not->toBeNull()
         ->and($kyc->status)->toBe('approved')
         ->and((int) $kyc->tier)->toBe(2);
+});
+
+test('operations can send direct notification and save internal admin notes with audit trail', function () {
+    $customer = User::factory()->create([
+        'name' => 'Notification Target',
+        'email' => 'target@example.com',
+    ]);
+
+    $page = Livewire\Livewire::actingAs(teamMember(Admin::OPERATIONS), 'admin')
+        ->test(App\Filament\Resources\Customers\Pages\ViewCustomer::class, ['record' => $customer->id]);
+
+    // 1. Add Internal Note
+    $page->callAction('addNote', [
+        'importance' => 'important',
+        'note' => 'Customer called support regarding KYC passport submission.',
+    ])->assertHasNoActionErrors();
+
+    $noteLog = App\Models\AdminAuditLog::query()
+        ->where('action', 'customer.internal_note')
+        ->where('subject_id', $customer->id)
+        ->first();
+
+    expect($noteLog)->not->toBeNull()
+        ->and($noteLog->details['importance'])->toBe('important')
+        ->and($noteLog->details['note'])->toContain('Customer called support');
+
+    // 2. Send Direct Notification
+    $page->callAction('sendNotification', [
+        'title' => 'Account Alert',
+        'message' => 'Your documents are being verified by our compliance team.',
+        'type' => 'kyc',
+        'channels' => ['in_app'],
+    ])->assertHasNoActionErrors();
+
+    $notifLog = App\Models\AdminAuditLog::query()
+        ->where('action', 'customer.direct_notification')
+        ->where('subject_id', $customer->id)
+        ->first();
+
+    expect($notifLog)->not->toBeNull()
+        ->and($notifLog->details['title'])->toBe('Account Alert')
+        ->and(App\Models\UserNotification::query()->where('user_id', $customer->id)->where('title', 'Account Alert')->exists())->toBeTrue();
 });
 
 test('a mobile wallet transfer is marked arrived only with the wallet\'s transaction ID', function () {

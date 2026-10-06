@@ -229,4 +229,10 @@ class User extends Authenticatable
     {
         return $this->hasMany(SupportTicketAttachment::class);
     }
+
+    /** @return HasMany<TrustedDevice, $this> */
+    public function trustedDevices(): HasMany
+    {
+        return $this->hasMany(TrustedDevice::class);
+    }
 }
