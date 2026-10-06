@@ -78,4 +78,15 @@
         font-weight: 600 !important;
         letter-spacing: 0.02em;
     }
+
+    /* Header logo perfect single horizontal row */
+    .fi-logo,
+    .fi-sidebar-header-logo-ctn,
+    .fi-sidebar-header-logo-ctn a {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        flex-wrap: nowrap !important;
+        white-space: nowrap !important;
+    }
 </style>
