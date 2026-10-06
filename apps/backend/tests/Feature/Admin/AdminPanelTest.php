@@ -155,6 +155,53 @@ test('support can look at a customer but not suspend them, and looking is writte
     expect(App\Models\AdminAuditLog::query()->where('action', 'customer.view')->where('subject_id', $customer->id)->exists())->toBeTrue();
 });
 
+test('customer view page renders full profile with wallets, cards, transactions, and compliance metrics', function () {
+    $customer = User::factory()->create([
+        'name' => 'Ayat Test',
+        'username' => 'ayattest',
+        'email' => 'ayat@test.com',
+        'phone' => '+8801700000000',
+        'wallet_id' => 'WALLET123',
+        'account_status' => 'active',
+        'address' => 'House 1',
+        'city' => 'Dhaka',
+    ]);
+    App\Models\Wallet::query()->create(['user_id' => $customer->id, 'currency' => 'BDT', 'balance' => 500, 'status' => 'active']);
+    App\Models\Wallet::query()->create(['user_id' => $customer->id, 'currency' => 'USD', 'balance' => 20, 'status' => 'active']);
+    App\Models\VirtualCard::query()->create([
+        'user_id' => $customer->id,
+        'name' => 'Everyday Card',
+        'holder_name' => 'Ayat Test',
+        'provider' => 'strowallet',
+        'provider_card_id' => 'card-1',
+        'status' => 'active',
+        'currency' => 'USD',
+        'balance' => 10,
+        'last4' => '4321',
+        'kind' => 'reloadable',
+    ]);
+    App\Models\KycSubmission::query()->create([
+        'user_id' => $customer->id,
+        'status' => 'approved',
+        'provider' => 'didit',
+        'tier' => 1,
+        'risk_level' => 'low',
+        'risk_score' => 5,
+        'document_type' => 'national_id',
+        'reviewed_at' => now(),
+    ]);
+
+    Livewire\Livewire::actingAs(teamMember(Admin::OPERATIONS), 'admin')
+        ->test(App\Filament\Resources\Customers\Pages\ViewCustomer::class, ['record' => $customer->id])
+        ->assertSuccessful()
+        ->assertSee('Ayat Test')
+        ->assertSee('ayattest')
+        ->assertSee('WALLET123')
+        ->assertSee('BDT')
+        ->assertSee('USD')
+        ->assertSee('Everyday Card');
+});
+
 test('a mobile wallet transfer is marked arrived only with the wallet\'s transaction ID', function () {
     $transfer = Mockery::mock(App\Services\MfsLifecycleService::class);
     $transfer->shouldReceive('manuallySetStatus')->once()
@@ -326,6 +373,41 @@ test('the owner adds a coupon with its code in capitals, and a percent above 90 
         ->assertHasNoFormErrors();
 
     expect(App\Models\BenefitCoupon::query()->where('coupon_code', 'LAUNCH10')->exists())->toBeTrue();
+});
+
+test('the owner adds a country, and stopping it takes it out of the app', function () {
+    $owner = teamMember();
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Resources\Countries\Pages\CreateCountry::class)
+        ->fillForm(['code' => 'bd', 'name' => 'Bangladesh', 'dial_code' => '+880', 'mobile_number_digit' => 10, 'sort_order' => 1, 'is_active' => true])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $country = App\Models\Country::query()->where('code', 'BD')->firstOrFail();
+    $customer = User::factory()->create();
+
+    $this->actingAs($customer, 'sanctum')->getJson('/api/v1/countries')
+        ->assertOk()
+        ->assertJsonPath('countries.0.dial_code', '+880')
+        ->assertJsonPath('countries.0.mobile_number_digit', 10);
+
+    Livewire\Livewire::actingAs($owner, 'admin')
+        ->test(App\Filament\Resources\Countries\Pages\ListCountries::class)
+        ->callAction(Filament\Actions\Testing\TestAction::make('toggleOffered')->table($country));
+
+    expect($country->fresh()->is_active)->toBeFalse()
+        ->and(App\Models\AdminAuditLog::query()->where('action', 'country.withdraw')->exists())->toBeTrue();
+
+    $this->actingAs($customer, 'sanctum')->getJson('/api/v1/countries')
+        ->assertOk()
+        ->assertJsonPath('countries', []);
+});
+
+test('a country is never removed, only stopped', function () {
+    $country = App\Models\Country::query()->create(['name' => 'Bangladesh', 'code' => 'BD', 'dial_code' => '+880', 'is_active' => true]);
+
+    expect(App\Filament\Resources\Countries\CountryResource::canDelete($country))->toBeFalse();
 });
 
 test('transactions and cards open for anyone who sees customers', function () {

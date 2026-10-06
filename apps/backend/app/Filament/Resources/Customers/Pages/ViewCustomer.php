@@ -31,6 +31,20 @@ class ViewCustomer extends ViewRecord
         AdminAudit::record('customer.view', 'Opened customer #'.$this->getRecord()->getKey(), $this->getRecord());
     }
 
+    public function getSubheading(): ?string
+    {
+        /** @var User $user */
+        $user = $this->customer();
+        $parts = array_filter([
+            $user->username ? '@'.$user->username : null,
+            $user->wallet_id ? 'Wallet: '.$user->wallet_id : null,
+            'Customer #'.$user->id,
+            'Member since '.optional($user->created_at)->format('M d, Y'),
+        ]);
+
+        return implode('  •  ', $parts);
+    }
+
     protected function getHeaderActions(): array
     {
         $canManage = fn (): bool => AdminAudit::may('customers.manage');
