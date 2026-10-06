@@ -65,6 +65,8 @@ class AdminPanelProvider extends PanelProvider
                     ->icon(Heroicon::OutlinedExclamationTriangle),
                 NavigationGroup::make(fn (): string => __('admin.groups.customers'))
                     ->icon(Heroicon::OutlinedUsers),
+                NavigationGroup::make(fn (): string => __('admin.groups.treasury'))
+                    ->icon(Heroicon::OutlinedScale),
                 NavigationGroup::make(fn (): string => __('admin.groups.support'))
                     ->icon(Heroicon::OutlinedLifebuoy),
                 NavigationGroup::make(fn (): string => __('admin.groups.app'))
