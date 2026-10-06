@@ -34,7 +34,7 @@ class MfsTransferResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Needs attention';
 
-    protected static ?string $navigationLabel = 'Mobile wallet transfers';
+    protected static ?string $navigationLabel = 'Mobile wallet (MFS)';
 
     protected static ?string $modelLabel = 'mobile wallet transfer';
 

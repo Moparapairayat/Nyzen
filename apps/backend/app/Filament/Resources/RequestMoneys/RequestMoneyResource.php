@@ -31,9 +31,9 @@ class RequestMoneyResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Customers';
 
-    protected static ?string $navigationLabel = 'Money requests';
+    protected static ?string $navigationLabel = 'Request money';
 
-    protected static ?string $modelLabel = 'money request';
+    protected static ?string $modelLabel = 'request money';
 
     protected static ?string $slug = 'money-requests';
 

@@ -30,9 +30,9 @@ class StatementIssueResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Treasury & Ledger';
 
-    protected static ?string $navigationLabel = 'Statements issued';
+    protected static ?string $navigationLabel = 'Statements';
 
-    protected static ?string $modelLabel = 'statement issued';
+    protected static ?string $modelLabel = 'statement';
 
     protected static ?string $slug = 'statements';
 

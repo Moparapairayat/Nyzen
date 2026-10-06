@@ -33,9 +33,9 @@ class AirtimeTopupResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Customers';
 
-    protected static ?string $navigationLabel = 'Airtime top-ups';
+    protected static ?string $navigationLabel = 'Airtime';
 
-    protected static ?string $modelLabel = 'airtime top-up';
+    protected static ?string $modelLabel = 'airtime';
 
     protected static ?string $slug = 'airtime-topups';
 

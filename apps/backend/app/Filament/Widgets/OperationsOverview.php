@@ -51,7 +51,7 @@ class OperationsOverview extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedUsers)
                 ->url('/admin/customers')
                 ->color('primary'),
-            Stat::make('Identity checks in progress', (string) KycSubmission::query()->whereIn('status', ['pending', 'in_review', 'submitted', 'processing'])->count())
+            Stat::make('Identity verification (KYC)', (string) KycSubmission::query()->whereIn('status', ['pending', 'in_review', 'submitted', 'processing'])->count())
                 ->description('Pending KYC review')
                 ->descriptionIcon(Heroicon::OutlinedIdentification)
                 ->icon(Heroicon::OutlinedShieldCheck)
@@ -67,25 +67,25 @@ class OperationsOverview extends StatsOverviewWidget
             $float = Cache::remember('admin:ziiropay-balance', 600, fn () => app(StrowalletVirtualCardService::class)->accountBalance());
             $low = (float) config('services.cards.float_alert_below', 100);
 
-            $stats[] = Stat::make('USDT deposits waiting', (string) $usdt)
+            $stats[] = Stat::make('Add money (USDT)', (string) $usdt)
                 ->description($usdt > 0 ? 'Requires credit action' : 'All deposits clear')
                 ->icon(Heroicon::OutlinedCurrencyDollar)
                 ->url('/admin/usdt-deposits')
                 ->color($usdt > 0 ? 'warning' : 'success');
 
-            $stats[] = Stat::make('Card checks waiting', (string) $cards)
+            $stats[] = Stat::make('Card approvals', (string) $cards)
                 ->description($cards > 0 ? 'Review pending' : 'All cards funded')
                 ->icon(Heroicon::OutlinedCreditCard)
                 ->url('/admin/card-checks')
                 ->color($cards > 0 ? 'danger' : 'success');
 
-            $stats[] = Stat::make('Mobile wallet transfers', (string) $mfs)
+            $stats[] = Stat::make('Mobile wallet (MFS)', (string) $mfs)
                 ->description($mfs > 0 ? 'MFS transfers pending' : 'All transfers dispatched')
                 ->icon(Heroicon::OutlinedDevicePhoneMobile)
                 ->url('/admin/mfs-transfers')
                 ->color($mfs > 0 ? 'warning' : 'success');
 
-            $stats[] = Stat::make('Bank & bill payouts', (string) $payouts)
+            $stats[] = Stat::make('Bank transfer & bill payouts', (string) $payouts)
                 ->description($payouts > 0 ? 'Disbursements waiting' : 'All payouts clear')
                 ->icon(Heroicon::OutlinedBuildingLibrary)
                 ->url('/admin/payouts')

@@ -31,9 +31,9 @@ class FxQuoteResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Treasury & Ledger';
 
-    protected static ?string $navigationLabel = 'Currency swaps';
+    protected static ?string $navigationLabel = 'Convert (FX)';
 
-    protected static ?string $modelLabel = 'currency swap';
+    protected static ?string $modelLabel = 'convert quote';
 
     protected static ?string $slug = 'fx-conversions';
 

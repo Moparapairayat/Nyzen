@@ -33,7 +33,7 @@ class KycQueueResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Needs attention';
 
-    protected static ?string $navigationLabel = 'Identity checks';
+    protected static ?string $navigationLabel = 'Identity verification (KYC)';
 
     protected static ?string $modelLabel = 'identity check';
 

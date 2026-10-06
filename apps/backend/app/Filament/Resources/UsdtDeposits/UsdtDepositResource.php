@@ -30,7 +30,7 @@ class UsdtDepositResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Needs attention';
 
-    protected static ?string $navigationLabel = 'USDT deposits';
+    protected static ?string $navigationLabel = 'Add money (USDT)';
 
     protected static ?string $modelLabel = 'USDT deposit';
 

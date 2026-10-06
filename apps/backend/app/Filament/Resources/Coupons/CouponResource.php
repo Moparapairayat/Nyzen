@@ -38,7 +38,7 @@ class CouponResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'App';
 
-    protected static ?string $navigationLabel = 'Coupons';
+    protected static ?string $navigationLabel = 'Coupons & rewards';
 
     protected static ?string $modelLabel = 'coupon';
 

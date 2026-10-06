@@ -33,7 +33,7 @@ class CardReviewResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Needs attention';
 
-    protected static ?string $navigationLabel = 'Card checks';
+    protected static ?string $navigationLabel = 'Card approvals';
 
     protected static ?string $modelLabel = 'card top-up or withdrawal';
 
