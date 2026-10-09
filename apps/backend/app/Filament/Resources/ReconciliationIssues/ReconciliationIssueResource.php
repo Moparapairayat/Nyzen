@@ -126,4 +126,3 @@ class ReconciliationIssueResource extends Resource
         ];
     }
 }
-

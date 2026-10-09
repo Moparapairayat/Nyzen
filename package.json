@@ -18,13 +18,15 @@
     "typecheck:user": "tsc --noEmit -p apps/user/tsconfig.json",
     "test:shared": "node packages/mobile-shared/test/run.cjs",
     "lint:landing": "npm run lint --workspace nyzen-landing",
-    "lint:backend": "cd apps/backend && vendor/bin/pint --test",
-    "fix:backend": "cd apps/backend && vendor/bin/pint",
-    "analyse:backend": "cd apps/backend && vendor/bin/phpstan analyse --memory-limit=1G",
-    "test:backend": "cd apps/backend && vendor/bin/pest",
+    "lint:backend": "cd apps/backend && php vendor/bin/pint --test",
+    "fix:backend": "cd apps/backend && php vendor/bin/pint",
+    "analyse:backend": "cd apps/backend && php vendor/bin/phpstan analyse --memory-limit=1G",
+    "test:backend": "cd apps/backend && php vendor/bin/pest",
     "check": "npm run typecheck && npm run test:shared && npm run lint:landing && npm run lint:backend && npm run analyse:backend && npm run test:backend"
   },
   "devDependencies": {
+    "es-define-property": "^1.0.1",
+    "eslint": "^9.39.5",
     "typescript": "~5.9.3"
   }
 }

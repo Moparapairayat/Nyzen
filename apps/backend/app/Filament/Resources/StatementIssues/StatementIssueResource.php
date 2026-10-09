@@ -100,4 +100,3 @@ class StatementIssueResource extends Resource
         ];
     }
 }
-

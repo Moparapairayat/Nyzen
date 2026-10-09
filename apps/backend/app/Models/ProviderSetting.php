@@ -113,7 +113,7 @@ class ProviderSetting extends Model
             'didit_send_notification_emails' => false,
             'didit_timeout_seconds' => 25,
             'strowallet_enabled' => true,
-            'strowallet_mode' => 'live',
+            'strowallet_mode' => 'sandbox',
             'strowallet_card_type' => 'visa',
             'strowallet_base_url' => 'https://strowallet.com/api/bitvcard',
             'strowallet_timeout_seconds' => 25,
@@ -130,7 +130,7 @@ class ProviderSetting extends Model
         ];
 
         $optionalDefaults = [
-            'didit_environment' => 'live',
+            'didit_environment' => 'sandbox',
             'resend_enabled' => true,
             'resend_from' => 'support@nyzen.one',
             'resend_url' => 'https://api.resend.com/emails',

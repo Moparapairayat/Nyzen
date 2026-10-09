@@ -451,7 +451,7 @@ class ViewCustomer extends ViewRecord
 
                         $submission = KycSubmission::query()->where('user_id', $user->id)->latest('id')->first();
                         if (! $submission instanceof KycSubmission) {
-                            $submission = new KycSubmission();
+                            $submission = new KycSubmission;
                             $submission->user_id = $user->id;
                             $submission->provider = 'manual_admin';
                         }
@@ -540,7 +540,7 @@ class ViewCustomer extends ViewRecord
                                     'send_in_app' => $sendInApp,
                                     'send_push' => $sendPush,
                                     'send_email' => $sendEmail,
-                                ]
+                                ],
                             );
 
                             AdminAudit::record('customer.direct_notification', 'Sent notification "'.$title.'" to customer #'.$user->id, $user, [

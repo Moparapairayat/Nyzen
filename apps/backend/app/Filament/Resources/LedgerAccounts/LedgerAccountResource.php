@@ -102,4 +102,3 @@ class LedgerAccountResource extends Resource
         ];
     }
 }
-

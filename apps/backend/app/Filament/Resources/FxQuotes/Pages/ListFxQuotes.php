@@ -9,4 +9,3 @@ class ListFxQuotes extends ListRecords
 {
     protected static string $resource = FxQuoteResource::class;
 }
-

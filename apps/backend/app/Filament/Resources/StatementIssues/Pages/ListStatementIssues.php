@@ -9,4 +9,3 @@ class ListStatementIssues extends ListRecords
 {
     protected static string $resource = StatementIssueResource::class;
 }
-

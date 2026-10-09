@@ -91,7 +91,7 @@ class JournalEntryResource extends Resource
                                         number_format($p->amount_minor / 100, 2),
                                         $p->currency,
                                         $p->account?->purpose ?? 'unknown',
-                                        $p->account?->code ?? '—'
+                                        $p->account?->code ?? '—',
                                     ))->implode("\n");
                                 })
                                 ->fontFamily('mono'),
@@ -107,4 +107,3 @@ class JournalEntryResource extends Resource
         ];
     }
 }
-

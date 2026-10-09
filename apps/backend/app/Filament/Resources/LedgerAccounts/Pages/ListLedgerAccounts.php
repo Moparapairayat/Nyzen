@@ -9,4 +9,3 @@ class ListLedgerAccounts extends ListRecords
 {
     protected static string $resource = LedgerAccountResource::class;
 }
-

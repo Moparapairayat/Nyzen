@@ -46,7 +46,7 @@ if (config.token.length < 32) {
 
 const logger = pino({ level: process.env.WA_LOG_LEVEL || 'warn' });
 const queue = createQueue(config);
-const state = { sock: null, connected: false, me: null, qr: null };
+const state = { sock: null, connected: false, me: null, qr: null, lastError: null };
 
 async function connect() {
   const { state: auth, saveCreds } = await useMultiFileAuthState(config.authDir);
@@ -66,6 +66,7 @@ async function connect() {
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
     if (qr) {
       state.qr = qr;
+      state.lastError = null;
       console.log(`Not linked yet. Open http://${config.host}:${config.port}/qr?token=<WA_GATEWAY_TOKEN> and scan it in WhatsApp → Linked devices.`);
     }
     if (connection === 'open') {
@@ -77,6 +78,15 @@ async function connect() {
     if (connection === 'close') {
       state.connected = false;
       const status = lastDisconnect?.error?.output?.statusCode;
+      const reason =
+        lastDisconnect?.error?.message ||
+        (lastDisconnect?.error ? String(lastDisconnect.error) : '') ||
+        'connection closed';
+      state.lastError = { status, reason, date: new Date().toISOString() };
+      logger.warn(
+        { connection, status, reason },
+        'WhatsApp connection closed; retrying',
+      );
       if (status === DisconnectReason.loggedOut) {
         console.error('This number was logged out (or unlinked). Delete the auth folder and link it again.');
         return;
@@ -144,13 +154,29 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
-      return send(res, 200, { connected: state.connected, number: state.me, sent: queue.stats() });
+      return send(res, 200, {
+        connected: state.connected,
+        number: state.me,
+        sent: queue.stats(),
+        last_error: state.lastError,
+      });
     }
 
     if (req.method === 'GET' && url.pathname === '/qr') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       if (state.connected) return res.end(`<p style="font:16px system-ui">Linked as +${state.me}. Nothing to scan.</p>`);
-      if (!state.qr) return res.end('<meta http-equiv="refresh" content="2"><p style="font:16px system-ui">Waiting for a QR code…</p>');
+      if (!state.qr) {
+        const detail = state.lastError
+          ? `<p style="color:#8a1f1a;font-weight:600">Last attempt: ${state.lastError.reason} (code ${state.lastError.status ?? '—'} at ${state.lastError.date}).</p>`
+          : '';
+        return res.end(
+          `<meta http-equiv="refresh" content="5">` +
+          `<div style="font:16px system-ui;text-align:center;margin-top:40px">` +
+          `<p>Waiting for a QR code…</p>${detail}` +
+          `<p style="color:#8a1f1a;font-size:12">If this stays like this, check the gateway logs for the real reason.</p>` +
+          `</div>`,
+        );
+      }
       const image = await QRCode.toDataURL(state.qr, { margin: 1, width: 320 });
       return res.end(
         `<meta http-equiv="refresh" content="20"><div style="font:16px system-ui;text-align:center;margin-top:40px">` +

@@ -9,4 +9,3 @@ class ListReconciliationIssues extends ListRecords
 {
     protected static string $resource = ReconciliationIssueResource::class;
 }
-

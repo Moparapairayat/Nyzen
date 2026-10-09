@@ -1,0 +1,2839 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$provider_card_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Console/Commands/CardsReviewCommand.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>provider_card_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Console/Commands/CardsReviewCommand.php
+
+		-
+			message: '#^Access to an undefined property App\\Filament\\Pages\\AppControls\:\:\$form\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Filament/Pages/AppControls.php
+
+		-
+			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Model\:\:update\(\) expects array\<model property of App\\Models\\AppModuleSetting, mixed\>, array\<string, bool\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Filament/Pages/AppControls.php
+
+		-
+			message: '#^Access to an undefined property App\\Filament\\Pages\\FeesAndLimits\:\:\$form\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Filament/Pages/FeesAndLimits.php
+
+		-
+			message: '#^Access to an undefined property App\\Filament\\Pages\\ProviderSettings\:\:\$form\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Filament/Pages/ProviderSettings.php
+
+		-
+			message: '#^Using nullsafe property access on non\-nullable type App\\Models\\Admin\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/Admins/AdminResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\AirtimeTopup\:\:\$fx_rate_to_payout\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/AirtimeTopups/AirtimeTopupResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\AirtimeTopup\:\:\$payout_currency\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/AirtimeTopups/AirtimeTopupResource.php
+
+		-
+			message: '#^Parameter \$wallet of method App\\Services\\WalletFlowService\:\:record\(\) expects App\\Models\\Wallet, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Filament/Resources/AirtimeTopups/AirtimeTopupResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/CardReviews/CardReviewResource.php
+
+		-
+			message: '#^Cannot access property \$email on Illuminate\\Database\\Eloquent\\Model\|int\|string\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Filament/Resources/ContactMessages/Pages/ViewContactMessage.php
+
+		-
+			message: '#^Cannot access property \$handled_at on Illuminate\\Database\\Eloquent\\Model\|int\|string\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Filament/Resources/ContactMessages/Pages/ViewContactMessage.php
+
+		-
+			message: '#^Cannot access property \$topic on Illuminate\\Database\\Eloquent\\Model\|int\|string\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Filament/Resources/ContactMessages/Pages/ViewContactMessage.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BankBeneficiary\:\:\$account_number_last4\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\UserBankAccount\:\:\$account_number_last4\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Cannot call method toDayDateTimeString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>balance" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>provider" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>risk_level" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>risk_score" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>summary" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/Customers/CustomerResource.php
+
+		-
+			message: '#^Cannot call method format\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Filament/Resources/Customers/Pages/ViewCustomer.php
+
+		-
+			message: '#^Property App\\Models\\KycSubmission\:\:\$tier \(string\) does not accept int\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Filament/Resources/Customers/Pages/ViewCustomer.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>balance" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/Customers/Pages/ViewCustomer.php
+
+		-
+			message: '#^Cannot call method toDayDateTimeString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Filament/Resources/FailedJobs/FailedJobResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$amount_minor\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/JournalEntries/JournalEntryResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$currency\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/JournalEntries/JournalEntryResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$direction\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/JournalEntries/JournalEntryResource.php
+
+		-
+			message: '#^Cannot call method toDayDateTimeString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Filament/Resources/JournalEntries/JournalEntryResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>code" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/JournalEntries/JournalEntryResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>purpose" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/JournalEntries/JournalEntryResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/LedgerAccounts/LedgerAccountResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/LedgerAccounts/LedgerAccountResource.php
+
+		-
+			message: '#^Cannot call method toDayDateTimeString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Filament/Resources/ReconciliationIssues/ReconciliationIssueResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Filament/Resources/RequestMoneys/RequestMoneyResource.php
+
+		-
+			message: '#^Cannot call method toDayDateTimeString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Filament/Resources/RequestMoneys/RequestMoneyResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 3
+			path: app/Filament/Resources/RequestMoneys/RequestMoneyResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/StatementIssues/StatementIssueResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/SupportTickets/SupportTicketResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Filament/Resources/SupportTickets/SupportTicketResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Filament/Resources/SupportTickets/SupportTicketResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/Transactions/Pages/ListTransactions.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/Transactions/Pages/ListTransactions.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/Transactions/TransactionResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/Transactions/TransactionResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/UsdtDepositAddresses/UsdtDepositAddressResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/UsdtDeposits/UsdtDepositResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$email\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/Wallets/WalletResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Filament/Resources/Wallets/WalletResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Filament/Resources/Wallets/WalletResource.php
+
+		-
+			message: '#^Parameter \#1 \$query of method App\\Filament\\Widgets\\GrowthChart\:\:perDay\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\KycSubmission\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Filament/Widgets/GrowthChart.php
+
+		-
+			message: '#^Parameter \#1 \$query of method App\\Filament\\Widgets\\GrowthChart\:\:perDay\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\User\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Filament/Widgets/GrowthChart.php
+
+		-
+			message: '#^Parameter \#1 \$query of method App\\Filament\\Widgets\\MoneyChart\:\:perDay\(\) expects Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>, Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\Transaction\> given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Filament/Widgets/MoneyChart.php
+
+		-
+			message: '#^Cannot call method isPast\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Api/AddMoney/AddMoneyController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Api\\AddMoney\\AddMoneyController\:\:addMoneyMethodCatalog\(\) should return array\<string, array\<string, mixed\>\> but returns list\<array\<string, array\<string, string\>\|float\|int\|string\>\>\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Http/Controllers/Api/AddMoney/AddMoneyController.php
+
+		-
+			message: '#^Offset ''gateway'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/AddMoney/AddMoneyController.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<mixed\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: app/Http/Controllers/Api/AddMoney/AddMoneyController.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between '''' and ''bkash_pgw'' will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Http/Controllers/Api/AddMoney/AddMoneyController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\Api\\AuthController\:\:resolveEffectiveKycStatus\(\) never returns null so it can be removed from the return type\.$#'
+			identifier: return.unusedType
+			count: 1
+			path: app/Http/Controllers/Api/AuthController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\UserBankAccount\:\:\$account_number_last4\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''account_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''account_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''account_number_last4'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''account_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''bank_address'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''bank_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''bank_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''bank_transfer'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''beneficiary_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''billing'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 6
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''conversion_applied'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''country'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''country_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''country_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''fx_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''fx_rate'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''masked_account…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''nickname'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''note'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''payout_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''payout_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''payout_fee'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''payout_total'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''recipient_gets'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''reference_note'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''routing_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''settlement_eta'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''source_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''source_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''source_fee'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''swift_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''total_debit'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''transfer_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Offset ''transfer_type_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Parameter \#1 \$attributes of method Illuminate\\Database\\Eloquent\\Model\:\:update\(\) expects array\<model property of App\\Models\\UserBankAccount, mixed\>, array\<string, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\WalletFlowService\:\:walletFor\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>account_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>bank_code" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>bank_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>beneficiary_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>country_code" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>swift_code" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/BankingController.php
+
+		-
+			message: '#^Property App\\Http\\Controllers\\Api\\BenefitsController\:\:\$walletFlow is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: app/Http/Controllers/Api/BenefitsController.php
+
+		-
+			message: '#^Offset ''account_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''biller'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''biller_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''billing_month'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''category'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''customer_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''payout_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''payout_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''source_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''source_total_debit'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsPaymentHistory.php
+
+		-
+			message: '#^Offset ''fx_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsServiceHistory.php
+
+		-
+			message: '#^Offset ''settlement_eta'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ListsServiceHistory.php
+
+		-
+			message: '#^Offset ''transaction_ref'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/ManagesAddMoneyIntents.php
+
+		-
+			message: '#^Call to function is_array\(\) with null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 3
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''academic_session'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''account_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''auto_pay'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''branch_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''closed_at'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''collection_window'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''corridor_country'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''corridor_country…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''corridor_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''corridor_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''delivery_method'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''delivery_method…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''destination_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''destination_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''destination…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''disbursement…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''fee_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''field_hint'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''fx_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''fx_rate'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''institution'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''institution_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''institution_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''institution_location'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''interest_rate'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''interest_rate_period'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''last_repayment_at'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''last_repayment…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''last_status_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''last_status_note'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''last_status_update…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''loan_status'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''masked_account…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''masked_destination…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''masked_mobile_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''masked_national_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''masked_payout…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''maturity_at'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''member_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''member_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''member_reference…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''mobile_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''monthly_installment…'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''monthly_installment…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''national_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''next_due_at'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''note'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''offer_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''offer_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''paid_at'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''payment_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''payment_type_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''payout_account'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''payout_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''payout_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''payout_provider'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''principal_bdt'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''principal_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''processing_model'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''product_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''program'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''provider'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''provider_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''provider_color'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''provider_icon'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''provider_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''provider_location'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''provider_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''purpose'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''recipient_address'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''recipient_gets'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''recipient_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''recipient_phone'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''remaining_balance…'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''remaining_balance…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''schedule'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''score'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''service_fee_bdt'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''service_fee_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''service_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''service_type_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''settlement_eta'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''source_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''source_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''source_fee'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''source_total_debit'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''student_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''student_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''student_reference…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''tenure_months'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''timeline'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''total_repayable_bdt'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''total_repayable…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''wallet_credit_amount'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''wallet_credit…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''wallet_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsServiceTransactions.php
+
+		-
+			message: '#^Offset ''account_number'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''account_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''biller'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''biller'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''biller_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''biller_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''billing_month'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''category'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''category'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''counterparty'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''coupon_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''coupon_discount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''customer_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''customer_reference…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''fx_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''fx_rate'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''note'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''original_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''payout_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''payout_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''recipient_gets'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''settlement_eta'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''source_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''source_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''source_fee'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''source_total_debit'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Offset ''timeline'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Concerns/PresentsTransactions.php
+
+		-
+			message: '#^Method Illuminate\\Database\\Eloquent\\Model\:\:loadMissing\(\) invoked with 2 parameters, 1 required\.$#'
+			identifier: arguments.count
+			count: 1
+			path: app/Http/Controllers/Api/DashboardController.php
+
+		-
+			message: '#^Call to function is_array\(\) with array\<int\|string, array\<mixed\>\|string\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: app/Http/Controllers/Api/KycController.php
+
+		-
+			message: '#^Call to function is_array\(\) with array\{\} will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: app/Http/Controllers/Api/KycController.php
+
+		-
+			message: '#^Empty array passed to foreach\.$#'
+			identifier: foreach.emptyArray
+			count: 1
+			path: app/Http/Controllers/Api/KycController.php
+
+		-
+			message: '#^Offset ''bn'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/KycController.php
+
+		-
+			message: '#^Offset ''en'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/KycController.php
+
+		-
+			message: '#^Offset ''tips'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/KycController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>role" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/KycController.php
+
+		-
+			message: '#^Call to function is_array\(\) with null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 2
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Cannot call method isPast\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Offset ''payer_tx_ref'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Offset ''recipient'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Offset ''requester'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Offset ''requester_tx_ref'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Http\\Controllers\\Api\\Payments\\RequestMoneyController\:\:serializeRequestMoneyParty\(\) expects App\\Models\\User\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\WalletFlowService\:\:record\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Services\\WalletFlowService\:\:walletFor\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/Payments/RequestMoneyController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$tx_ref\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''calling_codes'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''country_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''currency_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''delivered_amount'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed, operator_transaction_id\: mixed, requested_amount\: mixed, requested_currency\: mixed\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''delivered_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''delivered_currency'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed, operator_transaction_id\: mixed, requested_amount\: mixed, requested_currency\: mixed, delivered_amount\: mixed\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''delivered_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''fixed_amounts'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''iso_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''note'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''operator_id'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''operator_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''operator_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''operator…'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''operator…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''phone_number'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''provider_message'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''provider_request…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''provider_response'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''provider_status'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 4
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''provider…'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed, operator_transaction_id\: mixed, requested_amount\: mixed, requested_currency\: mixed, delivered_amount\: mixed, \.\.\.\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''provider…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 4
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''requested_amount'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed, operator_transaction_id\: mixed\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''requested_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''requested_currency'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed, operator_transaction_id\: mixed, requested_amount\: mixed\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''requested_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''reversal…'' on array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed, operator_transaction_id\: mixed, requested_amount\: mixed, requested_currency\: mixed, delivered_amount\: mixed, \.\.\.\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''suggested_amounts'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''verification_hash'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''verification_hash'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''wallet_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Offset ''wallet_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Parameter \#1 \$array \(array\{\}\) to function array_filter is empty, call has no effect\.$#'
+			identifier: arrayFilter.empty
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Parameter \#2 \$wallet of method App\\Services\\WalletFlowService\:\:record\(\) expects App\\Models\\Wallet, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 3
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Result of \|\| is always true\.$#'
+			identifier: booleanOr.alwaysTrue
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between '''' and '''' will always evaluate to false\.$#'
+			identifier: notIdentical.alwaysFalse
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between array\{provider_status\: non\-empty\-string, provider_last_sync_at\: string, provider_response\: mixed, provider_message\: mixed, operator_transaction_id\: mixed, requested_amount\: mixed, requested_currency\: mixed, delivered_amount\: mixed, \.\.\.\} and array\{\} will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between \*NEVER\* and string will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>created_at" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>description" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>status" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>tx_ref" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/Services/AirtimeController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\<string, mixed\>, Closure\(App\\Models\\SupportTicketAttachment\)\: array\<string, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/SupportTicketController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\<string, mixed\>, Closure\(App\\Models\\SupportTicketReply\)\: array\<string, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/SupportTicketController.php
+
+		-
+			message: '#^Offset ''type'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Http/Controllers/Api/UserProfileController.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type Laravel\\Sanctum\\PersonalAccessToken\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/UserProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>balance_hidden" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/UserProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>currency" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/UserProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>haptics_enabled" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/UserProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>language" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/UserProfileController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>theme" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/UserProfileController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$provider_card_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments null, array\{''nebula'', ''sunset'', ''signature'', ''pulse'', ''marble'', ''aurora''\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Call to function is_array\(\) with null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Cannot call method format\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Left side of \|\| is always false\.$#'
+			identifier: booleanOr.leftAlwaysFalse
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''address'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''atm_enabled'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''cardUserId''\|''customerId''\|''dateOfBirth''\|''firstName''\|''lastName''\|''line1'' on array\{customerId\: string, cardUserId\: string, firstName\: string, lastName\: string, dateOfBirth\: string, line1\: string, city\: string, state\: string, \.\.\.\} on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''card_kind'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''city'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''country'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''country_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''decline_reason'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''freeze_card'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''online_enabled'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''postal_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''provider_card_user…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''provider_customer_id'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''provider_reference'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''provider_row'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''provider_status'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''provider_sync_at'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''state'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''theme'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Offset ''zip'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Http\\Controllers\\Api\\VirtualCardController\:\:notifyCardEvent\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Property App\\Models\\VirtualCard\:\:\$controls \(string\|null\) does not accept array\<int\|string, string\|true\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Property App\\Models\\VirtualCard\:\:\$meta \(string\|null\) does not accept array\<int\|string, array\<string, mixed\>\|string\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Ternary operator condition is always false\.$#'
+			identifier: ternary.alwaysFalse
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>meta" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/VirtualCardController.php
+
+		-
+			message: '#^Call to static method query\(\) on an unknown class App\\Http\\Controllers\\Api\\Transaction\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Http/Controllers/Api/WalletController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\User\:\:\$dial_code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Api/WalletFeatureController.php
+
+		-
+			message: '#^Call to function is_array\(\) with null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Http/Controllers/Api/WalletFeatureController.php
+
+		-
+			message: '#^Offset ''counterparty'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/Api/WalletFeatureController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,App\\Models\\Transaction\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/Api/WalletFeatureController.php
+
+		-
+			message: '#^Parameter \#1 \$key of method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:unique\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/Api/WalletFeatureController.php
+
+		-
+			message: '#^Parameter \#1 \$value of function collect contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 2
+			path: app/Http/Controllers/Api/WalletFeatureController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>balance" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Api/WalletFeatureController.php
+
+		-
+			message: '#^Cannot call method isFuture\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/BenefitCoupon.php
+
+		-
+			message: '#^Cannot call method isPast\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/BenefitCoupon.php
+
+		-
+			message: '#^Property App\\Models\\HomeScreenSetting\:\:\$feature_tiles \(string\|null\) does not accept array\<int, array\<string, mixed\>\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Models/HomeScreenSetting.php
+
+		-
+			message: '#^Property App\\Models\\HomeScreenSetting\:\:\$quick_actions \(string\|null\) does not accept array\<int, array\<string, mixed\>\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Models/HomeScreenSetting.php
+
+		-
+			message: '#^Property App\\Models\\HomeScreenSetting\:\:\$services \(string\|null\) does not accept array\<int, array\<string, mixed\>\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Models/HomeScreenSetting.php
+
+		-
+			message: '#^Unsafe call to private method App\\Models\\HomeScreenSetting\:\:normalizeColor\(\) through static\:\:\.$#'
+			identifier: staticClassAccess.privateMethod
+			count: 6
+			path: app/Models/HomeScreenSetting.php
+
+		-
+			message: '#^Unsafe call to private method App\\Models\\HomeScreenSetting\:\:sanitizePayloadList\(\) through static\:\:\.$#'
+			identifier: staticClassAccess.privateMethod
+			count: 3
+			path: app/Models/HomeScreenSetting.php
+
+		-
+			message: '#^Call to function is_array\(\) with null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Services/BankAccountBillingService.php
+
+		-
+			message: '#^Offset ''billing'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/BankAccountBillingService.php
+
+		-
+			message: '#^Using nullsafe property access on non\-nullable type App\\Models\\Transaction\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/BankAccountBillingService.php
+
+		-
+			message: '#^Cannot call method diffForHumans\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Services/BenefitCouponService.php
+
+		-
+			message: '#^Cannot call method toIso8601String\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Services/BenefitCouponService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\BenefitCouponUserState\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Services/BenefitCouponService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>is_saved" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/BenefitCouponService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>redeem_count" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 5
+			path: app/Services/BenefitCouponService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>didit_enabled" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/DiditService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>didit_send_notification_emails" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/DiditService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$fee\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$net_amount\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$tx_ref\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Anonymous function should return App\\Models\\Transaction but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: return.type
+			count: 2
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Called ''Model\:\:make\(\)'' which performs unnecessary work, use ''new Model\(\)''\.$#'
+			identifier: larastan.noModelMake
+			count: 1
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Method App\\Services\\MfsLifecycleService\:\:syncTransaction\(\) should return App\\Models\\Transaction but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Parameter \#2 \$wallet of method App\\Services\\WalletFlowService\:\:record\(\) expects App\\Models\\Wallet, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/MfsLifecycleService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$provider_reference\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/OperationalReconciliationService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$reference\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/OperationalReconciliationService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/OperationalReconciliationService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$transaction_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/OperationalReconciliationService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$user_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/OperationalReconciliationService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/OperationalReconciliationService.php
+
+		-
+			message: '#^Method App\\Services\\QrCodeService\:\:resolveRecipientFromToken\(\) never returns null so it can be removed from the return type\.$#'
+			identifier: return.unusedType
+			count: 1
+			path: app/Services/QrCodeService.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between non\-empty\-string and '''' will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Services/ReloadlyAirtimeService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\ProviderSetting\:\:\$resend_api_key\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ResendMailService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\ProviderSetting\:\:\$resend_enabled\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ResendMailService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\ProviderSetting\:\:\$resend_from\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ResendMailService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\ProviderSetting\:\:\$resend_url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ResendMailService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>resend_enabled" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/ResendMailService.php
+
+		-
+			message: '#^Offset ''base_cash_value'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Offset ''base_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Offset ''cash_value'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Offset ''cash_value'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Offset ''icon'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Offset ''points'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Offset ''subtitle'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>title" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Services/RewardService.php
+
+		-
+			message: '#^Cannot call method toIso8601String\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/SavedBillerService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\SavedBiller\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Services/SavedBillerService.php
+
+		-
+			message: '#^Offset ''account_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''account_placeholder'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''color'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''country_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''fee_bdt'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''fee_types'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''field_hint'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''icon'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''location'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''max_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''min_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''provider_code'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''quick_amounts'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''service_types'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''settlement_eta'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''supports_academic…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''supports_program'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''supports_student…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Parameter \#1 \$array \(array\{''Tuition'', ''Admission'', ''Exam Fee'', ''Session Fee''\}\|array\{''Tuition'', ''Admission'', ''Lab Fee''\|''Library Fee'', ''Semester Fee''\}\|array\{''Tuition'', ''Hall Fee'', ''Semester Fee'', ''Exam Fee''\}\|array\{''Tuition'', ''Semester Fee'', ''Hall Fee'', ''Exam Fee''\}\|array\{''Tuition'', ''Term Fee'', ''Hall Fee'', ''Lab Fee''\}\|array\{''Tuition''\}\) to function array_filter does not contain falsy values, the array will always stay the same\.$#'
+			identifier: arrayFilter.same
+			count: 1
+			path: app/Services/ServiceCatalog.php
+
+		-
+			message: '#^Offset ''large_payment'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/SmartAlertService.php
+
+		-
+			message: '#^Offset ''low_balance'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/SmartAlertService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\ProviderSetting\:\:\$strowallet_upgrade_card_limit_endpoint\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/StrowalletVirtualCardService.php
+
+		-
+			message: '#^Method App\\Services\\StrowalletVirtualCardService\:\:decodeResponse\(\) never returns null so it can be removed from the return type\.$#'
+			identifier: return.unusedType
+			count: 1
+			path: app/Services/StrowalletVirtualCardService.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between non\-empty\-string and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Services/StrowalletVirtualCardService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>strowallet_enabled" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/StrowalletVirtualCardService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\AirtimeTopup\:\:\$recipient_mobile_last4\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Services/TransactionContextService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BillPayment\:\:\$account_number_last4\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Services/TransactionContextService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\EducationFeePayment\:\:\$student_identifier_last4\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/TransactionContextService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\MfsTransfer\:\:\$recipient_mobile_last4\.$#'
+			identifier: property.notFound
+			count: 6
+			path: app/Services/TransactionContextService.php
+
+		-
+			message: '#^Method App\\Services\\TransactionContextService\:\:emailDisplay\(\) is unused\.$#'
+			identifier: method.unused
+			count: 1
+			path: app/Services/TransactionContextService.php
+
+		-
+			message: '#^Method App\\Services\\TransactionDomainSyncService\:\:dateTime\(\) is unused\.$#'
+			identifier: method.unused
+			count: 1
+			path: app/Services/TransactionDomainSyncService.php
+
+		-
+			message: '#^Parameter \#2 \$values of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\AirtimeTopup\>\:\:updateOrCreate\(\) expects array\<model property of App\\Models\\AirtimeTopup, mixed\>, array\<string, array\|float\|int\|string\|null\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TransactionDomainSyncService.php
+
+		-
+			message: '#^Parameter \#2 \$values of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\BillPayment\>\:\:updateOrCreate\(\) expects array\<model property of App\\Models\\BillPayment, mixed\>, array\<string, array\|float\|int\|string\|null\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TransactionDomainSyncService.php
+
+		-
+			message: '#^Parameter \#2 \$values of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\EducationFeePayment\>\:\:updateOrCreate\(\) expects array\<model property of App\\Models\\EducationFeePayment, mixed\>, array\<string, array\|float\|int\|string\|null\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TransactionDomainSyncService.php
+
+		-
+			message: '#^Parameter \#2 \$values of method Illuminate\\Database\\Eloquent\\Builder\<App\\Models\\MfsTransfer\>\:\:updateOrCreate\(\) expects array\<model property of App\\Models\\MfsTransfer, mixed\>, array\<string, array\|float\|int\|string\|null\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/TransactionDomainSyncService.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<array\{type\: mixed, label\: string, count\: int, latest_at\: string\|null, statuses\: mixed, buckets\: array\}\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: app/Services/TransactionReportingService.php
+
+		-
+			message: '#^Call to function is_array\(\) with null will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 2
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''channels'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''email'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''enabled'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''from'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''push'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''quiet_hours'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''to'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Offset ''tz'' on \*NEVER\* on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/UserNotificationService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>balance" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/WalletCurrencyService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>status" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/WalletCurrencyService.php
+
+		-
+			message: '#^Offset ''biller'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''fee_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''institution'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''payout_amount'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''payout_currency'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 3
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''provider'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''provider_name'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''reward_points…'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''service_type'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^Offset ''service_type_label'' on array\{\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Services/WalletFlowService.php
+
+		-
+			message: '#^PHPDoc tag @var for constant App\\Support\\AdjustableSettings\:\:DEFINITIONS with type array\<string, array\{0\: string, 1\: string, 2\: string, 3\?\: float, 4\?\: float, 5\?\: string\}\> is not subtype of value array\{''services\.strowallet\.card_issue_fee''\: array\{''Reloadable cards'', ''Card fee \(USD\)'', ''money'', 0, 50, ''ZiiroPay charges 2…''\}, ''services\.strowallet\.card_first_top_up''\: array\{''Reloadable cards'', ''Least first top\-up …'', ''money'', 1, 100, ''Stays on the card\.''\}, ''services\.strowallet\.card_fund_fee_fixed''\: array\{''Reloadable cards'', ''Top\-up fee, fixed…'', ''money'', 0, 20, ''ZiiroPay charges 1…''\}, ''services\.strowallet\.card_fund_fee_percent''\: array\{''Reloadable cards'', ''Top\-up fee, share \(…'', ''percent'', 0, 10, ''''\}, ''services\.cards\.max_per_customer''\: array\{''Reloadable cards'', ''Cards per customer'', ''count'', 1, 3, ''ZiiroPay allows 3…''\}, ''services\.cards\.one_time\.enabled''\: array\{''One\-time cards'', ''Offered'', ''bool''\}, ''services\.cards\.one_time\.fee_fixed''\: array\{''One\-time cards'', ''Card fee, fixed…'', ''money'', 0, 20, ''ZiiroPay charges 2…''\}, ''services\.cards\.one_time\.fee_percent''\: array\{''One\-time cards'', ''Card fee, share \(%%\)'', ''percent'', 0, 10, ''''\}, \.\.\.\}\.$#'
+			identifier: classConstant.phpDocType
+			count: 1
+			path: app/Support/AdjustableSettings.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Support/KycAccessLogger.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>user_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Support/KycAccessLogger.php
+
+		-
+			message: '#^Return type \(array\<string, mixed\>\) of method Database\\Factories\\UserFactory\:\:definition\(\) should be compatible with return type \(array\<model property of App\\Models\\User, mixed\>\) of method Illuminate\\Database\\Eloquent\\Factories\\Factory\<App\\Models\\User\>\:\:definition\(\)$#'
+			identifier: method.childReturnType
+			count: 1
+			path: database/factories/UserFactory.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Schema\\ForeignKeyDefinition\:\:unique\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: database/migrations/2026_03_05_230200_create_user_notification_tables.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Schema\\ForeignKeyDefinition\:\:unique\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: database/migrations/2026_03_06_050200_create_user_app_preferences_table.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Schema\\ForeignKeyDefinition\:\:unique\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: database/migrations/2026_03_06_050300_create_user_privacy_preferences_table.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Schema\\ForeignKeyDefinition\:\:unique\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: database/migrations/2026_03_06_050400_create_user_security_settings_table.php

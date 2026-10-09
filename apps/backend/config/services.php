@@ -71,7 +71,7 @@ return [
     ],
 
     'didit' => [
-        'environment' => env('DIDIT_ENVIRONMENT', 'live'),
+        'environment' => env('DIDIT_ENVIRONMENT', 'sandbox'),
         'api_key' => env('DIDIT_API_KEY'),
         // Which Didit workflow runs ("KYC + AML": ID, liveness, face match, AML, IP): per-session config, not a secret.
         'workflow_id' => env('DIDIT_WORKFLOW_ID', '98d5ddb3-3269-4852-9e46-2ec0a5c6be4b'),
@@ -163,7 +163,7 @@ return [
     // Strowallet's successor for USDT addresses and cards.
     'ziiropay' => [
         'public_key' => env('ZIIROPAY_PUBLIC_KEY'),
-        'mode' => env('ZIIROPAY_MODE', 'live'),
+        'mode' => env('ZIIROPAY_MODE', 'sandbox'),
         'base_url' => env('ZIIROPAY_BASE_URL', 'https://ziiropay.com/api'),
     ],
 
@@ -183,7 +183,7 @@ return [
     'strowallet' => [
         'public_key' => env('STROWALLET_PUBLIC_KEY'),
         'secret_key' => env('STROWALLET_SECRET_KEY'),
-        'mode' => env('STROWALLET_MODE'),
+        'mode' => env('STROWALLET_MODE', 'sandbox'),
         'card_type' => env('STROWALLET_CARD_TYPE', 'visa'),
         // Networks customers may choose between when they order a card. Visa only for now: the
         // provider has lost access to its Mastercard issuer (add mastercard back once restored).
@@ -208,7 +208,7 @@ return [
             // redirects one, and the redirect turns the POST into a GET.
             'address_endpoint' => env('USDT_ADDRESS_ENDPOINT', 'https://ziiropay.com/api/generate-address'),
             // sandbox | live for USDT addresses only; empty follows ZIIROPAY_MODE.
-            'mode' => env('USDT_MODE'),
+            'mode' => env('USDT_MODE', 'sandbox'),
             // Only for addresses StroWallet made before the move, and only with the StroWallet key:
             // the one place their off-chain deposits can be confirmed.
             'history_endpoint' => env('USDT_HISTORY_ENDPOINT', 'https://strowallet.com/api/get-usdt-history/'),

@@ -9,4 +9,3 @@ class ListRequestMoneys extends ListRecords
 {
     protected static string $resource = RequestMoneyResource::class;
 }
-

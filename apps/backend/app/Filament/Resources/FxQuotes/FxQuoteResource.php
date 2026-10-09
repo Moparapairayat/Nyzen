@@ -115,4 +115,3 @@ class FxQuoteResource extends Resource
         ];
     }
 }
-

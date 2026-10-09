@@ -143,4 +143,3 @@ class PaymentLinkResource extends Resource
         ];
     }
 }
-

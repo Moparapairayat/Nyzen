@@ -9,4 +9,3 @@ class ListJournalEntries extends ListRecords
 {
     protected static string $resource = JournalEntryResource::class;
 }
-

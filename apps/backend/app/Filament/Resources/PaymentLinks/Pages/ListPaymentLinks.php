@@ -9,4 +9,3 @@ class ListPaymentLinks extends ListRecords
 {
     protected static string $resource = PaymentLinkResource::class;
 }
-

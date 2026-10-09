@@ -99,4 +99,3 @@ class WaitlistResource extends Resource
         ];
     }
 }
-

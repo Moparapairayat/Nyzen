@@ -124,3 +124,30 @@ test('signing up needs the WhatsApp proof for that same number, once', function 
     expect(User::where('email', 'a@example.com')->value('phone'))->toBe('+8801712345678');
     expect(Cache::get('mobile-otp:verified:'.hash('sha256', $proof)))->toBeNull();
 });
+
+test('a misconfigured gateway never leaks the code — no dev_code in any failure', function () {
+    // Gateway URL unset → WhatsAppGateway::configured() returns false → not_configured
+    config(['services.whatsapp.gateway_url' => '', 'services.whatsapp.gateway_token' => '']);
+    $response = $this->postJson('/api/v1/auth/mobile/otp/start', ['country_code' => 'BD', 'mobile_number' => '1712345678'])
+        ->assertStatus(503)
+        ->assertJsonMissingPath('dev_code');
+
+    // Gateway URL set but token too short → not_configured
+    config(['services.whatsapp.gateway_url' => 'http://wa.test', 'services.whatsapp.gateway_token' => 'short']);
+    $this->postJson('/api/v1/auth/mobile/otp/start', ['country_code' => 'BD', 'mobile_number' => '1712345678'])
+        ->assertStatus(503)
+        ->assertJsonMissingPath('dev_code');
+
+    // Gateway returns 503 unavailable → no dev_code
+    config(['services.whatsapp.gateway_url' => 'http://wa.test', 'services.whatsapp.gateway_token' => str_repeat('t', 40)]);
+    Http::fake(['wa.test/*' => Http::response(['error' => 'unavailable'], 503)]);
+    $this->postJson('/api/v1/auth/mobile/otp/start', ['country_code' => 'BD', 'mobile_number' => '1712345678'])
+        ->assertStatus(503)
+        ->assertJsonMissingPath('dev_code');
+});
+
+test('the dev_code key is structurally absent from the OTP start response shape', function () {
+    $response = startMobileOtp($this)->assertOk();
+    $keys = array_keys($response->json());
+    expect($keys)->not->toContain('dev_code');
+});

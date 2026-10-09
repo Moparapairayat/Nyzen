@@ -9,4 +9,3 @@ class ListWaitlist extends ListRecords
 {
     protected static string $resource = WaitlistResource::class;
 }
-

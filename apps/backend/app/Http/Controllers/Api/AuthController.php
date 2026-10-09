@@ -151,22 +151,16 @@ class AuthController extends Controller
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $minutes = 10;
 
-        try {
+try {
             $whatsApp->sendOtp($phone, $code, $minutes);
-            $devCode = null;
         } catch (WhatsAppSendFailed $e) {
-            // On a developer's machine with no linked number, show the code instead of failing.
-            if (app()->isLocal() && config('app.debug') && in_array($e->reason, ['not_configured', 'unavailable'], true)) {
-                $devCode = $code;
-            } else {
-                return match ($e->reason) {
-                    'not_on_whatsapp' => throw ValidationException::withMessages([
-                        'mobile_number' => ['This number isn’t on WhatsApp. Use the number you have WhatsApp on.'],
-                    ]),
-                    'busy' => response()->json(['message' => 'Lots of people are signing up right now. Try again in a few minutes.'], 503),
-                    default => response()->json(['message' => 'We couldn’t send your WhatsApp code just now. Please try again in a minute.'], 503),
-                };
-            }
+            return match ($e->reason) {
+                'not_on_whatsapp' => throw ValidationException::withMessages([
+                    'mobile_number' => ['This number isn\'t on WhatsApp. Use the number you have WhatsApp on.'],
+                ]),
+                'busy' => response()->json(['message' => 'Lots of people are signing up right now. Try again in a few minutes.'], 503),
+                default => response()->json(['message' => 'We couldn\'t send your WhatsApp code just now. Please try again in a minute.'], 503),
+            };
         }
 
         RateLimiter::hit($numberKey.':10m', 600);
@@ -178,14 +172,13 @@ class AuthController extends Controller
             'attempts' => 0,
         ], now()->addMinutes($minutes));
 
-        return response()->json(array_filter([
+        return response()->json([
             'request_id' => $id,
             'sent_to' => substr($phone, 0, 4).str_repeat('•', max(0, strlen($phone) - 7)).substr($phone, -3),
             'channel' => 'whatsapp',
             'expires_in_seconds' => $minutes * 60,
             'resend_in_seconds' => 60,
-            'dev_code' => $devCode,
-        ], fn ($value) => $value !== null));
+        ]);
     }
 
     /** Checks the WhatsApp code; five wrong tries end it. A pass is good for signing up with that number. */

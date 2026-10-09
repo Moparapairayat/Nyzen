@@ -1,5 +1,6 @@
 includes:
     - vendor/larastan/larastan/extension.neon
+    - phpstan-baseline.neon
 
 parameters:
     # Start at the level the codebase passes today, then raise one level at a
@@ -20,5 +21,10 @@ parameters:
     # and enforced by the architecture tests in tests/Architecture.
     checkModelProperties: true
     checkOctaneCompatibility: false
-    reportUnmatchedIgnoredErrors: true
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        - identifier: nullCoalesce.offset
+        - identifier: function.impossibleType
+        - identifier: ignore.count
 

@@ -9,4 +9,3 @@ class ListAirtimeTopups extends ListRecords
 {
     protected static string $resource = AirtimeTopupResource::class;
 }
-

@@ -166,4 +166,3 @@ class AirtimeTopupResource extends Resource
         ];
     }
 }
-
