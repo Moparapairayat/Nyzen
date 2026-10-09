@@ -94,15 +94,18 @@ class UsdtDepositService
     {
 
         $token = Str::random(48);
+        $addressEndpoint = (string) (config('services.strowallet.usdt.address_endpoint')
+            ?: rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/generate-address');
+
         // ZiiroPay reads these from the query string.
-        $response = Http::timeout(30)->withoutRedirecting()->post(rtrim((string) config('services.strowallet.usdt.address_endpoint'), '/').'?'.http_build_query([
+        $response = Http::timeout(30)->withoutRedirecting()->post(rtrim($addressEndpoint, '/').'?'.http_build_query([
             'public_key' => $this->publicKey,
             'label' => 'nyzen-user-'.$user->id,
             'email' => (string) $user->email,
             'webhook_url' => rtrim((string) config('app.url'), '/').'/api/v1/webhooks/usdt/'.$token,
             'mode' => $this->mode,
         ]));
-        $address = trim((string) $response->json('address'));
+        $address = trim((string) ($response->json('data.address') ?? $response->json('address')));
         // Live, only a real TRON address is ever shown: money sent anywhere else is lost.
         $usable = $address !== '' && ($this->mode !== 'live' || self::isTronAddress($address));
         if (! $response->successful() || ! $usable) {
@@ -325,11 +328,14 @@ class UsdtDepositService
         $offChain = strtolower((string) ($payload['channel'] ?? '')) === 'offchain'
             || str_starts_with(strtolower($hash), 'offchain-');
 
+        $rawAmount = $payload['amount'] ?? null;
+        $amount = is_numeric($rawAmount) ? (float) $rawAmount : (isset($payload['centAmount']) && is_numeric($payload['centAmount']) ? (float) $payload['centAmount'] / 100 : 0.0);
+
         return UsdtDeposit::query()->create([
             'user_id' => $address->user_id,
             'usdt_deposit_address_id' => $address->id,
             'tx_hash' => $hash,
-            'amount' => (float) ($payload['amount'] ?? 0),
+            'amount' => $amount,
             'status' => UsdtDeposit::HELD,
             'hold_reason' => $offChain
                 ? self::OFF_CHAIN_REASON

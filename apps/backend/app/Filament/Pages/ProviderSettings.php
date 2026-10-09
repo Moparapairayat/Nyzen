@@ -96,7 +96,7 @@ class ProviderSettings extends Page
                 Toggle::make('didit_send_notification_emails')->label('Send provider emails'),
                 TextInput::make('didit_timeout_seconds')->numeric()->minValue(5)->maxValue(120),
             ]),
-            Section::make('Strowallet / ZiiroPay cards')->columns(2)->schema([
+            Section::make('ZiiroPay / Virtual cards & Crypto')->columns(2)->schema([
                 Toggle::make('strowallet_enabled')->label('Enabled'),
                 Select::make('strowallet_mode')->options(['live' => 'Live', 'sandbox' => 'Sandbox'])->required(),
                 ...$secret('strowallet_public_key'),
