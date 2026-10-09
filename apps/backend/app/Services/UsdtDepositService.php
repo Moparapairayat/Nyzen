@@ -33,9 +33,16 @@ class UsdtDepositService
         private readonly WalletFlowService $walletFlow,
         private readonly UserNotificationService $notifications,
     ) {
-        $this->publicKey = trim((string) config('services.ziiropay.public_key', ''));
+        $settings = \App\Models\ProviderSetting::resolve();
+        $this->publicKey = trim((string) (
+            config('services.ziiropay.public_key')
+            ?: ($settings?->strowallet_public_key ?: config('services.strowallet.public_key', ''))
+        ));
         // USDT can run live while cards are still tried in sandbox.
-        $mode = strtolower(trim((string) (config('services.strowallet.usdt.mode') ?: config('services.ziiropay.mode', 'live'))));
+        $mode = strtolower(trim((string) (
+            config('services.strowallet.usdt.mode')
+            ?: ($settings?->strowallet_mode ?: config('services.ziiropay.mode', 'live'))
+        )));
         $this->mode = in_array($mode, ['sandbox', 'test'], true) ? 'sandbox' : 'live';
     }
 
@@ -97,19 +104,45 @@ class UsdtDepositService
         $addressEndpoint = (string) (config('services.strowallet.usdt.address_endpoint')
             ?: rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/generate-address');
 
-        // ZiiroPay reads these from the query string.
-        $response = Http::timeout(30)->withoutRedirecting()->post(rtrim($addressEndpoint, '/').'?'.http_build_query([
+        $params = [
             'public_key' => $this->publicKey,
-            'label' => 'nyzen-user-'.$user->id,
+            'label' => 'nyzen-user-'.$user->id.'-'.strtolower(Str::random(6)),
             'email' => (string) $user->email,
             'webhook_url' => rtrim((string) config('app.url'), '/').'/api/v1/webhooks/usdt/'.$token,
             'mode' => $this->mode,
-        ]));
-        $address = trim((string) ($response->json('data.address') ?? $response->json('address')));
+        ];
+
+        // ZiiroPay reads these from the query string (also sent in body for compatibility).
+        $response = Http::timeout(30)->withoutRedirecting()->post(
+            rtrim($addressEndpoint, '/').'?'.http_build_query($params),
+            $params,
+        );
+
+        $address = trim((string) (
+            $response->json('data.address')
+            ?? $response->json('data.wallet_address')
+            ?? $response->json('data.trc20_address')
+            ?? $response->json('address')
+            ?? $response->json('wallet_address')
+            ?? (is_string($response->json('data')) ? $response->json('data') : '')
+        ));
+
         // Live, only a real TRON address is ever shown: money sent anywhere else is lost.
         $usable = $address !== '' && ($this->mode !== 'live' || self::isTronAddress($address));
         if (! $response->successful() || ! $usable) {
-            throw new RuntimeException('We couldn’t make your USDT address just now. Try again in a moment.');
+            \Illuminate\Support\Facades\Log::error('ZiiroPay generate-address failed', [
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'endpoint' => $addressEndpoint,
+                'mode' => $this->mode,
+                'status' => $response->status(),
+                'response_body' => $response->body(),
+                'parsed_address' => $address,
+                'usable' => $usable,
+            ]);
+
+            $errorMsg = (string) ($response->json('message') ?? $response->json('error') ?? '');
+            throw new RuntimeException($errorMsg !== '' ? "USDT address error from provider: {$errorMsg}" : 'We couldn’t make your USDT address just now. Try again in a moment.');
         }
 
         $fields = [
