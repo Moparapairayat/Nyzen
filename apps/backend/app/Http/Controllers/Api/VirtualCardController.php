@@ -1046,7 +1046,7 @@ class VirtualCardController extends Controller
      */
     public function providerWebhook(Request $request, string $token, StrowalletVirtualCardService $strowallet): JsonResponse
     {
-        $expected = trim((string) config('services.strowallet.webhook_token', ''));
+        $expected = trim((string) (config('services.ziiropay.webhook_token') ?: config('services.strowallet.webhook_token', '')));
         if ($expected === '' || ! hash_equals($expected, $token)) {
             return response()->json(['message' => 'Unknown webhook.'], 404);
         }

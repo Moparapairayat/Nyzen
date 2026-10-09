@@ -165,7 +165,9 @@ return [
         'public_key' => env('ZIIROPAY_PUBLIC_KEY'),
         'mode' => env('ZIIROPAY_MODE', 'sandbox'),
         'base_url' => env('ZIIROPAY_BASE_URL', 'https://ziiropay.com/api'),
+        'webhook_token' => env('ZIIROPAY_WEBHOOK_TOKEN', env('STROWALLET_WEBHOOK_TOKEN')),
     ],
+
 
     // The TRON blockchain, read directly: a USDT deposit is credited only once the chain itself
     // shows a confirmed transfer of real USDT (Tether's own contract) to the customer's address.

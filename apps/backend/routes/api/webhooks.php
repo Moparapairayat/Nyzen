@@ -25,7 +25,10 @@ Route::post('/wallet/add-money/webhook', [AddMoneyGatewayController::class, 'add
 Route::post('/webhooks/usdt/{token}', [UsdtDepositController::class, 'webhook'])
     ->where('token', '[A-Za-z0-9]{48}')
     ->middleware('throttle:webhooks');
-// Strowallet's card webhook, set once in their dashboard. Unsigned, so the token only routes it;
-// every card is re-read from Strowallet before anything changes.
+// Strowallet / ZiiroPay card webhook, set once in their dashboard. Unsigned, so the token only routes it;
+// every card is re-read from Strowallet/ZiiroPay before anything changes.
 Route::post('/webhooks/strowallet/{token}', [VirtualCardController::class, 'providerWebhook'])
     ->middleware('throttle:webhooks');
+Route::post('/webhooks/ziiropay/{token}', [VirtualCardController::class, 'providerWebhook'])
+    ->middleware('throttle:webhooks');
+
