@@ -1044,11 +1044,21 @@ class VirtualCardController extends Controller
      * nothing in it is believed on its own: a card is re-read from Strowallet, and money goes
      * back to a customer only after Strowallet confirms the failure.
      */
-    public function providerWebhook(Request $request, string $token, StrowalletVirtualCardService $strowallet): JsonResponse
+    public function providerWebhook(Request $request, ?string $token = null, ?StrowalletVirtualCardService $strowallet = null): JsonResponse
     {
+        $strowallet = $strowallet ?? app(StrowalletVirtualCardService::class);
         $expected = trim((string) (config('services.ziiropay.webhook_token') ?: config('services.strowallet.webhook_token', '')));
-        if ($expected === '' || ! hash_equals($expected, $token)) {
-            return response()->json(['message' => 'Unknown webhook.'], 404);
+
+        if ($expected !== '') {
+            $provided = $token ?? (string) $request->query('token', '') ?: (string) $request->header('X-Webhook-Token', '');
+            if ($provided === '' || ! hash_equals($expected, $provided)) {
+                return response()->json(['message' => 'Unknown webhook.'], 404);
+            }
+        }
+
+        // Verification ping (ZiiroPay "Verify & Save" test)
+        if ($request->isMethod('GET') || $request->input('event') === 'ping' || (empty($request->all()) && ! $request->has('cardId'))) {
+            return response()->json(['received' => true, 'message' => 'Webhook verified.'], 200);
         }
 
         $event = strtolower(trim((string) $request->input('event', '')));

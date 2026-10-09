@@ -27,8 +27,8 @@ Route::post('/webhooks/usdt/{token}', [UsdtDepositController::class, 'webhook'])
     ->middleware('throttle:webhooks');
 // Strowallet / ZiiroPay card webhook, set once in their dashboard. Unsigned, so the token only routes it;
 // every card is re-read from Strowallet/ZiiroPay before anything changes.
-Route::post('/webhooks/strowallet/{token}', [VirtualCardController::class, 'providerWebhook'])
+Route::match(['get', 'post'], '/webhooks/strowallet/{token?}', [VirtualCardController::class, 'providerWebhook'])
     ->middleware('throttle:webhooks');
-Route::post('/webhooks/ziiropay/{token}', [VirtualCardController::class, 'providerWebhook'])
+Route::match(['get', 'post'], '/webhooks/ziiropay/{token?}', [VirtualCardController::class, 'providerWebhook'])
     ->middleware('throttle:webhooks');
 

@@ -77,3 +77,4 @@ test('owner can configure currency layer, onesignal, whatsapp, trongrid and maxm
         ->and($wa->configured())->toBeTrue()
         ->and(WhatsAppGateway::dailyCap())->toBe(750);
 });
+

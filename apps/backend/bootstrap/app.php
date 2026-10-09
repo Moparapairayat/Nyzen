@@ -33,6 +33,10 @@ return Application::configure(basePath: dirname(__DIR__))
             return url('/');
         });
 
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/*',
+        ]);
+
         $middleware->alias([
             'module.guard' => EnforceModuleSettings::class,
             'idempotency' => HandleIdempotency::class,
