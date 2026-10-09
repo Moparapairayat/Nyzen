@@ -22,6 +22,7 @@
     "fix:backend": "cd apps/backend && php vendor/bin/pint",
     "analyse:backend": "cd apps/backend && php vendor/bin/phpstan analyse --memory-limit=1G",
     "test:backend": "cd apps/backend && php vendor/bin/pest",
+    "package:deploy": "pwsh scripts/create-deploy-zips.ps1",
     "check": "npm run typecheck && npm run test:shared && npm run lint:landing && npm run lint:backend && npm run analyse:backend && npm run test:backend"
   },
   "devDependencies": {
