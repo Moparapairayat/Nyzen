@@ -35,8 +35,14 @@ return [
         'api_key' => env('CURRENCYAPI_API_KEY'),
         'base_url' => env('CURRENCYAPI_BASE_URL', 'https://api.currencyapi.com/v3'),
         'timeout_seconds' => (int) env('CURRENCYAPI_TIMEOUT_SECONDS', 15),
-        'cache_minutes' => (int) env('CURRENCYAPI_CACHE_MINUTES', 1440),
+        'cache_minutes' => (int) env('CURRENCYAPI_CACHE_MINUTES', 30),
         'base_currency' => env('CURRENCYAPI_BASE_CURRENCY', 'USD'),
+    ],
+
+    'currencylayer' => [
+        'api_key' => env('CURRENCYLAYER_API_KEY', env('CURRENCYLAYER_ACCESS_KEY')),
+        'base_url' => env('CURRENCYLAYER_BASE_URL', 'https://api.currencylayer.com'),
+        'timeout_seconds' => (int) env('CURRENCYLAYER_TIMEOUT_SECONDS', 15),
     ],
 
     'bkash' => [

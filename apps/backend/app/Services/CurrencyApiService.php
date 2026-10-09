@@ -4,13 +4,13 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
+use Throwable;
 
 class CurrencyApiService
 {
     public function isConfigured(): bool
     {
-        return $this->apiKey() !== '';
+        return $this->apiKey() !== '' || $this->currencyLayerKey() !== '' || (bool) config('services.currencyapi.enable_open_fallback', true);
     }
 
     public function baseCurrency(): string
@@ -40,42 +40,42 @@ class CurrencyApiService
 
         if (! $forceRefresh) {
             $cached = Cache::get($cacheKey);
-            if (is_array($cached)) {
+            if (is_array($cached) && ! empty($cached)) {
                 return $cached;
             }
         }
 
-        if (! $this->isConfigured()) {
-            return [];
-        }
-
-        $response = Http::timeout($this->timeoutSeconds())
-            ->acceptJson()
-            ->get(rtrim($this->baseUrl(), '/').'/latest', [
-                'apikey' => $this->apiKey(),
-                'base_currency' => $requestedBase,
-                'currencies' => implode(',', $codes),
-            ]);
-
-        if (! $response->successful()) {
-            throw new RuntimeException(
-                sprintf(
-                    'currencyapi latest rates request failed with HTTP %d.',
-                    $response->status(),
-                ),
-            );
-        }
-
-        $payload = $response->json();
-        $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
         $rates = [];
-        foreach ($codes as $code) {
-            $value = data_get($data, $code.'.value');
-            if (! is_numeric($value)) {
-                continue;
-            }
 
-            $rates[$code] = round((float) $value, 8);
+        // 1. Try CurrencyAPI if key configured
+        if ($this->apiKey() !== '') {
+            try {
+                $rates = $this->fetchFromCurrencyApi($requestedBase, $codes);
+            } catch (Throwable) {
+                $rates = [];
+            }
+        }
+
+        // 2. Try CurrencyLayer if key configured and CurrencyAPI failed/unset
+        if ($rates === [] && $this->currencyLayerKey() !== '') {
+            try {
+                $rates = $this->fetchFromCurrencyLayer($requestedBase, $codes);
+            } catch (Throwable) {
+                $rates = [];
+            }
+        }
+
+        // 3. Fallback to Open Exchange Rates (free, live, no API key required)
+        if ($rates === [] && (bool) config('services.currencyapi.enable_open_fallback', true)) {
+            try {
+                $rates = $this->fetchFromOpenExchangeRates($requestedBase, $codes);
+            } catch (Throwable) {
+                $rates = [];
+            }
+        }
+
+        if ($rates === []) {
+            return [];
         }
 
         if ($requestedBase === 'USD') {
@@ -83,6 +83,100 @@ class CurrencyApiService
         }
 
         Cache::put($cacheKey, $rates, now()->addMinutes($this->cacheMinutes()));
+
+        return $rates;
+    }
+
+    /**
+     * @param  list<string>  $codes
+     * @return array<string, float>
+     */
+    private function fetchFromCurrencyApi(string $base, array $codes): array
+    {
+        $response = Http::timeout($this->timeoutSeconds())
+            ->acceptJson()
+            ->get(rtrim($this->baseUrl(), '/').'/latest', [
+                'apikey' => $this->apiKey(),
+                'base_currency' => $base,
+                'currencies' => implode(',', $codes),
+            ]);
+
+        if (! $response->successful()) {
+            return [];
+        }
+
+        $payload = $response->json();
+        $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $rates = [];
+        foreach ($codes as $code) {
+            $value = data_get($data, $code.'.value');
+            if (is_numeric($value)) {
+                $rates[$code] = round((float) $value, 8);
+            }
+        }
+
+        return $rates;
+    }
+
+    /**
+     * @param  list<string>  $codes
+     * @return array<string, float>
+     */
+    private function fetchFromCurrencyLayer(string $base, array $codes): array
+    {
+        $url = rtrim((string) config('services.currencylayer.base_url', 'https://api.currencylayer.com'), '/').'/live';
+        $response = Http::timeout($this->timeoutSeconds())
+            ->acceptJson()
+            ->get($url, [
+                'access_key' => $this->currencyLayerKey(),
+                'source' => $base,
+                'currencies' => implode(',', $codes),
+                'format' => 1,
+            ]);
+
+        if (! $response->successful()) {
+            return [];
+        }
+
+        $payload = $response->json();
+        if (! ($payload['success'] ?? false)) {
+            return [];
+        }
+
+        $quotes = is_array($payload['quotes'] ?? null) ? $payload['quotes'] : [];
+        $rates = [];
+        foreach ($codes as $code) {
+            $key = $base.$code;
+            if (isset($quotes[$key]) && is_numeric($quotes[$key])) {
+                $rates[$code] = round((float) $quotes[$key], 8);
+            }
+        }
+
+        return $rates;
+    }
+
+    /**
+     * @param  list<string>  $codes
+     * @return array<string, float>
+     */
+    private function fetchFromOpenExchangeRates(string $base, array $codes): array
+    {
+        $response = Http::timeout($this->timeoutSeconds())
+            ->acceptJson()
+            ->get('https://open.er-api.com/v6/latest/'.urlencode($base));
+
+        if (! $response->successful()) {
+            return [];
+        }
+
+        $payload = $response->json();
+        $ratesData = is_array($payload['rates'] ?? null) ? $payload['rates'] : [];
+        $rates = [];
+        foreach ($codes as $code) {
+            if (isset($ratesData[$code]) && is_numeric($ratesData[$code])) {
+                $rates[$code] = round((float) $ratesData[$code], 8);
+            }
+        }
 
         return $rates;
     }
@@ -112,6 +206,11 @@ class CurrencyApiService
         return trim((string) config('services.currencyapi.api_key'));
     }
 
+    private function currencyLayerKey(): string
+    {
+        return trim((string) config('services.currencylayer.api_key'));
+    }
+
     private function baseUrl(): string
     {
         return trim((string) config('services.currencyapi.base_url', 'https://api.currencyapi.com/v3'));
@@ -124,7 +223,7 @@ class CurrencyApiService
 
     private function cacheMinutes(): int
     {
-        return max(1, (int) config('services.currencyapi.cache_minutes', 1440));
+        return max(1, (int) config('services.currencyapi.cache_minutes', 30));
     }
 
     /**
