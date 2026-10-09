@@ -98,7 +98,7 @@ export function HomeScreen() {
     refetch: refetchWalletSummary,
   } = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => walletApi.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(activeCurrency),
   });
   const {
     data: cardsData,
@@ -151,18 +151,34 @@ export function HomeScreen() {
     .replace(/^@+/, '');
   const accountHandle = username ? `@${username}` : '';
 
+  const activeWalletRow = Array.isArray(walletSummaryData?.wallets)
+    ? walletSummaryData.wallets.find(
+        (row: any) => String(row?.currency ?? '').toUpperCase() === activeCurrency,
+      )
+    : null;
+
   const walletBalanceValue = Number(
-    walletSummaryData?.wallet?.available_balance ?? dashboardData?.user?.balance ?? session?.user?.balance ?? 0,
+    activeWalletRow?.available_balance ??
+      (String(walletSummaryData?.wallet?.currency ?? '').toUpperCase() === activeCurrency
+        ? walletSummaryData?.wallet?.available_balance
+        : 0),
   );
   const walletBalance = formatCurrencyAmount(walletBalanceValue, activeCurrency);
   // About as wide as the amount it covers, so the eye beside it barely moves.
   const hiddenAmount = hiddenBalance(walletBalance);
   // Every currency balance valued in the selected one; shown when the user
-  // holds more than one currency.
+  // holds more than one currency or holds funds in another currency.
   const totalBalanceValue = Number(walletSummaryData?.total_balance ?? walletBalanceValue) || 0;
   const heldCurrencies = Array.isArray(walletSummaryData?.wallets)
     ? walletSummaryData.wallets.filter((row: any) => Number(row?.available_balance ?? 0) > 0).length
     : 0;
+  const hasFundsInOtherCurrencies = Array.isArray(walletSummaryData?.wallets)
+    ? walletSummaryData.wallets.some(
+        (row: any) =>
+          String(row?.currency ?? '').toUpperCase() !== activeCurrency &&
+          Number(row?.available_balance ?? 0) > 0,
+      )
+    : false;
   const isBalanceLoading = (isDashboardLoading || isSummaryLoading) && !walletSummaryData && !dashboardData;
 
   // One balance shown in the currency the user picks; the chips switch it.
@@ -343,7 +359,7 @@ export function HomeScreen() {
             </Pressable>
           </View>
 
-          {heldCurrencies > 1 && showBalance ? (
+          {(heldCurrencies > 1 || hasFundsInOtherCurrencies) && showBalance ? (
             <Text style={styles.totalText}>
               ≈ {formatCurrencyAmount(totalBalanceValue, activeCurrency)} in all currencies
             </Text>

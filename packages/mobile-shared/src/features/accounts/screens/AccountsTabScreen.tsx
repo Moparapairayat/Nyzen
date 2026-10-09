@@ -73,7 +73,7 @@ export function AccountsTabScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => walletApi.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(activeCurrency),
   });
   const summary = summaryQuery.data;
 

@@ -2,8 +2,9 @@ import { UI_ROUTES } from './routes';
 import { backendGet, backendPost } from './transport';
 
 export const walletApi = {
-  getWalletSummary() {
-    return backendGet<Record<string, any>>(UI_ROUTES.user.walletSummary, { requiresAuth: true }, (payload) => {
+  getWalletSummary(currency?: string) {
+    const query = currency ? `?currency=${encodeURIComponent(currency)}` : '';
+    return backendGet<Record<string, any>>(`${UI_ROUTES.user.walletSummary}${query}`, { requiresAuth: true }, (payload) => {
       const wallet = payload?.wallet && typeof payload.wallet === 'object' ? payload.wallet : {};
       const balance = Number(wallet.available_balance ?? wallet.balance ?? 0);
 

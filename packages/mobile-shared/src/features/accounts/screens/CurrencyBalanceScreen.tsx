@@ -46,7 +46,7 @@ export function CurrencyBalanceScreen() {
 
   const summaryQuery = useQuery({
     queryKey: ['wallet-summary', sessionUserId, activeCurrency],
-    queryFn: () => walletApi.getWalletSummary(),
+    queryFn: () => walletApi.getWalletSummary(activeCurrency),
   });
   const row = (Array.isArray(summaryQuery.data?.wallets) ? summaryQuery.data.wallets : []).find(
     (item: any) => String(item?.currency ?? '').toUpperCase() === code,
