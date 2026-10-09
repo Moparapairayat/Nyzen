@@ -223,20 +223,41 @@ class UsdtDepositService
         return $settled;
     }
 
+    private function tronApiKey(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->trongrid_api_key ?: config('services.tron.api_key', '')));
+    }
+
+    private function tronApiUrl(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->trongrid_api_url ?: config('services.tron.api_url', 'https://api.trongrid.io')));
+    }
+
+    private function tronUsdtContract(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->tron_usdt_contract ?: config('services.tron.usdt_contract', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t')));
+    }
+
     /**
      * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
      */
     private function confirmedOnChain(UsdtDepositAddress $address): array
     {
         $request = Http::timeout(30)->acceptJson();
-        $apiKey = trim((string) config('services.tron.api_key', ''));
+        $apiKey = $this->tronApiKey();
         if ($apiKey !== '') {
             $request = $request->withHeaders(['TRON-PRO-API-KEY' => $apiKey]);
         }
         try {
             $response = $request->get(
-                rtrim((string) config('services.tron.api_url'), '/').'/v1/accounts/'.$address->address.'/transactions/trc20',
-                ['only_to' => 'true', 'only_confirmed' => 'true', 'limit' => 50, 'contract_address' => (string) config('services.tron.usdt_contract')],
+                rtrim($this->tronApiUrl(), '/').'/v1/accounts/'.$address->address.'/transactions/trc20',
+                ['only_to' => 'true', 'only_confirmed' => 'true', 'limit' => 50, 'contract_address' => $this->tronUsdtContract()],
             );
         } catch (\Throwable) {
             return [];
@@ -490,7 +511,7 @@ class UsdtDepositService
      */
     public function onChainTransfers(array $payload, string $address): array
     {
-        $contract = (string) config('services.tron.usdt_contract');
+        $contract = $this->tronUsdtContract();
         $out = [];
         foreach ((array) ($payload['data'] ?? []) as $row) {
             if (! is_array($row)) {

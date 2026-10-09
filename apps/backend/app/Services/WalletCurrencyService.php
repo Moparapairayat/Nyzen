@@ -195,15 +195,41 @@ class WalletCurrencyService
         return round($amount * $this->rate($fromCurrency, $toCurrency), 2);
     }
 
+    public function isManualMode(): bool
+    {
+        if ((bool) config('fx.manual_mode', false)) {
+            return true;
+        }
+
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return (bool) ($settings?->fx_manual_mode ?? false);
+    }
+
+    public function manualBdtRate(): float
+    {
+        $configRate = (float) config('fx.rates.bdt', 0);
+        if ($configRate > 0) {
+            return $configRate;
+        }
+
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return (float) ($settings?->fx_rate_bdt ?? 0);
+    }
+
     public function fxStatus(): array
     {
+        $settings = \App\Models\ProviderSetting::resolve();
+        $provider = $settings?->currency_provider ?: $this->currencyApi->provider();
+        $manual = $this->isManualMode();
         $baseCurrency = $this->currencyApi->baseCurrency();
 
         return [
-            'provider' => 'currencyapi',
-            'configured' => $this->currencyApi->isConfigured(),
+            'provider' => $provider,
+            'configured' => $manual || $this->currencyApi->isConfigured(),
             'base_currency' => $baseCurrency,
-            'mode' => $this->currencyApi->isConfigured() ? 'live' : 'fallback',
+            'mode' => $manual ? 'manual' : ($this->currencyApi->isConfigured() ? 'live' : 'fallback'),
         ];
     }
 
@@ -341,7 +367,7 @@ class WalletCurrencyService
     {
         $rates = [];
 
-        if ((bool) config('fx.manual_mode', false)) {
+        if ($this->isManualMode()) {
             $rates = collect(self::WALLET_CURRENCIES)
                 ->mapWithKeys(fn (array $meta, string $code): array => [
                     $code => (float) ($meta['usd_rate'] ?? 1.0),
@@ -349,7 +375,7 @@ class WalletCurrencyService
                 ->merge(self::STABLECOINS)
                 ->all();
 
-            $manualBdt = (float) config('fx.rates.bdt', 0);
+            $manualBdt = $this->manualBdtRate();
             if ($manualBdt > 0) {
                 $rates['BDT'] = $manualBdt;
             }

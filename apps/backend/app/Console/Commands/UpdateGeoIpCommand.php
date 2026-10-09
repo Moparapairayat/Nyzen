@@ -16,7 +16,8 @@ class UpdateGeoIpCommand extends Command
 
     public function handle(): int
     {
-        $key = (string) config('services.geoip.license_key');
+        $settings = \App\Models\ProviderSetting::resolve();
+        $key = trim((string) ($settings?->maxmind_license_key ?: config('services.geoip.license_key', '')));
         if ($key === '') {
             $this->warn('MAXMIND_LICENSE_KEY is not set. Countries will not be guessed from internet addresses.');
 

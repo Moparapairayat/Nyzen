@@ -8,10 +8,40 @@ use Illuminate\Support\Facades\Log;
 
 class OneSignalService
 {
+    public function isEnabled(): bool
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+        if ($settings !== null && $settings->onesignal_enabled !== null) {
+            return (bool) $settings->onesignal_enabled;
+        }
+
+        return (bool) config('services.onesignal.enabled', true);
+    }
+
+    public function appId(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->onesignal_app_id ?: config('services.onesignal.app_id', '')));
+    }
+
+    public function apiKey(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->onesignal_api_key ?: config('services.onesignal.api_key', '')));
+    }
+
+    public function baseUrl(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->onesignal_base_url ?: config('services.onesignal.base_url', 'https://api.onesignal.com')));
+    }
+
     public function isConfigured(): bool
     {
-        return trim((string) config('services.onesignal.app_id', '')) !== ''
-            && trim((string) config('services.onesignal.api_key', '')) !== '';
+        return $this->isEnabled() && $this->appId() !== '' && $this->apiKey() !== '';
     }
 
     /**
@@ -29,7 +59,7 @@ class OneSignalService
         }
 
         $payload = [
-            'app_id' => (string) config('services.onesignal.app_id'),
+            'app_id' => $this->appId(),
             'include_aliases' => [
                 'external_id' => [$externalId],
             ],
@@ -46,10 +76,10 @@ class OneSignalService
         $response = Http::timeout((int) config('services.onesignal.timeout_seconds', 15))
             ->acceptJson()
             ->withHeaders([
-                'Authorization' => 'Key '.(string) config('services.onesignal.api_key'),
+                'Authorization' => 'Key '.$this->apiKey(),
             ])
             ->post(
-                rtrim((string) config('services.onesignal.base_url', 'https://api.onesignal.com'), '/')
+                rtrim($this->baseUrl(), '/')
                     .'/notifications?c=push',
                 $payload,
             );

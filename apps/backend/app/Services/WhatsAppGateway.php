@@ -12,10 +12,61 @@ use Throwable;
  */
 class WhatsAppGateway
 {
+    public function isEnabled(): bool
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+        if ($settings !== null && ! empty($settings->whatsapp_gateway_token)) {
+            return (bool) $settings->whatsapp_enabled;
+        }
+
+        return true;
+    }
+
+    public function gatewayUrl(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+        if (! empty($settings?->whatsapp_gateway_token) && ! empty($settings?->whatsapp_gateway_url)) {
+            return trim((string) $settings->whatsapp_gateway_url);
+        }
+
+        return trim((string) config('services.whatsapp.gateway_url', 'http://127.0.0.1:3001'));
+    }
+
+    public function gatewayToken(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+        if (! empty($settings?->whatsapp_gateway_token)) {
+            return trim((string) $settings->whatsapp_gateway_token);
+        }
+
+        return trim((string) config('services.whatsapp.gateway_token', ''));
+    }
+
+    public static function requireMobileOtp(): bool
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+        if ($settings !== null && ! empty($settings->whatsapp_gateway_token)) {
+            return (bool) $settings->whatsapp_require_otp;
+        }
+
+        return (bool) config('services.whatsapp.require_mobile_otp', true);
+    }
+
+    public static function dailyCap(): int
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+        if ($settings !== null && ! empty($settings->whatsapp_gateway_token)) {
+            return (int) $settings->whatsapp_daily_cap;
+        }
+
+        return (int) config('services.whatsapp.daily_cap', 500);
+    }
+
     public function configured(): bool
     {
-        return trim((string) config('services.whatsapp.gateway_url')) !== ''
-            && strlen((string) config('services.whatsapp.gateway_token')) >= 32;
+        return $this->isEnabled()
+            && $this->gatewayUrl() !== ''
+            && strlen($this->gatewayToken()) >= 32;
     }
 
     /**
@@ -30,10 +81,10 @@ class WhatsAppGateway
         }
 
         try {
-            $response = Http::withToken((string) config('services.whatsapp.gateway_token'))
+            $response = Http::withToken($this->gatewayToken())
                 ->acceptJson()
                 ->timeout(45)
-                ->post(rtrim((string) config('services.whatsapp.gateway_url'), '/').'/send-otp', [
+                ->post(rtrim($this->gatewayUrl(), '/').'/send-otp', [
                     'phone' => preg_replace('/\D+/', '', $phone),
                     'code' => $code,
                     'minutes' => $minutes,

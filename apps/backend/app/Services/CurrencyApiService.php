@@ -46,9 +46,16 @@ class CurrencyApiService
         }
 
         $rates = [];
+        $preferred = $this->provider();
 
-        // 1. Try CurrencyAPI if key configured
-        if ($this->apiKey() !== '') {
+        // 1. Try preferred provider first
+        if ($preferred === 'currencylayer' && $this->currencyLayerKey() !== '') {
+            try {
+                $rates = $this->fetchFromCurrencyLayer($requestedBase, $codes);
+            } catch (Throwable) {
+                $rates = [];
+            }
+        } elseif ($this->apiKey() !== '') {
             try {
                 $rates = $this->fetchFromCurrencyApi($requestedBase, $codes);
             } catch (Throwable) {
@@ -56,12 +63,20 @@ class CurrencyApiService
             }
         }
 
-        // 2. Try CurrencyLayer if key configured and CurrencyAPI failed/unset
-        if ($rates === [] && $this->currencyLayerKey() !== '') {
-            try {
-                $rates = $this->fetchFromCurrencyLayer($requestedBase, $codes);
-            } catch (Throwable) {
-                $rates = [];
+        // 2. Try alternate provider if primary failed/unset
+        if ($rates === []) {
+            if ($preferred === 'currencylayer' && $this->apiKey() !== '') {
+                try {
+                    $rates = $this->fetchFromCurrencyApi($requestedBase, $codes);
+                } catch (Throwable) {
+                    $rates = [];
+                }
+            } elseif ($this->currencyLayerKey() !== '') {
+                try {
+                    $rates = $this->fetchFromCurrencyLayer($requestedBase, $codes);
+                } catch (Throwable) {
+                    $rates = [];
+                }
             }
         }
 
@@ -124,7 +139,7 @@ class CurrencyApiService
      */
     private function fetchFromCurrencyLayer(string $base, array $codes): array
     {
-        $url = rtrim((string) config('services.currencylayer.base_url', 'https://api.currencylayer.com'), '/').'/live';
+        $url = rtrim($this->currencyLayerBaseUrl(), '/').'/live';
         $response = Http::timeout($this->timeoutSeconds())
             ->acceptJson()
             ->get($url, [
@@ -201,19 +216,39 @@ class CurrencyApiService
         Cache::forget($this->cacheKey($requestedBase, $codes));
     }
 
+    public function provider(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return (string) ($settings?->currency_provider ?: 'currencyapi');
+    }
+
     private function apiKey(): string
     {
-        return trim((string) config('services.currencyapi.api_key'));
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->currencyapi_api_key ?: config('services.currencyapi.api_key')));
     }
 
     private function currencyLayerKey(): string
     {
-        return trim((string) config('services.currencylayer.api_key'));
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->currencylayer_api_key ?: config('services.currencylayer.api_key')));
+    }
+
+    private function currencyLayerBaseUrl(): string
+    {
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->currencylayer_base_url ?: config('services.currencylayer.base_url', 'https://api.currencylayer.com')));
     }
 
     private function baseUrl(): string
     {
-        return trim((string) config('services.currencyapi.base_url', 'https://api.currencyapi.com/v3'));
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return trim((string) ($settings?->currencyapi_base_url ?: config('services.currencyapi.base_url', 'https://api.currencyapi.com/v3')));
     }
 
     private function timeoutSeconds(): int
@@ -223,7 +258,9 @@ class CurrencyApiService
 
     private function cacheMinutes(): int
     {
-        return max(1, (int) config('services.currencyapi.cache_minutes', 30));
+        $settings = \App\Models\ProviderSetting::resolve();
+
+        return max(1, (int) ($settings?->currency_cache_minutes ?: config('services.currencyapi.cache_minutes', 30)));
     }
 
     /**

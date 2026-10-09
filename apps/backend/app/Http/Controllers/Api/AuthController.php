@@ -143,7 +143,7 @@ class AuthController extends Controller
 
         $dayKey = 'mobile-otp:all:'.now()->format('Y-m-d');
         $sentToday = (int) Cache::get($dayKey, 0);
-        if ($sentToday >= (int) config('services.whatsapp.daily_cap', 500)) {
+        if ($sentToday >= WhatsAppGateway::dailyCap()) {
             return response()->json(['message' => 'We can’t send codes right now. Please try again later.'], 503);
         }
 
@@ -576,7 +576,7 @@ try {
 
         // The number has to be one they received a WhatsApp code on.
         $mobileProof = null;
-        if ($normalizedPhone !== null && config('services.whatsapp.require_mobile_otp')) {
+        if ($normalizedPhone !== null && WhatsAppGateway::requireMobileOtp()) {
             $mobileProof = 'mobile-otp:verified:'.hash('sha256', (string) ($validated['mobile_verification_token'] ?? ''));
             $verified = Cache::get($mobileProof);
             if (! is_array($verified) || ltrim((string) $verified['phone'], '+') !== ltrim($normalizedPhone, '+')) {
