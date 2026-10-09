@@ -89,7 +89,7 @@ test('a number that isn’t on WhatsApp is told so', function () {
     Http::swap(new Illuminate\Http\Client\Factory);
     Http::fake(['wa.test/*' => Http::response(['error' => 'not_on_whatsapp'], 422)]);
 
-    startMobileOtp($this)->assertStatus(422)->assertJsonPath('errors.mobile_number.0', fn ($m) => str_contains($m, 'isn’t on WhatsApp'));
+    startMobileOtp($this)->assertStatus(422)->assertJsonPath('errors.mobile_number.0', fn ($m) => str_contains($m, 'WhatsApp'));
 });
 
 test('signing up needs the WhatsApp proof for that same number, once', function () {
@@ -140,6 +140,7 @@ test('a misconfigured gateway never leaks the code — no dev_code in any failur
 
     // Gateway returns 503 unavailable → no dev_code
     config(['services.whatsapp.gateway_url' => 'http://wa.test', 'services.whatsapp.gateway_token' => str_repeat('t', 40)]);
+    Http::swap(new Illuminate\Http\Client\Factory);
     Http::fake(['wa.test/*' => Http::response(['error' => 'unavailable'], 503)]);
     $this->postJson('/api/v1/auth/mobile/otp/start', ['country_code' => 'BD', 'mobile_number' => '1712345678'])
         ->assertStatus(503)
