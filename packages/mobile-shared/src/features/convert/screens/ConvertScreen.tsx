@@ -119,13 +119,15 @@ export function ConvertScreen() {
   }, [summaryQuery.data?.wallets]);
   const fromBalance = balances[fromCurrency] ?? 0;
   const amountValue = Number(amount) || 0;
+  const minAmount = fromCurrency === 'BDT' ? 10 : 0.05;
+  const underMin = amountValue > 0 && amountValue < minAmount;
   const overBalance = amountValue > fromBalance;
 
   // Ask for a fresh quote shortly after the user stops typing.
   useEffect(() => {
-    setQuote(null);
     setError(null);
-    if (amountValue < 1 || fromCurrency === toCurrency) {
+    if (amountValue < minAmount || fromCurrency === toCurrency) {
+      setQuote(null);
       setQuoting(false);
       return;
     }
@@ -140,13 +142,16 @@ export function ConvertScreen() {
         });
         if (request === quoteRequest.current) setQuote(toQuote(response?.quote));
       } catch (quoteError) {
-        if (request === quoteRequest.current) setError(extractApiErrorMessage(quoteError, 'Could not get a rate. Try again.'));
+        if (request === quoteRequest.current) {
+          setError(extractApiErrorMessage(quoteError, 'Could not get a rate. Try again.'));
+          setQuote(null);
+        }
       } finally {
         if (request === quoteRequest.current) setQuoting(false);
       }
     }, 450);
     return () => clearTimeout(timer);
-  }, [amountValue, fromCurrency, toCurrency, requote]);
+  }, [amountValue, fromCurrency, toCurrency, requote, minAmount]);
 
   // Tick the countdown, and requote when the held rate runs out.
   useEffect(() => {
@@ -210,7 +215,7 @@ export function ConvertScreen() {
     }
   };
 
-  const canConvert = Boolean(quote) && !quoting && !converting && !overBalance && secondsLeft > 0;
+  const canConvert = Boolean(quote) && !quoting && !converting && !overBalance && !underMin && secondsLeft > 0;
 
   if (converted) {
     return (
@@ -346,7 +351,13 @@ export function ConvertScreen() {
         </View>
 
         {overBalance ? (
-          <Text style={styles.errorText}>That is more than your {fromCurrency} balance.</Text>
+          <Text style={styles.errorText}>
+            That is more than your {fromCurrency} balance ({formatCurrencyAmount(fromBalance, fromCurrency)}).
+          </Text>
+        ) : underMin ? (
+          <Text style={styles.errorText}>
+            The minimum amount to convert is {formatCurrencyAmount(minAmount, fromCurrency)}.
+          </Text>
         ) : error ? (
           <Text style={styles.errorText}>{error}</Text>
         ) : null}

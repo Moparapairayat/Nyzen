@@ -392,11 +392,18 @@ class WalletCurrencyService
             // Fallback to bundled static rates when provider is unavailable.
         }
 
-        return collect(self::WALLET_CURRENCIES)
+        $fallbackRates = collect(self::WALLET_CURRENCIES)
             ->mapWithKeys(fn (array $meta, string $code): array => [
                 $code => (float) ($meta['usd_rate'] ?? 1.0),
             ])
             ->merge(self::STABLECOINS)
             ->all();
+
+        $manualBdt = $this->manualBdtRate();
+        if ($manualBdt > 0) {
+            $fallbackRates['BDT'] = $manualBdt;
+        }
+
+        return $fallbackRates;
     }
 }

@@ -52,7 +52,9 @@ class FxService
             throw ValidationException::withMessages(['amount' => ["Enter a valid amount in {$from}."]]);
         }
 
-        $minimum = Money::of((string) config('fx.min_amount', '1'), $from);
+        $minAmounts = (array) config('fx.min_amounts', []);
+        $configuredMin = $minAmounts[$from] ?? config('fx.min_amount', '0.10');
+        $minimum = Money::of((string) $configuredMin, $from);
         if ($sell->compare($minimum) < 0) {
             throw ValidationException::withMessages(['amount' => ["The smallest amount you can convert is {$minimum->toDecimal()} {$from}."]]);
         }

@@ -106,7 +106,7 @@ test('invalid requests are rejected with a clear reason', function (string $from
 })->with([
     'same currency' => ['USD', 'USD', '10', 'Choose two different currencies.'],
     'unsupported' => ['USD', 'XAF', '10', 'not available for conversion'],
-    'below minimum' => ['USD', 'GBP', '0.50', 'The smallest amount you can convert is 1.00 USD.'],
+    'below minimum' => ['USD', 'GBP', '0.05', 'The smallest amount you can convert is 0.10 USD.'],
     'too precise' => ['USD', 'GBP', '10.001', 'Enter a valid amount in USD.'],
 ]);
 

@@ -314,6 +314,10 @@ export function HomeScreen() {
           >
             {currencyOptions.map((code) => {
               const selected = code === activeCurrency;
+              const hasFunds = Array.isArray(walletSummaryData?.wallets) &&
+                walletSummaryData.wallets.some(
+                  (row: any) => String(row?.currency ?? '').toUpperCase() === code && Number(row?.available_balance ?? 0) > 0,
+                );
               return (
                 <Pressable
                   key={code}
@@ -327,6 +331,7 @@ export function HomeScreen() {
                 >
                   <Text style={styles.currencyFlag}>{flagForCurrency(code)}</Text>
                   <Text style={[styles.currencyChipText, selected && styles.currencyChipTextActive]}>{code}</Text>
+                  {hasFunds && !selected ? <View style={styles.currencyFundDot} /> : null}
                 </Pressable>
               );
             })}
@@ -361,7 +366,7 @@ export function HomeScreen() {
 
           {(heldCurrencies > 1 || hasFundsInOtherCurrencies) && showBalance ? (
             <Text style={styles.totalText}>
-              ≈ {formatCurrencyAmount(totalBalanceValue, activeCurrency)} in all currencies
+              ≈ {formatCurrencyAmount(totalBalanceValue, activeCurrency)} total across all wallets
             </Text>
           ) : null}
 
@@ -591,6 +596,13 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     currencyChipTextActive: {
       color: '#0E1B1F',
+    },
+    currencyFundDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: '#3FD1A8',
+      marginLeft: -2,
     },
     heroRibbons: {
       position: 'absolute',
