@@ -47,7 +47,7 @@ module.exports = () => {
     name: 'NyZen',
     slug: 'nyzen-user',
     scheme: 'nyzen',
-    version: '1.0.0',
+    version: '1.0.1',
     orientation: 'default',
     icon: './assets/icon.png',
     // Light, dark or the phone's: the app applies the choice from Preferences at runtime.
@@ -66,6 +66,7 @@ module.exports = () => {
     },
     android: {
       package: 'com.nyzen.user',
+      versionCode: 2,
       permissions: ['CAMERA', 'READ_CONTACTS'],
       // A money app's data stays on the phone: no copies in Google Drive backups.
       allowBackup: false,
