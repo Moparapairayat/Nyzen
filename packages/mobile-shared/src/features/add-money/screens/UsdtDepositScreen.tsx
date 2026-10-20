@@ -1,49 +1,88 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { ActivityIndicator, Animated, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import QRCode from 'react-native-qrcode-svg';
 import { AppIcon } from '../../../ui/AppIcon';
-import { PageHeader, ServiceNote, fonts, radius, spacing } from '../../../ui';
+import { PageHeader, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
-import { addMoneyApi, type UsdtDeposit, type UsdtDepositInfo } from '../api';
-import { userImages } from '../../../assets/userImages';
+import { addMoneyApi, type UsdtDeposit, type UsdtDepositInfo, type UsdtNetwork } from '../api';
+import { usdtAcknowledgement } from '../usdtAcknowledgement';
+import { CoinMark, NetworkMark } from '../components/usdtMarks';
+import { CurrencyMark } from '../components/addMoneyMethods';
+import {
+  CoinSheetContent,
+  DepositSheet,
+  NetworkSheetContent,
+  groupedAddress,
+} from '../components/UsdtDepositSheets';
+import { UsdtQrCard } from '../components/UsdtQrCard';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
+// The same alias the other screens use: this React Native's types don't see Animated.View as a component.
+const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
+type Sheet = 'network' | 'coin' | 'qr' | null;
 
-
-/** Mentioned for two months after the change, long enough for saved addresses to be updated. */
-const recentlyChanged = (changedAt?: string | null) =>
-  !!changedAt && Date.now() - new Date(changedAt).getTime() < 60 * 24 * 60 * 60 * 1000;
-
-/** The address in groups of four, so it can be read out and checked against another screen. */
-const grouped = (address: string) => address.match(/.{1,4}/g)?.join(' ') ?? address;
+/** Shown before the server has said which networks it offers. */
+const TRON: UsdtNetwork = { code: 'TRC20', chain: 'tron', name: 'TRON', label: 'TRON (TRC20)', standard: 'TRC20', family: 'tron' };
 
 /**
- * Receiving USDT: the customer's own TRON (TRC20) address, the one rule that matters (only USDT,
- * only on TRON), and what has arrived in their USDT balance so far.
+ * Receiving USDT, in two steps: the network the customer will send on, then the coin. Their own
+ * address on that network follows, with the one rule that matters (only USDT, only on that
+ * network), which they confirm once per network before the address can be copied, shared or
+ * scanned. Below: what has arrived in their one USDT balance, on any network.
  */
 export function UsdtDepositScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+  // Opened from the USD balance: what arrives goes to USD unless the customer says otherwise.
+  const askedCredit = route.params?.creditCurrency === 'USD' ? 'USD' : route.params?.creditCurrency === 'USDT' ? 'USDT' : null;
+  const appliedAsk = useRef(false);
   const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const insets = useSafeAreaInsets();
+
+  const [network, setNetwork] = useState<string>(TRON.code);
+  const [networks, setNetworks] = useState<UsdtNetwork[]>([TRON]);
+  const [addresses, setAddresses] = useState<Record<string, string>>({});
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [copied, setCopied] = useState(false);
-  const { width } = useWindowDimensions();
-  const qrSize = Math.min(232, Math.round(width - spacing.m * 2 - 96));
+  const [understood, setUnderstood] = useState(false);
 
   const focused = useIsFocused();
   // While the screen is open it keeps looking, so a deposit shows up without a tap.
   const query = useQuery({
-    queryKey: ['usdt-deposit'],
-    queryFn: () => addMoneyApi.getUsdtDeposit(),
+    queryKey: ['usdt-deposit', network],
+    queryFn: () => addMoneyApi.getUsdtDeposit(network),
     staleTime: 15_000,
     refetchInterval: focused ? 20_000 : false,
   });
-  const info: UsdtDepositInfo | undefined = query.data;
+  // Only ever the address of the network picked: never one left over from another network.
+  const info: UsdtDepositInfo | undefined = query.data && query.data.network === network ? query.data : undefined;
+  const current = networks.find((item) => item.code === network) ?? TRON;
+
+  // The networks on offer and the addresses already made, kept while another network loads.
+  useEffect(() => {
+    if (!info) return;
+    if (info.networks && info.networks.length > 0) setNetworks(info.networks);
+    setAddresses((known) => ({ ...known, ...(info.addresses ?? {}), [info.network]: info.address }));
+  }, [info]);
+
+  // The rule is confirmed once per network, and remembered on this phone.
+  useEffect(() => {
+    let alive = true;
+    setUnderstood(false);
+    void usdtAcknowledgement.isGiven(network).then((given) => {
+      if (alive) setUnderstood(given);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [network]);
 
   // A deposit just credited: the balances elsewhere in the app catch up, and the phone says so.
   const creditedCount = (info?.deposits ?? []).filter((deposit) => deposit.status === 'credited').length;
@@ -58,30 +97,86 @@ export function UsdtDepositScreen() {
   }, [creditedCount, info, queryClient]);
 
   const check = useMutation({
-    mutationFn: () => addMoneyApi.checkUsdtDeposit(),
+    mutationFn: () => addMoneyApi.checkUsdtDeposit(network),
     onSuccess: (result) => {
-      queryClient.setQueryData(['usdt-deposit'], result);
+      queryClient.setQueryData(['usdt-deposit', result.network], result);
       void queryClient.invalidateQueries({ queryKey: ['wallet-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
+  const setCredit = useMutation({
+    mutationFn: (currency: 'USDT' | 'USD') => addMoneyApi.setUsdtCreditCurrency(currency, network),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['usdt-deposit', result.network], result);
+      void queryClient.invalidateQueries({ queryKey: ['usdt-deposit'] });
+    },
+  });
+  // What the customer asked for shows from the first moment, not after the server agrees.
+  const creditCurrency: 'USDT' | 'USD' = setCredit.isPending && setCredit.variables
+    ? setCredit.variables
+    : !appliedAsk.current && askedCredit
+      ? askedCredit
+      : info?.credit_currency ?? 'USDT';
+
+  // The balance the customer came from is where the money goes, once, when the screen opens.
+  useEffect(() => {
+    if (appliedAsk.current || !info || !askedCredit) return;
+    appliedAsk.current = true;
+    if (info.credit_currency !== askedCredit) setCredit.mutate(askedCredit);
+  }, [askedCredit, info, setCredit]);
+
+  const pickCredit = (currency: 'USDT' | 'USD') => {
+    if (currency === creditCurrency || setCredit.isPending) return;
+    haptics.select();
+    setCredit.mutate(currency);
+  };
+
+  const pickNetwork = (code: string) => {
+    setSheet(null);
+    if (code === network) return;
+    haptics.select();
+    setCopied(false);
+    setNetwork(code);
+  };
+
+  const toggleUnderstood = () => {
+    haptics.select();
+    const next = !understood;
+    setUnderstood(next);
+    if (next) void usdtAcknowledgement.give(network);
+  };
+
+  // The copy button gives a small press-and-release bounce when the address is copied.
+  const bounce = useRef(new Animated.Value(1)).current;
   const copy = async () => {
-    if (!info?.address) return;
+    if (!info?.address || !understood) return;
     await Clipboard.setStringAsync(info.address);
     haptics.success();
     setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    Animated.sequence([
+      Animated.timing(bounce, { toValue: 0.96, duration: 90, useNativeDriver: true }),
+      Animated.spring(bounce, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true }),
+    ]).start();
+    setTimeout(() => setCopied(false), 2200);
+  };
+
+  const share = () => {
+    if (!info?.address || !understood) return;
+    void Share.share({ message: `My USDT address on ${current.label}:\n${info.address}\n\nSend only USDT on ${current.label}.` });
   };
 
   const deposits: UsdtDeposit[] = info?.deposits ?? [];
   const errorMessage = (query.error as any)?.message as string | undefined;
+  const loading = query.isLoading || (query.isFetching && !info);
+  const networkName = (code?: string) => networks.find((item) => item.code === code)?.name ?? code ?? TRON.name;
+  const ready = Boolean(info?.address);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <PageHeader title="Receive USDT" onBack={() => navigation.goBack()} />
+      <PageHeader title="Deposit" onBack={() => navigation.goBack()} />
       <ScrollView
-        contentContainerStyle={styles.body}
+        contentContainerStyle={[styles.body, { paddingBottom: 104 + insets.bottom }]}
         refreshControl={
           <RefreshControl
             refreshing={check.isPending}
@@ -92,112 +187,161 @@ export function UsdtDepositScreen() {
           />
         }
       >
-        {query.isLoading ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={styles.muted}>Getting your address…</Text>
-          </View>
-        ) : !info?.address ? (
-          <View style={styles.loading}>
-            <AppIcon name="alertCircle" size={24} color={colors.danger} />
-            <Text style={styles.muted}>{errorMessage || 'Your USDT address isn’t available right now.'}</Text>
-            <Pressable style={styles.secondary} onPress={() => void query.refetch()} accessibilityRole="button">
-              <Text style={styles.secondaryText}>Try again</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <View style={styles.network}>
-              <Image source={userImages.tetherMark} style={styles.networkMark} />
-              <Text style={styles.networkAsset}>USDT</Text>
-              <View style={styles.networkPill}>
-                <Text style={styles.networkPillText}>TRON · TRC20</Text>
+        <Text style={styles.lead}>Pick the network you'll send on, then the coin.</Text>
+
+        <View style={styles.steps}>
+          <Pressable
+            onPress={() => setSheet('network')}
+            style={({ pressed }) => [styles.stepRow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Network: ${current.label}. Change`}
+          >
+            <Text style={styles.stepLabel}>STEP 1</Text>
+            <View style={styles.stepMain}>
+              <NetworkMark code={current.code} size={34} />
+              <View style={styles.flex}>
+                <Text style={styles.stepTitle}>{current.name}</Text>
+                <Text style={styles.stepHint}>{current.standard} address</Text>
               </View>
+              <AppIcon name="chevronDown" size={18} color={colors.muted} />
             </View>
-
-            {recentlyChanged(info.previous_address?.changed_at) && info.previous_address ? (
-              <ServiceNote icon="refresh">
-                Your USDT address has changed. Use this one from now on. Anything sent to your old address (ending{' '}
-                {info.previous_address.address.slice(-4)}) still reaches your wallet.
-              </ServiceNote>
-            ) : null}
-
-            <View style={styles.card}>
-              <View style={styles.paper}>
-                <QRCode
-                  value={info.address}
-                  size={qrSize}
-                  color="#0B1F1A"
-                  backgroundColor="#FFFFFF"
-                  ecl="H"
-                  quietZone={4}
-                  logo={userImages.tetherMark}
-                  logoSize={Math.round(qrSize * 0.2)}
-                  logoBackgroundColor="#FFFFFF"
-                  logoMargin={3}
-                  logoBorderRadius={999}
-                />
+          </Pressable>
+          <View style={styles.stepDivider} />
+          <Pressable
+            onPress={() => setSheet('coin')}
+            style={({ pressed }) => [styles.stepRow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Coin: USDT. Change"
+          >
+            <Text style={styles.stepLabel}>STEP 2</Text>
+            <View style={styles.stepMain}>
+              <CoinMark coin="USDT" size={34} />
+              <View style={styles.flex}>
+                <Text style={styles.stepTitle}>USDT</Text>
+                <Text style={styles.stepHint}>Tether</Text>
               </View>
+              <AppIcon name="chevronDown" size={18} color={colors.muted} />
+            </View>
+          </Pressable>
+          <View style={styles.stepDivider} />
+          <View style={styles.stepRow}>
+            <Text style={styles.stepLabel}>ADDS TO</Text>
+            <View style={styles.creditRow} accessibilityRole="radiogroup">
+              {(['USDT', 'USD'] as const).map((code) => {
+                const active = creditCurrency === code;
+                return (
+                  <Pressable
+                    key={code}
+                    onPress={() => pickCredit(code)}
+                    disabled={!ready}
+                    style={({ pressed }) => [styles.creditOption, active && styles.creditOptionActive, pressed && styles.pressed]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${code} balance`}
+                  >
+                    <CurrencyMark code={code} size={20} />
+                    <View style={styles.flex}>
+                      <Text style={[styles.creditTitle, active && styles.creditTitleActive]} numberOfLines={1}>
+                        {code} balance
+                      </Text>
+                      <Text style={styles.creditHint} numberOfLines={1}>
+                        {code === 'USDT' ? 'Kept as USDT' : '1 USDT = 1 USD'}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </View>
 
-              <Text style={styles.label}>Your USDT address</Text>
-              <Pressable onPress={() => void copy()} accessibilityRole="button" accessibilityLabel={`Copy address ${info.address}`}>
-                <Text style={styles.address} selectable>
-                  {grouped(info.address)}
-                </Text>
+        <View style={styles.addressCard}>
+          {loading ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.muted}>Getting your {current.name} address…</Text>
+            </View>
+          ) : !ready ? (
+            <View style={styles.loading}>
+              <AppIcon name="alertCircle" size={24} color={colors.danger} />
+              <Text style={styles.muted}>{errorMessage || 'Your USDT address isn’t available right now.'}</Text>
+              <Pressable style={styles.secondary} onPress={() => void query.refetch()} accessibilityRole="button">
+                <Text style={styles.secondaryText}>Try again</Text>
               </Pressable>
-
-              <View style={styles.actions}>
-                <Pressable
-                  onPress={() => void copy()}
-                  style={({ pressed }) => [styles.primary, copied && styles.primaryDone, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                >
-                  <AppIcon name={copied ? 'check' : 'copy'} size={17} color={colors.white} weight="bold" />
-                  <Text style={styles.primaryText}>{copied ? 'Copied' : 'Copy address'}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void Share.share({ message: info.address })}
-                  style={({ pressed }) => [styles.square, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Share address"
-                >
-                  <AppIcon name="share" size={18} color={colors.text} />
-                </Pressable>
-              </View>
             </View>
-
-            <View style={styles.warning}>
-              <AppIcon name="alertCircle" size={18} color={colors.warning} weight="fill" />
-              <Text style={styles.warningText}>
-                Send only <Text style={styles.bold}>USDT</Text> on <Text style={styles.bold}>TRON (TRC20)</Text>. Any other
-                coin or network is lost for good.
+          ) : (
+            <>
+              <View style={styles.addressHead}>
+                <NetworkMark code={current.code} size={26} />
+                <Text style={styles.addressLabel}>Your {current.name} address</Text>
+              </View>
+              <Text style={styles.address} selectable={understood}>
+                {groupedAddress(info!.address)}
               </Text>
+              <View style={styles.note}>
+                <AppIcon name="info" size={17} color={colors.info} />
+                <Text style={styles.noteText}>
+                  Send only <Text style={styles.bold}>USDT</Text> on the <Text style={styles.bold}>{current.label}</Text>{' '}
+                  network to this address.
+                </Text>
+              </View>
+            </>
+          )}
+        </View>
+
+        {ready ? (
+          <>
+            <Pressable
+              onPress={toggleUnderstood}
+              style={styles.ack}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: understood }}
+            >
+              <View style={[styles.box, understood && styles.boxOn]}>
+                {understood ? <AppIcon name="check" size={13} color={colors.white} weight="bold" /> : null}
+              </View>
+              <Text style={styles.ackText}>
+                I understand that I can only send <Text style={styles.bold}>USDT</Text> on the{' '}
+                <Text style={styles.bold}>{current.label}</Text> network. If I send other coins to this address, or send
+                USDT on another network, the money is lost for good.
+              </Text>
+            </Pressable>
+
+            <View style={styles.roundActions}>
+              <RoundAction
+                icon="qr"
+                label="QR code"
+                disabled={!understood}
+                onPress={() => setSheet('qr')}
+                styles={styles}
+                colors={colors}
+              />
+              <RoundAction icon="share" label="Share" disabled={!understood} onPress={share} styles={styles} colors={colors} />
             </View>
 
             <View style={styles.facts}>
-              <Fact styles={styles} label="Minimum" value={`${info.min_deposit} USDT`} />
+              <Fact styles={styles} label="Minimum" value={`${info!.min_deposit} USDT`} />
               <Fact
                 styles={styles}
-                label="Network fee"
+                label="Deposit fee"
                 value={
-                  info.fee_percent || info.fee_fixed
-                    ? `${info.fee_fixed ? `${info.fee_fixed} USDT + ` : ''}${info.fee_percent}%`
+                  info!.fee_percent || info!.fee_fixed
+                    ? `${info!.fee_fixed ? `${info!.fee_fixed} USDT + ` : ''}${info!.fee_percent}%`
                     : 'Free'
                 }
               />
-              <Fact styles={styles} label="Arrives" value="Minutes after TRON confirms" />
+              <Fact styles={styles} label="Arrives" value={`Minutes after ${current.name} confirms`} />
+              <Fact styles={styles} label="Added to" value={creditCurrency === 'USD' ? 'USD balance, 1:1' : 'USDT balance'} />
               <Fact styles={styles} label="This address" value="Yours for good" last />
             </View>
 
+            {/* ZiiroPay tells us the moment money arrives, and the screen keeps looking while open: nothing to tap. */}
             <View style={styles.sectionHead}>
               <Text style={styles.sectionTitle}>Deposits</Text>
-              <Pressable onPress={() => check.mutate()} disabled={check.isPending} hitSlop={8} accessibilityRole="button">
-                {check.isPending ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Text style={styles.checkLink}>Check now</Text>
-                )}
-              </Pressable>
+              <View style={styles.live} accessibilityLabel="Deposits update automatically">
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>Updates automatically</Text>
+              </View>
             </View>
             {check.error ? <Text style={styles.errorText}>{(check.error as any)?.message}</Text> : null}
             {deposits.length === 0 ? (
@@ -205,24 +349,126 @@ export function UsdtDepositScreen() {
                 <View style={styles.emptyIcon}>
                   <AppIcon name="clock" size={20} color={colors.primary} />
                 </View>
-                <View style={styles.emptyText}>
+                <View style={styles.flex}>
                   <Text style={styles.emptyTitle}>Waiting for your first deposit</Text>
-                  <Text style={styles.emptyBody}>It shows up here by itself a few minutes after TRON confirms it.</Text>
+                  <Text style={styles.emptyBody}>It shows up here by itself a few minutes after the network confirms it.</Text>
                 </View>
               </View>
             ) : (
               <View style={styles.depositList}>
                 {deposits.map((deposit, index) => (
                   <View key={deposit.id} style={index > 0 ? styles.depositDivider : undefined}>
-                    <DepositRow deposit={deposit} styles={styles} colors={colors} />
+                    <DepositRow deposit={deposit} networkName={networkName(deposit.network)} styles={styles} colors={colors} />
                   </View>
                 ))}
               </View>
             )}
           </>
-        )}
+        ) : null}
       </ScrollView>
+
+      {ready ? (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.s }]} pointerEvents="box-none">
+          {/* What scrolls under the button fades out instead of meeting a hard line. */}
+          <LinearGradient
+            colors={[`${colors.background}00`, colors.background]}
+            style={styles.footerFade}
+            pointerEvents="none"
+          />
+          <AnimatedView style={{ transform: [{ scale: bounce }] }}>
+            <Pressable
+              onPress={() => void copy()}
+              disabled={!understood}
+              style={({ pressed }) => [
+                styles.copy,
+                !understood && styles.copyLocked,
+                copied && styles.copyDone,
+                pressed && understood && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={understood ? `Copy your ${current.name} address` : 'Tick the box above to copy'}
+              accessibilityState={{ disabled: !understood }}
+            >
+              {!understood ? (
+                <>
+                  <View style={styles.copyIconLocked}>
+                    <AppIcon name="lock" size={16} color={colors.muted} />
+                  </View>
+                  <Text style={styles.copyLockedText}>Tick the box above to copy</Text>
+                </>
+              ) : copied ? (
+                <>
+                  <View style={styles.copyIcon}>
+                    <AppIcon name="check" size={17} color={colors.white} weight="bold" />
+                  </View>
+                  <View style={styles.copyLabels}>
+                    <Text style={styles.copyTitle}>Copied</Text>
+                    <Text style={styles.copySub}>Check the first and last 4 characters after pasting</Text>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.copyIcon}>
+                    <AppIcon name="copy" size={17} color={colors.white} weight="bold" />
+                  </View>
+                  <View style={styles.copyLabels}>
+                    <Text style={styles.copyTitle}>Copy address</Text>
+                    <View style={styles.copySubRow}>
+                      <NetworkMark code={current.code} size={13} />
+                      <Text style={styles.copySub} numberOfLines={1}>
+                        {current.name} · …{info!.address.slice(-4)}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              )}
+            </Pressable>
+          </AnimatedView>
+        </View>
+      ) : null}
+
+      <DepositSheet visible={sheet !== null} onClose={() => setSheet(null)}>
+        {sheet === 'network' ? (
+          <NetworkSheetContent networks={networks} addresses={addresses} selected={network} onPick={pickNetwork} />
+        ) : sheet === 'coin' ? (
+          <CoinSheetContent onPick={() => setSheet(null)} />
+        ) : sheet === 'qr' && info?.address ? (
+          <UsdtQrCard network={current} address={info.address} />
+        ) : null}
+      </DepositSheet>
     </SafeAreaView>
+  );
+}
+
+function RoundAction({
+  icon,
+  label,
+  disabled,
+  onPress,
+  styles,
+  colors,
+}: {
+  icon: 'qr' | 'share';
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+  colors: ThemeColors;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [styles.round, disabled && styles.roundOff, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+    >
+      <View style={styles.roundIcon}>
+        <AppIcon name={icon} size={20} color={colors.white} />
+      </View>
+      <Text style={styles.roundLabel}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -235,100 +481,112 @@ function Fact({ label, value, last, styles }: { label: string; value: string; la
   );
 }
 
-function DepositRow({ deposit, styles, colors }: { deposit: UsdtDeposit; styles: ReturnType<typeof createStyles>; colors: ThemeColors }) {
+function DepositRow({
+  deposit,
+  networkName,
+  styles,
+  colors,
+}: {
+  deposit: UsdtDeposit;
+  networkName: string;
+  styles: ReturnType<typeof createStyles>;
+  colors: ThemeColors;
+}) {
   const credited = deposit.status === 'credited';
   const rejected = deposit.status === 'rejected';
   const when = deposit.created_at ? new Date(deposit.created_at).toLocaleString() : '';
   return (
     <View style={styles.depositRow}>
       <View style={[styles.depositDot, { backgroundColor: credited ? colors.success : rejected ? colors.danger : colors.warning }]} />
-      <View style={styles.depositText}>
+      <View style={styles.flex}>
         <Text style={styles.depositAmount}>{deposit.amount.toFixed(2)} USDT</Text>
         <Text style={styles.depositMeta} numberOfLines={1}>
-          {when}
+          {networkName} · {when}
           {deposit.tx_hash ? ` · ${deposit.tx_hash.slice(0, 10)}…` : ''}
         </Text>
       </View>
       <Text style={[styles.depositStatus, { color: credited ? colors.success : rejected ? colors.danger : colors.warning }]}>
-        {credited ? `+${deposit.credited_amount.toFixed(2)} USDT` : rejected ? 'Not added' : 'Being checked'}
+        {credited
+          ? deposit.credited_currency === 'USD'
+            ? `+$${deposit.credited_amount.toFixed(2)}`
+            : `+${deposit.credited_amount.toFixed(2)} USDT`
+          : rejected
+            ? 'Not added'
+            : 'Being checked'}
       </Text>
     </View>
   );
 }
 
+const TETHER = '#26A17B';
+
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    body: { paddingHorizontal: spacing.m, paddingTop: spacing.s, paddingBottom: spacing.xl * 2, gap: spacing.m },
-    loading: { alignItems: 'center', gap: spacing.s, paddingVertical: spacing.xl },
-    muted: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' },
+    body: { paddingHorizontal: spacing.m, paddingTop: spacing.xs, gap: 12 },
+    flex: { flex: 1 },
+    lead: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.muted },
     bold: { fontFamily: fonts.bold },
-    network: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-    networkMark: { width: 26, height: 26, borderRadius: 13 },
-    networkAsset: { fontFamily: fonts.bold, fontSize: 17, color: colors.text },
-    networkPill: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: radius.max,
-      backgroundColor: isDark ? 'rgba(38,161,123,0.18)' : 'rgba(38,161,123,0.12)',
-    },
-    networkPillText: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.3, color: isDark ? '#5FD3AE' : '#147A5C' },
-    card: {
-      alignItems: 'center',
-      paddingTop: spacing.l,
-      paddingBottom: spacing.m,
+    muted: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' },
+    steps: {
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
       paddingHorizontal: spacing.m,
-      borderRadius: 28,
+    },
+    stepRow: { paddingVertical: 11 },
+    stepLabel: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 0.8, color: colors.muted },
+    stepMain: { marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 12 },
+    stepTitle: { fontFamily: fonts.bold, fontSize: 15.5, color: colors.text },
+    stepHint: { marginTop: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
+    stepDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+    creditRow: { marginTop: 8, flexDirection: 'row', gap: 8 },
+    creditOption: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 9,
+      borderRadius: radius.m,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+    },
+    creditOptionActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    creditTitle: { fontFamily: fonts.bold, fontSize: 13, color: colors.text },
+    creditTitleActive: { color: colors.primary },
+    creditHint: { marginTop: 1, fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
+    addressCard: {
+      padding: 14,
+      gap: 10,
+      borderRadius: 20,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
-    paper: {
-      padding: 12,
-      borderRadius: 22,
-      backgroundColor: '#FFFFFF',
-      borderWidth: isDark ? 0 : 1,
-      borderColor: '#E7EEEC',
-    },
-    label: {
-      marginTop: spacing.m,
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      letterSpacing: 0.6,
-      textTransform: 'uppercase',
-      color: colors.muted,
-    },
+    loading: { alignItems: 'center', gap: spacing.s, paddingVertical: spacing.l },
+    addressHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    addressLabel: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.muted },
     address: {
-      marginTop: 6,
-      paddingHorizontal: spacing.s,
       fontFamily: fonts.bold,
-      fontSize: 16,
-      lineHeight: 24,
+      fontSize: 15,
+      lineHeight: 22,
       letterSpacing: 0.4,
       color: colors.text,
-      textAlign: 'center',
     },
-    actions: { marginTop: spacing.m, flexDirection: 'row', gap: spacing.s, alignSelf: 'stretch' },
-    primary: {
-      flex: 1,
-      height: 50,
-      borderRadius: radius.max,
+    note: {
       flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
+      alignItems: 'flex-start',
       gap: 8,
-      backgroundColor: colors.primary,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: radius.m,
+      backgroundColor: isDark ? 'rgba(96,165,250,0.10)' : '#EEF5FF',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(96,165,250,0.28)' : '#BFD8FB',
     },
-    primaryDone: { backgroundColor: colors.success },
-    primaryText: { fontFamily: fonts.bold, fontSize: 15, color: colors.white },
-    square: {
-      width: 50,
-      height: 50,
-      borderRadius: radius.max,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceAlt,
-    },
+    noteText: { flex: 1, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: colors.text },
     secondary: {
       minWidth: 48,
       height: 44,
@@ -339,57 +597,68 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       backgroundColor: colors.surfaceAlt,
     },
     secondaryText: { fontFamily: fonts.bold, fontSize: 14, color: colors.text },
-    warning: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 10,
-      paddingHorizontal: spacing.m,
-      paddingVertical: 12,
-      borderRadius: radius.l,
-      backgroundColor: isDark ? 'rgba(251,191,36,0.10)' : '#FFF6E5',
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(251,191,36,0.22)' : '#F8E2B4',
+    ack: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 2 },
+    box: {
+      width: 20,
+      height: 20,
+      marginTop: 1,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: colors.muted,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    warningText: { flex: 1, fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19, color: colors.text },
+    boxOn: { backgroundColor: TETHER, borderColor: TETHER },
+    ackText: { flex: 1, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18, color: colors.text },
+    roundActions: { flexDirection: 'row', justifyContent: 'center', gap: spacing.l },
+    round: { alignItems: 'center', gap: 6 },
+    roundOff: { opacity: 0.35 },
+    roundIcon: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: isDark ? '#2A3532' : '#14201D',
+    },
+    roundLabel: { fontFamily: fonts.regular, fontSize: 12, color: colors.text },
     facts: { borderRadius: radius.l, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight },
     fact: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       gap: spacing.m,
-      paddingHorizontal: spacing.m,
-      paddingVertical: 13,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
     },
     factLast: { borderBottomWidth: 0 },
-    factLabel: { fontFamily: fonts.regular, fontSize: 14, color: colors.muted },
-    factValue: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 14, color: colors.text, textAlign: 'right' },
-    sectionHead: { marginTop: spacing.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    sectionTitle: { fontFamily: fonts.bold, fontSize: 17, color: colors.text },
-    checkLink: { fontFamily: fonts.bold, fontSize: 14, color: colors.primary },
+    factLabel: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted },
+    factValue: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 13, color: colors.text, textAlign: 'right' },
+    sectionHead: { marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    sectionTitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.text },
     errorText: { fontFamily: fonts.regular, fontSize: 13, color: colors.danger },
     emptyCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
-      padding: spacing.m,
+      gap: 10,
+      padding: 12,
       borderRadius: radius.l,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
     emptyIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.primarySoft,
     },
-    emptyText: { flex: 1 },
-    emptyTitle: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.text },
-    emptyBody: { marginTop: 2, fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.muted },
+    emptyTitle: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.text },
+    emptyBody: { marginTop: 2, fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.muted },
     depositList: {
       paddingHorizontal: spacing.m,
       borderRadius: radius.l,
@@ -398,11 +667,62 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderColor: colors.borderLight,
     },
     depositDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-    depositRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
+    depositRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
     depositDot: { width: 8, height: 8, borderRadius: 4 },
-    depositText: { flex: 1 },
-    depositAmount: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.text },
+    depositAmount: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.text },
     depositMeta: { marginTop: 2, fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
-    depositStatus: { fontFamily: fonts.bold, fontSize: 13 },
+    depositStatus: { fontFamily: fonts.bold, fontSize: 12.5 },
+    footer: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingHorizontal: spacing.m,
+      paddingTop: spacing.xs,
+      backgroundColor: colors.background,
+    },
+    footerFade: { position: 'absolute', left: 0, right: 0, top: -28, height: 28 },
+    copy: {
+      minHeight: 54,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: radius.l,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+      backgroundColor: colors.primary,
+    },
+    copyLocked: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: colors.border,
+    },
+    copyDone: { backgroundColor: isDark ? '#0B7A6A' : colors.primaryDark },
+    copyIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(255,255,255,0.18)',
+    },
+    copyIconLocked: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+    },
+    copyLabels: { flexShrink: 1 },
+    copyTitle: { fontFamily: fonts.bold, fontSize: 14.5, color: '#FFFFFF' },
+    copySubRow: { marginTop: 2, flexDirection: 'row', alignItems: 'center', gap: 5 },
+    copySub: { fontFamily: fonts.regular, fontSize: 11.5, color: 'rgba(255,255,255,0.82)' },
+    copyLockedText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.muted },
+    live: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
+    liveText: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
     pressed: { opacity: 0.85 },
   });

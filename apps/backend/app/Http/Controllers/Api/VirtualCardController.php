@@ -3,22 +3,21 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cardholder;
 use App\Models\KycSubmission;
-use App\Models\ProviderSetting;
-use App\Models\StrowalletCardholder;
 use App\Models\Transaction;
 use App\Models\User;
-use App\Models\UserBankAccount;
 use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
+use App\Services\CardholderService;
 use App\Services\CardProfileException;
 use App\Services\CardProviderUnreachable;
 use App\Services\Ledger\LedgerService;
 use App\Services\Ledger\Leg;
-use App\Services\StrowalletCardholderService;
-use App\Services\StrowalletVirtualCardService;
+use App\Services\UsdtDepositService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
+use App\Services\ZiiropayCardService;
 use App\Support\CardDataScrubber;
 use App\Support\Money\Money;
 use App\Support\TransactionPin;
@@ -48,7 +47,7 @@ class VirtualCardController extends Controller
 
     public function index(
         Request $request,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $forceSync = $request->boolean('sync');
         $syncTransactions = $request->boolean('sync_transactions');
@@ -67,7 +66,7 @@ class VirtualCardController extends Controller
             }
             $this->syncCardFromProviderIfNeeded(
                 $card,
-                $strowallet,
+                $partner,
                 force: $forceSync,
                 withTransactions: $syncTransactions,
                 minimumIntervalSeconds: 90,
@@ -76,14 +75,14 @@ class VirtualCardController extends Controller
 
         return response()->json([
             'cards' => $cards->map(fn (VirtualCard $card) => $this->transformCard($card))->values(),
-            'available_networks' => $strowallet->availableCardNetworks(),
+            'available_networks' => $partner->availableCardNetworks(),
             // What a top-up costs, so the app can show it before the customer confirms.
             'fund_fee' => [
-                'fixed' => round((float) config('services.strowallet.card_fund_fee_fixed', 1.90), 2),
-                'percent' => round((float) config('services.strowallet.card_fund_fee_percent', 2.0), 2),
+                'fixed' => round((float) config('services.cards.fund_fee_fixed', 1.90), 2),
+                'percent' => round((float) config('services.cards.fund_fee_percent', 2.0), 2),
             ],
-            'issue_fee' => round((float) config('services.strowallet.card_issue_fee', 6), 2),
-            'first_top_up' => round((float) config('services.strowallet.card_first_top_up', 4), 2),
+            'issue_fee' => round((float) config('services.cards.issue_fee', 6), 2),
+            'first_top_up' => round((float) config('services.cards.first_top_up', 4), 2),
             // How many cards a customer may hold at once, and how many they hold now.
             'card_limit' => [
                 'max' => $this->maxCardsPerCustomer(),
@@ -111,16 +110,16 @@ class VirtualCardController extends Controller
 
     /**
      * What the customer is told when the card partner refuses: its own reason, without our
-     * plumbing ("Strowallet fund card failed with HTTP 422: ..."), and never a word about our
+     * plumbing ("ZiiroPay fund card failed with HTTP 422: ..."), and never a word about our
      * account with it running low, which is ours to fix.
      */
     private function customerMessage(RuntimeException $exception): string
     {
         $message = trim($exception->getMessage());
-        if (! str_starts_with($message, 'Strowallet ')) {
+        if (! str_starts_with($message, 'ZiiroPay ')) {
             return $message;
         }
-        $reason = trim((string) preg_replace('/^Strowallet .*?(failed with HTTP \d+|failed|returned invalid payload)[:.]?\s*/', '', $message));
+        $reason = trim((string) preg_replace('/^ZiiroPay .*?(failed with HTTP \d+|failed|returned invalid payload)[:.]?\s*/', '', $message));
         // Short of money, and not the card's own: that's our account with the card partner.
         if (preg_match('/insufficient|not enough|low balance/i', $reason) && ! preg_match('/card/i', $reason)) {
             Log::critical('The card partner says our balance is too low: top up ZiiroPay.', ['message' => $message]);
@@ -156,7 +155,7 @@ class VirtualCardController extends Controller
     {
         $networks = array_values(array_intersect(
             array_map('trim', explode(',', strtolower((string) config('services.cards.one_time.networks', 'visa,mastercard')))),
-            StrowalletVirtualCardService::CARD_NETWORKS,
+            ZiiropayCardService::CARD_NETWORKS,
         ));
 
         return $networks !== [] ? $networks : ['visa'];
@@ -205,12 +204,12 @@ class VirtualCardController extends Controller
     public function show(
         Request $request,
         string $id,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $card = $this->findUserCard($request, $id);
         $this->syncCardFromProviderIfNeeded(
             $card,
-            $strowallet,
+            $partner,
             force: $request->boolean('sync', true),
             withTransactions: $request->boolean('sync_transactions'),
         );
@@ -223,13 +222,13 @@ class VirtualCardController extends Controller
     /** The card profile questions: what's been answered, and where the card partner's check stands. */
     public function profile(Request $request): JsonResponse
     {
-        $record = StrowalletCardholder::query()->where('user_id', $request->user()->id)->first();
+        $record = Cardholder::query()->where('user_id', $request->user()->id)->first();
 
         return response()->json($this->profilePayload($record));
     }
 
     /** Saves the answers and sends the card KYC straight away, so the partner's check starts now. */
-    public function saveProfile(Request $request, StrowalletCardholderService $cardholders): JsonResponse
+    public function saveProfile(Request $request, CardholderService $cardholders): JsonResponse
     {
         $validated = $request->validate([
             'occupation' => ['required', 'string', 'min:2', 'max:120'],
@@ -249,7 +248,7 @@ class VirtualCardController extends Controller
             $message = $exception->getMessage();
         }
 
-        $record = StrowalletCardholder::query()->where('user_id', $user->id)->first();
+        $record = Cardholder::query()->where('user_id', $user->id)->first();
 
         return response()->json($this->profilePayload($record) + ['message' => $message]);
     }
@@ -257,14 +256,14 @@ class VirtualCardController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function profilePayload(?StrowalletCardholder $record): array
+    private function profilePayload(?Cardholder $record): array
     {
         $state = match (true) {
             $record === null || ! $record->hasProfileAnswers() => 'needs_answers',
-            $record->status === StrowalletCardholder::REGISTERED => 'approved',
-            $record->status === StrowalletCardholder::PENDING => 'in_review',
-            $record->status === StrowalletCardholder::REJECTED => 'rejected',
-            $record->status === StrowalletCardholder::FAILED => 'failed',
+            $record->status === Cardholder::REGISTERED => 'approved',
+            $record->status === Cardholder::PENDING => 'in_review',
+            $record->status === Cardholder::REJECTED => 'rejected',
+            $record->status === Cardholder::FAILED => 'failed',
             default => 'answered',
         };
 
@@ -283,7 +282,7 @@ class VirtualCardController extends Controller
 
     public function store(
         Request $request,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         // One order at a time: two sent together would each pass the card limit before either
         // card exists.
@@ -296,7 +295,7 @@ class VirtualCardController extends Controller
             ], 409);
         }
         try {
-            return $this->placeCardOrder($request, $strowallet);
+            return $this->placeCardOrder($request, $partner);
         } finally {
             $lock->release();
         }
@@ -304,7 +303,7 @@ class VirtualCardController extends Controller
 
     private function placeCardOrder(
         Request $request,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $validated = $request->validate([
             'card_name' => ['nullable', 'string', 'max:120'],
@@ -315,13 +314,13 @@ class VirtualCardController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'prefund_amount' => ['nullable', 'numeric', 'min:0'],
             'theme' => ['nullable', 'string', 'in:'.implode(',', self::CARD_THEMES)],
-            'network' => ['nullable', 'string', 'in:'.implode(',', StrowalletVirtualCardService::CARD_NETWORKS)],
+            'network' => ['nullable', 'string', 'in:'.implode(',', ZiiropayCardService::CARD_NETWORKS)],
             // reloadable: topped up any time; one_time: loaded once when made, never topped up.
             'kind' => ['nullable', 'string', 'in:reloadable,one_time'],
         ]);
         $theme = (string) ($validated['theme'] ?? self::CARD_THEMES[0]);
         $oneTime = ($validated['kind'] ?? 'reloadable') === 'one_time';
-        $networks = $oneTime ? $this->oneTimeNetworks() : $strowallet->availableCardNetworks();
+        $networks = $oneTime ? $this->oneTimeNetworks() : $partner->availableCardNetworks();
         $network = (string) ($validated['network'] ?? $networks[0]);
         if (! in_array($network, $networks, true)) {
             throw ValidationException::withMessages([
@@ -375,34 +374,20 @@ class VirtualCardController extends Controller
             $cardName = $first !== '' ? "{$first} Card" : 'NyZen Card';
         }
 
-        $virtualProvider = strtolower(trim((string) (
-            ProviderSetting::resolve()?->virtual_card_provider
-            ?: config('services.card_providers.virtual', 'strowallet')
-        )));
-        if ($virtualProvider !== 'strowallet') {
-            throw ValidationException::withMessages([
-                'card' => ['Virtual card provider is not set to Strowallet.'],
-            ]);
-        }
-
-        // The owner is registered at Strowallet as a card holder before any money moves: a card
+        // The owner's card KYC is approved at ZiiroPay before any money moves: a reloadable card
         // can't be ordered without it, and nothing is charged if it can't be done.
         $oneTimeId = null;
         try {
             if ($oneTime) {
                 // No card KYC: only the verified ID, sent with the card itself.
-                $identity = app(StrowalletCardholderService::class)->profileFor($user, (string) $user->email, requireSelfie: false, testDocument: $strowallet->isSandbox());
+                $identity = app(CardholderService::class)->profileFor($user, (string) $user->email, testDocument: $partner->isSandbox());
                 $oneTimeId = ['number' => $identity['idNumber'], 'type' => $this->oneTimeIdType($identity['idType'])];
-                // ZiiroPay would print any name; ours prints only the verified one.
-                $fullName = trim($identity['firstName'].' '.$identity['lastName']);
             } else {
-                app(StrowalletCardholderService::class)->ensureFor($user);
-                if (strtolower((string) config('services.cards.provider', 'ziiropay')) === 'ziiropay') {
-                    // Printed in the verified name, whatever name the app sends.
-                    $identity = app(StrowalletCardholderService::class)->profileFor($user, (string) $user->email, requireSelfie: false, testDocument: $strowallet->isSandbox());
-                    $fullName = trim($identity['firstName'].' '.$identity['lastName']);
-                }
+                app(CardholderService::class)->ensureFor($user);
+                $identity = app(CardholderService::class)->profileFor($user, (string) $user->email, testDocument: $partner->isSandbox());
             }
+            // ZiiroPay would print any name; ours prints only the verified one, whatever the app sends.
+            $fullName = trim($identity['firstName'].' '.$identity['lastName']);
         } catch (CardProfileException $exception) {
             return response()->json([
                 'status' => 'error',
@@ -413,8 +398,8 @@ class VirtualCardController extends Controller
             throw ValidationException::withMessages(['card' => [$this->customerMessage($exception)]]);
         }
 
-        $issueFee = round(max((float) config('services.strowallet.card_issue_fee', 6), 0), 2);
-        $firstTopUp = round(max((float) config('services.strowallet.card_first_top_up', 4), 0), 2);
+        $issueFee = round(max((float) config('services.cards.issue_fee', 6), 0), 2);
+        $firstTopUp = round(max((float) config('services.cards.first_top_up', 4), 0), 2);
         $prefundAmount = round(max((float) ($validated['prefund_amount'] ?? $firstTopUp), 0), 2);
         if ($oneTime) {
             // A one-time card holds exactly what it is loaded with, so the amount is the customer's.
@@ -466,8 +451,8 @@ class VirtualCardController extends Controller
 
         try {
             $providerPayload = $oneTimeId !== null
-                ? $strowallet->createOneTimeCard(strtoupper($fullName), $prefundAmount, $network, $oneTimeId['number'], $oneTimeId['type'])
-                : $strowallet->createVirtualCard($user, strtoupper($fullName), $prefundAmount, $network);
+                ? $partner->createOneTimeCard(strtoupper($fullName), $prefundAmount, $network, $oneTimeId['number'], $oneTimeId['type'])
+                : $partner->createVirtualCard($user, strtoupper($fullName), $prefundAmount);
         } catch (CardProviderUnreachable $exception) {
             // No answer: the customer is paid back now, and someone checks the card partner's
             // dashboard for a card made anyway (freezing it there returns its money to us).
@@ -508,7 +493,6 @@ class VirtualCardController extends Controller
             $network,
             $cardName,
             $fullName,
-            $virtualProvider,
             $providerCardId,
             $providerPayload,
             $providerStatus,
@@ -525,7 +509,7 @@ class VirtualCardController extends Controller
                 'wallet_id' => $wallet->id,
                 'name' => $cardName,
                 'holder_name' => strtoupper($fullName),
-                'provider' => $virtualProvider,
+                'provider' => 'ziiropay',
                 'kind' => $kind,
                 'provider_card_id' => $providerCardId,
                 'provider_customer_id' => $this->extractProviderCustomerId($providerPayload),
@@ -585,9 +569,9 @@ class VirtualCardController extends Controller
             return $card;
         });
 
-        if (! $this->isStrowalletSandboxMode() && ! $this->isSimulatedCard($providerCardId)) {
+        if (! $this->isSandboxMode() && ! $this->isSimulatedCard($providerCardId)) {
             try {
-                $detailsPayload = $strowallet->fetchCardDetails($providerCardId);
+                $detailsPayload = $partner->fetchCardDetails($providerCardId);
                 $card = $this->syncCardFromProviderDetails($card, $detailsPayload);
             } catch (RuntimeException) {
                 // Keep the card record even when provider detail sync is temporarily unavailable.
@@ -618,7 +602,7 @@ class VirtualCardController extends Controller
     public function addFund(
         Request $request,
         string $id,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
@@ -645,7 +629,7 @@ class VirtualCardController extends Controller
         $amount = round((float) $validated['amount'], 2);
         $source = strtoupper((string) ($validated['source_currency'] ?? 'USD'));
         $wallet = $this->walletFlow->walletFor($user, $source);
-        // The card gets the whole amount; Strowallet's funding fee is paid on top of it.
+        // The card gets the whole amount; ZiiroPay's funding fee is paid on top of it.
         $fee = self::cardFundFee($amount);
 
         $providerCardId = trim((string) $card->provider_card_id);
@@ -676,7 +660,7 @@ class VirtualCardController extends Controller
         );
 
         try {
-            $providerPayload = $strowallet->fundCard($providerCardId, $amount);
+            $providerPayload = $partner->fundCard($providerCardId, $amount);
         } catch (CardProviderUnreachable) {
             // Maybe loaded, maybe not: the money stays paid until the card's history says which.
             $row = $this->holdUnconfirmed($user, $card, 'top_up', $amount, (string) $tx->tx_ref, $validated['note'] ?? null, ['source_currency' => $source, 'fee' => $fee]);
@@ -712,7 +696,7 @@ class VirtualCardController extends Controller
 
         // ZiiroPay loads a card a little later: counted on the card once its history shows it, and
         // paid back if it shows it failed.
-        if ($this->withdrawalsSettleLater($strowallet) && $this->answerIsPending($providerPayload)) {
+        if ($this->withdrawalsSettleLater() && $this->answerIsPending($providerPayload)) {
             $row = VirtualCardTransaction::create([
                 'virtual_card_id' => $card->id,
                 'user_id' => $user->id,
@@ -889,7 +873,7 @@ class VirtualCardController extends Controller
      *
      * @param  list<VirtualCardTransaction>  $fresh
      */
-    private function alertOnNewCardPayments(VirtualCard $card, array $fresh, ?StrowalletVirtualCardService $strowallet = null): void
+    private function alertOnNewCardPayments(VirtualCard $card, array $fresh, ?ZiiropayCardService $partner = null): void
     {
         $user = $card->user()->first();
         if (! $user instanceof User || $fresh === []) {
@@ -932,7 +916,7 @@ class VirtualCardController extends Controller
             }
             $spent = $spentSince($from);
             if ($spent > $cap) {
-                $frozen = $settings['freeze_on_cap'] && $strowallet !== null && $this->freezeForCap($card, $strowallet);
+                $frozen = $settings['freeze_on_cap'] && $partner !== null && $this->freezeForCap($card, $partner);
                 $this->notifyCardEvent($user, $card, $frozen ? 'Card frozen: spending cap passed' : 'Spending cap passed',
                     sprintf('You have spent %.2f %s on this card %s, over your %.2f cap.', $spent, $card->currency, $period, $cap)
                     .($frozen ? ' We froze the card, as you asked. Unfreeze it in the app when you need it.' : ''),
@@ -946,7 +930,7 @@ class VirtualCardController extends Controller
     public function controls(
         Request $request,
         string $id,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $validated = $request->validate([
             'freeze' => ['nullable', 'boolean'],
@@ -987,7 +971,7 @@ class VirtualCardController extends Controller
             }
 
             try {
-                $providerPayload = $strowallet->setFreezeStatus($providerCardId, (bool) $validated['freeze']);
+                $providerPayload = $partner->setFreezeStatus($providerCardId, (bool) $validated['freeze']);
                 $meta['provider_control_last_payload'] = $this->providerSnapshot($providerPayload);
                 $meta['provider_status'] = $this->extractProviderStatus(
                     $providerPayload,
@@ -1040,16 +1024,22 @@ class VirtualCardController extends Controller
     }
 
     /**
-     * Strowallet's card webhook. It is unsigned, so the secret in the URL only routes it and
-     * nothing in it is believed on its own: a card is re-read from Strowallet, and money goes
-     * back to a customer only after Strowallet confirms the failure.
+     * ZiiroPay's webhook, set once in its dashboard, for card and coin (USDT) events alike. It is
+     * unsigned, so the secret in the URL only routes it and nothing in it is believed on its own:
+     * a card is re-read from ZiiroPay, and money goes back to a customer only after ZiiroPay
+     * confirms the failure.
      */
-    public function providerWebhook(Request $request, ?string $token = null, ?StrowalletVirtualCardService $strowallet = null): JsonResponse
+    public function providerWebhook(Request $request, ?string $token = null, ?ZiiropayCardService $partner = null): JsonResponse
     {
-        $strowallet = $strowallet ?? app(StrowalletVirtualCardService::class);
-        $expected = trim((string) (config('services.ziiropay.webhook_token') ?: config('services.strowallet.webhook_token', '')));
+        $partner = $partner ?? app(ZiiropayCardService::class);
+        $expected = trim((string) config('services.ziiropay.webhook_token', ''));
 
-        if ($expected !== '') {
+        if ($expected === '') {
+            // On a real server, no token means anyone could make us call the card partner on demand.
+            if (app()->isProduction()) {
+                return response()->json(['message' => 'Card webhook token is not configured.'], 503);
+            }
+        } else {
             $provided = $token ?? (string) $request->query('token', '') ?: (string) $request->header('X-Webhook-Token', '');
             if ($provided === '' || ! hash_equals($expected, $provided)) {
                 return response()->json(['message' => 'Unknown webhook.'], 404);
@@ -1062,6 +1052,13 @@ class VirtualCardController extends Controller
         }
 
         $event = strtolower(trim((string) $request->input('event', '')));
+        // ZiiroPay sends every event to the one webhook set in its dashboard: coin events are USDT
+        // deposits, not cards.
+        if (str_starts_with($event, 'coin.')) {
+            app(UsdtDepositService::class)->handleZiiroPayWebhook($request->all());
+
+            return response()->json(['received' => true]);
+        }
         $reference = trim((string) $request->input('reference', ''));
         $card = $this->cardForWebhook(trim((string) $request->input('cardId', '')), $reference);
         if (! $card instanceof VirtualCard) {
@@ -1069,13 +1066,13 @@ class VirtualCardController extends Controller
         }
 
         match (true) {
-            $event === 'virtualcard.created.failed' => $this->settleFailedCardOrder($card, $strowallet),
-            $event === 'virtualcard.topup.failed' => $this->settleFailedTopUp($card, $reference, $strowallet),
-            $event === 'virtualcard.withdrawal.success' => $this->settlePendingWithdrawals($card, $strowallet, [
+            $event === 'virtualcard.created.failed' => $this->settleFailedCardOrder($card, $partner),
+            $event === 'virtualcard.topup.failed' => $this->settleFailedTopUp($card, $reference, $partner),
+            $event === 'virtualcard.withdrawal.success' => $this->settlePendingWithdrawals($card, $partner, [
                 $reference => is_numeric($request->input('credited')) ? (float) $request->input('credited') : null,
             ]),
-            str_contains($event, 'terminated') => $this->markCardClosedByProvider($card, $strowallet),
-            default => $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: true),
+            str_contains($event, 'terminated') => $this->markCardClosedByProvider($card, $partner),
+            default => $this->syncCardFromProviderIfNeeded($card, $partner, force: true, withTransactions: true),
         };
 
         if ($event === 'virtualcard.created.complete') {
@@ -1108,24 +1105,24 @@ class VirtualCardController extends Controller
         return null;
     }
 
-    /** A card Strowallet couldn't make: once it confirms that, the order is paid back in full. */
+    /** A card ZiiroPay couldn't make: once it confirms that, the order is paid back in full. */
     /**
      * A card still being made: active, it's announced; failed, the order is paid back. Checked on
      * the schedule, so the webhook isn't needed.
      */
-    public function settleNewCard(VirtualCard $card, StrowalletVirtualCardService $strowallet): void
+    public function settleNewCard(VirtualCard $card, ZiiropayCardService $partner): void
     {
         if ($this->isSimulatedCard((string) $card->provider_card_id)) {
             return;
         }
         // A card not found while still being made may just not be listed yet: only after an hour
         // does "no such card" mean it was never made.
-        $this->settleFailedCardOrder($card, $strowallet, notFoundMeansFailed: $card->created_at !== null && $card->created_at->lt(now()->subHour()));
+        $this->settleFailedCardOrder($card, $partner, notFoundMeansFailed: $card->created_at !== null && $card->created_at->lt(now()->subHour()));
         $card->refresh();
         if ($card->status === 'failed') {
             return;
         }
-        $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true);
+        $this->syncCardFromProviderIfNeeded($card, $partner, force: true);
         $card->refresh();
         if ($card->status === 'active' && ! data_get($card->meta, 'ready_notified_at')) {
             $card->update(['meta' => array_merge((array) $card->meta, ['ready_notified_at' => now()->toIso8601String()])]);
@@ -1135,14 +1132,14 @@ class VirtualCardController extends Controller
         }
     }
 
-    private function settleFailedCardOrder(VirtualCard $card, StrowalletVirtualCardService $strowallet, bool $notFoundMeansFailed = true): void
+    private function settleFailedCardOrder(VirtualCard $card, ZiiropayCardService $partner, bool $notFoundMeansFailed = true): void
     {
         try {
-            // ZiiroPay puts the card under response.card_detail; Strowallet at the top.
-            $payload = $strowallet->fetchCardDetails((string) $card->provider_card_id);
+            // ZiiroPay puts the card under response.card_detail.
+            $payload = $partner->fetchCardDetails((string) $card->provider_card_id);
             $status = strtolower($this->extractProviderStatus($payload, '', $this->extractCardDetailsPayload($payload)));
         } catch (RuntimeException $exception) {
-            // Only Strowallet saying it has no such card counts; a timeout proves nothing.
+            // Only ZiiroPay saying it has no such card counts; a timeout proves nothing.
             if (! $notFoundMeansFailed || ! str_contains($exception->getMessage(), 'HTTP 404')) {
                 return;
             }
@@ -1184,8 +1181,8 @@ class VirtualCardController extends Controller
         $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Your card couldn’t be made', 'The card partner couldn’t issue it. Everything you paid for it is back in your wallet.', 'virtual_card_failed');
     }
 
-    /** A top-up Strowallet reports as failed: once its history agrees, the customer is paid back. */
-    private function settleFailedTopUp(VirtualCard $card, string $reference, StrowalletVirtualCardService $strowallet): void
+    /** A top-up ZiiroPay reports as failed: once its history agrees, the customer is paid back. */
+    private function settleFailedTopUp(VirtualCard $card, string $reference, ZiiropayCardService $partner): void
     {
         if ($reference === '') {
             return;
@@ -1199,9 +1196,9 @@ class VirtualCardController extends Controller
             return;
         }
 
-        // Believed only if Strowallet's own history doesn't show this top-up as done.
+        // Believed only if ZiiroPay's own history doesn't show this top-up as done.
         try {
-            $history = $this->normalizeProviderTransactions($strowallet->fetchCardTransactions((string) $card->provider_card_id));
+            $history = $this->normalizeProviderTransactions($partner->fetchCardTransactions((string) $card->provider_card_id));
         } catch (RuntimeException) {
             return; // Try again on the next notice or sync; never refund on an unread history.
         }
@@ -1252,13 +1249,13 @@ class VirtualCardController extends Controller
      * The card partner closed a card itself, and kept what was on it: that is paid to the customer.
      * The webhook is unsigned, so the card partner is asked first.
      */
-    private function markCardClosedByProvider(VirtualCard $card, StrowalletVirtualCardService $strowallet): void
+    private function markCardClosedByProvider(VirtualCard $card, ZiiropayCardService $partner): void
     {
         if (in_array(strtolower((string) $card->status), ['canceled', 'cancelled'], true)) {
             return;
         }
         try {
-            $payload = $strowallet->fetchCardDetails((string) $card->provider_card_id);
+            $payload = $partner->fetchCardDetails((string) $card->provider_card_id);
             $details = $this->extractCardDetailsPayload($payload);
             $status = strtolower($this->extractProviderStatus($payload, '', $details));
             $providerBalance = $this->extractProviderBalance($payload, $details);
@@ -1314,13 +1311,13 @@ class VirtualCardController extends Controller
     }
 
     /** Freezes a card at the card partner once a cap the customer set is passed; false if it couldn't. */
-    private function freezeForCap(VirtualCard $card, StrowalletVirtualCardService $strowallet): bool
+    private function freezeForCap(VirtualCard $card, ZiiropayCardService $partner): bool
     {
         if ((bool) data_get($card->controls, 'freeze_card') || $card->status === 'frozen') {
             return false;
         }
         try {
-            $strowallet->setFreezeStatus((string) $card->provider_card_id, true);
+            $partner->setFreezeStatus((string) $card->provider_card_id, true);
         } catch (RuntimeException) {
             return false;
         }
@@ -1373,10 +1370,9 @@ class VirtualCardController extends Controller
     }
 
     /** ZiiroPay live: a withdrawal is only a request until ZiiroPay confirms it. */
-    private function withdrawalsSettleLater(StrowalletVirtualCardService $strowallet): bool
+    private function withdrawalsSettleLater(): bool
     {
-        return strtolower((string) config('services.cards.provider', 'ziiropay')) === 'ziiropay'
-            && ! in_array(strtolower((string) config('services.ziiropay.mode', 'live')), ['sandbox', 'test'], true);
+        return ! $this->isSandboxMode();
     }
 
     /**
@@ -1411,7 +1407,7 @@ class VirtualCardController extends Controller
      *
      * @param  array<string, float|null>  $creditedByReference  what a webhook said was returned
      */
-    public function settlePendingWithdrawals(VirtualCard $card, StrowalletVirtualCardService $strowallet, array $creditedByReference = []): void
+    public function settlePendingWithdrawals(VirtualCard $card, ZiiropayCardService $partner, array $creditedByReference = []): void
     {
         $pending = VirtualCardTransaction::query()
             ->where('virtual_card_id', $card->id)
@@ -1424,7 +1420,7 @@ class VirtualCardController extends Controller
             return;
         }
         try {
-            $history = $this->normalizeProviderTransactions($strowallet->fetchCardTransactions((string) $card->provider_card_id));
+            $history = $this->normalizeProviderTransactions($partner->fetchCardTransactions((string) $card->provider_card_id));
         } catch (RuntimeException) {
             return; // Settled on the next notice or sync.
         }
@@ -1492,7 +1488,7 @@ class VirtualCardController extends Controller
     /**
      * Top-ups the card partner didn't answer: loaded once its history shows them, for good.
      */
-    public function settlePendingTopUps(VirtualCard $card, StrowalletVirtualCardService $strowallet): void
+    public function settlePendingTopUps(VirtualCard $card, ZiiropayCardService $partner): void
     {
         $pending = VirtualCardTransaction::query()
             ->where('virtual_card_id', $card->id)
@@ -1505,7 +1501,7 @@ class VirtualCardController extends Controller
             return;
         }
         try {
-            $history = $this->normalizeProviderTransactions($strowallet->fetchCardTransactions((string) $card->provider_card_id));
+            $history = $this->normalizeProviderTransactions($partner->fetchCardTransactions((string) $card->provider_card_id));
         } catch (RuntimeException) {
             return; // Tried again on the next sync.
         }
@@ -1786,7 +1782,7 @@ class VirtualCardController extends Controller
         ]);
     }
 
-    /** Strowallet's funding fee on a card top-up, passed on to the customer. */
+    /** ZiiroPay's funding fee on a card top-up, passed on to the customer. */
     public static function cardFundFee(float $amount): float
     {
         if ($amount <= 0) {
@@ -1794,8 +1790,8 @@ class VirtualCardController extends Controller
         }
 
         return round(
-            (float) config('services.strowallet.card_fund_fee_fixed', 1.90)
-            + $amount * (float) config('services.strowallet.card_fund_fee_percent', 2.0) / 100,
+            (float) config('services.cards.fund_fee_fixed', 1.90)
+            + $amount * (float) config('services.cards.fund_fee_percent', 2.0) / 100,
             2,
         );
     }
@@ -1823,7 +1819,7 @@ class VirtualCardController extends Controller
     public function withdraw(
         Request $request,
         string $id,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
@@ -1848,7 +1844,7 @@ class VirtualCardController extends Controller
             ]);
         }
 
-        $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: false);
+        $this->syncCardFromProviderIfNeeded($card, $partner, force: true, withTransactions: false);
         $onItsWay = (float) VirtualCardTransaction::query()
             ->where('virtual_card_id', $card->id)
             ->where('type', 'withdraw')
@@ -1864,7 +1860,7 @@ class VirtualCardController extends Controller
         }
 
         try {
-            $providerPayload = $strowallet->withdrawFromCard($providerCardId, $amount);
+            $providerPayload = $partner->withdrawFromCard($providerCardId, $amount);
         } catch (CardProviderUnreachable) {
             // Maybe taken off the card, maybe not: nothing is paid until the card's history says.
             $row = $this->holdUnconfirmed($user, $card, 'withdraw', $amount, null, $validated['note'] ?? null);
@@ -1881,7 +1877,7 @@ class VirtualCardController extends Controller
             ]);
         }
 
-        if ($this->withdrawalsSettleLater($strowallet)) {
+        if ($this->withdrawalsSettleLater()) {
             $row = $this->startPendingWithdrawal($user, $card, $amount, $providerPayload, $validated['note'] ?? null);
 
             return response()->json([
@@ -1995,79 +1991,10 @@ class VirtualCardController extends Controller
         return [$tx, $row];
     }
 
-    public function upgradeLimit(
-        Request $request,
-        string $id,
-        StrowalletVirtualCardService $strowallet,
-    ): JsonResponse {
-        $validated = $request->validate([
-            'pin' => ['required', 'string', 'min:4', 'max:12'],
-        ]);
-
-        /** @var User $user */
-        $user = $request->user();
-        $card = $this->findUserCard($request, $id);
-        if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
-            throw ValidationException::withMessages([
-                'card' => ['Canceled card cannot be upgraded.'],
-            ]);
-        }
-
-        TransactionPin::verify($user, (string) $validated['pin']);
-
-        $providerCardId = trim((string) $card->provider_card_id);
-        if ($providerCardId === '') {
-            throw ValidationException::withMessages([
-                'card' => ['Provider card reference is missing.'],
-            ]);
-        }
-
-        $upgradeProfile = $this->buildUpgradeLimitProfile($user, $card);
-
-        try {
-            $providerPayload = $strowallet->upgradeCardLimit($providerCardId, $upgradeProfile);
-        } catch (RuntimeException $exception) {
-            throw ValidationException::withMessages([
-                'card' => [$this->customerMessage($exception)],
-            ]);
-        }
-
-        $providerStatus = $this->normalizeSandboxCardStatus(
-            $this->extractProviderStatus(
-                $providerPayload,
-                (string) data_get($card->meta, 'provider_status', $card->status),
-            ),
-        );
-
-        $card->update([
-            'status' => $providerStatus,
-            'meta' => array_merge((array) $card->meta, [
-                'provider_status' => $providerStatus,
-                'provider_card_user_id' => $upgradeProfile['cardUserId'] ?? data_get($card->meta, 'provider_card_user_id'),
-                'provider_upgrade_limit_reference' => $this->extractProviderReference($providerPayload),
-                'provider_upgrade_limit_last_payload' => $this->providerSnapshot($providerPayload),
-                'provider_upgrade_limit_last_at' => now()->toIso8601String(),
-            ]),
-        ]);
-
-        $this->notifyCardEvent(
-            $user,
-            $card->fresh() ?? $card,
-            'Card limit upgrade submitted',
-            'Your virtual card limit upgrade request has been submitted successfully.',
-            'virtual_card_limit_upgraded',
-        );
-
-        return response()->json([
-            'message' => trim((string) (data_get($providerPayload, 'message') ?: 'Card limit upgrade request submitted successfully.')),
-            'card' => $this->transformCard($card->fresh() ?? $card),
-        ]);
-    }
-
     public function cancel(
         Request $request,
         string $id,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         // Closing can't be undone and moves the card's money, so it takes the PIN like a withdrawal.
         $validated = $request->validate([
@@ -2081,11 +2008,11 @@ class VirtualCardController extends Controller
             if ($providerCardId !== '') {
                 // What's left on the card comes back to the wallet first; a card that can't be
                 // emptied stays open, so no money is ever stranded on a closed card.
-                $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: false);
+                $this->syncCardFromProviderIfNeeded($card, $partner, force: true, withTransactions: false);
                 $leftOnCard = round((float) $card->balance, 2);
                 if ($leftOnCard > 0) {
                     try {
-                        $withdrawPayload = $strowallet->withdrawFromCard($providerCardId, $leftOnCard);
+                        $withdrawPayload = $partner->withdrawFromCard($providerCardId, $leftOnCard);
                     } catch (CardProviderUnreachable) {
                         $this->holdUnconfirmed($request->user(), $card, 'withdraw', $leftOnCard, null, 'Balance returned when the card was closed');
 
@@ -2097,7 +2024,7 @@ class VirtualCardController extends Controller
                             'card' => ['We couldn’t move the card’s balance back to your wallet, so the card is still open. Try again shortly.'],
                         ]);
                     }
-                    if ($this->withdrawalsSettleLater($strowallet)) {
+                    if ($this->withdrawalsSettleLater()) {
                         $this->startPendingWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed', closing: true);
                     } else {
                         $this->creditCardWithdrawal($request->user(), $card, $leftOnCard, $withdrawPayload, 'Balance returned when the card was closed');
@@ -2106,7 +2033,7 @@ class VirtualCardController extends Controller
                 }
 
                 try {
-                    $providerPayload = $strowallet->terminateCard($providerCardId);
+                    $providerPayload = $partner->terminateCard($providerCardId);
                     $meta = (array) $card->meta;
                     $meta['provider_cancel_payload'] = $this->providerSnapshot($providerPayload);
                     $meta['provider_status'] = $this->extractProviderStatus(
@@ -2144,7 +2071,7 @@ class VirtualCardController extends Controller
     public function confidential(
         Request $request,
         string $id,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $validated = $request->validate([
             'pin' => ['required', 'string', 'min:4', 'max:12'],
@@ -2160,7 +2087,7 @@ class VirtualCardController extends Controller
         }
 
         try {
-            $detailsPayload = $strowallet->fetchCardDetails($providerCardId);
+            $detailsPayload = $partner->fetchCardDetails($providerCardId);
         } catch (RuntimeException $exception) {
             throw ValidationException::withMessages([
                 'card' => [$this->customerMessage($exception)],
@@ -2202,14 +2129,14 @@ class VirtualCardController extends Controller
     public function refresh(
         Request $request,
         string $id,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $card = $this->findUserCard($request, $id);
         $syncTransactions = $request->boolean('sync_transactions', true);
 
         $synced = $this->syncCardFromProviderIfNeeded(
             $card,
-            $strowallet,
+            $partner,
             force: true,
             withTransactions: $syncTransactions,
         );
@@ -2222,7 +2149,7 @@ class VirtualCardController extends Controller
 
     public function transaction(
         Request $request,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): JsonResponse {
         $validated = $request->validate([
             'card_id' => ['nullable', 'string', 'max:160'],
@@ -2240,7 +2167,7 @@ class VirtualCardController extends Controller
         $card = null;
         if (! empty($validated['card_id'])) {
             $card = $this->findUserCard($request, (string) $validated['card_id']);
-            $this->syncCardFromProviderIfNeeded($card, $strowallet, force: true, withTransactions: true);
+            $this->syncCardFromProviderIfNeeded($card, $partner, force: true, withTransactions: true);
         }
 
         $limit = (int) ($validated['limit'] ?? 50);
@@ -2451,195 +2378,6 @@ class VirtualCardController extends Controller
         return $card;
     }
 
-    /**
-     * @return array<string, string>
-     */
-    private function buildUpgradeLimitProfile(User $user, VirtualCard $card): array
-    {
-        $meta = is_array($card->meta) ? $card->meta : [];
-        $bankMeta = [];
-        $latestBankAccount = UserBankAccount::query()
-            ->where('user_id', $user->id)
-            ->latest('id')
-            ->first();
-        if ($latestBankAccount instanceof UserBankAccount) {
-            $bankMeta = is_array($latestBankAccount->meta) ? $latestBankAccount->meta : [];
-        }
-
-        [$firstName, $lastName] = $this->splitUserName($user);
-        $addressLine = trim((string) ($user->address ?: ($bankMeta['address'] ?? '')));
-        $city = trim((string) ($user->city ?: ($bankMeta['city'] ?? '')));
-        $state = trim((string) ($user->state ?: ($bankMeta['state'] ?? '')));
-        $postalCode = trim((string) ($user->zip ?: ($bankMeta['postal_code'] ?? $bankMeta['zip'] ?? '')));
-        $country = strtoupper(trim((string) ($user->country_code ?: ($bankMeta['country_code'] ?? $bankMeta['country'] ?? ''))));
-        $dateOfBirth = $this->resolveUpgradeLimitDateOfBirth($user, $bankMeta);
-
-        $profile = [
-            'customerId' => trim((string) (
-                $card->provider_customer_id
-                ?: ($meta['provider_customer_id'] ?? '')
-                ?: data_get($meta, 'provider_details.customer_id')
-                ?: data_get($meta, 'provider_payload_last.response.customer_id')
-                ?: data_get($meta, 'provider_payload_last.data.customer_id')
-            )),
-            'cardUserId' => trim((string) (
-                $meta['provider_card_user_id'] ?? ''
-                ?: data_get($meta, 'provider_details.card_user_id')
-                ?: data_get($meta, 'provider_payload_last.response.card_user_id')
-                ?: data_get($meta, 'provider_payload_last.data.card_user_id')
-            )),
-            'firstName' => $firstName,
-            'lastName' => $lastName,
-            'dateOfBirth' => $dateOfBirth,
-            'line1' => $addressLine,
-            'city' => $city,
-            'state' => $state,
-            'postalCode' => $postalCode,
-            'zipCode' => $postalCode,
-            'country' => $country,
-            'email' => strtolower(trim((string) $user->email)),
-            'phoneNumber' => trim((string) $user->phone),
-        ];
-
-        $missing = [];
-        foreach ([
-            'customerId' => 'provider customer reference',
-            'cardUserId' => 'provider card user reference',
-            'firstName' => 'first name',
-            'lastName' => 'last name',
-            'dateOfBirth' => 'date of birth',
-            'line1' => 'address',
-        ] as $key => $label) {
-            if (trim((string) ($profile[$key] ?? '')) === '') {
-                $missing[] = $label;
-            }
-        }
-
-        if ($missing !== []) {
-            throw ValidationException::withMessages([
-                'card' => [
-                    'Complete your profile and approved verification details before upgrading the card limit. Missing: '
-                    .implode(', ', $missing)
-                    .'.',
-                ],
-            ]);
-        }
-
-        return $profile;
-    }
-
-    /**
-     * @param  array<string, mixed>  $bankMeta
-     */
-    private function resolveUpgradeLimitDateOfBirth(User $user, array $bankMeta = []): string
-    {
-        $candidateValues = [
-            $bankMeta['dob'] ?? null,
-        ];
-
-        $latestApprovedKyc = KycSubmission::query()
-            ->where('user_id', $user->id)
-            ->whereRaw('LOWER(status) = ?', ['approved'])
-            ->latest('id')
-            ->first();
-
-        $providerPayload = $latestApprovedKyc instanceof KycSubmission && is_array($latestApprovedKyc->provider_payload)
-            ? $latestApprovedKyc->provider_payload
-            : [];
-
-        $candidateValues[] = $this->searchPayloadValue(
-            $providerPayload,
-            ['date_of_birth', 'dateofbirth', 'dob', 'birth_date', 'birthdate'],
-        );
-        // Last, the date the person gave at sign-up.
-        $candidateValues[] = $user->date_of_birth?->format('Y-m-d');
-
-        foreach ($candidateValues as $candidate) {
-            $normalized = $this->normalizeDateForProvider($candidate);
-            if ($normalized !== '') {
-                return $normalized;
-            }
-        }
-
-        return '';
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     * @param  array<int, string>  $candidateKeys
-     */
-    private function searchPayloadValue(array $payload, array $candidateKeys): ?string
-    {
-        $normalizedKeys = array_map(
-            fn (string $key): string => $this->normalizeLookupKey($key),
-            $candidateKeys,
-        );
-
-        foreach ($payload as $key => $value) {
-            if (is_string($key) && in_array($this->normalizeLookupKey($key), $normalizedKeys, true) && is_scalar($value)) {
-                $stringValue = trim((string) $value);
-                if ($stringValue !== '') {
-                    return $stringValue;
-                }
-            }
-
-            if (is_array($value)) {
-                $nested = $this->searchPayloadValue($value, $candidateKeys);
-                if ($nested !== null) {
-                    return $nested;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private function normalizeDateForProvider(mixed $value): string
-    {
-        $raw = trim((string) $value);
-        if ($raw === '') {
-            return '';
-        }
-
-        try {
-            return Carbon::parse($raw)->format('Y-m-d');
-        } catch (\Throwable) {
-            return '';
-        }
-    }
-
-    private function normalizeLookupKey(string $value): string
-    {
-        return strtolower((string) preg_replace('/[^a-z0-9]+/', '', $value));
-    }
-
-    /**
-     * @return array{0:string,1:string}
-     */
-    private function splitUserName(User $user): array
-    {
-        $firstName = trim((string) $user->firstname);
-        $lastName = trim((string) $user->lastname);
-        if ($firstName !== '' && $lastName !== '') {
-            return [$firstName, $lastName];
-        }
-
-        $fullName = trim((string) $user->name);
-        if ($fullName === '') {
-            return [$firstName, $lastName];
-        }
-
-        $parts = preg_split('/\s+/', $fullName) ?: [];
-        if ($firstName === '' && $parts !== []) {
-            $firstName = (string) array_shift($parts);
-        }
-        if ($lastName === '' && $parts !== []) {
-            $lastName = implode(' ', $parts);
-        }
-
-        return [trim($firstName), trim($lastName)];
-    }
-
     private function transformCard(VirtualCard $card): array
     {
         $meta = is_array($card->meta) ? $card->meta : [];
@@ -2653,8 +2391,6 @@ class VirtualCardController extends Controller
             'card_id' => (string) ($card->provider_card_id ?: $card->id),
             'name' => (string) $card->name,
             'reloadable' => ($card->kind ?: 'reloadable') !== 'one_time',
-            // ZiiroPay sets card limits itself; only the older Strowallet cards could be raised.
-            'limit_upgrade_available' => strtolower((string) config('services.cards.provider', 'ziiropay')) !== 'ziiropay',
             'holder_name' => (string) $card->holder_name,
             'last4' => (string) ($card->last4 ?: '0000'),
             'balance' => (float) $card->balance,
@@ -2677,7 +2413,7 @@ class VirtualCardController extends Controller
                 'atm_enabled' => (bool) ($controls['atm_enabled'] ?? false),
             ],
             'metadata' => [
-                'provider' => (string) ($card->provider ?: 'strowallet'),
+                'provider' => (string) ($card->provider ?: 'ziiropay'),
                 'provider_ref' => (string) ($meta['provider_reference'] ?? ''),
                 'provider_card_id' => (string) ($card->provider_card_id ?: ''),
                 'provider_customer_id' => (string) ($card->provider_customer_id ?: ''),
@@ -2837,12 +2573,12 @@ class VirtualCardController extends Controller
 
     private function syncCardFromProviderIfNeeded(
         VirtualCard $card,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
         bool $force = false,
         bool $withTransactions = false,
         int $minimumIntervalSeconds = 45,
     ): bool {
-        if ($this->isStrowalletSandboxMode()) {
+        if ($this->isSandboxMode()) {
             return false;
         }
 
@@ -2865,10 +2601,10 @@ class VirtualCardController extends Controller
         }
 
         try {
-            $detailsPayload = $strowallet->fetchCardDetails($providerCardId);
+            $detailsPayload = $partner->fetchCardDetails($providerCardId);
             $this->syncCardFromProviderDetails($card, $detailsPayload);
             if ($withTransactions) {
-                $this->syncProviderTransactions($card, $strowallet);
+                $this->syncProviderTransactions($card, $partner);
             }
 
             return true;
@@ -3049,21 +2785,17 @@ class VirtualCardController extends Controller
     {
         $normalized = strtolower(trim($status));
 
-        if ($this->isStrowalletSandboxMode() && $normalized === 'pending') {
+        if ($this->isSandboxMode() && $normalized === 'pending') {
             return 'active';
         }
 
         return $normalized !== '' ? $normalized : 'active';
     }
 
-    private function isStrowalletSandboxMode(): bool
+    /** ZiiroPay's sandbox: nothing settles later, and there is no card to re-read. */
+    private function isSandboxMode(): bool
     {
-        $mode = strtolower(trim((string) (
-            ProviderSetting::resolve()?->strowallet_mode
-            ?: config('services.strowallet.mode', '')
-        )));
-
-        return in_array($mode, ['sandbox', 'test'], true);
+        return in_array(strtolower(trim((string) config('services.ziiropay.mode', 'live'))), ['sandbox', 'test'], true);
     }
 
     /**
@@ -3152,7 +2884,7 @@ class VirtualCardController extends Controller
 
     private function syncProviderTransactions(
         VirtualCard $card,
-        StrowalletVirtualCardService $strowallet,
+        ZiiropayCardService $partner,
     ): void {
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
@@ -3160,7 +2892,7 @@ class VirtualCardController extends Controller
         }
 
         try {
-            $providerPayload = $strowallet->fetchCardTransactions($providerCardId);
+            $providerPayload = $partner->fetchCardTransactions($providerCardId);
         } catch (RuntimeException) {
             return;
         }
@@ -3222,7 +2954,7 @@ class VirtualCardController extends Controller
             ]),
         ]);
 
-        $this->alertOnNewCardPayments($card, $fresh, $strowallet);
+        $this->alertOnNewCardPayments($card, $fresh, $partner);
     }
 
     /**

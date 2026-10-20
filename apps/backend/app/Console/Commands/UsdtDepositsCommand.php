@@ -14,7 +14,7 @@ class UsdtDepositsCommand extends Command
         {id? : The deposit id, for approve and reject}
         {--reason= : Why it is rejected}';
 
-    protected $description = 'Review USDT deposits that wait for a person: too small, very large, or not confirmed by Strowallet history.';
+    protected $description = 'Review USDT deposits that wait for a person: too small, very large, or not yet in ZiiroPay’s history.';
 
     public function handle(UsdtDepositService $deposits): int
     {

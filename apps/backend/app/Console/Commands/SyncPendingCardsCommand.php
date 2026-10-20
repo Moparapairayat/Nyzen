@@ -3,14 +3,14 @@
 namespace App\Console\Commands;
 
 use App\Http\Controllers\Api\VirtualCardController;
-use App\Models\StrowalletCardholder;
+use App\Models\Cardholder;
 use App\Models\User;
 use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
+use App\Services\CardholderService;
 use App\Services\CardProfileException;
-use App\Services\StrowalletCardholderService;
-use App\Services\StrowalletVirtualCardService;
 use App\Services\UserNotificationService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Console\Command;
 
 /**
@@ -25,19 +25,19 @@ class SyncPendingCardsCommand extends Command
     protected $description = 'Check card KYC still in review and card withdrawals still pending, and settle what has finished.';
 
     public function handle(
-        StrowalletCardholderService $cardholders,
-        StrowalletVirtualCardService $strowallet,
+        CardholderService $cardholders,
+        ZiiropayCardService $partner,
         UserNotificationService $notifications,
     ): int {
         $approved = 0;
-        $pendingKyc = StrowalletCardholder::query()
-            ->where('status', StrowalletCardholder::PENDING)
+        $pendingKyc = Cardholder::query()
+            ->where('status', Cardholder::PENDING)
             ->where(fn ($q) => $q->whereNull('kyc_checked_at')->orWhere('kyc_checked_at', '<', now()->subMinutes(5)))
             ->limit(200)
             ->get();
         foreach ($pendingKyc as $record) {
             try {
-                $cardholders->refreshZiiroKyc($record);
+                $cardholders->refreshKyc($record);
             } catch (CardProfileException $exception) {
                 if ($exception->reasonCode === CardProfileException::KYC_REJECTED && ($user = User::query()->find($record->user_id))) {
                     $notifications->notify($user, 'Card profile not approved', 'Our card partner couldn’t verify your details. Check your card profile answers and try again.',
@@ -65,8 +65,8 @@ class SyncPendingCardsCommand extends Command
             ->get();
         foreach ($cards as $card) {
             try {
-                $controller->settlePendingWithdrawals($card, $strowallet);
-                $controller->settlePendingTopUps($card, $strowallet);
+                $controller->settlePendingWithdrawals($card, $partner);
+                $controller->settlePendingTopUps($card, $partner);
             } catch (\Throwable $exception) {
                 report($exception);
             }
@@ -80,7 +80,7 @@ class SyncPendingCardsCommand extends Command
             ->get();
         foreach ($making as $card) {
             try {
-                $controller->settleNewCard($card, $strowallet);
+                $controller->settleNewCard($card, $partner);
             } catch (\Throwable $exception) {
                 report($exception);
             }

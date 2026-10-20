@@ -1,7 +1,7 @@
 <?php
 
+use App\Models\Cardholder;
 use App\Models\KycSubmission;
-use App\Models\StrowalletCardholder;
 use App\Models\User;
 use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
@@ -19,13 +19,12 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     config([
-        'services.cards.provider' => 'ziiropay',
         'services.ziiropay.public_key' => 'ziiro_test',
         'services.ziiropay.mode' => 'live',
         'services.ziiropay.base_url' => 'https://ziiropay.test/api',
         'services.didit.api_key' => 'didit_test',
         'services.didit.environment' => 'live',
-        'services.strowallet.card_issue_fee' => 10,
+        'services.cards.issue_fee' => 10,
     ]);
     $this->user = User::factory()->identityVerified()->create([
         'firstname' => 'Mopara Pair', 'lastname' => 'Ayat', 'phone' => '01924115550', 'country_code' => 'BD',
@@ -164,9 +163,9 @@ test('while ZiiroPay is still checking, a card order waits and charges nothing',
 test('once approved, the card is ordered with the approved customer id', function () {
     answerCardQuestions($this);
     $this->kycStatus = 'approved';
-    StrowalletCardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
+    Cardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
     $this->artisan('cards:sync-pending')->assertSuccessful();
-    expect(StrowalletCardholder::query()->value('status'))->toBe('registered');
+    expect(Cardholder::query()->value('status'))->toBe('registered');
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertSuccessful();
 
@@ -177,7 +176,7 @@ test('once approved, the card is ordered with the approved customer id', functio
 
 test('a withdrawal reaches the wallet only once ZiiroPay confirms it, for what it returned', function () {
     $card = VirtualCard::query()->create([
-        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'MOPARA PAIR AYAT', 'provider' => 'strowallet',
+        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'MOPARA PAIR AYAT', 'provider' => 'ziiropay',
         'provider_card_id' => 'nfc-1', 'status' => 'active', 'currency' => 'USD', 'balance' => 30,
     ]);
 
@@ -187,11 +186,11 @@ test('a withdrawal reaches the wallet only once ZiiroPay confirms it, for what i
     expect(usdLeft($this))->toBe(100.0)
         ->and(VirtualCardTransaction::query()->value('status'))->toBe('pending');
 
-    config(['services.strowallet.webhook_token' => 'hook-1']);
+    config(['services.ziiropay.webhook_token' => 'hook-1']);
     $this->history = [['id' => 'h1', 'reference' => 'card_wd_1', 'amount' => '20', 'type' => 'debit', 'status' => 'success']];
     $hook = ['event' => 'virtualcard.withdrawal.success', 'cardId' => 'nfc-1', 'reference' => 'card_wd_1', 'amount' => '20', 'fee' => '1.60', 'credited' => '18.40'];
-    $this->postJson('/api/v1/webhooks/strowallet/hook-1', $hook)->assertOk();
-    $this->postJson('/api/v1/webhooks/strowallet/hook-1', $hook)->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-1', $hook)->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-1', $hook)->assertOk();
 
     expect(usdLeft($this))->toBe(118.4)
         ->and(VirtualCardTransaction::query()->where('type', 'withdraw')->value('status'))->toBe('completed');
@@ -199,7 +198,7 @@ test('a withdrawal reaches the wallet only once ZiiroPay confirms it, for what i
 
 test('a withdrawal ZiiroPay has not finished stays pending', function () {
     $card = VirtualCard::query()->create([
-        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'strowallet',
+        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'ziiropay',
         'provider_card_id' => 'nfc-1', 'status' => 'active', 'currency' => 'USD', 'balance' => 30,
     ]);
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertOk();
@@ -214,7 +213,7 @@ function holdCards($test, int $count, string $status = 'active'): void
 {
     foreach (range(1, $count) as $n) {
         VirtualCard::query()->create([
-            'user_id' => $test->user->id, 'name' => "Card {$n}", 'holder_name' => 'X', 'provider' => 'strowallet',
+            'user_id' => $test->user->id, 'name' => "Card {$n}", 'holder_name' => 'X', 'provider' => 'ziiropay',
             'provider_card_id' => "held-{$status}-{$n}", 'status' => $status, 'currency' => 'USD', 'balance' => 0,
         ]);
     }
@@ -365,10 +364,10 @@ test('live, a one-time card is never simulated', function () {
 });
 
 test('a reloadable card is first loaded with at least 4 USD, and costs 6 USD to make', function () {
-    config(['services.strowallet.card_issue_fee' => 6, 'services.strowallet.card_first_top_up' => 4]);
+    config(['services.cards.issue_fee' => 6, 'services.cards.first_top_up' => 4]);
     answerCardQuestions($this);
     $this->kycStatus = 'approved';
-    StrowalletCardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
+    Cardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
     $this->artisan('cards:sync-pending')->assertSuccessful();
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 3])
@@ -383,7 +382,7 @@ test('a reloadable card is first loaded with at least 4 USD, and costs 6 USD to 
 function aCard($test, float $balance = 30): VirtualCard
 {
     return VirtualCard::query()->create([
-        'user_id' => $test->user->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'strowallet',
+        'user_id' => $test->user->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'ziiropay',
         'provider_card_id' => 'nfc-1', 'status' => 'active', 'currency' => 'USD', 'balance' => $balance,
     ]);
 }
@@ -422,7 +421,7 @@ test('a card order the card partner does not answer is paid back in full', funct
 });
 
 test('a top-up the card partner does not answer stays paid, and is loaded once its history shows it', function () {
-    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    config(['services.cards.fund_fee_fixed' => 0, 'services.cards.fund_fee_percent' => 0]);
     $card = aCard($this, 0);
     $this->unreachable = ['/bitvcard/fund-withdraw-nfccard'];
 
@@ -446,7 +445,7 @@ test('a top-up the card partner does not answer stays paid, and is loaded once i
 });
 
 test('an unconfirmed top-up still unmatched after two hours goes to a person, not back to the wallet', function () {
-    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    config(['services.cards.fund_fee_fixed' => 0, 'services.cards.fund_fee_percent' => 0]);
     $card = aCard($this, 0);
     $this->unreachable = ['/bitvcard/fund-withdraw-nfccard'];
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/add/fund/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertStatus(202);
@@ -522,7 +521,7 @@ test('copies of our own withdrawals made by earlier syncs are cleared', function
 
 function heldForReview($test, string $type): VirtualCardTransaction
 {
-    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    config(['services.cards.fund_fee_fixed' => 0, 'services.cards.fund_fee_percent' => 0]);
     $card = aCard($test, $type === 'top_up' ? 0 : 30);
     $test->unreachable = ['/bitvcard/fund-withdraw-nfccard'];
     $path = $type === 'top_up' ? '/api/v1/virtual-card/add/fund/' : '/api/v1/virtual-card/withdraw/';
@@ -575,12 +574,12 @@ function approvedForCards($test): void
 {
     answerCardQuestions($test);
     $test->kycStatus = 'approved';
-    StrowalletCardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
+    Cardholder::query()->update(['kyc_checked_at' => now()->subMinutes(10)]);
     $test->artisan('cards:sync-pending')->assertSuccessful();
 }
 
 test('a top-up ZiiroPay answers as pending is counted on the card once its history shows it done', function () {
-    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    config(['services.cards.fund_fee_fixed' => 0, 'services.cards.fund_fee_percent' => 0]);
     $card = aCard($this, 0);
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/add/fund/'.$card->id, ['amount' => 20, 'pin' => '482915'])
@@ -598,7 +597,7 @@ test('a top-up ZiiroPay answers as pending is counted on the card once its histo
 });
 
 test('a pending top-up its history shows failed is paid back with its fee, without any webhook', function () {
-    config(['services.strowallet.card_fund_fee_fixed' => 1.90, 'services.strowallet.card_fund_fee_percent' => 2]);
+    config(['services.cards.fund_fee_fixed' => 1.90, 'services.cards.fund_fee_percent' => 2]);
     $card = aCard($this, 0);
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/add/fund/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertStatus(202);
     expect(usdLeft($this))->toBe(77.7);
@@ -613,11 +612,11 @@ test('a pending top-up its history shows failed is paid back with its fee, witho
 });
 
 test('a top-up reported failed is not paid back while its history does not say so', function () {
-    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0, 'services.strowallet.webhook_token' => 'hook-1']);
+    config(['services.cards.fund_fee_fixed' => 0, 'services.cards.fund_fee_percent' => 0, 'services.ziiropay.webhook_token' => 'hook-1']);
     $card = aCard($this, 0);
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/add/fund/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertStatus(202);
 
-    $this->postJson('/api/v1/webhooks/strowallet/hook-1', ['event' => 'virtualcard.topup.failed', 'reference' => 'card_wd_1'])->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-1', ['event' => 'virtualcard.topup.failed', 'reference' => 'card_wd_1'])->assertOk();
 
     expect(usdLeft($this))->toBe(80.0)
         ->and(VirtualCardTransaction::query()->value('status'))->toBe('pending');
@@ -685,34 +684,34 @@ test('a card whose closing balance never came back is open again, frozen, with i
 });
 
 test('a card ZiiroPay closed itself pays what was on it to the customer, once', function () {
-    config(['services.strowallet.webhook_token' => 'hook-1']);
+    config(['services.ziiropay.webhook_token' => 'hook-1']);
     $card = aCard($this);
     $this->detailStatus = 'terminated';
 
-    $this->postJson('/api/v1/webhooks/strowallet/hook-1', ['event' => 'virtualcard.terminated', 'cardId' => 'nfc-1'])->assertOk();
-    $this->postJson('/api/v1/webhooks/strowallet/hook-1', ['event' => 'virtualcard.terminated', 'cardId' => 'nfc-1'])->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-1', ['event' => 'virtualcard.terminated', 'cardId' => 'nfc-1'])->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-1', ['event' => 'virtualcard.terminated', 'cardId' => 'nfc-1'])->assertOk();
 
     expect($card->fresh()->status)->toBe('canceled')
         ->and(usdLeft($this))->toBe(130.0);
 });
 
 test('a "closed" notice for a card ZiiroPay still shows working changes nothing', function () {
-    config(['services.strowallet.webhook_token' => 'hook-1']);
+    config(['services.ziiropay.webhook_token' => 'hook-1']);
     $card = aCard($this);
 
-    $this->postJson('/api/v1/webhooks/strowallet/hook-1', ['event' => 'virtualcard.terminated', 'cardId' => 'nfc-1'])->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-1', ['event' => 'virtualcard.terminated', 'cardId' => 'nfc-1'])->assertOk();
 
     expect($card->fresh()->status)->toBe('active')
         ->and(usdLeft($this))->toBe(100.0);
 });
 
 test('a withdrawal webhook can never pay more than was taken off the card', function () {
-    config(['services.strowallet.webhook_token' => 'hook-1']);
+    config(['services.ziiropay.webhook_token' => 'hook-1']);
     $card = aCard($this);
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 20, 'pin' => '482915'])->assertOk();
 
     $this->history = [['id' => 'h1', 'reference' => 'card_wd_1', 'amount' => '20', 'type' => 'debit', 'status' => 'success']];
-    $this->postJson('/api/v1/webhooks/strowallet/hook-1', ['event' => 'virtualcard.withdrawal.success', 'cardId' => 'nfc-1', 'reference' => 'card_wd_1', 'credited' => '5000'])->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-1', ['event' => 'virtualcard.withdrawal.success', 'cardId' => 'nfc-1', 'reference' => 'card_wd_1', 'credited' => '5000'])->assertOk();
 
     expect(usdLeft($this))->toBe(120.0);
 });
@@ -754,13 +753,6 @@ test('money already on its way off a card cannot be withdrawn again', function (
         ->assertStatus(422)
         ->assertJsonPath('errors.amount.0', fn ($message) => str_contains((string) $message, 'already on its way'));
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/withdraw/'.$card->id, ['amount' => 10, 'pin' => '482915'])->assertOk();
-});
-
-test('ZiiroPay cards say their limit cannot be raised here', function () {
-    aCard($this);
-
-    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list')
-        ->assertJsonPath('cards.0.limit_upgrade_available', false);
 });
 
 test('the customer sees the card partner\'s reason, without our plumbing', function () {
@@ -830,7 +822,7 @@ test('passing a cap only warns, when the customer did not ask for a freeze', fun
 test('the card list asks the card partner once, not once per card, when it is not answering', function () {
     foreach (range(1, 3) as $n) {
         VirtualCard::query()->create([
-            'user_id' => $this->user->id, 'name' => "Card {$n}", 'holder_name' => 'X', 'provider' => 'strowallet',
+            'user_id' => $this->user->id, 'name' => "Card {$n}", 'holder_name' => 'X', 'provider' => 'ziiropay',
             'provider_card_id' => "nfc-{$n}", 'status' => 'active', 'currency' => 'USD', 'balance' => 5,
         ]);
     }
@@ -839,4 +831,89 @@ test('the card list asks the card partner once, not once per card, when it is no
     $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1')->assertOk()->assertJsonCount(3, 'cards');
 
     expect(count(array_filter($this->asked, fn ($url) => str_contains($url, '/bitvcard/'))))->toBe(1);
+});
+
+/** The parameters of every call made to ZiiroPay's card API. */
+function ziiroCardCalls(): array
+{
+    return Http::recorded()
+        ->filter(fn ($pair) => str_contains($pair[0]->url(), '/bitvcard/'))
+        ->map(fn ($pair) => $pair[0]->data())
+        ->values()
+        ->all();
+}
+
+test('live, no call to ZiiroPay carries a mode, which it turns away as invalid', function () {
+    approvedForCards($this);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertSuccessful();
+    $card = VirtualCard::query()->firstOrFail();
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$card->id, ['pin' => '482915']);
+
+    $calls = ziiroCardCalls();
+    expect($calls)->not->toBeEmpty();
+    foreach ($calls as $params) {
+        expect($params)->not->toHaveKey('mode')->and($params['public_key'] ?? null)->toBe('ziiro_test');
+    }
+});
+
+test('in sandbox, every call to ZiiroPay says so', function () {
+    config(['services.ziiropay.mode' => 'sandbox']);
+    $card = aCard($this);
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list?sync=1')->assertOk();
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/cancel/'.$card->id, ['pin' => '482915']);
+
+    $calls = ziiroCardCalls();
+    expect($calls)->not->toBeEmpty();
+    foreach ($calls as $params) {
+        expect($params['mode'] ?? null)->toBe('sandbox');
+    }
+});
+
+test('a card is recorded as ZiiroPay\'s', function () {
+    approvedForCards($this);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertSuccessful();
+
+    expect(VirtualCard::query()->value('provider'))->toBe('ziiropay');
+});
+
+test('a profile missing its address stops the card order before anything is charged', function () {
+    $this->user->forceFill(['address' => null, 'city' => null, 'zip' => null])->save();
+    answerCardQuestions($this);
+
+    expect($this->kycSent)->toBeNull();
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(422)
+        ->assertJsonFragment(['Add your address, city, postcode to your profile, then order the card again.']);
+
+    expect(usdLeft($this))->toBe(100.0)
+        ->and($this->cardOrdered)->toBeNull();
+});
+
+test('the ZiiroPay webhook takes only its own token, with or without the /api/v1 prefix', function () {
+    config(['services.ziiropay.webhook_token' => 'ziiro-hook']);
+
+    $this->postJson('/api/v1/webhooks/ziiropay/ziiro-hook', ['event' => 'ping'])->assertOk();
+    $this->postJson('/webhooks/ziiropay/ziiro-hook', ['event' => 'ping'])->assertOk();
+    $this->postJson('/api/v1/webhooks/ziiropay/wrong', ['event' => 'ping'])->assertNotFound();
+});
+
+test('on a real server, a card webhook with no token configured is turned away', function () {
+    config(['services.ziiropay.webhook_token' => null]);
+    app()['env'] = 'production';
+
+    $this->postJson('/api/v1/webhooks/ziiropay', ['event' => 'virtualcard.created.complete', 'cardId' => 'nfc-1'])->assertStatus(503);
+
+    app()['env'] = 'testing';
+});
+
+test('a live card still being made is not shown as ready', function () {
+    $this->newCardStatus = 'pending';
+    $this->detailStatus = 'pending';
+    approvedForCards($this);
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertSuccessful();
+
+    expect(VirtualCard::query()->value('status'))->not->toBe('active');
 });

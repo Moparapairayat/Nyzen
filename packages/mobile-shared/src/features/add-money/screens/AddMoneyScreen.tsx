@@ -10,16 +10,22 @@ import { addMoneyApi } from '../api';
 import { walletApi } from '../../../lib/api/wallet';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import {
+  CurrencyMark,
   MethodMark,
   TOP_UP_CURRENCIES,
-  currencyFlag,
-  currencyName,
-  feeLabel,
+  feeDetail,
   normalizeTopUpCurrency,
   speedLabel,
   toAddMoneyMethods,
+  type AddMoneyMethod,
 } from '../components/addMoneyMethods';
+import { NetworkMark } from '../components/usdtMarks';
 
+/**
+ * Adding money: the balance it goes to, then the ways to pay for it, each with what it costs and
+ * how soon the money lands. USDT goes straight to the customer's own address on the network they
+ * pick, so it has no amount to enter here.
+ */
 export function AddMoneyScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -45,6 +51,12 @@ export function AddMoneyScreen() {
   });
   const methods = useMemo(() => toAddMoneyMethods(methodsQuery.data?.methods, currency), [currency, methodsQuery.data?.methods]);
 
+  const open = (method: AddMoneyMethod) =>
+    // USDT goes to the customer's own address; there is no amount to enter first.
+    method.methodCode === 'USDT_TRC20'
+      ? navigation.navigate('UsdtDepositScreen', { creditCurrency: currency === 'USD' ? 'USD' : 'USDT' })
+      : navigation.navigate('AddMoneyAmountScreen', { method });
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
@@ -55,7 +67,7 @@ export function AddMoneyScreen() {
           accessibilityLabel="Back"
           hitSlop={6}
         >
-          <AppIcon name="arrowLeft" size={20} color={colors.text} weight="bold" />
+          <AppIcon name="arrowLeft" size={18} color={colors.text} weight="bold" />
         </Pressable>
         <Text style={styles.headerTitle}>Add money</Text>
         <Pressable
@@ -65,25 +77,25 @@ export function AddMoneyScreen() {
           accessibilityLabel="Top-up history"
           hitSlop={6}
         >
-          <AppIcon name="history" size={20} color={colors.text} weight="regular" />
+          <AppIcon name="history" size={18} color={colors.text} weight="regular" />
         </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>Add to</Text>
-        <View style={styles.currencyGrid}>
+        <Text style={styles.label}>ADD TO</Text>
+        <View style={styles.currencyRow} accessibilityRole="radiogroup">
           {TOP_UP_CURRENCIES.map((item) => {
             const selected = item.code === currency;
             return (
               <Pressable
                 key={item.code}
-                style={[styles.currencyTile, selected && styles.currencyTileSelected]}
+                style={({ pressed }) => [styles.currencyTile, selected && styles.currencyTileSelected, pressed && styles.pressed]}
                 onPress={() => setCurrency(item.code)}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
                 accessibilityLabel={`${item.name} balance`}
               >
-                <Text style={styles.currencyFlag}>{item.flag}</Text>
+                <CurrencyMark code={item.code} size={22} />
                 <Text style={[styles.currencyCode, selected && styles.currencyCodeSelected]}>{item.code}</Text>
               </Pressable>
             );
@@ -91,87 +103,102 @@ export function AddMoneyScreen() {
         </View>
 
         <View style={styles.balanceCard}>
-          <View style={styles.balanceFlag}>
-            <Text style={styles.balanceFlagText}>{currencyFlag(currency)}</Text>
+          <View style={styles.balanceMark}>
+            <CurrencyMark code={currency} size={26} />
           </View>
-          <View style={styles.rowText}>
-            <Text style={styles.balanceLabel}>{currencyName(currency)} balance</Text>
+          <View style={styles.flex}>
+            <Text style={styles.balanceLabel} numberOfLines={1}>{currency} balance</Text>
             <Text style={styles.balanceValue}>
               {summaryQuery.isLoading ? '…' : formatCurrencyAmount(balanceOf(currency), currency as any)}
             </Text>
           </View>
+          <View style={styles.landsPill}>
+            <AppIcon name="incoming" size={11} color={colors.primary} weight="bold" />
+            <Text style={styles.landsText}>Money lands here</Text>
+          </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Pay with</Text>
-        <View style={styles.listCard}>
-          {methodsQuery.isLoading ? (
-            [0, 1].map((item) => (
-              <View key={item} style={[styles.methodRow, item === 0 && styles.methodRowFirst]}>
-                <View style={styles.skeletonMark} />
-                <View style={styles.rowText}>
-                  <View style={[styles.skeletonBar, { width: '45%' }]} />
-                  <View style={[styles.skeletonBar, styles.skeletonThin, { width: '65%' }]} />
-                </View>
+        <Text style={[styles.label, styles.labelSpaced]}>PAY WITH</Text>
+        {methodsQuery.isLoading ? (
+          [0, 1].map((item) => (
+            <View key={item} style={styles.methodCard}>
+              <View style={styles.skeletonMark} />
+              <View style={styles.flex}>
+                <View style={[styles.skeletonBar, { width: '40%' }]} />
+                <View style={[styles.skeletonBar, styles.skeletonThin, { width: '70%' }]} />
               </View>
-            ))
-          ) : methodsQuery.isError ? (
-            <View style={styles.empty}>
-              <AppIcon name="warning" size={24} color={colors.warning} />
-              <Text style={styles.emptyTitle}>Couldn't load payment methods</Text>
-              <Pressable style={styles.emptyAction} onPress={() => void methodsQuery.refetch()} accessibilityRole="button">
-                <Text style={styles.emptyActionText}>Try again</Text>
-              </Pressable>
             </View>
-          ) : methods.length === 0 ? (
-            <View style={styles.empty}>
-              <AppIcon name="wallet" size={24} color={colors.muted} />
-              <Text style={styles.emptyTitle}>No way to add {currency} yet</Text>
-              <Text style={styles.emptyBody}>Add money to another balance, then convert it to {currency}.</Text>
-              <Pressable style={styles.emptyAction} onPress={() => navigation.navigate('ConvertScreen')} accessibilityRole="button">
-                <Text style={styles.emptyActionText}>Convert money</Text>
-              </Pressable>
+          ))
+        ) : methodsQuery.isError ? (
+          <View style={styles.empty}>
+            <AppIcon name="warning" size={22} color={colors.warning} />
+            <Text style={styles.emptyTitle}>Couldn't load payment methods</Text>
+            <Pressable style={styles.emptyAction} onPress={() => void methodsQuery.refetch()} accessibilityRole="button">
+              <Text style={styles.emptyActionText}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : methods.length === 0 ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIcon}>
+              <AppIcon name="wallet" size={20} color={colors.primary} />
             </View>
-          ) : (
-            methods.map((method, index) => {
-              const free = !method.feePercent && !method.feeFixed;
-              return (
-                <Pressable
-                  key={method.id}
-                  style={({ pressed }) => [styles.methodRow, index === 0 && styles.methodRowFirst, pressed && styles.rowPressed]}
-                  onPress={() =>
-                    // USDT goes to the customer's own address; there is no amount to enter first.
-                    method.methodCode === 'USDT_TRC20'
-                      ? navigation.navigate('UsdtDepositScreen')
-                      : navigation.navigate('AddMoneyAmountScreen', { method })
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={method.name}
-                >
-                  <MethodMark method={method} colors={colors} />
-                  <View style={styles.rowText}>
-                    <Text style={styles.methodTitle}>{method.name}</Text>
-                    <Text style={styles.methodBody} numberOfLines={1}>
-                      {method.subtitle}
-                    </Text>
-                    <View style={styles.tagRow}>
-                      <View style={[styles.tag, free && styles.tagFree]}>
-                        <Text style={[styles.tagText, free && styles.tagTextFree]}>{feeLabel(method)}</Text>
-                      </View>
-                      <View style={styles.tag}>
-                        <AppIcon name="lightning" size={11} color={colors.muted} weight="fill" />
-                        <Text style={styles.tagText}>{speedLabel(method)}</Text>
-                      </View>
+            <Text style={styles.emptyTitle}>No way to add {currency} yet</Text>
+            <Text style={styles.emptyBody}>Add money to another balance, then convert it to {currency}.</Text>
+            <Pressable style={styles.emptyAction} onPress={() => navigation.navigate('ConvertScreen')} accessibilityRole="button">
+              <AppIcon name="transfer" size={14} color={colors.primary} />
+              <Text style={styles.emptyActionText}>Convert money</Text>
+            </Pressable>
+          </View>
+        ) : (
+          methods.map((method) => {
+            const free = !method.feePercent && !method.feeFixed;
+            const usdt = method.methodCode === 'USDT_TRC20';
+            return (
+              <Pressable
+                key={method.id}
+                style={({ pressed }) => [styles.methodCard, pressed && styles.pressed]}
+                onPress={() => open(method)}
+                accessibilityRole="button"
+                accessibilityLabel={`${method.name}. ${method.subtitle}`}
+              >
+                <MethodMark method={method} size={40} colors={colors} />
+                <View style={styles.flex}>
+                  <Text style={styles.methodTitle}>{method.name}</Text>
+                  <Text style={styles.methodBody}>
+                    {usdt
+                      ? currency === 'USD'
+                        ? 'Send USDT, added as USD 1:1'
+                        : 'Send to your own address'
+                      : method.subtitle}
+                  </Text>
+                  {usdt && method.networks && method.networks.length > 0 ? (
+                    <View style={styles.networkRow}>
+                      {method.networks.map((network) => (
+                        <View key={network.code} style={styles.networkChip}>
+                          <NetworkMark code={network.code} size={13} />
+                          <Text style={styles.networkChipText}>{network.name === 'BNB Smart Chain' ? 'BNB Chain' : network.name}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  <View style={styles.tagRow}>
+                    <View style={[styles.tag, free && styles.tagFree]}>
+                      <Text style={[styles.tagText, free && styles.tagTextFree]}>{feeDetail(method)}</Text>
+                    </View>
+                    <View style={styles.tag}>
+                      <AppIcon name="lightning" size={10} color={colors.muted} weight="fill" />
+                      <Text style={styles.tagText}>{usdt ? 'Minutes after it confirms' : speedLabel(method)}</Text>
                     </View>
                   </View>
-                  <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
-                </Pressable>
-              );
-            })
-          )}
-        </View>
+                </View>
+                <AppIcon name="chevronRight" size={15} color={colors.muted} weight="bold" />
+              </Pressable>
+            );
+          })
+        )}
 
         <View style={styles.note}>
-          <AppIcon name="shieldCheck" size={16} color={colors.primary} />
+          <AppIcon name="shieldCheck" size={15} color={colors.primary} />
           <Text style={styles.noteText}>Payments are processed securely. Money shows in your balance as soon as the payment clears.</Text>
         </View>
       </ScrollView>
@@ -183,10 +210,9 @@ type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
-    safe: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
+    safe: { flex: 1, backgroundColor: colors.background },
+    flex: { flex: 1, minWidth: 0 },
+    pressed: { opacity: 0.8 },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -195,8 +221,8 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       paddingVertical: spacing.s,
     },
     headerButton: {
-      width: 44,
-      height: 44,
+      width: 40,
+      height: 40,
       borderRadius: radius.max,
       alignItems: 'center',
       justifyContent: 'center',
@@ -204,205 +230,138 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
-    headerTitle: {
-      fontSize: 17,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    content: {
-      paddingHorizontal: spacing.m,
-      paddingBottom: spacing.xl,
-    },
-    sectionTitle: {
-      marginTop: spacing.m,
-      marginBottom: spacing.s + 4,
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    currencyGrid: {
-      flexDirection: 'row',
-      gap: spacing.s,
-    },
+    headerTitle: { fontSize: 16, fontFamily: fonts.bold, color: colors.text },
+    content: { paddingHorizontal: spacing.m, paddingTop: spacing.xs, paddingBottom: spacing.xl },
+    label: { marginBottom: 8, fontSize: 11, letterSpacing: 0.8, fontFamily: fonts.bold, color: colors.muted },
+    labelSpaced: { marginTop: spacing.l },
+    currencyRow: { flexDirection: 'row', gap: spacing.s },
     currencyTile: {
       flex: 1,
-      height: 64,
+      height: 54,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 2,
+      gap: 3,
       borderRadius: radius.l,
       backgroundColor: colors.surface,
       borderWidth: 1.5,
       borderColor: colors.borderLight,
     },
-    currencyTileSelected: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primarySoft,
-    },
-    currencyFlag: {
-      fontSize: 20,
-      lineHeight: 24,
-    },
-    currencyCode: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    currencyCodeSelected: {
-      color: colors.primary,
-    },
+    currencyTileSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    currencyCode: { fontSize: 12, fontFamily: fonts.bold, color: colors.muted },
+    currencyCodeSelected: { color: colors.primary },
     balanceCard: {
-      marginTop: spacing.s + 4,
+      marginTop: 10,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s + 4,
-      padding: spacing.m,
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
       borderRadius: radius.xl,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
-    balanceFlag: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+    balanceMark: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.surfaceAlt,
     },
-    balanceFlagText: {
-      fontSize: 22,
+    balanceLabel: { fontSize: 12, fontFamily: fonts.regular, color: colors.muted },
+    balanceValue: { marginTop: 1, fontSize: 19, fontFamily: fonts.bold, color: colors.text },
+    landsPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: radius.max,
+      backgroundColor: colors.primarySoft,
     },
-    rowText: {
-      flex: 1,
-      minWidth: 0,
-    },
-    balanceLabel: {
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    balanceValue: {
-      marginTop: 2,
-      fontSize: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    listCard: {
-      paddingHorizontal: spacing.m,
+    landsText: { fontSize: 10.5, fontFamily: fonts.bold, color: colors.primary },
+    methodCard: {
+      marginBottom: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
       borderRadius: radius.xl,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderLight,
     },
-    methodRow: {
-      minHeight: 84,
-      paddingVertical: spacing.s + 4,
+    methodTitle: { fontSize: 14.5, fontFamily: fonts.bold, color: colors.text },
+    methodBody: { marginTop: 2, fontSize: 12.5, lineHeight: 17, fontFamily: fonts.regular, color: colors.muted },
+    networkRow: { marginTop: 7, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+    networkChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.s + 4,
-      borderTopWidth: 1,
-      borderTopColor: colors.borderLight,
+      gap: 4,
+      paddingLeft: 3,
+      paddingRight: 7,
+      height: 21,
+      borderRadius: radius.max,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      backgroundColor: colors.background,
     },
-    methodRowFirst: {
-      borderTopWidth: 0,
-    },
-    rowPressed: {
-      opacity: 0.7,
-    },
-    methodTitle: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    methodBody: {
-      marginTop: 2,
-      fontSize: 13,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    tagRow: {
-      marginTop: 6,
-      flexDirection: 'row',
-      gap: 6,
-    },
+    networkChipText: { fontSize: 10.5, fontFamily: fonts.bold, color: colors.text },
+    tagRow: { marginTop: 7, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
     tag: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      paddingHorizontal: 8,
-      height: 22,
-      borderRadius: 11,
+      paddingHorizontal: 7,
+      height: 20,
+      borderRadius: radius.max,
       backgroundColor: colors.surfaceAlt,
     },
-    tagFree: {
-      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
-    },
-    tagText: {
-      fontSize: 11,
-      fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    tagTextFree: {
-      color: colors.success,
-    },
-    skeletonMark: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: colors.surfaceAlt,
-    },
-    skeletonBar: {
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: colors.surfaceAlt,
-    },
-    skeletonThin: {
-      marginTop: 8,
-      height: 10,
-    },
+    tagFree: { backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8' },
+    tagText: { fontSize: 10.5, fontFamily: fonts.bold, color: colors.muted },
+    tagTextFree: { color: colors.success },
+    skeletonMark: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceAlt },
+    skeletonBar: { height: 11, borderRadius: 6, backgroundColor: colors.surfaceAlt },
+    skeletonThin: { marginTop: 8, height: 9 },
     empty: {
       alignItems: 'center',
-      gap: spacing.s,
+      gap: 6,
       paddingVertical: spacing.l,
-    },
-    emptyTitle: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    emptyBody: {
-      textAlign: 'center',
-      fontSize: 13,
-      lineHeight: 19,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    emptyAction: {
-      marginTop: spacing.xs,
       paddingHorizontal: spacing.m,
-      height: 38,
-      borderRadius: radius.max,
+      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    emptyIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.primarySoft,
     },
-    emptyActionText: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.primary,
+    emptyTitle: { fontSize: 14, fontFamily: fonts.bold, color: colors.text },
+    emptyBody: { textAlign: 'center', fontSize: 12.5, lineHeight: 18, fontFamily: fonts.regular, color: colors.muted },
+    emptyAction: {
+      marginTop: spacing.xs,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 14,
+      height: 36,
+      borderRadius: radius.max,
+      backgroundColor: colors.primarySoft,
     },
+    emptyActionText: { fontSize: 13, fontFamily: fonts.bold, color: colors.primary },
     note: {
-      marginTop: spacing.m,
+      marginTop: spacing.s,
       flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: spacing.s,
+      gap: 8,
       paddingHorizontal: spacing.xs,
     },
-    noteText: {
-      flex: 1,
-      fontSize: 12,
-      lineHeight: 18,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
+    noteText: { flex: 1, fontSize: 11.5, lineHeight: 17, fontFamily: fonts.regular, color: colors.muted },
   });

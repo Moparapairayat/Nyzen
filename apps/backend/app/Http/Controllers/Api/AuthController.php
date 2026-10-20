@@ -151,7 +151,7 @@ class AuthController extends Controller
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $minutes = 10;
 
-try {
+        try {
             $whatsApp->sendOtp($phone, $code, $minutes);
         } catch (WhatsAppSendFailed $e) {
             return match ($e->reason) {

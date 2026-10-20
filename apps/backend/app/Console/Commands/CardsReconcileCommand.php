@@ -6,7 +6,7 @@ use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
 use App\Services\Ledger\LedgerService;
 use App\Services\ResendMailService;
-use App\Services\StrowalletVirtualCardService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Console\Command;
 
 /**
@@ -19,7 +19,7 @@ class CardsReconcileCommand extends Command
 
     protected $description = 'Check the ZiiroPay balance, card money in the books against the cards, and card transactions waiting for review.';
 
-    public function handle(StrowalletVirtualCardService $cards, LedgerService $ledger): int
+    public function handle(ZiiropayCardService $cards, LedgerService $ledger): int
     {
         $account = $cards->accountBalance();
         $alertBelow = (float) config('services.cards.float_alert_below', 100);
@@ -70,7 +70,7 @@ class CardsReconcileCommand extends Command
         if ($urgent) {
             try {
                 app(ResendMailService::class)->sendAppNotification(
-                    (string) config('services.strowallet.usdt.ops_inbox'),
+                    (string) config('services.usdt.ops_inbox'),
                     'Cards need a look',
                     'Card reconciliation',
                     implode(' ', $problems),

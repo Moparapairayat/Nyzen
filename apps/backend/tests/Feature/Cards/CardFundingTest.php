@@ -2,8 +2,8 @@
 
 use App\Models\User;
 use App\Models\VirtualCard;
-use App\Services\StrowalletVirtualCardService;
 use App\Services\WalletFlowService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -16,11 +16,9 @@ uses(RefreshDatabase::class);
  */
 
 beforeEach(function () {
-    // These cover the older StroWallet cards; ZiiroPay cards have their own tests.
-    config(['services.cards.provider' => 'strowallet']);
     Http::preventStrayRequests();
     // These follow the money without the funding fee; the fee has its own test below.
-    config(['services.strowallet.card_fund_fee_fixed' => 0, 'services.strowallet.card_fund_fee_percent' => 0]);
+    config(['services.cards.fund_fee_fixed' => 0, 'services.cards.fund_fee_percent' => 0]);
 
     $this->user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $this->wallets = app(WalletFlowService::class);
@@ -30,7 +28,7 @@ beforeEach(function () {
         'user_id' => $this->user->id,
         'name' => 'Everyday',
         'holder_name' => 'Test Holder',
-        'provider' => 'strowallet',
+        'provider' => 'ziiropay',
         'provider_card_id' => 'prov-card-1',
         'status' => 'active',
         'currency' => 'USD',
@@ -47,7 +45,7 @@ function usdBalance($test): float
 test('money spent elsewhere while the card is being funded is not spent twice', function () {
     $test = $this;
     $test->spentElsewhere = 0.0;
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) use ($test) {
+    $this->mock(ZiiropayCardService::class, function ($mock) use ($test) {
         $mock->shouldReceive('fundCard')->andReturnUsing(function ($cardId, $amount) use ($test) {
             $test->fundedOnCard += $amount;
             // Another request spends the same wallet money while the provider is working.
@@ -70,7 +68,7 @@ test('money spent elsewhere while the card is being funded is not spent twice', 
 });
 
 test('a card provider refusal gives the wallet its money back', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fundCard')->andThrow(new RuntimeException('Card provider is down.'));
     });
 
@@ -83,7 +81,7 @@ test('a card provider refusal gives the wallet its money back', function () {
 
 test('a card cannot be funded with more than the wallet holds', function () {
     $test = $this;
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) use ($test) {
+    $this->mock(ZiiropayCardService::class, function ($mock) use ($test) {
         $mock->shouldReceive('fundCard')->andReturnUsing(function ($cardId, $amount) use ($test) {
             $test->fundedOnCard += $amount;
 
@@ -100,7 +98,7 @@ test('a card cannot be funded with more than the wallet holds', function () {
 });
 
 test('a funded card shows the payment in the wallet and on the card', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fundCard')->andReturn(['success' => true, 'response' => ['card_status' => 'active']]);
     });
 
@@ -114,7 +112,7 @@ test('a funded card shows the payment in the wallet and on the card', function (
 
 test('a card can be funded from the USDT balance, loaded as dollars', function () {
     $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USDT'), 'add_money', 'credit', 50, 0, 50);
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fundCard')->once()->with('prov-card-1', 30.0)->andReturn(['success' => true, 'response' => ['balance' => 30]]);
     });
 
@@ -131,7 +129,7 @@ test('a card can be funded from the USDT balance, loaded as dollars', function (
 
 test('a USDT card top-up the provider refuses goes back to the USDT balance', function () {
     $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USDT'), 'add_money', 'credit', 50, 0, 50);
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fundCard')->andThrow(new RuntimeException('Card provider is down.'));
     });
 
@@ -143,8 +141,8 @@ test('a USDT card top-up the provider refuses goes back to the USDT balance', fu
 });
 
 test('a top-up charges the provider funding fee on top, and the card still gets the whole amount', function () {
-    config(['services.strowallet.card_fund_fee_fixed' => 1.90, 'services.strowallet.card_fund_fee_percent' => 1.9]);
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    config(['services.cards.fund_fee_fixed' => 1.90, 'services.cards.fund_fee_percent' => 1.9]);
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fundCard')->once()->with('prov-card-1', 50.0)->andReturn(['success' => true, 'response' => ['balance' => 50]]);
     });
 
@@ -159,8 +157,8 @@ test('a top-up charges the provider funding fee on top, and the card still gets 
 });
 
 test('a refused top-up gives back the fee too', function () {
-    config(['services.strowallet.card_fund_fee_fixed' => 1.90, 'services.strowallet.card_fund_fee_percent' => 1.9]);
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    config(['services.cards.fund_fee_fixed' => 1.90, 'services.cards.fund_fee_percent' => 1.9]);
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fundCard')->andThrow(new RuntimeException('Card provider is down.'));
     });
 

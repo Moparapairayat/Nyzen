@@ -18,7 +18,8 @@ use Filament\Schemas\Schema;
 use UnitEnum;
 
 /**
- * Configure external providers and sensitive API keys.
+ * Configure external providers and sensitive API keys. ZiiroPay (cards and USDT) is set in
+ * the server environment (ZIIROPAY_*), not here.
  *
  * Each secret field shows whether it is already set without exposing the
  * secret value. Leaving a secret field empty preserves the existing value.
@@ -41,7 +42,6 @@ class ProviderSettings extends Page
     /** @var list<string> */
     private const SECRETS = [
         'didit_api_key', 'didit_webhook_secret',
-        'strowallet_public_key', 'strowallet_secret_key',
         'currencyapi_api_key', 'currencylayer_api_key',
         'resend_api_key',
         'bkash_password', 'bkash_app_key', 'bkash_app_secret',
@@ -49,7 +49,6 @@ class ProviderSettings extends Page
         'reloadly_giftcards_client_id', 'reloadly_giftcards_client_secret',
         'onesignal_api_key',
         'whatsapp_gateway_token',
-        'trongrid_api_key',
         'maxmind_license_key',
     ];
 
@@ -63,7 +62,6 @@ class ProviderSettings extends Page
         $settings = ProviderSetting::current();
         $data = $settings->only([
             'didit_enabled', 'didit_environment', 'didit_workflow_id', 'didit_base_url', 'didit_callback_url', 'didit_callback_method', 'didit_language', 'didit_send_notification_emails', 'didit_timeout_seconds',
-            'strowallet_enabled', 'strowallet_mode', 'strowallet_card_type', 'strowallet_base_url', 'strowallet_timeout_seconds', 'virtual_card_provider', 'physical_card_provider',
             'currency_provider', 'currencyapi_base_url', 'currencylayer_base_url', 'currency_cache_minutes', 'fx_manual_mode', 'fx_rate_bdt', 'fx_spread_percent',
             'resend_enabled', 'resend_from', 'resend_url',
             'bkash_enabled', 'bkash_base_url', 'bkash_username', 'bkash_timeout_seconds',
@@ -71,7 +69,6 @@ class ProviderSettings extends Page
             'reloadly_giftcards_enabled', 'reloadly_giftcards_environment', 'reloadly_giftcards_auth_url', 'reloadly_giftcards_base_url', 'reloadly_giftcards_audience', 'reloadly_giftcards_timeout_seconds',
             'onesignal_enabled', 'onesignal_app_id', 'onesignal_base_url',
             'whatsapp_enabled', 'whatsapp_gateway_url', 'whatsapp_require_otp', 'whatsapp_daily_cap',
-            'trongrid_api_url', 'tron_usdt_contract',
         ]);
 
         foreach (self::SECRETS as $secret) {
@@ -108,17 +105,6 @@ class ProviderSettings extends Page
                 Toggle::make('fx_manual_mode')->label('Manual Mode (Lock Custom Rates)'),
                 TextInput::make('fx_rate_bdt')->numeric()->minValue(1)->step(0.0001)->label('Manual BDT Rate (1 USD = BDT)'),
             ]),
-            Section::make('ZiiroPay / Virtual cards & Crypto')->columns(2)->schema([
-                Toggle::make('strowallet_enabled')->label('Enabled'),
-                Select::make('strowallet_mode')->options(['live' => 'Live', 'sandbox' => 'Sandbox'])->required(),
-                ...$secret('strowallet_public_key'),
-                ...$secret('strowallet_secret_key'),
-                TextInput::make('virtual_card_provider'),
-                TextInput::make('physical_card_provider'),
-                TextInput::make('strowallet_card_type'),
-                TextInput::make('strowallet_base_url')->url(),
-                TextInput::make('strowallet_timeout_seconds')->numeric()->minValue(5)->maxValue(120),
-            ]),
             Section::make('Didit / KYC')->columns(2)->schema([
                 Toggle::make('didit_enabled')->label('Enabled'),
                 Select::make('didit_environment')->options(['live' => 'Live', 'sandbox' => 'Sandbox'])->required(),
@@ -144,11 +130,6 @@ class ProviderSettings extends Page
                 TextInput::make('whatsapp_gateway_url')->url()->label('Gateway URL (Node Baileys)'),
                 ...$secret('whatsapp_gateway_token'),
                 TextInput::make('whatsapp_daily_cap')->numeric()->minValue(1)->maxValue(5000)->label('Global Daily OTP Cap'),
-            ]),
-            Section::make('TRON Blockchain / TronGrid (Crypto USDT)')->columns(2)->schema([
-                ...$secret('trongrid_api_key'),
-                TextInput::make('trongrid_api_url')->url()->label('TronGrid API URL'),
-                TextInput::make('tron_usdt_contract')->label('TRC20 USDT Contract Address'),
             ]),
             Section::make('bKash')->columns(2)->schema([
                 Toggle::make('bkash_enabled')->label('Enabled'),

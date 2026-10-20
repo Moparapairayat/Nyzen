@@ -22,7 +22,7 @@ Schedule::command('usdt:reconcile')->dailyAt('06:00');
 Schedule::command('cards:sync-pending')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('cards:reconcile')->hourly()->withoutOverlapping();
 Schedule::command('admin:daily-report')->dailyAt('08:00')->timezone('Asia/Dhaka');
-// USDT deposits are credited even when Strowallet's webhook never arrives.
+// USDT deposits are credited even when ZiiroPay's webhook never arrives.
 Schedule::command('usdt:sync recent')->everyTwoMinutes()->withoutOverlapping();
 Schedule::command('usdt:sync active')->hourly()->withoutOverlapping();
 Schedule::command('usdt:sync all --limit=5000')->dailyAt('03:30')->withoutOverlapping();

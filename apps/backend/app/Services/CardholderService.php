@@ -2,27 +2,22 @@
 
 namespace App\Services;
 
+use App\Models\Cardholder;
 use App\Models\Country;
 use App\Models\KycSubmission;
-use App\Models\ProviderSetting;
-use App\Models\StrowalletCardholder;
 use App\Models\User;
 use App\Support\CountryCodes;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Every Strowallet card needs its owner registered as a card holder first. This registers a
- * customer once, from what NyZen already verified: their profile (name, phone, address) and their
- * identity check at Didit (ID number and type, date of birth, and fresh links to the ID and selfie
- * images). The customer is never asked for any of it again.
+ * ZiiroPay's card KYC, which every reloadable card needs first. It is sent once, from what NyZen
+ * already verified (the profile, and the identity check at Didit: ID number and type, date of
+ * birth, the ID photo) plus the customer's answers to a few questions, then approved by ZiiroPay
+ * in its own time. The customer is never asked for any of the verified details again.
  */
-class StrowalletCardholderService
+class CardholderService
 {
-    private string $publicKey;
-
-    private string $mode;
-
     /** Stands in for the ID photo in sandbox when none is on file. */
     private const SANDBOX_ID_IMAGE = 'sandbox:test-id';
 
@@ -30,99 +25,38 @@ class StrowalletCardholderService
     private const SANDBOX_ID_IMAGE_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
     public function __construct(
-        private readonly StrowalletVirtualCardService $strowallet,
+        private readonly ZiiropayCardService $cards,
         private readonly DiditService $didit,
-    ) {
-        $settings = ProviderSetting::resolve();
-        $this->publicKey = trim((string) ($settings?->strowallet_public_key ?: config('services.strowallet.public_key', '')));
-        $mode = strtolower(trim((string) ($settings?->strowallet_mode ?: config('services.strowallet.mode', 'live'))));
-        $this->mode = in_array($mode, ['sandbox', 'test'], true) ? 'sandbox' : 'live';
-    }
-
-    /** The customer's card holder registration, made now if it doesn't exist yet. */
-    public function ensureFor(User $user): StrowalletCardholder
-    {
-        if ($this->strowallet->isZiiroPay()) {
-            return $this->ensureZiiroKyc($user);
-        }
-
-        $existing = StrowalletCardholder::query()->where('user_id', $user->id)->first();
-        if ($existing instanceof StrowalletCardholder && $existing->status === StrowalletCardholder::REGISTERED && $existing->mode === $this->mode) {
-            return $existing;
-        }
-
-        $email = strtolower(trim((string) $user->email));
-
-        // Already a card holder at Strowallet (an earlier attempt that timed out, say): use it.
-        $found = $this->lookup($email);
-        if ($found !== null) {
-            return $this->remember($user, $email, $found, null);
-        }
-
-        $profile = $this->profileFor($user, $email);
-        try {
-            $response = $this->strowallet->createCardholder($profile);
-        } catch (RuntimeException $e) {
-            $this->remember($user, $email, null, $e->getMessage());
-
-            throw new RuntimeException('We couldn’t set up your card profile with our card partner. '.$this->reasonFrom($e->getMessage()));
-        }
-
-        return $this->remember($user, $email, $response, null);
-    }
+    ) {}
 
     /**
-     * The answers to the card profile questions, saved once. Changing them after a refusal sends
-     * a fresh card KYC next time a card is ordered.
-     *
-     * @param  array{occupation: string, employment_status: string, account_purpose: string, annual_income: int, monthly_volume: int, place_of_birth: string}  $answers
+     * The customer's approved card KYC. Sent now if it hasn't been; otherwise says why a card has
+     * to wait (questions not answered, still being checked, or refused).
      */
-    public function saveProfileAnswers(User $user, array $answers): StrowalletCardholder
+    public function ensureFor(User $user): Cardholder
     {
-        $record = StrowalletCardholder::query()->firstOrNew(['user_id' => $user->id]);
-        $fresh = ! $record->exists || in_array($record->status, [StrowalletCardholder::REJECTED, StrowalletCardholder::FAILED, StrowalletCardholder::ANSWERED], true);
-        $record->fill($answers + [
-            'customer_email' => strtolower(trim((string) $user->email)),
-            'mode' => $this->strowallet->isSandbox() ? 'sandbox' : 'live',
-        ]);
-        if ($fresh) {
-            $record->status = StrowalletCardholder::ANSWERED;
-            $record->customer_id = null;
-            $record->last_error = null;
-        }
-        $record->save();
-
-        return $record;
-    }
-
-    /**
-     * ZiiroPay's card KYC, sent once from what NyZen verified plus the customer's answers, then
-     * approved by ZiiroPay in its own time. A card can be ordered only once it is approved.
-     */
-    private function ensureZiiroKyc(User $user): StrowalletCardholder
-    {
-        $mode = $this->strowallet->isSandbox() ? 'sandbox' : 'live';
+        $mode = $this->mode();
         $email = strtolower(trim((string) $user->email));
-        $record = StrowalletCardholder::query()->firstOrNew(['user_id' => $user->id]);
+        $record = Cardholder::query()->firstOrNew(['user_id' => $user->id]);
 
-        if ($record->exists && $record->status === StrowalletCardholder::REGISTERED && $record->mode === $mode && $record->customer_id) {
+        if ($record->exists && $record->status === Cardholder::REGISTERED && $record->mode === $mode && $record->customer_id) {
             return $record;
         }
         if (! $record->hasProfileAnswers()) {
             throw new CardProfileException(CardProfileException::PROFILE_REQUIRED, 'Tell us a little about how you’ll use the card first.');
         }
-        if ($record->status === StrowalletCardholder::PENDING && $record->mode === $mode && $record->customer_id) {
-            return $this->refreshZiiroKyc($record);
+        if ($record->status === Cardholder::PENDING && $record->mode === $mode && $record->customer_id) {
+            return $this->refreshKyc($record);
         }
-        if ($record->status === StrowalletCardholder::REJECTED && $record->mode === $mode) {
+        if ($record->status === Cardholder::REJECTED && $record->mode === $mode) {
             throw new CardProfileException(CardProfileException::KYC_REJECTED, 'Our card partner couldn’t verify your details. Check your card profile answers and try again.');
         }
 
-        $profile = $this->ziiroProfileFor($user, $email, $record);
+        $profile = $this->kycFieldsFor($user, $email, $record);
         try {
-            $response = $this->strowallet->createCardholder($profile);
+            $response = $this->cards->submitCardKyc($profile);
         } catch (RuntimeException $e) {
-            $record->fill(['customer_email' => $email, 'mode' => $mode, 'status' => StrowalletCardholder::FAILED, 'last_error' => mb_substr($e->getMessage(), 0, 250)])->save();
+            $record->fill(['customer_email' => $email, 'mode' => $mode, 'status' => Cardholder::FAILED, 'last_error' => mb_substr($e->getMessage(), 0, 250)])->save();
 
             throw new RuntimeException('We couldn’t send your card profile to our card partner. '.$this->reasonFrom($e->getMessage()));
         }
@@ -136,10 +70,10 @@ class StrowalletCardholderService
             'kyc_checked_at' => now(),
             'last_error' => null,
             // Sandbox decides nothing, so its answer is taken as approved.
-            'status' => $mode === 'sandbox' || $status === 'approved' ? StrowalletCardholder::REGISTERED : StrowalletCardholder::PENDING,
+            'status' => $mode === 'sandbox' || $status === 'approved' ? Cardholder::REGISTERED : Cardholder::PENDING,
         ])->save();
 
-        if ($record->status === StrowalletCardholder::REGISTERED) {
+        if ($record->status === Cardholder::REGISTERED) {
             return $record;
         }
 
@@ -147,25 +81,49 @@ class StrowalletCardholderService
     }
 
     /**
+     * The answers to the card profile questions, saved once. Changing them after a refusal sends
+     * a fresh card KYC next time a card is ordered.
+     *
+     * @param  array{occupation: string, employment_status: string, account_purpose: string, annual_income: int, monthly_volume: int, place_of_birth: string}  $answers
+     */
+    public function saveProfileAnswers(User $user, array $answers): Cardholder
+    {
+        $record = Cardholder::query()->firstOrNew(['user_id' => $user->id]);
+        $fresh = ! $record->exists || in_array($record->status, [Cardholder::REJECTED, Cardholder::FAILED, Cardholder::ANSWERED], true);
+        $record->fill($answers + [
+            'customer_email' => strtolower(trim((string) $user->email)),
+            'mode' => $this->mode(),
+        ]);
+        if ($fresh) {
+            $record->status = Cardholder::ANSWERED;
+            $record->customer_id = null;
+            $record->last_error = null;
+        }
+        $record->save();
+
+        return $record;
+    }
+
+    /**
      * Asks ZiiroPay where a sent card KYC stands, and records it. Returns the record once
      * approved; otherwise says why the card has to wait.
      */
-    public function refreshZiiroKyc(StrowalletCardholder $record): StrowalletCardholder
+    public function refreshKyc(Cardholder $record): Cardholder
     {
-        $answer = $this->strowallet->cardKycStatus($record->customer_email);
+        $answer = $this->cards->cardKycStatus($record->customer_email);
         $record->kyc_checked_at = now();
         $status = $answer['status'] ?? 'pending';
 
         if (in_array($status, ['approved', 'verified', 'active', 'success'], true)) {
             $record->fill([
-                'status' => StrowalletCardholder::REGISTERED,
+                'status' => Cardholder::REGISTERED,
                 'customer_id' => $answer['customer_id'] ?: $record->customer_id,
             ])->save();
 
             return $record;
         }
         if (in_array($status, ['rejected', 'declined', 'failed'], true)) {
-            $record->fill(['status' => StrowalletCardholder::REJECTED])->save();
+            $record->fill(['status' => Cardholder::REJECTED])->save();
 
             throw new CardProfileException(CardProfileException::KYC_REJECTED, 'Our card partner couldn’t verify your details. Check your card profile answers and try again.');
         }
@@ -179,12 +137,11 @@ class StrowalletCardholderService
      *
      * @return array<string, mixed>
      */
-    private function ziiroProfileFor(User $user, string $email, StrowalletCardholder $answers): array
+    private function kycFieldsFor(User $user, string $email, Cardholder $answers): array
     {
         // In sandbox nothing is really checked, so an identity marked verified by hand (no ID
         // document on file) can still be tried end to end with a test ID. Never live.
-        $sandbox = $this->strowallet->isSandbox();
-        $base = $this->profileFor($user, $email, requireSelfie: false, testDocument: $sandbox);
+        $base = $this->profileFor($user, $email, testDocument: $this->cards->isSandbox());
         $country = strtoupper(trim((string) $user->country_code));
         $dialCode = (string) (Country::query()->whereRaw('UPPER(code) = ?', [$country])->value('dial_code') ?? '');
         $phone = $base['phoneNumber'];
@@ -241,64 +198,11 @@ class StrowalletCardholderService
     }
 
     /**
-     * @return array<string, mixed>|null
-     */
-    private function lookup(string $email): ?array
-    {
-        if ($this->publicKey === '' || $this->mode !== 'live') {
-            return null;
-        }
-        try {
-            $response = Http::timeout(25)->acceptJson()->get(
-                rtrim((string) config('services.strowallet.base_url', 'https://strowallet.com/api/bitvcard'), '/').'/getcardholder/',
-                ['public_key' => $this->publicKey, 'customerEmail' => $email],
-            );
-        } catch (\Throwable) {
-            return null;
-        }
-
-        return $response->successful() && $response->json('success') !== false ? (array) $response->json() : null;
-    }
-
-    /**
-     * @param  array<string, mixed>|null  $payload
-     */
-    private function remember(User $user, string $email, ?array $payload, ?string $error): StrowalletCardholder
-    {
-        $find = function (array $keys) use ($payload): ?string {
-            foreach ($keys as $key) {
-                foreach (['', 'data.', 'response.', 'data.cardholder.', 'response.cardholder.'] as $prefix) {
-                    $value = data_get($payload ?? [], $prefix.$key);
-                    if (is_scalar($value) && trim((string) $value) !== '') {
-                        return trim((string) $value);
-                    }
-                }
-            }
-
-            return null;
-        };
-
-        $record = StrowalletCardholder::query()->updateOrCreate(
-            ['user_id' => $user->id],
-            [
-                'customer_email' => $email,
-                'card_user_id' => $find(['cardUserId', 'card_user_id', 'cardholder_id', 'id']),
-                'customer_id' => $find(['customerId', 'customer_id']),
-                'mode' => $this->mode,
-                'status' => $error === null ? StrowalletCardholder::REGISTERED : StrowalletCardholder::FAILED,
-                'last_error' => $error !== null ? mb_substr($error, 0, 250) : null,
-            ],
-        );
-
-        return $record;
-    }
-
-    /**
      * The card holder details, from the customer's profile and their approved identity check.
      *
      * @return array<string, string>
      */
-    public function profileFor(User $user, string $email, bool $requireSelfie = true, bool $testDocument = false): array
+    public function profileFor(User $user, string $email, bool $testDocument = false): array
     {
         $kyc = KycSubmission::effectiveForUser((int) $user->id);
         if (! $kyc instanceof KycSubmission || ! KycSubmission::isApprovedStatus((string) $kyc->status)) {
@@ -306,15 +210,11 @@ class StrowalletCardholderService
         }
 
         $document = [];
-        $portrait = null;
         $sessionId = trim((string) $kyc->provider_session_id);
         if ($sessionId !== '') {
             try {
                 $decision = $this->didit->retrieveSessionDecision($sessionId);
                 $document = (array) (data_get($decision, 'id_verifications.0') ?? data_get($decision, 'id_verification') ?? []);
-                $portrait = data_get($decision, 'liveness_checks.0.reference_image')
-                    ?? data_get($decision, 'face_matches.0.source_image')
-                    ?? ($document['portrait_image'] ?? null);
             } catch (RuntimeException) {
                 // Falls back to what the KYC record and profile hold.
             }
@@ -331,9 +231,7 @@ class StrowalletCardholderService
             'idType' => $this->idType((string) ($document['document_type'] ?? $kyc->document_type ?? '')),
             'idNumber' => trim((string) ($document['document_number'] ?? $kyc->document_number ?? '')),
             'idImage' => trim((string) ($document['front_image'] ?? $document['full_front_image'] ?? '')),
-            'userPhoto' => trim((string) ($portrait ?? '')),
             'line1' => $address,
-            'houseNumber' => preg_match('/\d+[A-Za-z]?/', $address, $m) ? $m[0] : '1',
             'city' => trim((string) ($user->city ?: data_get($document, 'parsed_address.city', ''))),
             'state' => trim((string) ($user->state ?: data_get($document, 'parsed_address.region', '') ?: $user->city)),
             'zipCode' => trim((string) ($user->zip ?: data_get($document, 'parsed_address.postal_code', ''))),
@@ -346,11 +244,11 @@ class StrowalletCardholderService
             $profile['idType'] = $profile['idType'] !== '' ? $profile['idType'] : 'passport';
         }
 
-        $missing = array_keys(array_filter($profile, fn (string $value, string $key): bool => $value === '' && ($requireSelfie || $key !== 'userPhoto'), ARRAY_FILTER_USE_BOTH));
+        $missing = array_keys(array_filter($profile, fn (string $value): bool => $value === ''));
         if ($missing !== []) {
             $labels = [
                 'phoneNumber' => 'phone number', 'dateOfBirth' => 'date of birth', 'idNumber' => 'ID number',
-                'idImage' => 'ID photo', 'userPhoto' => 'selfie', 'line1' => 'address', 'city' => 'city',
+                'idImage' => 'ID photo', 'line1' => 'address', 'city' => 'city',
                 'zipCode' => 'postcode', 'country' => 'country', 'firstName' => 'first name', 'lastName' => 'last name',
                 'state' => 'state', 'idType' => 'ID type', 'customerEmail' => 'email',
             ];
@@ -360,6 +258,11 @@ class StrowalletCardholderService
         }
 
         return $profile;
+    }
+
+    private function mode(): string
+    {
+        return $this->cards->isSandbox() ? 'sandbox' : 'live';
     }
 
     /**
@@ -417,9 +320,10 @@ class StrowalletCardholderService
         return $name !== null ? strtoupper((string) $name) : $code;
     }
 
+    /** ZiiroPay's own reason, without our "ZiiroPay submit card KYC failed with HTTP 422:" plumbing. */
     private function reasonFrom(string $message): string
     {
-        $message = trim((string) preg_replace('/^Strowallet register card holder failed( with HTTP \d+)?:\s*/', '', $message));
+        $message = trim((string) preg_replace('/^ZiiroPay .*?failed( with HTTP \d+)?:\s*/', '', $message));
 
         return $message !== '' ? $message : 'Try again in a moment.';
     }

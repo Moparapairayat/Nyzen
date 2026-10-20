@@ -83,7 +83,6 @@ type CardErrorContext =
   | 'controls'
   | 'cancel'
   | 'confidential'
-  | 'upgrade'
   | 'transactions'
   | 'sync';
 
@@ -101,9 +100,8 @@ export function extractCardApiErrorMessage(error: unknown, context: CardErrorCon
     controls: 'Unable to update card controls right now.',
     cancel: 'Unable to cancel card right now.',
     confidential: 'Failed to verify PIN for card details.',
-    upgrade: 'Unable to ask for a higher limit right now.',
     transactions: 'Failed to load card transactions.',
-    sync: 'Unable to sync with Strowallet right now.',
+    sync: 'Unable to sync with the card provider right now.',
   };
 
   const raw = extractApiErrorMessage(error, fallback ?? defaults[context]);
@@ -117,9 +115,6 @@ export function extractCardApiErrorMessage(error: unknown, context: CardErrorCon
     includesAny(normalized, ['approved', 'verification'])
   ) {
     return 'KYC is not approved yet. Complete KYC verification first.';
-  }
-  if (includesAny(normalized, ['strowallet provider is disabled', 'provider is not set to strowallet'])) {
-    return 'Card provider is disabled from admin panel. Contact support.';
   }
   if (includesAny(normalized, ['api keys are not configured', 'endpoint configuration is incomplete'])) {
     return 'Card provider configuration is incomplete. Try again later.';

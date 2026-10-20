@@ -10,7 +10,7 @@ use App\Models\UsdtDeposit;
 use App\Models\User;
 use App\Models\VirtualCardTransaction;
 use App\Services\ManualPayoutService;
-use App\Services\StrowalletVirtualCardService;
+use App\Services\ZiiropayCardService;
 use App\Support\AdminAudit;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
@@ -64,7 +64,7 @@ class OperationsOverview extends StatsOverviewWidget
             $cards = VirtualCardTransaction::query()->whereIn('type', ['top_up', 'withdraw'])->where('status', 'review')->whereNull('meta->provider_row')->count();
             $mfs = MfsTransfer::query()->whereIn('status', ['pending', 'pending_review', 'processing'])->count();
             $payouts = Transaction::query()->whereIn('type', array_keys(ManualPayoutService::TYPES))->where('direction', 'debit')->whereIn('status', ['pending', 'pending_review', 'processing'])->count();
-            $float = Cache::remember('admin:ziiropay-balance', 600, fn () => app(StrowalletVirtualCardService::class)->accountBalance());
+            $float = Cache::remember('admin:ziiropay-balance', 600, fn () => app(ZiiropayCardService::class)->accountBalance());
             $low = (float) config('services.cards.float_alert_below', 100);
 
             $stats[] = Stat::make('Add money (USDT)', (string) $usdt)

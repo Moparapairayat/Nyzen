@@ -19,7 +19,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use UnitEnum;
 
-/** Discrepancies between internal ledger and upstream payment gateways (ZiiroPay, StroWallet, MFS). */
+/** Discrepancies between internal ledger and upstream payment gateways (ZiiroPay, MFS). */
 class ReconciliationIssueResource extends Resource
 {
     use GuardedByAbility;

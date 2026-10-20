@@ -1,13 +1,11 @@
 import type { AppIconName } from '../../ui/AppIcon';
 import { mapThemeFromApi } from './components/cardTheme';
 
-/** What a card's settings screen reads and offers: caps, the limit upgrade, and the lost-card steps. */
+/** What a card's settings screen reads and offers: caps and the lost-card steps. */
 
 export const NAME_LIMIT = 22;
 export const DAILY_CAPS: Array<number | null> = [null, 50, 100, 250, 500];
 export const MONTHLY_CAPS: Array<number | null> = [null, 500, 1000, 2500, 5000];
-
-const text = (value: unknown) => String(value ?? '').trim();
 
 /** A positive number, or null for "no cap". */
 export const numberOrNull = (value: unknown) => {
@@ -45,67 +43,6 @@ export function readCardSettings(
     declineAlerts: local.decline_alerts ?? saved.decline_alerts !== false,
     freezeOnCap: local.freeze_on_cap ?? saved.freeze_on_cap === true,
   };
-}
-
-/** Where the limit upgrade stands: already upgraded, just asked for, or what the server says. */
-export function upgradeStatusOf(raw: any, justSent: boolean): string {
-  if (/upgrad|premium|tier_?2|high/.test(String(raw?.limit_tier ?? '').toLowerCase())) return 'approved';
-  if (justSent) return 'pending';
-  return String(raw?.upgrade_status ?? 'none').toLowerCase();
-}
-
-export type ProfileCheck = { key: string; label: string; value: string; ok: boolean; fix: 'profile' | 'kyc' };
-
-/** What the card provider needs to raise the limit, and whether the profile has each one. */
-export function upgradeProfileChecks(user: Record<string, any>): ProfileCheck[] {
-  return [
-    {
-      key: 'name',
-      label: 'Full name',
-      value: [text(user.firstname), text(user.lastname)].filter(Boolean).join(' ') || text(user.name),
-      ok: Boolean(text(user.firstname) && text(user.lastname)) || text(user.name).includes(' '),
-      fix: 'profile',
-    },
-    {
-      key: 'dob',
-      label: 'Date of birth',
-      value: Number(user.kv) === 1 ? 'From your verified ID' : '',
-      ok: Number(user.kv) === 1,
-      fix: 'kyc',
-    },
-    {
-      key: 'address',
-      label: 'Home address',
-      value: [text(user.address), text(user.city), text(user.zip)].filter(Boolean).join(', '),
-      ok: Boolean(text(user.address) && text(user.city) && text(user.zip)),
-      fix: 'profile',
-    },
-    {
-      key: 'country',
-      label: 'Country',
-      value: text(user.country_name ?? user.country_code ?? user.country),
-      ok: Boolean(text(user.country_code ?? user.country)),
-      fix: 'profile',
-    },
-    {
-      key: 'phone',
-      label: 'Mobile number',
-      value: text(user.mobile ?? user.phone),
-      ok: Boolean(text(user.mobile ?? user.phone)),
-      fix: 'profile',
-    },
-    { key: 'email', label: 'Email', value: text(user.email), ok: Boolean(text(user.email)), fix: 'profile' },
-  ];
-}
-
-/** "Spend up to $5,000\nHold up to $10,000" for one tier, from whichever limits the provider sends. */
-export function tierLine(limits: Record<string, any> | undefined, money: (value: number) => string) {
-  const tier = limits ?? {};
-  const spend = Number(tier.spend ?? tier.monthly_spend ?? tier.transaction ?? 0);
-  const hold = Number(tier.balance ?? tier.max_balance ?? 0);
-  return [spend > 0 ? `Spend up to ${money(spend)}` : '', hold > 0 ? `Hold up to ${money(hold)}` : '']
-    .filter(Boolean)
-    .join('\n');
 }
 
 /** "$100 a day · $1,000 a month". */

@@ -6,7 +6,7 @@ use App\Filament\Concerns\GuardedByAbility;
 use App\Filament\Resources\Cards\Pages\ListCards;
 use App\Filament\Resources\Customers\CustomerResource;
 use App\Models\VirtualCard;
-use App\Services\StrowalletVirtualCardService;
+use App\Services\ZiiropayCardService;
 use App\Support\AdminAudit;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -101,7 +101,7 @@ class CardResource extends Resource
                     ->schema([Textarea::make('reason')->label('Why')->required()->maxLength(255)])
                     ->action(function (VirtualCard $card, array $data): void {
                         try {
-                            app(StrowalletVirtualCardService::class)->setFreezeStatus((string) $card->provider_card_id, true);
+                            app(ZiiropayCardService::class)->setFreezeStatus((string) $card->provider_card_id, true);
                         } catch (RuntimeException $exception) {
                             Notification::make()->title('The card partner didn’t freeze it: '.$exception->getMessage())->danger()->send();
 
@@ -124,7 +124,7 @@ class CardResource extends Resource
                     ->modalDescription('Unfreezes the card at the card partner so the customer can resume spending.')
                     ->action(function (VirtualCard $card): void {
                         try {
-                            app(StrowalletVirtualCardService::class)->setFreezeStatus((string) $card->provider_card_id, false);
+                            app(ZiiropayCardService::class)->setFreezeStatus((string) $card->provider_card_id, false);
                         } catch (RuntimeException $exception) {
                             Notification::make()->title('The card partner didn’t unfreeze it: '.$exception->getMessage())->danger()->send();
 
@@ -148,7 +148,7 @@ class CardResource extends Resource
                     ->schema([Textarea::make('reason')->label('Reason for closing')->required()->maxLength(255)])
                     ->action(function (VirtualCard $card, array $data): void {
                         try {
-                            app(StrowalletVirtualCardService::class)->terminateCard((string) $card->provider_card_id);
+                            app(ZiiropayCardService::class)->terminateCard((string) $card->provider_card_id);
                         } catch (RuntimeException $exception) {
                             Notification::make()->title('Card termination failed at partner: '.$exception->getMessage())->danger()->send();
 

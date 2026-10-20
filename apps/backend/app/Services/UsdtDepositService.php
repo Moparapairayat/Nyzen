@@ -2,28 +2,34 @@
 
 namespace App\Services;
 
+use App\Models\Country;
 use App\Models\LedgerAccount;
 use App\Models\UsdtDeposit;
 use App\Models\UsdtDepositAddress;
 use App\Models\User;
+use App\Models\ZiiropaySubaccount;
 use App\Services\Ledger\LedgerService;
+use App\Support\UsdtNetworks;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
- * USDT deposits: each customer gets a permanent TRON (TRC20) address, made by ZiiroPay, and
- * what arrives on it goes into their USDT balance.
+ * USDT deposits: each customer gets a permanent address on each network offered (TRON, BNB Smart
+ * Chain, Solana, ...), made by ZiiroPay inside a sub-account of their own, and what arrives on any
+ * of them goes into their one USDT balance.
  *
- * The provider's webhook carries no signature, so it is only a nudge. A deposit is credited only
- * once the TRON blockchain itself shows a confirmed transfer of real USDT (Tether's own contract,
- * not a look-alike token) to the customer's address. Anything that can't be confirmed that way,
- * or is unusually small or large, waits for a person.
+ * ZiiroPay's webhook carries no signature, so it is only a nudge. A deposit is credited once
+ * ZiiroPay's own history of the sub-account (read with our key) shows it completed, on-chain or
+ * off-chain alike. Anything that can't be confirmed, or is unusually small or large, waits for
+ * a person.
  */
 class UsdtDepositService
 {
-    public const OFF_CHAIN_REASON = 'Off-chain transfer inside ZiiroPay: confirm it in the ZiiroPay dashboard, then approve.';
+    /** Held because the webhook came before ZiiroPay's history listed it; settled once it does. */
+    public const NOT_IN_HISTORY_REASON = 'Reported by webhook but not in ZiiroPay’s history yet.';
 
     private string $publicKey;
 
@@ -33,15 +39,10 @@ class UsdtDepositService
         private readonly WalletFlowService $walletFlow,
         private readonly UserNotificationService $notifications,
     ) {
-        $settings = \App\Models\ProviderSetting::resolve();
-        $this->publicKey = trim((string) (
-            config('services.ziiropay.public_key')
-            ?: ($settings?->strowallet_public_key ?: config('services.strowallet.public_key', ''))
-        ));
-        // USDT can run live while cards are still tried in sandbox.
+        $this->publicKey = trim((string) config('services.ziiropay.public_key', ''));
+        // USDT can run live while cards are still tried in sandbox; unset, it follows ZIIROPAY_MODE.
         $mode = strtolower(trim((string) (
-            config('services.strowallet.usdt.mode')
-            ?: ($settings?->strowallet_mode ?: config('services.ziiropay.mode', 'live'))
+            config('services.usdt.mode') ?: config('services.ziiropay.mode', 'live')
         )));
         $this->mode = in_array($mode, ['sandbox', 'test'], true) ? 'sandbox' : 'live';
     }
@@ -52,105 +53,94 @@ class UsdtDepositService
     }
 
     /**
-     * The customer's address, made on first use and kept for good. One made while in sandbox is a
-     * placeholder that can receive nothing, so once live it is replaced by a real one (the deposit
-     * history stays with the customer). One StroWallet made before USDT moved to ZiiroPay gives way
-     * to a ZiiroPay one, but is kept and still watched: money sent there later still arrives.
+     * The customer's address on a network, made the first time they open it and kept for good.
+     * One made in sandbox is a placeholder that can receive nothing, so once live it is replaced
+     * by a real one in place (the deposit history stays with the customer).
      */
-    public function addressFor(User $user): UsdtDepositAddress
+    public function addressFor(User $user, string $network = UsdtNetworks::DEFAULT): UsdtDepositAddress
     {
-        $existing = $this->currentAddress($user);
-        if ($existing instanceof UsdtDepositAddress && ! $this->isPlaceholderNow($existing) && ! $this->isLegacyNow($existing)) {
+        $network = strtoupper(trim($network));
+        if (! UsdtNetworks::isEnabled($network)) {
+            throw new RuntimeException('USDT can’t be received on that network.');
+        }
+        $existing = $this->currentAddress($user, $network);
+        if ($existing instanceof UsdtDepositAddress && ! $this->isPlaceholderNow($existing)) {
             return $existing;
         }
         if (! $this->isConfigured()) {
-            if ($existing instanceof UsdtDepositAddress && $this->isLegacyNow($existing)) {
-                return $existing;
-            }
             throw new RuntimeException('USDT deposits are not available right now.');
         }
-        if ($existing instanceof UsdtDepositAddress && $this->isLegacyNow($existing)) {
-            try {
-                $fresh = $this->makeAddress($user, null);
-            } catch (RuntimeException) {
-                // The old address still receives: better shown than nothing at all.
-                return $existing;
-            }
-            $existing->forceFill(['retired_at' => now()])->save();
 
-            return $fresh;
+        return $this->makeAddress($user, $network, $existing);
+    }
+
+    /** The balance the customer's USDT goes to: USDT, or USD one to one. */
+    public function creditCurrencyFor(User $user): string
+    {
+        $currency = (string) ZiiropaySubaccount::query()->where('user_id', $user->id)->where('mode', $this->mode)->value('credit_currency');
+
+        return in_array($currency, ZiiropaySubaccount::CREDIT_CURRENCIES, true) ? $currency : 'USDT';
+    }
+
+    /**
+     * Where USDT arriving from now on goes. Applies to every network's address, since they all
+     * belong to the one sub-account.
+     */
+    public function setCreditCurrency(User $user, string $currency): string
+    {
+        $currency = strtoupper(trim($currency));
+        if (! in_array($currency, ZiiropaySubaccount::CREDIT_CURRENCIES, true)) {
+            throw new RuntimeException('USDT can be added to your USDT or USD balance.');
+        }
+        $this->subAccountFor($user);
+        ZiiropaySubaccount::query()->where('user_id', $user->id)->where('mode', $this->mode)->update(['credit_currency' => $currency]);
+
+        return $currency;
+    }
+
+    /**
+     * The addresses the customer already has and can receive on now, one per network offered, so
+     * the app can list them before one is opened.
+     *
+     * @return array<string, string>
+     */
+    public function readyAddresses(User $user): array
+    {
+        $ready = [];
+        foreach (UsdtNetworks::enabled() as $network) {
+            $address = $this->currentAddress($user, $network);
+            if ($address instanceof UsdtDepositAddress && ! $this->isPlaceholderNow($address)) {
+                $ready[$network] = $address->address;
+            }
         }
 
-        return $this->makeAddress($user, $existing);
+        return $ready;
     }
 
-    /** The address shown to the customer today, if they have one. */
-    public function currentAddress(User $user): ?UsdtDepositAddress
+    /** The customer's address on a network, if they have one. */
+    public function currentAddress(User $user, string $network = UsdtNetworks::DEFAULT): ?UsdtDepositAddress
     {
-        return UsdtDepositAddress::query()->where('user_id', $user->id)->whereNull('retired_at')->latest('id')->first();
+        return UsdtDepositAddress::query()->where('user_id', $user->id)->where('network', strtoupper($network))->latest('id')->first();
     }
 
-    /** The newest address the customer no longer sees but may still have sent money to. */
-    public function previousAddress(User $user): ?UsdtDepositAddress
+    /** Makes a ZiiroPay address in the customer's sub-account, in place of a placeholder when there is one. */
+    private function makeAddress(User $user, string $network, ?UsdtDepositAddress $replacing): UsdtDepositAddress
     {
-        return UsdtDepositAddress::query()->where('user_id', $user->id)->whereNotNull('retired_at')->latest('retired_at')->first();
-    }
+        $subId = $this->subAccountFor($user);
+        $address = $this->addressIn($subId, $network, $user);
 
-    /** Makes a ZiiroPay address, in place of a placeholder when there is one. */
-    private function makeAddress(User $user, ?UsdtDepositAddress $replacing): UsdtDepositAddress
-    {
+        // Live, only a real address on the network is ever shown: money sent anywhere else is lost.
+        if ($address === '' || ($this->mode === 'live' && ! UsdtNetworks::isAddress($network, $address))) {
+            Log::error('ZiiroPay gave no usable USDT address', ['user_id' => $user->id, 'mode' => $this->mode, 'network' => $network, 'address' => $address]);
 
-        $token = Str::random(48);
-        $addressEndpoint = (string) (config('services.strowallet.usdt.address_endpoint')
-            ?: rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/generate-address');
-
-        $params = [
-            'public_key' => $this->publicKey,
-            'label' => 'nyzen-user-'.$user->id.'-'.strtolower(Str::random(6)),
-            'email' => (string) $user->email,
-            'webhook_url' => rtrim((string) config('app.url'), '/').'/api/v1/webhooks/usdt/'.$token,
-            'mode' => $this->mode,
-        ];
-
-        // ZiiroPay reads these from the query string (also sent in body for compatibility).
-        $response = Http::timeout(30)->withoutRedirecting()->post(
-            rtrim($addressEndpoint, '/').'?'.http_build_query($params),
-            $params,
-        );
-
-        $address = trim((string) (
-            $response->json('data.address')
-            ?? $response->json('data.wallet_address')
-            ?? $response->json('data.trc20_address')
-            ?? $response->json('address')
-            ?? $response->json('wallet_address')
-            ?? (is_string($response->json('data')) ? $response->json('data') : '')
-        ));
-
-        // Live, only a real TRON address is ever shown: money sent anywhere else is lost.
-        $usable = $address !== '' && ($this->mode !== 'live' || self::isTronAddress($address));
-        if (! $response->successful() || ! $usable) {
-            \Illuminate\Support\Facades\Log::error('ZiiroPay generate-address failed', [
-                'user_id' => $user->id,
-                'email' => $user->email,
-                'endpoint' => $addressEndpoint,
-                'mode' => $this->mode,
-                'status' => $response->status(),
-                'response_body' => $response->body(),
-                'parsed_address' => $address,
-                'usable' => $usable,
-            ]);
-
-            $errorMsg = (string) ($response->json('message') ?? $response->json('error') ?? '');
-            throw new RuntimeException($errorMsg !== '' ? "USDT address error from provider: {$errorMsg}" : 'We couldn’t make your USDT address just now. Try again in a moment.');
+            throw new RuntimeException('We couldn’t make your USDT address just now. Try again in a moment.');
         }
 
         $fields = [
-            'network' => 'TRC20',
-            'provider' => UsdtDepositAddress::PROVIDER_ZIIROPAY,
+            'network' => $network,
+            'sub_id' => $subId,
             'address' => $address,
             'mode' => $this->mode,
-            'webhook_token_hash' => hash('sha256', $token),
             'last_checked_at' => null,
         ];
         if ($replacing instanceof UsdtDepositAddress) {
@@ -162,32 +152,143 @@ class UsdtDepositService
         return UsdtDepositAddress::query()->create(['user_id' => $user->id] + $fields);
     }
 
-    /** A TRON (TRC20) address: base58, starting with T, 34 characters. */
-    public static function isTronAddress(string $address): bool
+    /** The customer's ZiiroPay sub-account in this mode, made the first time it is needed. */
+    private function subAccountFor(User $user): string
     {
-        return (bool) preg_match('/^T[1-9A-HJ-NP-Za-km-z]{33}$/', $address);
+        $existing = (string) ZiiropaySubaccount::query()->where('user_id', $user->id)->where('mode', $this->mode)->value('sub_id');
+        if ($existing !== '') {
+            return $existing;
+        }
+
+        $response = $this->ziiroCall('POST', 'CreateSubAcct', $this->subAccountProfile($user), 'open a USDT account', $user);
+        $subId = trim((string) data_get($response, 'data.sub_id', ''));
+        if ($subId === '') {
+            Log::error('ZiiroPay opened a sub-account but sent no sub_id', ['user_id' => $user->id, 'mode' => $this->mode]);
+
+            throw new RuntimeException('We couldn’t make your USDT address just now. Try again in a moment.');
+        }
+        ZiiropaySubaccount::query()->create(['user_id' => $user->id, 'mode' => $this->mode, 'sub_id' => $subId]);
+
+        return $subId;
     }
 
+    /**
+     * Who the sub-account belongs to, as ZiiroPay asks for it. Every field is required, so a
+     * missing state, city or street falls back to the next broader place we know.
+     *
+     * @return array<string, string>
+     */
+    private function subAccountProfile(User $user): array
+    {
+        $countryCode = strtoupper(trim((string) $user->country_code));
+        $country = $countryCode !== '' ? Country::query()->whereRaw('UPPER(code) = ?', [$countryCode])->first() : null;
+        $countryName = trim((string) ($country->name ?? '')) ?: ($countryCode !== '' ? $countryCode : 'Bangladesh');
+
+        $name = preg_split('/\s+/', trim((string) $user->name)) ?: [];
+        $first = trim((string) $user->firstname) ?: (string) ($name[0] ?? 'NyZen');
+        $last = trim((string) $user->lastname) ?: (count($name) > 1 ? implode(' ', array_slice($name, 1)) : $first);
+
+        $phone = preg_replace('/\D+/', '', (string) $user->phone) ?? '';
+        $dialDigits = ltrim((string) ($country->dial_code ?? ''), '+');
+        if ($dialDigits !== '' && $phone !== '' && ! str_starts_with($phone, $dialDigits)) {
+            $phone = $dialDigits.ltrim($phone, '0');
+        }
+
+        $city = trim((string) $user->city) ?: trim((string) $user->state) ?: $countryName;
+        $state = trim((string) $user->state) ?: $city;
+
+        return [
+            'firstname' => $first,
+            'lastname' => $last,
+            'email' => strtolower(trim((string) $user->email)),
+            'phone' => $phone,
+            'country' => $countryName,
+            'state' => $state,
+            'city' => $city,
+            'address' => trim((string) $user->address) ?: $city,
+        ];
+    }
+
+    /** The sub-account's USDT address on a network: the one it already has, or a new one. */
+    private function addressIn(string $subId, string $network, User $user): string
+    {
+        $chain = UsdtNetworks::chain($network);
+        // A first try that timed out may have made it already: asking again would make a second.
+        try {
+            foreach ((array) data_get($this->subAccount($subId), 'data.addresses', []) as $row) {
+                if (is_array($row) && strtoupper((string) ($row['token'] ?? '')) === 'USDT'
+                    && strtolower((string) ($row['chain'] ?? '')) === $chain && trim((string) ($row['address'] ?? '')) !== '') {
+                    return trim((string) $row['address']);
+                }
+            }
+        } catch (RuntimeException) {
+            // Asked for below instead.
+        }
+
+        $response = $this->ziiroCall('POST', 'GenerateCoins', ['sub_id' => $subId, 'token' => 'USDT', 'chain' => $chain], 'make a USDT address', $user);
+
+        return trim((string) data_get($response, 'data.address', ''));
+    }
+
+    /**
+     * The sub-account as ZiiroPay has it: its addresses and balances.
+     *
+     * @return array<string, mixed>
+     */
+    private function subAccount(string $subId): array
+    {
+        return $this->ziiroCall('GET', 'Getsubdetails', ['sub_id' => $subId], 'read the USDT account');
+    }
+
+    /**
+     * One call to ZiiroPay's coin API, with our key and the mode (which it accepts as sandbox or
+     * live). A refusal or an unreadable answer is thrown; what is logged leaves the customer's
+     * details out.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function ziiroCall(string $method, string $path, array $params, string $operation, ?User $user = null): array
+    {
+        if (! $this->isConfigured()) {
+            throw new RuntimeException('USDT deposits are not available right now.');
+        }
+        $url = rtrim((string) config('services.ziiropay.base_url', 'https://ziiropay.com/api'), '/').'/'.$path;
+        $params = ['public_key' => $this->publicKey, 'mode' => $this->mode] + $params;
+        $request = Http::timeout(30)->acceptJson()->asJson()->withoutRedirecting();
+
+        try {
+            $response = $method === 'GET' ? $request->get($url, $params) : $request->post($url, $params);
+        } catch (\Throwable $e) {
+            throw new RuntimeException("ZiiroPay could not be reached to {$operation}.", 0, $e);
+        }
+
+        $payload = $response->json();
+        if (! $response->successful() || ! is_array($payload) || ($payload['success'] ?? true) === false) {
+            $message = is_array($payload) ? $payload['message'] ?? '' : '';
+            $message = is_array($message) ? implode(' ', array_map('strval', Arr::flatten($message))) : (string) $message;
+            Log::error("ZiiroPay could not {$operation}", ['user_id' => $user?->id, 'path' => $path, 'mode' => $this->mode, 'status' => $response->status(), 'message' => mb_substr($message, 0, 300)]);
+
+            throw new RuntimeException('We couldn’t make your USDT address just now. Try again in a moment.');
+        }
+
+        return $payload;
+    }
+
+    /** Made for another mode, or (live) not a real address on its network: it can receive nothing here. */
     private function isPlaceholderNow(UsdtDepositAddress $address): bool
     {
-        return $this->mode === 'live' && ($address->mode !== 'live' || ! self::isTronAddress($address->address));
-    }
-
-    /** A real StroWallet-made address, due to be replaced by a ZiiroPay one once live. */
-    private function isLegacyNow(UsdtDepositAddress $address): bool
-    {
-        return $this->mode === 'live'
-            && $address->provider === UsdtDepositAddress::PROVIDER_STROWALLET
-            && $address->mode === 'live'
-            && self::isTronAddress($address->address);
+        return $address->sub_id === null
+            || $address->mode !== $this->mode
+            || ($this->mode === 'live' && ! UsdtNetworks::isAddress($address->network, $address->address));
     }
 
     /**
      * Whether ZiiroPay holds enough for every customer's USDT: the sum of all USDT balances
-     * against its USD balance (its API reports no separate USDT balance), plus the deposits
-     * still waiting for a person.
+     * against what the customers' sub-accounts hold at ZiiroPay, plus the deposits still waiting
+     * for a person. The sub-accounts are only counted when every one of them could be read.
      *
-     * @return array{owed: float, provider_usd: float|null, short_by: float, held_count: int, held_amount: float, ok: bool}
+     * @return array{owed: float, provider_usdt: float|null, short_by: float, held_count: int, held_amount: float, ok: bool}
      */
     public function reconcile(): array
     {
@@ -197,22 +298,27 @@ class UsdtDepositService
             ->sum('balance_minor');
         $owed = round($owedMinor / 100, 2);
 
-        $provider = null;
-        try {
-            $response = Http::timeout(30)->get(rtrim((string) config('services.ziiropay.base_url'), '/').'/wallet/balance/USD', ['public_key' => $this->publicKey]);
-            if ($response->successful() && is_numeric($response->json('balance'))) {
-                $provider = round((float) $response->json('balance'), 2);
+        $provider = 0.0;
+        foreach (ZiiropaySubaccount::query()->where('mode', $this->mode)->pluck('sub_id') as $subId) {
+            try {
+                $balance = data_get($this->subAccount((string) $subId), 'data.usdt_balance');
+            } catch (RuntimeException) {
+                $balance = null;
             }
-        } catch (\Throwable) {
-            // Reported as unknown below.
+            if (! is_numeric($balance)) {
+                $provider = null;
+                break;
+            }
+            $provider += (float) $balance;
         }
+        $provider = $provider === null ? null : round($provider, 2);
 
         $held = UsdtDeposit::query()->where('status', UsdtDeposit::HELD);
         $shortBy = $provider === null ? 0.0 : round(max($owed - $provider, 0), 2);
 
         return [
             'owed' => $owed,
-            'provider_usd' => $provider,
+            'provider_usdt' => $provider,
             'short_by' => $shortBy,
             'held_count' => (clone $held)->count(),
             'held_amount' => round((float) (clone $held)->sum('amount'), 2),
@@ -220,34 +326,47 @@ class UsdtDepositService
         ];
     }
 
-    /** The address a webhook's secret token belongs to, if any. */
-    public function addressForToken(string $token): ?UsdtDepositAddress
+    /**
+     * A coin event from ZiiroPay's dashboard webhook: matched to the customer by the address the
+     * money arrived on, then treated as a nudge to read the history.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function handleZiiroPayWebhook(array $payload): ?UsdtDeposit
     {
-        return UsdtDepositAddress::query()->where('webhook_token_hash', hash('sha256', $token))->first();
+        $wallet = trim((string) ($payload['address'] ?? ''));
+        if ($wallet === '') {
+            return null;
+        }
+        $address = UsdtDepositAddress::query()->where('address', $wallet)->whereNotNull('sub_id')->first();
+
+        return $address instanceof UsdtDepositAddress ? $this->handleWebhook($address, $payload) : null;
     }
 
     /**
-     * Reads what the TRON blockchain shows has arrived on the address and settles every confirmed
-     * USDT transfer not seen before. Returns the deposits it settled.
+     * Looks for what has arrived in the address's sub-account, on any of its networks, and settles
+     * every confirmed USDT credit not seen before. Returns the deposits it settled.
      *
      * @return list<UsdtDeposit>
      */
     public function sync(UsdtDepositAddress $address): array
     {
         $address->forceFill(['last_checked_at' => now()])->save();
-        // A sandbox address is a placeholder no chain knows.
-        if (! self::isTronAddress($address->address)) {
+        if ($address->sub_id === null) {
             return [];
         }
 
-        $transfers = $this->confirmedOnChain($address);
-        if ($address->provider === UsdtDepositAddress::PROVIDER_STROWALLET) {
-            $transfers = [...$transfers, ...$this->offChainAtStrowallet($address)];
-        }
+        // One history covers the whole sub-account, so each credit goes with the address of the
+        // network it came in on (or this one, for a network the customer has no address on).
+        $byNetwork = UsdtDepositAddress::query()
+            ->where('user_id', $address->user_id)
+            ->where('sub_id', $address->sub_id)
+            ->get()
+            ->keyBy('network');
 
         $settled = [];
-        foreach ($transfers as $transfer) {
-            $deposit = $this->settle($address, $transfer);
+        foreach ($this->confirmedAtZiiroPay($address) as $transfer) {
+            $deposit = $this->settle($byNetwork->get((string) $transfer['network']) ?? $address, $transfer);
             if ($deposit instanceof UsdtDeposit) {
                 $settled[] = $deposit;
             }
@@ -256,100 +375,54 @@ class UsdtDepositService
         return $settled;
     }
 
-    private function tronApiKey(): string
-    {
-        $settings = \App\Models\ProviderSetting::resolve();
-
-        return trim((string) ($settings?->trongrid_api_key ?: config('services.tron.api_key', '')));
-    }
-
-    private function tronApiUrl(): string
-    {
-        $settings = \App\Models\ProviderSetting::resolve();
-
-        return trim((string) ($settings?->trongrid_api_url ?: config('services.tron.api_url', 'https://api.trongrid.io')));
-    }
-
-    private function tronUsdtContract(): string
-    {
-        $settings = \App\Models\ProviderSetting::resolve();
-
-        return trim((string) ($settings?->tron_usdt_contract ?: config('services.tron.usdt_contract', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t')));
-    }
-
     /**
-     * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
-     */
-    private function confirmedOnChain(UsdtDepositAddress $address): array
-    {
-        $request = Http::timeout(30)->acceptJson();
-        $apiKey = $this->tronApiKey();
-        if ($apiKey !== '') {
-            $request = $request->withHeaders(['TRON-PRO-API-KEY' => $apiKey]);
-        }
-        try {
-            $response = $request->get(
-                rtrim($this->tronApiUrl(), '/').'/v1/accounts/'.$address->address.'/transactions/trc20',
-                ['only_to' => 'true', 'only_confirmed' => 'true', 'limit' => 50, 'contract_address' => $this->tronUsdtContract()],
-            );
-        } catch (\Throwable) {
-            return [];
-        }
-
-        return $response->successful() ? $this->onChainTransfers((array) $response->json(), $address->address) : [];
-    }
-
-    /**
-     * Off-chain transfers into an address StroWallet made, as StroWallet's own history (read with
-     * our StroWallet key) reports them. The chain never sees these, so StroWallet is the only one
-     * that can confirm them; on-chain ones are left to the chain itself.
+     * The completed USDT credits in the address's ZiiroPay sub-account, as ZiiroPay's own history
+     * (read with our key) lists them. On-chain and off-chain alike: either way the money is now
+     * held at ZiiroPay for us.
      *
-     * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
+     * @return list<array{hash: string, amount: float, network: string|null, raw: array<string, mixed>}>
      */
-    private function offChainAtStrowallet(UsdtDepositAddress $address): array
+    private function confirmedAtZiiroPay(UsdtDepositAddress $address): array
     {
-        $key = trim((string) config('services.strowallet.public_key', ''));
-        if ($key === '') {
-            return [];
-        }
         try {
-            $response = Http::timeout(30)->acceptJson()->get(
-                (string) config('services.strowallet.usdt.history_endpoint'),
-                ['address' => $address->address, 'public_key' => $key],
-            );
-        } catch (\Throwable) {
+            $payload = $this->ziiroCall('GET', 'GetSubHistory', ['sub_id' => (string) $address->sub_id], 'read USDT history');
+        } catch (RuntimeException) {
             return [];
         }
 
-        return $response->successful() ? $this->strowalletOffChainTransfers((array) $response->json()) : [];
+        return $this->subAccountCredits($payload);
     }
 
     /**
-     * StroWallet's history entries that are finished, incoming, off-chain transfers. Anything
-     * unclear (no hash, no amount, outgoing, not finished) is left out and waits for a person.
+     * Sub-account history entries that are finished USDT credits. The deposit is known by the hash
+     * ZiiroPay quotes in its details (the same one its webhook carries), or else its own reference.
+     * Anything unclear (outgoing, unfinished, another token, no amount) is left out. The network
+     * is read from the details ("Received USDT on SOLANA").
      *
      * @param  array<mixed>  $payload
-     * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
+     * @return list<array{hash: string, amount: float, network: string|null, raw: array<string, mixed>}>
      */
-    public function strowalletOffChainTransfers(array $payload): array
+    public function subAccountCredits(array $payload): array
     {
-        $rows = $payload['transactions'] ?? $payload['data'] ?? [];
         $out = [];
-        foreach ((array) $rows as $row) {
+        foreach ((array) ($payload['data'] ?? []) as $row) {
             if (! is_array($row)) {
                 continue;
             }
-            $hash = trim((string) ($row['hash'] ?? $row['tx_hash'] ?? $row['txid'] ?? ''));
+            $details = (string) ($row['details'] ?? '');
             $amount = $row['amount'] ?? null;
-            $direction = strtolower((string) ($row['type'] ?? $row['action'] ?? ''));
-            $status = strtolower((string) ($row['status'] ?? 'success'));
-            $offChain = strtolower((string) ($row['channel'] ?? '')) === 'offchain' || str_starts_with(strtolower($hash), 'offchain-');
-            if ($hash === '' || ! $offChain || ! is_numeric($amount) || (float) $amount <= 0
-                || ! (str_contains($direction, 'credit') || str_contains($direction, 'receive') || str_contains($direction, 'deposit'))
-                || ! in_array($status, ['success', 'successful', 'completed', 'confirmed'], true)) {
+            if (strtolower((string) ($row['trx_type'] ?? '')) !== 'credit'
+                || ! in_array(strtolower((string) ($row['status'] ?? '')), ['completed', 'complete', 'success', 'successful'], true)
+                || ! preg_match('/\bUSDT\b/i', $details)
+                || ! is_numeric($amount) || (float) $amount <= 0) {
                 continue;
             }
-            $out[] = ['hash' => $hash, 'amount' => round((float) $amount, 6), 'raw' => $row];
+            $hash = preg_match('/Hash:\s*([A-Za-z0-9_\-]+)/i', $details, $m) ? $m[1] : trim((string) ($row['trx'] ?? ''));
+            if ($hash === '') {
+                continue;
+            }
+            $network = preg_match('/\bon\s+([A-Za-z0-9_\- ]+?)(?:[.,]|\s+Hash:|$)/i', $details, $n) ? UsdtNetworks::forChain($n[1]) : null;
+            $out[] = ['hash' => $hash, 'amount' => round((float) $amount, 6), 'network' => $network, 'raw' => $row];
         }
 
         return $out;
@@ -369,18 +442,14 @@ class UsdtDepositService
             return $hash === '' ? null : UsdtDeposit::query()->where('tx_hash', $hash)->first();
         }
 
-        // Told about money the history doesn't show (yet): someone looks at it, nothing is credited.
+        // Told about money the history doesn't show (yet): it waits, nothing is credited, and the
+        // next look at the history settles it once ZiiroPay lists it.
         $incoming = strtolower((string) ($payload['type'] ?? '')) === 'credit'
             || str_contains(strtolower((string) ($payload['event'] ?? '')), 'receiv')
             || str_contains(strtolower((string) ($payload['event'] ?? '')), 'deposit');
         if (! $incoming) {
             return null;
         }
-
-        // A transfer from another ZiiroPay or StroWallet customer never touches the chain, so
-        // nothing on chain can confirm it: a person checks it in the ZiiroPay dashboard.
-        $offChain = strtolower((string) ($payload['channel'] ?? '')) === 'offchain'
-            || str_starts_with(strtolower($hash), 'offchain-');
 
         $rawAmount = $payload['amount'] ?? null;
         $amount = is_numeric($rawAmount) ? (float) $rawAmount : (isset($payload['centAmount']) && is_numeric($payload['centAmount']) ? (float) $payload['centAmount'] / 100 : 0.0);
@@ -391,9 +460,7 @@ class UsdtDepositService
             'tx_hash' => $hash,
             'amount' => $amount,
             'status' => UsdtDeposit::HELD,
-            'hold_reason' => $offChain
-                ? self::OFF_CHAIN_REASON
-                : 'Reported by webhook but not found on the TRON blockchain.',
+            'hold_reason' => self::NOT_IN_HISTORY_REASON,
             'provider_payload' => ['webhook' => $payload],
         ]);
     }
@@ -419,16 +486,14 @@ class UsdtDepositService
     }
 
     /**
-     * @param  array{hash: string, amount: float, raw: array<string, mixed>}  $transfer
+     * @param  array{hash: string, amount: float, network: string|null, raw: array<string, mixed>}  $transfer
      */
     private function settle(UsdtDepositAddress $address, array $transfer): ?UsdtDeposit
     {
         $existing = UsdtDeposit::query()->where('tx_hash', $transfer['hash'])->first();
         // Held earlier because the history didn't show it yet: now it does.
         if ($existing instanceof UsdtDeposit) {
-            $waitingForProof = str_contains((string) $existing->hold_reason, 'not found on the TRON blockchain')
-                || $existing->hold_reason === self::OFF_CHAIN_REASON;
-            if ($existing->status === UsdtDeposit::HELD && $waitingForProof) {
+            if ($existing->status === UsdtDeposit::HELD && $existing->hold_reason === self::NOT_IN_HISTORY_REASON) {
                 $existing->update(['amount' => $transfer['amount'], 'hold_reason' => null, 'provider_payload' => ['history' => $transfer['raw']]]);
 
                 return $this->decide($existing->fresh() ?? $existing);
@@ -452,8 +517,8 @@ class UsdtDepositService
     private function decide(UsdtDeposit $deposit): UsdtDeposit
     {
         $amount = (float) $deposit->amount;
-        $min = (float) config('services.strowallet.usdt.min_deposit', 5);
-        $reviewAbove = (float) config('services.strowallet.usdt.review_above', 2000);
+        $min = (float) config('services.usdt.min_deposit', 5);
+        $reviewAbove = (float) config('services.usdt.review_above', 2000);
 
         if ($amount < $min) {
             $deposit->update(['hold_reason' => "Below the {$min} USDT minimum."]);
@@ -473,15 +538,21 @@ class UsdtDepositService
     private function credit(UsdtDeposit $deposit, float $amount): UsdtDeposit
     {
         $user = User::query()->findOrFail($deposit->user_id);
-        // Strowallet's own deposit fee is passed on: a fixed part plus a share of the amount.
+        $address = UsdtDepositAddress::query()->find($deposit->usdt_deposit_address_id);
+        $network = (string) ($address->network ?? UsdtNetworks::DEFAULT);
+        // Added to the balance the customer chose: USDT, or USD one to one (USDT is pinned to the
+        // dollar). The choice as it stands now, when the money is in.
+        $currency = (string) ZiiropaySubaccount::query()->where('sub_id', (string) ($address->sub_id ?? ''))->value('credit_currency');
+        $currency = in_array($currency, ZiiropaySubaccount::CREDIT_CURRENCIES, true) ? $currency : 'USDT';
+        // ZiiroPay's own deposit fee is passed on: a fixed part plus a share of the amount.
         $fee = min($amount, round(
-            (float) config('services.strowallet.usdt.fee_fixed', 0.2)
-            + $amount * (float) config('services.strowallet.usdt.fee_percent', 1.5) / 100,
+            (float) config('services.usdt.fee_fixed', 0.2)
+            + $amount * (float) config('services.usdt.fee_percent', 1.5) / 100,
             2,
         ));
         $credited = round($amount - $fee, 2);
 
-        DB::transaction(function () use ($deposit, $user, $fee, $credited): void {
+        DB::transaction(function () use ($deposit, $user, $fee, $credited, $network, $currency): void {
             $locked = UsdtDeposit::query()->whereKey($deposit->id)->lockForUpdate()->firstOrFail();
             if ($locked->status === UsdtDeposit::CREDITED) {
                 return;
@@ -490,18 +561,20 @@ class UsdtDepositService
             // deposit record and only what the customer receives is booked here.
             $tx = $this->walletFlow->record(
                 $user,
-                $this->walletFlow->walletFor($user, 'USDT'),
+                $this->walletFlow->walletFor($user, $currency),
                 'add_money',
                 'credit',
                 $credited,
                 0,
                 $credited,
-                'USDT deposit',
+                $currency === 'USDT' ? 'USDT deposit' : 'USDT deposit, added as USD',
                 [
                     'method_code' => 'USDT_TRC20',
-                    'network' => 'TRC20',
+                    'network' => $network,
                     'tx_hash' => $locked->tx_hash,
-                    'counterparty' => ['type' => 'SYSTEM', 'name' => 'USDT (TRC20)'],
+                    'source_currency' => 'USDT',
+                    'rate' => 1,
+                    'counterparty' => ['type' => 'SYSTEM', 'name' => 'USDT ('.UsdtNetworks::label($network).')'],
                 ],
                 idempotencyKey: 'usdt:'.$locked->tx_hash,
             );
@@ -509,6 +582,7 @@ class UsdtDepositService
                 'status' => UsdtDeposit::CREDITED,
                 'fee' => $fee,
                 'credited_amount' => $credited,
+                'credited_currency' => $currency,
                 'hold_reason' => null,
                 'transaction_ref' => $tx->tx_ref,
                 'credited_at' => now(),
@@ -517,7 +591,9 @@ class UsdtDepositService
 
         $fresh = $deposit->fresh() ?? $deposit;
         if ($fresh->status === UsdtDeposit::CREDITED) {
-            $this->tell($fresh, 'USDT deposit received', sprintf('%.2f USDT is in your wallet.', $credited));
+            $this->tell($fresh, 'USDT deposit received', $fresh->credited_currency === 'USD'
+                ? sprintf('%.2f USDT arrived: $%.2f is in your USD balance.', $amount, (float) $fresh->credited_amount)
+                : sprintf('%.2f USDT is in your wallet.', (float) $fresh->credited_amount));
         }
 
         return $fresh;
@@ -532,42 +608,5 @@ class UsdtDepositService
                 ['category' => 'transactions', 'type' => 'usdt_deposit'],
             );
         }
-    }
-
-    /**
-     * The confirmed USDT transfers into the address, from TronGrid's TRC20 history. Only Tether's
-     * own contract counts (anyone can mint a token called "USDT"), only transfers to this address,
-     * and amounts are read with the token's own decimals.
-     *
-     * @param  array<mixed>  $payload
-     * @return list<array{hash: string, amount: float, raw: array<string, mixed>}>
-     */
-    public function onChainTransfers(array $payload, string $address): array
-    {
-        $contract = $this->tronUsdtContract();
-        $out = [];
-        foreach ((array) ($payload['data'] ?? []) as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-            $hash = trim((string) ($row['transaction_id'] ?? ''));
-            $token = (array) ($row['token_info'] ?? []);
-            $decimals = (int) ($token['decimals'] ?? 6);
-            $raw = (string) ($row['value'] ?? '0');
-            if ($hash === ''
-                || (string) ($row['to'] ?? '') !== $address
-                || (string) ($token['address'] ?? '') !== $contract
-                || strtolower((string) ($row['type'] ?? 'transfer')) !== 'transfer'
-                || ! ctype_digit($raw)) {
-                continue;
-            }
-            $amount = round((float) $raw / (10 ** $decimals), 6);
-            if ($amount <= 0) {
-                continue;
-            }
-            $out[] = ['hash' => $hash, 'amount' => $amount, 'raw' => $row];
-        }
-
-        return $out;
     }
 }

@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Looks for USDT deposits without waiting for Strowallet's webhook, so a deposit is credited even
+ * Looks for USDT deposits without waiting for ZiiroPay's webhook, so a deposit is credited even
  * when the webhook never arrives. How often depends on how likely money is:
  *   recent: the address was on screen in the last two hours (the customer is probably sending);
  *   active: a deposit arrived in the last 30 days, or the address is new;

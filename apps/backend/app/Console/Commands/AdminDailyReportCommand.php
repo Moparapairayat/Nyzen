@@ -13,7 +13,7 @@ use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
 use App\Services\ManualPayoutService;
 use App\Services\ResendMailService;
-use App\Services\StrowalletVirtualCardService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
@@ -27,7 +27,7 @@ class AdminDailyReportCommand extends Command
 
     protected $description = 'Email the owners yesterday\'s numbers and what waits for the team.';
 
-    public function handle(StrowalletVirtualCardService $cards): int
+    public function handle(ZiiropayCardService $cards): int
     {
         $timezone = (string) config('services.admin.report_timezone', 'Asia/Dhaka');
         $day = $this->option('date')

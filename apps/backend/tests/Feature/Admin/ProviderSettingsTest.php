@@ -5,14 +5,13 @@ use App\Models\Admin;
 use App\Models\ProviderSetting;
 use App\Services\CurrencyApiService;
 use App\Services\OneSignalService;
-use App\Services\UsdtDepositService;
 use App\Services\WhatsAppGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-test('owner can configure currency layer, onesignal, whatsapp, trongrid and maxmind in provider settings', function () {
+test('owner can configure currency layer, onesignal, whatsapp and maxmind in provider settings', function () {
     $owner = Admin::query()->create([
         'name' => 'Owner',
         'email' => 'owner@nyzen.test',
@@ -39,9 +38,6 @@ test('owner can configure currency layer, onesignal, whatsapp, trongrid and maxm
             'whatsapp_gateway_token' => str_repeat('w', 36),
             'whatsapp_require_otp' => true,
             'whatsapp_daily_cap' => 750,
-            'trongrid_api_key' => 'tron_key_secret_xyz',
-            'trongrid_api_url' => 'https://api.trongrid.io',
-            'tron_usdt_contract' => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
             'maxmind_license_key' => 'maxmind_license_123',
         ])
         ->call('save')
@@ -59,7 +55,6 @@ test('owner can configure currency layer, onesignal, whatsapp, trongrid and maxm
         ->and($setting->whatsapp_gateway_url)->toBe('http://wa-custom.test:3001')
         ->and($setting->whatsapp_gateway_token)->toBe(str_repeat('w', 36))
         ->and($setting->whatsapp_daily_cap)->toBe(750)
-        ->and($setting->trongrid_api_key)->toBe('tron_key_secret_xyz')
         ->and($setting->maxmind_license_key)->toBe('maxmind_license_123');
 
     // Verify services pick up the newly saved settings
@@ -77,4 +72,3 @@ test('owner can configure currency layer, onesignal, whatsapp, trongrid and maxm
         ->and($wa->configured())->toBeTrue()
         ->and(WhatsAppGateway::dailyCap())->toBe(750);
 });
-

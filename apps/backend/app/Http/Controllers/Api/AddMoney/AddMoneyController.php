@@ -12,6 +12,7 @@ use App\Services\BkashPaymentService;
 use App\Services\UsdtDepositService;
 use App\Services\WalletFlowService;
 use App\Support\DevMoney;
+use App\Support\UsdtNetworks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -500,7 +501,7 @@ class AddMoneyController extends Controller
     }
 
     /**
-     * @return array<string, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
     private function addMoneyMethodCatalog(): array
     {
@@ -512,22 +513,28 @@ class AddMoneyController extends Controller
             'GBP' => ['min' => 5, 'max' => 2500],
             'BDT' => ['min' => 100, 'max' => 250000],
         ] as $currency => $limits) {
-            // USDT comes in only as USDT, on the customer's own TRC20 address: never bought with
-            // taka or a card.
+            // USDT comes in on the customer's own address on one of the networks offered: never
+            // bought with taka or a card. It can go to the USDT balance, or to the USD balance one
+            // to one, so it is offered under both. The method code stays USDT_TRC20, which the app
+            // knows the method by.
+            $usdt = in_array($currency, ['USDT', 'USD'], true) && app(UsdtDepositService::class)->isConfigured() ? [
+                'method_code' => 'USDT_TRC20',
+                'currency' => $currency,
+                'method' => ['name' => 'USDT'],
+                'networks' => UsdtNetworks::forApp(),
+                'provider' => 'NyZen',
+                'entry_currency' => 'USDT',
+                'wallet_credit_currency' => $currency,
+                'estimated_settlement' => 'A few minutes after the network confirms it',
+                'min_amount' => (float) config('services.usdt.min_deposit', 5),
+                'max_amount' => 0,
+                'fee_percent' => (float) config('services.usdt.fee_percent', 1.5),
+                'fee_fixed' => (float) config('services.usdt.fee_fixed', 0.2),
+                'gateway' => 'usdt_address',
+            ] : null;
             if ($currency === 'USDT') {
-                if (app(UsdtDepositService::class)->isConfigured()) {
-                    $methods[] = [
-                        'method_code' => 'USDT_TRC20',
-                        'currency' => 'USDT',
-                        'method' => ['name' => 'USDT (TRC20)'],
-                        'provider' => 'NyZen',
-                        'estimated_settlement' => 'A few minutes after it confirms on TRON',
-                        'min_amount' => (float) config('services.strowallet.usdt.min_deposit', 5),
-                        'max_amount' => 0,
-                        'fee_percent' => (float) config('services.strowallet.usdt.fee_percent', 1.5),
-                        'fee_fixed' => (float) config('services.strowallet.usdt.fee_fixed', 0.2),
-                        'gateway' => 'usdt_address',
-                    ];
+                if ($usdt !== null) {
+                    $methods[] = $usdt;
                 }
 
                 continue;
@@ -549,6 +556,10 @@ class AddMoneyController extends Controller
                     'wallet_credit_currency' => $currency,
                     'payable_currency' => 'BDT',
                 ];
+            }
+            // USD can take USDT too (after bKash, the way most customers pay).
+            if ($usdt !== null) {
+                $methods[] = $usdt;
             }
 
             // No card processor is connected (a crypto gateway comes next), so a card top-up could

@@ -3,7 +3,7 @@
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\VirtualCard;
-use App\Services\StrowalletVirtualCardService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
@@ -20,7 +20,7 @@ beforeEach(function () {
         'user_id' => $this->user->id,
         'name' => 'Everyday',
         'holder_name' => 'TEST HOLDER',
-        'provider' => 'strowallet',
+        'provider' => 'ziiropay',
         'provider_card_id' => 'prov-card-1',
         'status' => 'active',
         'currency' => 'USD',
@@ -70,11 +70,11 @@ test('new card payments alert as the settings ask, and a passed cap warns once',
         ['id' => 'p2', 'amount' => 30, 'type' => 'debit', 'status' => 'success', 'narrative' => 'Books', 'createdAt' => now()->toIso8601String()],
         ['id' => 'p3', 'amount' => 9, 'type' => 'debit', 'status' => 'declined', 'narrative' => 'Games', 'createdAt' => now()->toIso8601String()],
     ];
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) use ($rows) {
+    $this->mock(ZiiropayCardService::class, function ($mock) use ($rows) {
         $mock->shouldReceive('fetchCardTransactions')->andReturn(['success' => true, 'response' => ['card_transactions' => $rows]]);
         $mock->shouldReceive('fetchCardDetails')->andReturn(['success' => true, 'response' => ['card_status' => 'active']]);
     });
-    config(['services.strowallet.mode' => 'live']);
+    config(['services.ziiropay.mode' => 'live']);
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/refresh/'.$this->card->id)->assertOk();
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/refresh/'.$this->card->id)->assertOk();

@@ -33,14 +33,14 @@ class WalletCurrencyService
             'account_monthly_fee' => 3.0,
             'account_transfer_fee_label' => 'From 1%',
         ],
-        // A dollar stablecoin on TRON (TRC20), held as its own balance and pinned one to one to
-        // the US dollar. Not an ISO currency: it never goes to the rate provider.
+        // A dollar stablecoin, received on several networks into one balance and pinned one to
+        // one to the US dollar. Not an ISO currency: it never goes to the rate provider.
         'USDT' => [
             'name' => 'Tether USD',
             'symbol' => 'USDT',
             'usd_rate' => 1.0,
             'country_code' => '',
-            'country_name' => 'TRON (TRC20)',
+            'country_name' => 'Stablecoin',
         ],
         // Kept for rates only (bank transfers paid out in euros); not a wallet anyone holds.
         'EUR' => [

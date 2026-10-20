@@ -337,12 +337,6 @@ parameters:
 			path: app/Http/Controllers/Api/AddMoney/AddMoneyController.php
 
 		-
-			message: '#^Method App\\Http\\Controllers\\Api\\AddMoney\\AddMoneyController\:\:addMoneyMethodCatalog\(\) should return array\<string, array\<string, mixed\>\> but returns list\<array\<string, array\<string, string\>\|float\|int\|string\>\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Http/Controllers/Api/AddMoney/AddMoneyController.php
-
-		-
 			message: '#^Offset ''gateway'' on array\{\} on left side of \?\? does not exist\.$#'
 			identifier: nullCoalesce.offset
 			count: 1

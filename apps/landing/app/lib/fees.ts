@@ -2,7 +2,7 @@
  * What NyZen charges, in one place for the Pricing section and the fees page. Each figure is the
  * one the backend charges today; when a price changes there, change it here too.
  *
- *   card issue fee      backend config services.strowallet.card_issue_fee (STROWALLET_CARD_ISSUE_FEE)
+ *   card issue fee      backend config services.cards.issue_fee (CARD_ISSUE_FEE)
  *   first card top-up   VirtualCardController prefund default
  *   account details     the currency's account template (setup and monthly fee)
  *   conversion          config fx.spread_percent (FX_SPREAD_PERCENT) and fx.min_amount

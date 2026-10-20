@@ -2,16 +2,14 @@
 
 use App\Models\KycSubmission;
 use App\Models\User;
-use App\Services\StrowalletVirtualCardService;
 use App\Services\WalletFlowService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    // These cover the older StroWallet cards; ZiiroPay cards have their own tests.
-    config(['services.cards.provider' => 'strowallet']);
     Http::preventStrayRequests();
 
     $this->user = User::factory()->create();
@@ -20,19 +18,21 @@ beforeEach(function () {
     $wallets = app(WalletFlowService::class);
     $wallets->record($this->user, $wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 100, 0, 100);
 
-    // The owner is already a card holder at Strowallet (registering is tested on its own).
-    $this->mock(App\Services\StrowalletCardholderService::class, function ($mock) {
-        $mock->shouldReceive('ensureFor')->andReturn(new App\Models\StrowalletCardholder(['status' => 'registered']));
+    // The owner's card KYC is already approved at ZiiroPay (it is tested on its own).
+    $this->mock(App\Services\CardholderService::class, function ($mock) {
+        $mock->shouldReceive('ensureFor')->andReturn(new App\Models\Cardholder(['status' => 'registered']));
+        $mock->shouldReceive('profileFor')->andReturn(['firstName' => 'Test', 'lastName' => 'Holder']);
     });
 
     // The provider issues the card; its detail lookup is down, which the API tolerates.
     $this->networksOnOffer = ['visa', 'mastercard'];
-    $this->networkSentToProvider = null;
+    $this->cardOrdered = false;
     $test = $this;
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) use ($test) {
+    $this->mock(ZiiropayCardService::class, function ($mock) use ($test) {
+        $mock->shouldReceive('isSandbox')->andReturn(false);
         $mock->shouldReceive('availableCardNetworks')->andReturnUsing(fn () => $test->networksOnOffer);
-        $mock->shouldReceive('createVirtualCard')->andReturnUsing(function ($user, $holder, $amount, $network = null) use ($test) {
-            $test->networkSentToProvider = $network;
+        $mock->shouldReceive('createVirtualCard')->andReturnUsing(function () use ($test) {
+            $test->cardOrdered = true;
 
             return [
                 'success' => true,
@@ -76,13 +76,11 @@ test('the card list says which networks can be ordered', function () {
         ->assertJsonPath('available_networks', ['visa', 'mastercard']);
 });
 
-test('the chosen network is ordered from the provider and returned with the card', function () {
+test('the chosen network is returned with the card', function () {
     $this->actingAs($this->user, 'sanctum')
         ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Travel', 'network' => 'mastercard'])
         ->assertCreated()
         ->assertJsonPath('card.brand', 'mastercard');
-
-    expect($this->networkSentToProvider)->toBe('mastercard');
 });
 
 test('without a choice the card is ordered on the default network', function () {
@@ -90,8 +88,6 @@ test('without a choice the card is ordered on the default network', function () 
         ->postJson('/api/v1/virtual-card/store', ['card_name' => 'Everyday'])
         ->assertCreated()
         ->assertJsonPath('card.brand', 'visa');
-
-    expect($this->networkSentToProvider)->toBe('visa');
 });
 
 test('a network that is switched off cannot be ordered', function () {
@@ -102,7 +98,7 @@ test('a network that is switched off cannot be ordered', function () {
         ->assertUnprocessable()
         ->assertJsonValidationErrors('network');
 
-    expect($this->networkSentToProvider)->toBeNull();
+    expect($this->cardOrdered)->toBeFalse();
 });
 
 test('the app cannot choose its own card fee', function () {
@@ -116,7 +112,8 @@ test('the app cannot choose its own card fee', function () {
 });
 
 test('a card the provider refuses to issue costs nothing', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
+        $mock->shouldReceive('isSandbox')->andReturn(false);
         $mock->shouldReceive('availableCardNetworks')->andReturn(['visa']);
         $mock->shouldReceive('createVirtualCard')->andThrow(new RuntimeException('Issuing is paused.'));
     });
@@ -137,5 +134,5 @@ test('a card cannot be ordered for more than the wallet holds', function () {
 
     $wallets = app(WalletFlowService::class);
     expect($wallets->displayBalance($wallets->walletFor($this->user, 'USD'), 'USD'))->toBe(100.0)
-        ->and($this->networkSentToProvider)->toBeNull();
+        ->and($this->cardOrdered)->toBeFalse();
 });

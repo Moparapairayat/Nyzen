@@ -18,7 +18,7 @@ import { CardFace } from '../../../ui/CardFace';
 import { ActionButton, fonts, radius, spacing } from '../../../ui';
 import { haptics } from '../../../lib/device/haptics';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { DAILY_CAPS, MONTHLY_CAPS, NAME_LIMIT, type LostStep, type ProfileCheck } from '../cardSettings';
+import { DAILY_CAPS, MONTHLY_CAPS, NAME_LIMIT, type LostStep } from '../cardSettings';
 import { cardDesigns, type CardPreviewTheme } from './cardTheme';
 
 /*
@@ -212,92 +212,6 @@ export function CapsSheet({
       <View style={styles.sheetAction}>
         <ActionButton label="Save caps" onPress={onSave} />
       </View>
-    </>
-  );
-}
-
-export function UpgradeSheet({
-  standard,
-  upgraded,
-  lastFailure,
-  checks,
-  onFix,
-  onContinue,
-}: {
-  /** What each tier allows, e.g. "Spend up to $5,000". */
-  standard: string;
-  upgraded: string;
-  lastFailure?: string;
-  checks: ProfileCheck[];
-  /** Sends the person to fix what's missing: their profile, or ID verification. */
-  onFix: (where: 'profile' | 'kyc') => void;
-  onContinue: () => void;
-}) {
-  const { colors, styles } = useStyles();
-  const missing = checks.filter((check) => !check.ok);
-  return (
-    <>
-      <Text style={styles.sheetTitle}>Raise your card limit</Text>
-      <Text style={styles.sheetBody}>
-        The card provider checks your details once, then moves this card to a higher limit.
-      </Text>
-      <View style={styles.tiers}>
-        <View style={styles.tier}>
-          <Text style={styles.tierName}>Standard</Text>
-          <Text style={styles.tierBody}>{standard || 'Everyday limit'}</Text>
-        </View>
-        <AppIcon name="arrowRight" size={16} color={colors.muted} weight="bold" />
-        <View style={[styles.tier, styles.tierUp]}>
-          <View style={styles.nameRow}>
-            <AppIcon name="lightning" size={13} color={colors.primary} weight="fill" />
-            <Text style={[styles.tierName, { color: colors.primary }]}>Upgraded</Text>
-          </View>
-          <Text style={styles.tierBody}>{upgraded || 'Spend more and hold a bigger balance'}</Text>
-        </View>
-      </View>
-      {lastFailure ? (
-        <View style={[styles.banner, styles.bannerBad, styles.sheetBanner]}>
-          <AppIcon name="alertCircle" size={16} color={colors.danger} weight="fill" />
-          <Text style={styles.bannerText}>Last time: {lastFailure}</Text>
-        </View>
-      ) : null}
-      <Text style={styles.capLabel}>We'll share these with the card provider</Text>
-      <View style={styles.checks}>
-        {checks.map((check) => (
-          <View key={check.key} style={styles.check}>
-            <AppIcon
-              name={check.ok ? 'checkCircle' : 'closeCircle'}
-              size={18}
-              color={check.ok ? colors.success : colors.danger}
-              weight="fill"
-            />
-            <Text style={styles.checkLabel}>{check.label}</Text>
-            <Text style={[styles.checkValue, !check.ok && styles.checkMissing]} numberOfLines={1}>
-              {check.ok ? check.value : 'Missing'}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <View style={styles.sheetAction}>
-        {missing.length ? (
-          <ActionButton
-            label={
-              missing.some((check) => check.fix === 'kyc') && missing.length === 1
-                ? 'Verify your identity'
-                : 'Complete your profile'
-            }
-            onPress={() => onFix(missing.every((check) => check.fix === 'kyc') ? 'kyc' : 'profile')}
-          />
-        ) : (
-          <ActionButton label="Continue" onPress={onContinue} />
-        )}
-      </View>
-      {missing.length ? (
-        <Text style={[styles.muted, styles.centerText]}>
-          {missing.length === 1 ? '1 detail is' : `${missing.length} details are`} missing. The provider turns requests
-          down without them.
-        </Text>
-      ) : null}
     </>
   );
 }

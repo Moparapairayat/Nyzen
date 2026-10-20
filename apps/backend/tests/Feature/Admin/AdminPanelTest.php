@@ -60,7 +60,7 @@ test('a team member without an authenticator app is sent to set one up', functio
 });
 
 test('approving a held USDT deposit credits the customer and is written down', function () {
-    config(['services.strowallet.usdt.fee_percent' => 0, 'services.strowallet.usdt.fee_fixed' => 0]);
+    config(['services.usdt.fee_percent' => 0, 'services.usdt.fee_fixed' => 0]);
     $deposit = heldDeposit();
     $admin = teamMember(Admin::OPERATIONS);
 
@@ -172,7 +172,7 @@ test('customer view page renders full profile with wallets, cards, transactions,
         'user_id' => $customer->id,
         'name' => 'Everyday Card',
         'holder_name' => 'Ayat Test',
-        'provider' => 'strowallet',
+        'provider' => 'ziiropay',
         'provider_card_id' => 'card-1',
         'status' => 'active',
         'currency' => 'USD',
@@ -417,8 +417,8 @@ test('the owner changes a card fee, the app shows it, and it survives a restart'
 
     Livewire\Livewire::actingAs($owner, 'admin')
         ->test(App\Filament\Pages\FeesAndLimits::class)
-        ->set('data.services__strowallet__card_issue_fee', 8)
-        ->set('data.services__strowallet__usdt__min_deposit', 10)
+        ->set('data.services__cards__issue_fee', 8)
+        ->set('data.services__usdt__min_deposit', 10)
         ->call('save');
 
     $this->actingAs(User::factory()->create(), 'sanctum')->getJson('/api/v1/virtual-card/list')
@@ -426,20 +426,20 @@ test('the owner changes a card fee, the app shows it, and it survives a restart'
 
     // A fresh start reads the .env value first, then the saved one takes its place.
     App\Support\AdjustableSettings::forget();
-    config(['services.strowallet.card_issue_fee' => 6, 'services.strowallet.usdt.min_deposit' => 5]);
+    config(['services.cards.issue_fee' => 6, 'services.usdt.min_deposit' => 5]);
     App\Support\AdjustableSettings::apply();
-    expect((float) config('services.strowallet.card_issue_fee'))->toBe(8.0)
-        ->and((float) config('services.strowallet.usdt.min_deposit'))->toBe(10.0);
+    expect((float) config('services.cards.issue_fee'))->toBe(8.0)
+        ->and((float) config('services.usdt.min_deposit'))->toBe(10.0);
 
     $log = App\Models\AdminAuditLog::query()->where('action', 'app.fees')->firstOrFail();
-    expect($log->details['services.strowallet.card_issue_fee'])->toMatchArray(['to' => 8]);
+    expect($log->details['services.cards.issue_fee'])->toMatchArray(['to' => 8]);
 });
 
 test('a fee outside its safe range saves nothing', function () {
     Livewire\Livewire::actingAs(teamMember(), 'admin')
         ->test(App\Filament\Pages\FeesAndLimits::class)
-        ->set('data.services__strowallet__card_fund_fee_percent', 50)
-        ->set('data.services__strowallet__card_issue_fee', 9)
+        ->set('data.services__cards__fund_fee_percent', 50)
+        ->set('data.services__cards__issue_fee', 9)
         ->call('save');
 
     expect(Illuminate\Support\Facades\DB::table('admin_settings')->count())->toBe(0);
@@ -559,12 +559,12 @@ test('support cannot download transactions', function () {
 });
 
 test('operations freezes a card at the card partner, with a reason, and it is written down', function () {
-    $service = Mockery::mock(App\Services\StrowalletVirtualCardService::class);
+    $service = Mockery::mock(App\Services\ZiiropayCardService::class);
     $service->shouldReceive('setFreezeStatus')->once()->with('nfc-9', true)->andReturn(['success' => true]);
-    app()->instance(App\Services\StrowalletVirtualCardService::class, $service);
+    app()->instance(App\Services\ZiiropayCardService::class, $service);
     $customer = User::factory()->create();
     $card = App\Models\VirtualCard::query()->create([
-        'user_id' => $customer->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'strowallet', 'provider_card_id' => 'nfc-9',
+        'user_id' => $customer->id, 'name' => 'Everyday', 'holder_name' => 'X', 'provider' => 'ziiropay', 'provider_card_id' => 'nfc-9',
         'status' => 'active', 'currency' => 'USD', 'balance' => 10, 'last4' => '1234',
     ]);
 
@@ -577,9 +577,9 @@ test('operations freezes a card at the card partner, with a reason, and it is wr
 });
 
 test('admin daily report command runs successfully', function () {
-    $service = Mockery::mock(App\Services\StrowalletVirtualCardService::class);
+    $service = Mockery::mock(App\Services\ZiiropayCardService::class);
     $service->shouldReceive('accountBalance')->andReturn(1250.50);
-    app()->instance(App\Services\StrowalletVirtualCardService::class, $service);
+    app()->instance(App\Services\ZiiropayCardService::class, $service);
 
     teamMember(Admin::OWNER);
 

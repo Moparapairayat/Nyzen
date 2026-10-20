@@ -5,34 +5,62 @@ export type UsdtDeposit = {
   id: number;
   amount: number;
   credited_amount: number;
+  /** The balance it was added to: USDT, or USD one to one. */
+  credited_currency?: 'USDT' | 'USD';
   status: 'credited' | 'checking' | 'rejected';
   tx_hash: string;
+  /** The network it arrived on: TRC20, BEP20, SOL, ... */
+  network?: string;
   transaction_ref?: string | null;
   created_at?: string | null;
 };
 
+/** A network USDT can be sent on, as the server offers it. */
+export type UsdtNetwork = {
+  code: string;
+  chain: string;
+  name: string;
+  label: string;
+  standard: string;
+  /** Networks of one family can share an address: tron, bsc, solana, evm. */
+  family?: string;
+};
+
 export type UsdtDepositInfo = {
   address: string;
+  /** The network this address is on. */
   network: string;
+  network_label?: string;
+  /** Every network USDT can be sent on, in the order to show them. */
+  networks?: UsdtNetwork[];
+  /** The customer's address on each network already made, by network code. */
+  addresses?: Record<string, string>;
   asset: string;
   credits_currency: string;
   min_deposit: number;
   review_above: number;
   fee_percent: number;
   fee_fixed?: number;
-  /** The address shown before this one; still watched, so money sent there arrives too. */
-  previous_address?: { address: string; changed_at: string | null } | null;
+  /** The balance what arrives is added to: USDT, or USD one to one. */
+  credit_currency?: 'USDT' | 'USD';
   deposits: UsdtDeposit[];
 };
 
 export const addMoneyApi = {
-  /** The customer's own USDT (TRC20) address, made on first use, and what has arrived on it. */
-  getUsdtDeposit() {
-    return backendGet<UsdtDepositInfo>(UI_ROUTES.user.usdtDeposit, { requiresAuth: true });
+  /** The customer's own USDT address on a network, made on first use, and what has arrived. */
+  getUsdtDeposit(network = 'TRC20') {
+    return backendGet<UsdtDepositInfo>(UI_ROUTES.user.usdtDeposit, { requiresAuth: true, params: { network } });
+  },
+  /** Which balance USDT arriving from now on goes to: USDT, or USD one to one. */
+  setUsdtCreditCurrency(currency: 'USDT' | 'USD', network = 'TRC20') {
+    return backendPost<UsdtDepositInfo>(UI_ROUTES.user.usdtDepositCreditCurrency, {
+      requiresAuth: true,
+      body: { currency, network },
+    });
   },
   /** Looks for a deposit now, rather than waiting for the network to tell us. */
-  checkUsdtDeposit() {
-    return backendPost<UsdtDepositInfo>(UI_ROUTES.user.usdtDepositCheck, { requiresAuth: true });
+  checkUsdtDeposit(network = 'TRC20') {
+    return backendPost<UsdtDepositInfo>(UI_ROUTES.user.usdtDepositCheck, { requiresAuth: true, body: { network } });
   },
   createWalletAddMoneyIntent(
     payload: { method_code: string; amount: number; currency?: string; note?: string },
@@ -73,6 +101,7 @@ export const addMoneyApi = {
             max_amount: method?.max_amount,
             fee_percent: method?.fee_percent ?? method?.processing_fee_percent ?? 0,
             fee_fixed: method?.fee_fixed ?? method?.processing_fee_fixed ?? 0,
+            networks: Array.isArray(method?.networks) ? method.networks : undefined,
           }))
         : [],
       image_path: data?.image_path ?? '',

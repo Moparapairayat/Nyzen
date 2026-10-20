@@ -43,7 +43,7 @@ export const UPDATED = {
  */
 export const PARTNERS = [
   { name: 'Didit', role: 'Identity verification (ID document and selfie checks)', data: 'Your ID document, a selfie and the checks on them' },
-  { name: 'Strowallet', role: 'Issuing and running virtual Visa and Mastercard cards', data: 'Your name, card activity and the details a card needs' },
+  { name: 'ZiiroPay', role: 'Issuing and running virtual cards, and USDT deposit addresses', data: 'Your name, contact details, date of birth, address, ID document and photo (for the card check), card activity and USDT deposits' },
   { name: 'bKash', role: 'Adding money from bKash', data: 'The payment you make and its reference' },
   { name: 'Reloadly', role: 'Mobile top-ups', data: 'The number you top up and the amount' },
   { name: 'currencyapi', role: 'Exchange rates', data: 'No personal data' },

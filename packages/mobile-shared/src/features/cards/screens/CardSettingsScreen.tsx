@@ -6,7 +6,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
 import { CardFace } from '../../../ui/CardFace';
 import { PageHeader, PinSheet, SettingsGroup, SettingsRow, fonts, radius, spacing } from '../../../ui';
-import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
@@ -16,23 +15,19 @@ import { refreshCardData, toCard } from '../cardData';
 import {
   capsLine,
   lostCardSteps,
-  readCardSettings,
-  tierLine,
-  upgradeProfileChecks,
-  upgradeStatusOf } from '../cardSettings';
+  readCardSettings } from '../cardSettings';
 import {
   CancelCardSheet,
   CapsSheet,
   CardSheet,
   DesignSheet,
   LostCardSheet,
-  RenameSheet,
-  UpgradeSheet } from '../components/CardSettingsSheets';
+  RenameSheet } from '../components/CardSettingsSheets';
 import { cardDesignLabel, faceForTheme } from '../components/cardTheme';
 import { serverAnswered, useIdempotencyKey } from '../idempotency';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
-type Sheet = 'rename' | 'design' | 'limits' | 'upgrade' | 'lost' | 'cancel' | null;
+type Sheet = 'rename' | 'design' | 'limits' | 'lost' | 'cancel' | null;
 type Banner = { tone: 'ok' | 'bad'; text: string };
 
 /** Everything you can change about one card: security, limits, how it looks, alerts, and closing it. */
@@ -49,8 +44,6 @@ export function CardSettingsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
-  // The PIN sheet serves raising the limit and closing the card.
-  const [pinFor, setPinFor] = useState<'limit' | 'cancel'>('limit');
   const closeKey = useIdempotencyKey('card-close');
   const [nameDraft, setNameDraft] = useState('');
   const [dailyDraft, setDailyDraft] = useState<number | null>(null);
@@ -58,8 +51,6 @@ export function CardSettingsScreen() {
   const [freezeDraft, setFreezeDraft] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const [canceled, setCanceled] = useState(false);
-  const [upgradeSent, setUpgradeSent] = useState(false);
-  const { session } = useAuth();
   // Choices saved on this screen show at once, before the server confirms them.
   const [local, setLocal] = useState<Record<string, any>>({});
 
@@ -72,11 +63,6 @@ export function CardSettingsScreen() {
   const settings = readCardSettings(raw, card, local);
   const isCanceled = canceled || /cancel|terminat/.test(card?.status ?? '');
 
-  // The limit upgrade: a verified profile sent to the card provider, who moves the card up a tier.
-  const upgradeStatus = upgradeStatusOf(raw, upgradeSent);
-  const upgradeReason = String(raw?.upgrade_failure_reason ?? '').trim();
-  const tierLimits = (raw?.limits ?? {}) as Record<string, any>;
-  const profileChecks = upgradeProfileChecks((session?.user ?? {}) as Record<string, any>);
   const money = (value: number) => formatCurrencyAmount(value, (card?.currency ?? 'USD') as any);
 
   // Money moved off the card comes back here with a note.
@@ -125,25 +111,6 @@ export function CardSettingsScreen() {
     }
   };
 
-  const raiseLimit = async (pin: string) => {
-    if (!card) return;
-    setBusy('limit');
-    setPinError(null);
-    try {
-      await cardsApi.upgradeVirtualCardLimit(card.cardId, { pin });
-      haptics.success();
-      setPinOpen(false);
-      setUpgradeSent(true);
-      setBanner({ tone: 'ok', text: "Request sent. We'll let you know when the provider approves it." });
-      refresh();
-    } catch (error) {
-      haptics.error();
-      setPinError(extractCardApiErrorMessage(error, 'upgrade'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const moveBalanceOff = () => {
     if (!card) return;
     setSheet(null);
@@ -164,7 +131,6 @@ export function CardSettingsScreen() {
     if (!card) return;
     setSheet(null);
     setPinError(null);
-    setPinFor('cancel');
     setPinOpen(true);
   };
 
@@ -242,11 +208,6 @@ export function CardSettingsScreen() {
               <Text style={styles.cardName} numberOfLines={1}>
                 {settings.name}
               </Text>
-              {upgradeStatus === 'approved' ? (
-                <View style={styles.boltBadge}>
-                  <AppIcon name="lightning" size={11} color={colors.warning} weight="fill" />
-                </View>
-              ) : null}
             </View>
             <Text style={styles.muted}>
               {card.brand === 'mastercard' ? 'Mastercard' : 'Visa'} •••• {card.last4} · {money(card.balance)}
@@ -321,42 +282,6 @@ export function CardSettingsScreen() {
                 subtitle={limitsLine}
                 onPress={() => openSheet('limits')}
               />
-              {/* ZiiroPay sets card limits itself: nothing to raise here. */}
-              {raw?.limit_upgrade_available === false ? null : (
-                <SettingsRow
-                  icon="rocket"
-                title={upgradeStatus === 'approved' ? 'Card limit upgraded' : 'Raise card limit'}
-                subtitle={
-                  upgradeStatus === 'approved'
-                    ? 'Your card is on the higher limit'
-                    : upgradeStatus === 'pending'
-                      ? 'In review with the card provider'
-                      : upgradeStatus === 'failed'
-                        ? upgradeReason || 'Not approved last time. Tap to try again'
-                        : 'Verify your details for a higher limit'
-                }
-                right={
-                  upgradeStatus === 'pending' ? (
-                    <View style={[styles.tierPill, styles.tierPillWait]}>
-                      <Text style={[styles.tierPillText, { color: isDark ? colors.warning : '#B45309' }]}>
-                        In review
-                      </Text>
-                    </View>
-                  ) : upgradeStatus === 'approved' ? (
-                    <View style={[styles.tierPill, styles.tierPillOk]}>
-                      <Text style={[styles.tierPillText, { color: colors.success }]}>Upgraded</Text>
-                    </View>
-                  ) : upgradeStatus === 'failed' ? (
-                    <View style={[styles.tierPill, styles.tierPillBad]}>
-                      <Text style={[styles.tierPillText, { color: colors.danger }]}>Not approved</Text>
-                    </View>
-                  ) : undefined
-                }
-                onPress={
-                  upgradeStatus === 'approved' || upgradeStatus === 'pending' ? undefined : () => openSheet('upgrade')
-                }
-              />
-              )}
             </SettingsGroup>
 
             <SettingsGroup title="Personalise" style={styles.group}>
@@ -405,17 +330,13 @@ export function CardSettingsScreen() {
 
       <PinSheet
         visible={pinOpen}
-        title={pinFor === 'cancel' ? 'Close this card' : 'Raise your card limit'}
-        subtitle={
-          pinFor === 'cancel'
-            ? 'Anything left on the card goes back to your wallet. A closed card can’t be opened again.'
-            : 'We send your verified details to the card provider. A missing date of birth or address will stop the request.'
-        }
-        icon={pinFor === 'cancel' ? 'lock' : 'rocket'}
-        busy={busy === pinFor}
+        title="Close this card"
+        subtitle="Anything left on the card goes back to your wallet. A closed card can’t be opened again."
+        icon="lock"
+        busy={busy === 'cancel'}
         error={pinError}
-        onClose={() => (busy === pinFor ? undefined : setPinOpen(false))}
-        onSubmit={(pin) => void (pinFor === 'cancel' ? closeCard(pin) : raiseLimit(pin))}
+        onClose={() => (busy === 'cancel' ? undefined : setPinOpen(false))}
+        onSubmit={(pin) => void closeCard(pin)}
       />
 
       <CardSheet visible={sheet !== null} locked={busy !== null} onClose={() => setSheet(null)}>
@@ -454,23 +375,6 @@ export function CardSettingsScreen() {
                 { daily_limit: dailyDraft, monthly_limit: monthlyDraft, freeze_on_cap: freezeDraft },
                 'Spending caps saved.',
               );
-            }}
-          />
-        ) : sheet === 'upgrade' ? (
-          <UpgradeSheet
-            standard={tierLine(tierLimits.standard, money)}
-            upgraded={tierLine(tierLimits.upgraded, money)}
-            lastFailure={upgradeStatus === 'failed' ? upgradeReason : undefined}
-            checks={profileChecks}
-            onFix={(where) => {
-              setSheet(null);
-              navigation.navigate(where === 'kyc' ? 'KycScreen' : 'ProfileInformationScreen');
-            }}
-            onContinue={() => {
-              setSheet(null);
-              setPinError(null);
-              setPinFor('limit');
-              setPinOpen(true);
             }}
           />
         ) : sheet === 'lost' ? (
@@ -558,26 +462,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6 },
-    boltBadge: {
-      width: 18,
-      height: 18,
-      borderRadius: 9,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.accentSoft },
-    tierPill: {
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: radius.max },
-    tierPillWait: {
-      backgroundColor: isDark ? 'rgba(251,191,36,0.14)' : '#FEF3C7' },
-    tierPillOk: {
-      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8' },
-    tierPillBad: {
-      backgroundColor: isDark ? 'rgba(248,113,113,0.14)' : '#FDECEC' },
-    tierPillText: {
-      fontSize: 11,
-      fontFamily: fonts.bold },
     cardName: {
       fontSize: 15,
       fontFamily: fonts.bold,

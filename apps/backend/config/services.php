@@ -143,13 +143,20 @@ return [
         'base_url' => env('PAYMENT_LINK_BASE_URL', 'https://nyzen.one/pay'),
     ],
 
-    // Who issues cards: ziiropay (NFC Dollar Cards, Google Pay and Apple Pay) or the older
-    // strowallet cards. ZiiroPay is where StroWallet moved its card business.
+    // Cards come from ZiiroPay: NFC Dollar Cards that work in Google Pay and Apple Pay.
     'cards' => [
         // Reloadable cards a customer may hold at once: the card partner's own limit per email.
         'max_per_customer' => (int) env('CARD_MAX_PER_CUSTOMER', 3),
         // Below this, our ZiiroPay balance can't fund many more cards or top-ups: operations is told.
         'float_alert_below' => (float) env('CARD_FLOAT_ALERT_BELOW', 100),
+        // What NyZen charges, in USD, to issue a reloadable card. Set here, never by the app.
+        'issue_fee' => (float) env('CARD_ISSUE_FEE', 6),
+        // The least a reloadable card is first loaded with when it's made (it stays on the card).
+        'first_top_up' => (float) env('CARD_FIRST_TOP_UP', 4),
+        // What a card top-up costs the customer: ZiiroPay's funding fee plus a little
+        // (ZiiroPay charges 1.50 USD + 2%; this keeps a small margin on every amount).
+        'fund_fee_fixed' => (float) env('CARD_FUND_FEE_FIXED', 1.90),
+        'fund_fee_percent' => (float) env('CARD_FUND_FEE_PERCENT', 2.0),
         // One-time (non-reloadable) cards: loaded once, no card KYC. Off while ZiiroPay has them paused.
         'one_time' => [
             'enabled' => (bool) env('ONE_TIME_CARDS_ENABLED', false),
@@ -163,120 +170,45 @@ return [
             // Sandbox only: make a pretend card instead of asking ZiiroPay, to try the flow while they're paused.
             'simulate_in_sandbox' => (bool) env('ONE_TIME_CARDS_SANDBOX_SIMULATE', false),
         ],
-        'provider' => env('CARD_PROVIDER', 'ziiropay'),
     ],
 
-    // Strowallet's successor for USDT addresses and cards.
+    // ZiiroPay: cards and USDT addresses. Docs: https://ziiropay.readme.io
     'ziiropay' => [
         'public_key' => env('ZIIROPAY_PUBLIC_KEY'),
         'mode' => env('ZIIROPAY_MODE', 'sandbox'),
         'base_url' => env('ZIIROPAY_BASE_URL', 'https://ziiropay.com/api'),
-        'webhook_token' => env('ZIIROPAY_WEBHOOK_TOKEN', env('STROWALLET_WEBHOOK_TOKEN')),
+        // The webhook set once in ZiiroPay's dashboard goes to /api/v1/webhooks/ziiropay/<this token>.
+        'webhook_token' => env('ZIIROPAY_WEBHOOK_TOKEN'),
+        'timeout_seconds' => (int) env('ZIIROPAY_TIMEOUT_SECONDS', 25),
     ],
 
+    // USDT (TRON, TRC20) deposits: each customer gets a permanent address in a ZiiroPay
+    // sub-account of their own; what arrives is checked against ZiiroPay's history of it.
+    'usdt' => [
+        // sandbox | live for USDT addresses only; empty follows ZIIROPAY_MODE.
+        'mode' => env('USDT_MODE'),
+        // Networks USDT can be sent on, in the order shown: TRC20, BEP20, SOL, POLYGON.
+        'networks' => env('USDT_NETWORKS', 'TRC20,BEP20,SOL'),
+        // Below this nothing is credited (network fees would eat it); it waits for review.
+        'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
+        // Above this a deposit waits for a person to look at it before it is credited.
+        'review_above' => (float) env('USDT_REVIEW_ABOVE', 2000),
+        // What a deposit costs the customer: ZiiroPay's own USDT deposit fee, passed on
+        // (0.20 USDT + 1.5%).
+        'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 1.5),
+        'fee_fixed' => (float) env('USDT_DEPOSIT_FEE_FIXED', 0.2),
+        // Where the daily check writes when the numbers don't add up.
+        'ops_inbox' => env('USDT_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
+    ],
 
-    // The TRON blockchain, read directly: a USDT deposit is credited only once the chain itself
-    // shows a confirmed transfer of real USDT (Tether's own contract) to the customer's address.
     // The admin panel's own domain (e.g. admin.nyzen.one); empty serves it at /admin.
     'admin' => [
         'domain' => env('ADMIN_DOMAIN'),
     ],
 
-    'tron' => [
-        'api_url' => env('TRONGRID_API_URL', 'https://api.trongrid.io'),
-        'api_key' => env('TRONGRID_API_KEY'),
-        'usdt_contract' => env('TRON_USDT_CONTRACT', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'),
-    ],
-
-    'strowallet' => [
-        'public_key' => env('STROWALLET_PUBLIC_KEY'),
-        'secret_key' => env('STROWALLET_SECRET_KEY'),
-        'mode' => env('STROWALLET_MODE', 'sandbox'),
-        'card_type' => env('STROWALLET_CARD_TYPE', 'visa'),
-        // Networks customers may choose between when they order a card. Visa only for now: the
-        // provider has lost access to its Mastercard issuer (add mastercard back once restored).
-        'card_networks' => env('STROWALLET_CARD_NETWORKS', 'visa'),
-        // What NyZen charges, in USD, to issue a virtual card. Set here, never by the app.
-        'card_issue_fee' => env('STROWALLET_CARD_ISSUE_FEE', 6),
-        // The least a reloadable card is first loaded with when it's made (it stays on the card).
-        'card_first_top_up' => (float) env('CARD_FIRST_TOP_UP', 4),
-        'base_url' => env('STROWALLET_BASE_URL', 'https://strowallet.com/api/bitvcard'),
-        // Every card needs its owner registered at Strowallet first, as a card holder.
-        'cardholder_endpoint' => env('STROWALLET_CARDHOLDER_ENDPOINT', 'https://strowallet.com/api/bitvcard/create-user/'),
-        // Strowallet's card webhook (set once in their dashboard) goes to /api/v1/webhooks/strowallet/<this token>.
-        'webhook_token' => env('STROWALLET_WEBHOOK_TOKEN'),
-        // What a card top-up costs the customer: the card partner's funding fee plus a little
-        // (ZiiroPay charges 1.50 USD + 2%; this keeps a small margin on every amount).
-        'card_fund_fee_fixed' => (float) env('STROWALLET_CARD_FUND_FEE_FIXED', 1.90),
-        'card_fund_fee_percent' => (float) env('STROWALLET_CARD_FUND_FEE_PERCENT', 2.0),
-        // USDT (TRON, TRC20) deposits: each customer gets a permanent address; what arrives
-        // is checked against Strowallet's history before it is added to their USD wallet.
-        'usdt' => [
-            // Made by ZiiroPay (Strowallet moved USDT addresses there). No trailing slash: ZiiroPay
-            // redirects one, and the redirect turns the POST into a GET.
-            'address_endpoint' => env('USDT_ADDRESS_ENDPOINT', 'https://ziiropay.com/api/generate-address'),
-            // sandbox | live for USDT addresses only; empty follows ZIIROPAY_MODE.
-            'mode' => env('USDT_MODE', 'sandbox'),
-            // Only for addresses StroWallet made before the move, and only with the StroWallet key:
-            // the one place their off-chain deposits can be confirmed.
-            'history_endpoint' => env('USDT_HISTORY_ENDPOINT', 'https://strowallet.com/api/get-usdt-history/'),
-            // Below this nothing is credited (network fees would eat it); it waits for review.
-            'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
-            // Above this a deposit waits for a person to look at it before it is credited.
-            'review_above' => (float) env('USDT_REVIEW_ABOVE', 2000),
-            // What a deposit costs the customer: Strowallet's own USDT deposit fee, passed on
-            // (0.20 USDT + 1.5% on every plan).
-            'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 1.5),
-            'fee_fixed' => (float) env('USDT_DEPOSIT_FEE_FIXED', 0.2),
-            // Where the daily check writes when the numbers don't add up.
-            'ops_inbox' => env('USDT_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
-        ],
-        'timeout_seconds' => (int) env('STROWALLET_TIMEOUT_SECONDS', 25),
-        'create_card_endpoint' => env(
-            'STROWALLET_CREATE_CARD_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/create-card',
-        ),
-        'card_details_endpoint' => env(
-            'STROWALLET_CARD_DETAILS_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/fetch-card-detail',
-        ),
-        'card_transactions_endpoint' => env(
-            'STROWALLET_CARD_TRANSACTIONS_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/card-transactions',
-        ),
-        'fund_card_endpoint' => env(
-            'STROWALLET_FUND_CARD_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/fund-card',
-        ),
-        'withdraw_card_endpoint' => env(
-            'STROWALLET_WITHDRAW_CARD_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/card_withdraw',
-        ),
-        'upgrade_card_limit_endpoint' => env(
-            'STROWALLET_UPGRADE_CARD_LIMIT_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/upgradecardlimit',
-        ),
-        'freeze_unfreeze_endpoint' => env(
-            'STROWALLET_FREEZE_UNFREEZE_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/action/status',
-        ),
-        'terminate_card_endpoint' => env(
-            'STROWALLET_TERMINATE_CARD_ENDPOINT',
-            'https://strowallet.com/api/bitvcard/cards/terminate',
-        ),
-        'terminate_action' => env('STROWALLET_TERMINATE_ACTION', 'terminate'),
-    ],
-
-    'card_providers' => [
-        'virtual' => env('VIRTUAL_CARD_PROVIDER', 'strowallet'),
-        'physical' => env('PHYSICAL_CARD_PROVIDER', 'coming_soon'),
-    ],
-
     'add_money' => [
-        // Shared secret for the generic add-money webhook.
-        // SECURITY: the handler currently allows the request through when this
-        // is unset (audit finding C1). Set it, then flip the guard in
-        // WalletFundingController::assertAddMoneyWebhookSecret() to fail closed.
+        // Shared secret for the generic add-money webhook. Without it the webhook turns
+        // everyone away.
         'webhook_secret' => env('ADD_MONEY_WEBHOOK_SECRET'),
     ],
 

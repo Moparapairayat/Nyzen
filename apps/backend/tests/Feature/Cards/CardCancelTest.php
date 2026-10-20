@@ -2,8 +2,8 @@
 
 use App\Models\User;
 use App\Models\VirtualCard;
-use App\Services\StrowalletVirtualCardService;
 use App\Services\WalletFlowService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
@@ -15,8 +15,6 @@ uses(RefreshDatabase::class);
  */
 
 beforeEach(function () {
-    // These cover the older StroWallet cards; ZiiroPay cards have their own tests.
-    config(['services.cards.provider' => 'strowallet']);
     Http::preventStrayRequests();
 
     $this->user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
@@ -27,7 +25,7 @@ beforeEach(function () {
         'user_id' => $this->user->id,
         'name' => 'Everyday',
         'holder_name' => 'Test Holder',
-        'provider' => 'strowallet',
+        'provider' => 'ziiropay',
         'provider_card_id' => 'prov-card-1',
         'status' => 'active',
         'currency' => 'USD',
@@ -46,7 +44,7 @@ function cancelCard($test)
 }
 
 test('closing a card returns its balance to the wallet', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardDetails')->andReturn(['success' => true, 'response' => ['card_detail' => ['balance' => 25, 'card_status' => 'active']]]);
         $mock->shouldReceive('withdrawFromCard')->once()->with('prov-card-1', 25.0)->andReturn(['success' => true, 'response' => ['balance' => 0]]);
         $mock->shouldReceive('terminateCard')->once()->andReturn(['success' => true]);
@@ -62,7 +60,7 @@ test('closing a card returns its balance to the wallet', function () {
 });
 
 test('a card whose balance cannot be moved stays open and nothing is lost', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardDetails')->andReturn(['success' => true, 'response' => ['card_detail' => ['balance' => 25, 'card_status' => 'active']]]);
         $mock->shouldReceive('withdrawFromCard')->andThrow(new RuntimeException('Card provider is down.'));
         $mock->shouldNotReceive('terminateCard');
@@ -76,7 +74,7 @@ test('a card whose balance cannot be moved stays open and nothing is lost', func
 
 test('an empty card is closed without a withdrawal', function () {
     $this->card->update(['balance' => 0]);
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardDetails')->andReturn(['success' => true, 'response' => ['card_detail' => ['balance' => 0, 'card_status' => 'active']]]);
         $mock->shouldNotReceive('withdrawFromCard');
         $mock->shouldReceive('terminateCard')->once()->andReturn(['success' => true]);

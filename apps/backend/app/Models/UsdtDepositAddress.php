@@ -7,32 +7,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * A customer's USDT address, made by ZiiroPay in the customer's own sub-account.
+ *
  * @property int $id
  * @property int $user_id
  * @property string $network
- * @property string $provider
+ * @property string|null $sub_id
  * @property string $address
  * @property string $mode
- * @property string $webhook_token_hash
  * @property \Illuminate\Support\Carbon|null $last_checked_at
  * @property \Illuminate\Support\Carbon|null $last_viewed_at
- * @property \Illuminate\Support\Carbon|null $retired_at
  */
 class UsdtDepositAddress extends Model
 {
-    protected $fillable = ['user_id', 'network', 'provider', 'address', 'mode', 'webhook_token_hash', 'last_checked_at', 'last_viewed_at', 'retired_at'];
-
-    protected $hidden = ['webhook_token_hash'];
+    protected $fillable = ['user_id', 'network', 'sub_id', 'address', 'mode', 'last_checked_at', 'last_viewed_at'];
 
     protected function casts(): array
     {
-        return ['last_checked_at' => 'datetime', 'last_viewed_at' => 'datetime', 'retired_at' => 'datetime'];
+        return ['last_checked_at' => 'datetime', 'last_viewed_at' => 'datetime'];
     }
-
-    public const PROVIDER_ZIIROPAY = 'ziiropay';
-
-    /** Made by StroWallet before USDT addresses moved to ZiiroPay; still watched, no longer shown. */
-    public const PROVIDER_STROWALLET = 'strowallet';
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

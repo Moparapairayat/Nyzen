@@ -7,7 +7,6 @@ use App\Filament\Resources\PaymentLinks\Pages\ListPaymentLinks;
 use App\Filament\Resources\RequestMoneys\Pages\ListRequestMoneys;
 use App\Filament\Resources\ServiceCatalogs\Pages\CreateServiceCatalog;
 use App\Filament\Resources\ServiceCatalogs\Pages\ListServiceCatalogs;
-use App\Filament\Resources\UsdtDepositAddresses\Pages\CreateUsdtDepositAddress;
 use App\Filament\Resources\UsdtDepositAddresses\Pages\ListUsdtDepositAddresses;
 use App\Filament\Resources\UsernameReservations\Pages\CreateUsernameReservation;
 use App\Filament\Resources\UsernameReservations\Pages\ListUsernameReservations;
@@ -26,8 +25,8 @@ use App\Models\UsernamePolicy;
 use App\Models\UsernameReservation;
 use App\Models\VirtualCard;
 use App\Models\Wallet;
-use App\Services\StrowalletVirtualCardService;
 use App\Services\WalletFlowService;
+use App\Services\ZiiropayCardService;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 
@@ -76,42 +75,18 @@ test('owner can manage service catalog items (create and view)', function () {
         ->assertCanSeeTableRecords([$item]);
 });
 
-test('money queue admin can manage USDT deposit addresses (create, retire, reactivate)', function () {
+test('admins see customers\' USDT addresses, which only ZiiroPay makes', function () {
     $owner = manageAdmin(Admin::OWNER);
     $user = User::factory()->create();
+    $addr = UsdtDepositAddress::query()->create([
+        'user_id' => $user->id, 'network' => 'TRC20', 'sub_id' => 'sub_admin_1', 'address' => 'TXDUzr1QwaaNjL5rnhVEKHHrecpwyfifLF', 'mode' => 'live',
+    ]);
 
-    Livewire::actingAs($owner, 'admin')
-        ->test(CreateUsdtDepositAddress::class)
-        ->fillForm([
-            'user_id' => $user->id,
-            'address' => 'TRC20-TEST-ADDR-777',
-            'network' => 'TRC20',
-            'provider' => 'manual',
-            'mode' => 'live',
-        ])
-        ->call('create')
-        ->assertHasNoFormErrors();
-
-    $addr = UsdtDepositAddress::query()->where('address', 'TRC20-TEST-ADDR-777')->first();
-    expect($addr)->not->toBeNull()
-        ->and($addr->retired_at)->toBeNull();
-
-    // Retire address
     Livewire::actingAs($owner, 'admin')
         ->test(ListUsdtDepositAddresses::class)
         ->assertSuccessful()
-        ->callAction(TestAction::make('retire')->table($addr));
-
-    expect($addr->fresh()->retired_at)->not->toBeNull()
-        ->and(AdminAuditLog::query()->where('action', 'usdt_address.retire')->exists())->toBeTrue();
-
-    // Reactivate address
-    Livewire::actingAs($owner, 'admin')
-        ->test(ListUsdtDepositAddresses::class)
-        ->callAction(TestAction::make('activate')->table($addr));
-
-    expect($addr->fresh()->retired_at)->toBeNull()
-        ->and(AdminAuditLog::query()->where('action', 'usdt_address.activate')->exists())->toBeTrue();
+        ->assertCanSeeTableRecords([$addr])
+        ->assertActionDoesNotExist('create');
 });
 
 test('operations and owner can view customer wallets, freeze/unfreeze, and adjust balance', function () {
@@ -218,7 +193,7 @@ test('cards can be unfrozen and terminated by authorized staff', function () {
 
     $card = VirtualCard::query()->create([
         'user_id' => $user->id,
-        'provider_card_id' => 'strowallet_card_99',
+        'provider_card_id' => 'ziiro_card_99',
         'holder_name' => 'Test Cardholder',
         'name' => 'Visa Platinum',
         'last4' => '9999',
@@ -228,11 +203,11 @@ test('cards can be unfrozen and terminated by authorized staff', function () {
         'kind' => 'reloadable',
     ]);
 
-    // Mock Strowallet service
-    $cardService = Mockery::mock(StrowalletVirtualCardService::class);
-    $cardService->shouldReceive('setFreezeStatus')->with('strowallet_card_99', false)->andReturn(['status' => 'success']);
-    $cardService->shouldReceive('terminateCard')->with('strowallet_card_99')->andReturn(['status' => 'success']);
-    app()->instance(StrowalletVirtualCardService::class, $cardService);
+    // The card partner, mocked
+    $cardService = Mockery::mock(ZiiropayCardService::class);
+    $cardService->shouldReceive('setFreezeStatus')->with('ziiro_card_99', false)->andReturn(['status' => 'success']);
+    $cardService->shouldReceive('terminateCard')->with('ziiro_card_99')->andReturn(['status' => 'success']);
+    app()->instance(ZiiropayCardService::class, $cardService);
 
     // Unfreeze
     Livewire::actingAs($owner, 'admin')

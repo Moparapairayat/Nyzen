@@ -3,6 +3,8 @@
 use App\Models\UsdtDeposit;
 use App\Models\UsdtDepositAddress;
 use App\Models\User;
+use App\Models\ZiiropaySubaccount;
+use App\Services\UsdtDepositService;
 use App\Services\WalletFlowService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -10,59 +12,87 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 /*
- * USDT deposits: a customer's own TRC20 address from ZiiroPay, and money on it credited to their
- * USDT balance only once the TRON blockchain shows a confirmed transfer of real USDT. The webhook
- * alone is never believed.
+ * USDT deposits: a customer's own TRC20 address, made by ZiiroPay in a sub-account of their own,
+ * and money on it credited to their USDT balance only once ZiiroPay's history of that sub-account
+ * shows it. The webhook alone is never believed.
  */
 
 const USDT_ADDRESS = 'TXDUzr1QwaaNjL5rnhVEKHHrecpwyfifLF';
+const BSC_ADDRESS = '0x8ba1f109551bD432803012645Ac136ddd64DBA72';
+const SOL_ADDRESS = '9t4nL2okTveFgdDPNMMi6rHBeJ5Hwfw5Pwc3ZxSWLUqn';
 
 beforeEach(function () {
     config([
         'services.ziiropay.public_key' => 'ziiro_test',
         'services.ziiropay.mode' => 'live',
-        'services.strowallet.usdt.min_deposit' => 5,
-        'services.strowallet.usdt.review_above' => 2000,
-        'services.strowallet.usdt.fee_percent' => 0,
-        'services.strowallet.usdt.fee_fixed' => 0,
-        'app.url' => 'https://api.nyzen.test',
-        'services.strowallet.public_key' => 'stro_test',
+        'services.usdt.min_deposit' => 5,
+        'services.usdt.review_above' => 2000,
+        'services.usdt.fee_percent' => 0,
+        'services.usdt.fee_fixed' => 0,
+        'services.ziiropay.base_url' => 'https://ziiropay.test/api',
+        'services.ziiropay.webhook_token' => 'hook-z',
     ]);
-    $this->history = [];
-    $this->stroHistory = [];
-    $this->sentWebhookUrl = null;
+    $this->subHistory = [];
+    $this->subOpened = [];
+    $this->subAddresses = [];
+    $this->subBalances = [];
+    $this->coinsAsked = [];
     $this->newAddress = USDT_ADDRESS;
-    $this->providerBalance = '0';
+    $this->chainAddresses = ['bsc' => BSC_ADDRESS, 'solana' => SOL_ADDRESS];
+    $this->nextSubId = 'sub_test1';
     Http::fake(function ($request) {
-        if (str_contains($request->url(), 'generate-address')) {
-            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
-            $this->sentWebhookUrl = $query['webhook_url'] ?? null;
+        $url = $request->url();
+        if (str_contains($url, '/CreateSubAcct')) {
+            $this->subOpened[] = $request->data();
 
-            return Http::response(['message' => 'address generated.', 'address' => $this->newAddress]);
+            return Http::response(['success' => true, 'mode' => $request['mode'], 'data' => ['sub_id' => $this->nextSubId, 'usdt_balance' => '0.000000']]);
         }
-        if (str_contains($request->url(), 'wallet/balance/USD')) {
-            return Http::response(['balance' => $this->providerBalance]);
+        if (str_contains($url, '/Getsubdetails')) {
+            $subId = (string) $request['sub_id'];
+            if (array_key_exists($subId, $this->subBalances) && $this->subBalances[$subId] === null) {
+                return Http::response(['success' => false, 'message' => 'Unavailable'], 503);
+            }
+
+            return Http::response(['success' => true, 'data' => [
+                'sub_id' => $subId, 'addresses' => $this->subAddresses, 'usdt_balance' => $this->subBalances[$subId] ?? '0.000000',
+            ]]);
         }
-        if (str_contains($request->url(), 'get-usdt-history')) {
-            return Http::response(['transactions' => $this->stroHistory]);
+        if (str_contains($url, '/GenerateCoins')) {
+            $this->coinsAsked[] = $request->data();
+            $chain = (string) $request['chain'];
+
+            return Http::response(['success' => true, 'data' => ['sub_id' => 'sub_test1', 'token' => 'USDT', 'chain' => $chain, 'address' => $this->chainAddresses[$chain] ?? $this->newAddress, 'memo' => null]]);
         }
-        if (str_contains($request->url(), '/transactions/trc20')) {
-            return Http::response(['success' => true, 'data' => $this->history]);
+        if (str_contains($url, '/GetSubHistory')) {
+            return Http::response(['success' => true, 'data' => $this->subHistory]);
         }
 
-        return Http::response();
+        return Http::response(['success' => false], 404);
     });
     $this->user = User::factory()->create();
 });
 
-/** A confirmed transfer on the chain, as TronGrid reports it (value in the token's 6 decimals). */
-function usdtArrived($test, string $hash, string $amount, string $to = USDT_ADDRESS, string $contract = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'): void
+/** Real USDT arriving: the completed credit ZiiroPay lists in the sub-account's history. */
+function usdtArrived($test, string $hash, string $amount, string $type = 'credit', string $status = 'completed', string $token = 'USDT', string $chain = 'TRON'): void
 {
-    $test->history[] = [
-        'transaction_id' => $hash, 'to' => $to, 'from' => 'TSenderAddressxxxxxxxxxxxxxxxxxxxx', 'type' => 'Transfer',
-        'value' => (string) (int) round((float) $amount * 1_000_000),
-        'token_info' => ['symbol' => 'USDT', 'address' => $contract, 'decimals' => 6, 'name' => 'Tether USD'],
+    $test->subHistory[] = [
+        'sub_id' => 'sub_test1', 'amount' => $amount, 'fee' => '0.000000', 'trx_type' => $type, 'status' => $status,
+        'details' => "Received {$token} on {$chain}. Hash: {$hash}", 'trx' => 'RCV_'.$hash, 'created_at' => now()->toIso8601String(),
     ];
+}
+
+function openNetwork($test, string $network)
+{
+    return $test->actingAs($test->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt?network='.$network);
+}
+
+/** ZiiroPay's dashboard webhook telling us USDT came in on the customer's address. */
+function coinWebhook($test, array $payload = [])
+{
+    return $test->postJson('/api/v1/webhooks/ziiropay/hook-z', $payload + [
+        'event' => 'coin.received.success', 'type' => 'credit', 'chain' => 'tron', 'action' => 'receive_usdt',
+        'address' => USDT_ADDRESS, 'channel' => 'onchain', 'status' => 'success', 'currency' => 'USDT',
+    ]);
 }
 
 function usdtOfUser(User $user): float
@@ -77,30 +107,45 @@ function openDepositScreen($test)
     return $test->actingAs($test->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt');
 }
 
-function webhookToken($test): string
+function checkForDeposit($test)
 {
-    return basename((string) $test->sentWebhookUrl);
+    return $test->actingAs($test->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check');
 }
 
-test('a customer gets one address for good, with its own webhook secret', function () {
+test('a customer gets one address for good, in a ZiiroPay sub-account of their own', function () {
+    $this->user->forceFill(['firstname' => 'Mopara', 'lastname' => 'Ayat', 'phone' => '01924115550', 'country_code' => 'BD', 'city' => 'Dhaka', 'state' => '', 'address' => ''])->save();
+    \App\Models\Country::query()->updateOrCreate(['code' => 'BD'], ['name' => 'Bangladesh', 'dial_code' => '+880', 'is_active' => true]);
+
     openDepositScreen($this)->assertOk()->assertJsonPath('address', USDT_ADDRESS)->assertJsonPath('network', 'TRC20');
     openDepositScreen($this)->assertOk();
 
     expect(UsdtDepositAddress::query()->count())->toBe(1)
-        ->and($this->sentWebhookUrl)->toStartWith('https://api.nyzen.test/api/v1/webhooks/usdt/')
-        ->and(strlen(webhookToken($this)))->toBe(48);
-    Http::assertSentCount(2); // the address is made once; opening it also looks for deposits
+        ->and(UsdtDepositAddress::query()->value('sub_id'))->toBe('sub_test1')
+        ->and($this->subOpened)->toHaveCount(1)
+        ->and($this->subOpened[0])->toMatchArray([
+            'firstname' => 'Mopara', 'lastname' => 'Ayat', 'phone' => '8801924115550', 'country' => 'Bangladesh',
+            'city' => 'Dhaka', 'state' => 'Dhaka', 'address' => 'Dhaka', 'public_key' => 'ziiro_test', 'mode' => 'live',
+        ])
+        ->and($this->coinsAsked)->toHaveCount(1)
+        ->and($this->coinsAsked[0])->toMatchArray(['sub_id' => 'sub_test1', 'token' => 'USDT', 'chain' => 'tron']);
+});
+
+test('an address the sub-account already has is used, not made twice', function () {
+    $this->subAddresses = [['token' => 'USDT', 'chain' => 'tron', 'address' => USDT_ADDRESS, 'memo' => null]];
+
+    openDepositScreen($this)->assertOk()->assertJsonPath('address', USDT_ADDRESS);
+
+    expect($this->coinsAsked)->toBeEmpty();
 });
 
 test('money confirmed by the history is credited once, however often it is reported', function () {
     openDepositScreen($this);
     usdtArrived($this, 'hash-1', '25.00');
-    $hook = ['event' => 'usdt.receive.success', 'hash' => 'hash-1', 'type' => 'credit', 'amount' => '25.00', 'status' => 'success'];
+    $hook = ['hash' => 'hash-1', 'amount' => '25.00'];
 
-    $this->postJson('/api/v1/webhooks/usdt/'.webhookToken($this), $hook)->assertOk();
-    $this->postJson('/api/v1/webhooks/usdt/'.webhookToken($this), $hook)->assertOk();
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk()
-        ->assertJsonPath('deposits.0.status', 'credited');
+    coinWebhook($this, $hook)->assertOk();
+    coinWebhook($this, $hook)->assertOk();
+    checkForDeposit($this)->assertOk()->assertJsonPath('deposits.0.status', 'credited');
 
     expect(usdtOfUser($this->user))->toBe(25.0)
         ->and(UsdtDeposit::query()->count())->toBe(1);
@@ -109,38 +154,65 @@ test('money confirmed by the history is credited once, however often it is repor
 test('a webhook for money the history does not show credits nothing', function () {
     openDepositScreen($this);
 
-    $this->postJson('/api/v1/webhooks/usdt/'.webhookToken($this), [
-        'event' => 'usdt.receive.success', 'hash' => 'forged', 'type' => 'credit', 'amount' => '5000', 'status' => 'success',
-    ])->assertOk();
+    coinWebhook($this, ['hash' => 'forged', 'amount' => '5000'])->assertOk();
 
     expect(usdtOfUser($this->user))->toBe(0.0)
-        ->and(UsdtDeposit::query()->where('tx_hash', 'forged')->value('status'))->toBe('held');
+        ->and(UsdtDeposit::query()->where('tx_hash', 'forged')->value('status'))->toBe('held')
+        ->and(UsdtDeposit::query()->where('tx_hash', 'forged')->value('hold_reason'))->toBe(UsdtDepositService::NOT_IN_HISTORY_REASON);
 });
 
 test('a held deposit is credited once the history shows it', function () {
     openDepositScreen($this);
-    $this->postJson('/api/v1/webhooks/usdt/'.webhookToken($this), ['hash' => 'late', 'type' => 'credit', 'amount' => '40'])->assertOk();
+    coinWebhook($this, ['hash' => 'late', 'amount' => '40'])->assertOk();
     expect(usdtOfUser($this->user))->toBe(0.0);
 
     usdtArrived($this, 'late', '40.00');
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
+    checkForDeposit($this)->assertOk();
 
     expect(usdtOfUser($this->user))->toBe(40.0);
 });
 
-test('an unknown webhook secret is turned away', function () {
-    $this->postJson('/api/v1/webhooks/usdt/'.str_repeat('a', 48), ['hash' => 'x', 'amount' => '10'])->assertNotFound();
+test('a coin webhook without our token, or for an address that is not ours, changes nothing', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'hash-2', '25.00');
+
+    $this->postJson('/api/v1/webhooks/ziiropay/wrong', ['event' => 'coin.received.success', 'address' => USDT_ADDRESS, 'hash' => 'hash-2'])->assertNotFound();
+    coinWebhook($this, ['hash' => 'hash-2', 'address' => 'TSomeoneElsexxxxxxxxxxxxxxxxxxxxxx'])->assertOk();
+
+    expect(usdtOfUser($this->user))->toBe(0.0)
+        ->and(UsdtDeposit::query()->count())->toBe(0);
 });
 
-test('small, large, outgoing and look-alike transfers are not credited automatically', function () {
+test('money sent out of the sub-account, unfinished credits and other tokens are never credited', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'sent', '30', type: 'debit');
+    usdtArrived($this, 'waiting', '30', status: 'pending');
+    usdtArrived($this, 'usdc', '30', token: 'USDC');
+
+    checkForDeposit($this)->assertOk();
+
+    expect(usdtOfUser($this->user))->toBe(0.0)
+        ->and(UsdtDeposit::query()->count())->toBe(0);
+});
+
+test('an off-chain deposit is credited once ZiiroPay lists it, with no one needed', function () {
+    openDepositScreen($this);
+    coinWebhook($this, ['hash' => 'offChain-77', 'channel' => 'offchain', 'amount' => '6'])->assertOk();
+    expect(usdtOfUser($this->user))->toBe(0.0);
+
+    usdtArrived($this, 'offChain-77', '6');
+    coinWebhook($this, ['hash' => 'offChain-77', 'channel' => 'offchain', 'amount' => '6'])->assertOk();
+
+    expect(usdtOfUser($this->user))->toBe(6.0)
+        ->and(UsdtDeposit::query()->value('status'))->toBe('credited');
+});
+
+test('small and large deposits are not credited automatically', function () {
     openDepositScreen($this);
     usdtArrived($this, 'tiny', '2.00');
     usdtArrived($this, 'huge', '5000.00');
-    // Sent from this address to someone else, and a look-alike token minted as "USDT".
-    usdtArrived($this, 'out', '30.00', 'TSomeoneElsexxxxxxxxxxxxxxxxxxxxxx');
-    usdtArrived($this, 'fake-token', '50.00', USDT_ADDRESS, 'TFakeUsdtContractxxxxxxxxxxxxxxxxx');
 
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
+    checkForDeposit($this)->assertOk();
 
     expect(usdtOfUser($this->user))->toBe(0.0)
         ->and(UsdtDeposit::query()->pluck('status', 'tx_hash')->all())->toBe(['tiny' => 'held', 'huge' => 'held']);
@@ -149,7 +221,7 @@ test('small, large, outgoing and look-alike transfers are not credited automatic
 test('operations can approve a held deposit, once', function () {
     openDepositScreen($this);
     usdtArrived($this, 'huge', '5000.00');
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check');
+    checkForDeposit($this);
     $id = UsdtDeposit::query()->where('tx_hash', 'huge')->value('id');
 
     $this->artisan('usdt:deposits', ['action' => 'approve', 'id' => $id])->assertSuccessful();
@@ -168,16 +240,32 @@ test('USDT appears as the way to add to the USDT balance, and cannot be booked a
         ->assertStatus(422);
 });
 
-test('a placeholder address made in sandbox is replaced by a real one once live, keeping its deposits', function () {
-    UsdtDepositAddress::query()->create([
-        'user_id' => $this->user->id, 'network' => 'TRC20', 'address' => 'FAKEB4MPLTLTSJMVWYC', 'mode' => 'sandbox',
-        'webhook_token_hash' => hash('sha256', 'old'),
-    ]);
+test('with no mode of its own, USDT follows ZiiroPay\'s mode', function () {
+    config(['services.usdt.mode' => null, 'services.ziiropay.mode' => 'sandbox']);
+    $this->newAddress = 'sandbox-placeholder-address';
 
-    openDepositScreen($this)->assertOk()->assertJsonPath('address', USDT_ADDRESS);
+    openDepositScreen($this)->assertOk();
 
-    expect(UsdtDepositAddress::query()->where('user_id', $this->user->id)->count())->toBe(1)
-        ->and(UsdtDepositAddress::query()->value('mode'))->toBe('live');
+    expect($this->subOpened[0]['mode'])->toBe('sandbox')
+        ->and(UsdtDepositAddress::query()->value('mode'))->toBe('sandbox');
+});
+
+test('a sandbox address is replaced in place once live, in a live sub-account, keeping its deposits', function () {
+    config(['services.ziiropay.mode' => 'sandbox']);
+    $this->newAddress = 'sandbox-placeholder-address';
+    $this->nextSubId = 'sub_sandbox';
+    openDepositScreen($this)->assertOk();
+
+    // The server goes live (a fresh service reads the new mode, as after a deploy).
+    config(['services.ziiropay.mode' => 'live']);
+    $this->newAddress = USDT_ADDRESS;
+    $this->nextSubId = 'sub_test1';
+    $live = app()->make(UsdtDepositService::class)->addressFor($this->user);
+
+    expect($live->address)->toBe(USDT_ADDRESS)
+        ->and(UsdtDepositAddress::query()->count())->toBe(1)
+        ->and(UsdtDepositAddress::query()->first()->only(['mode', 'sub_id']))->toBe(['mode' => 'live', 'sub_id' => 'sub_test1'])
+        ->and(ZiiropaySubaccount::query()->pluck('sub_id', 'mode')->all())->toBe(['sandbox' => 'sub_sandbox', 'live' => 'sub_test1']);
 });
 
 test('live, an address that is not a real TRON address is never handed out', function () {
@@ -188,26 +276,39 @@ test('live, an address that is not a real TRON address is never handed out', fun
     expect(UsdtDepositAddress::query()->count())->toBe(0);
 });
 
-test('the daily check finds when Strowallet holds less than customers own', function () {
+test('the daily check finds when the sub-accounts hold less than customers own', function () {
     openDepositScreen($this);
     usdtArrived($this, 'hash-1', '25.00');
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check');
-    $this->providerBalance = '10';
+    checkForDeposit($this);
+    $this->subBalances = ['sub_test1' => '10.000000'];
 
-    $report = app(App\Services\UsdtDepositService::class)->reconcile();
+    $report = app(UsdtDepositService::class)->reconcile();
 
     expect($report['owed'])->toBe(25.0)
-        ->and($report['provider_usd'])->toBe(10.0)
+        ->and($report['provider_usdt'])->toBe(10.0)
         ->and($report['short_by'])->toBe(15.0)
         ->and($report['ok'])->toBeFalse();
     $this->artisan('usdt:reconcile')->assertFailed();
 });
 
-test('the daily check is quiet when Strowallet holds enough', function () {
-    $this->providerBalance = '500';
+test('the daily check is quiet when the sub-accounts hold enough', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'hash-1', '25.00');
+    checkForDeposit($this);
+    $this->subBalances = ['sub_test1' => '25.000000'];
 
-    expect(app(App\Services\UsdtDepositService::class)->reconcile()['ok'])->toBeTrue();
+    expect(app(UsdtDepositService::class)->reconcile()['ok'])->toBeTrue();
     $this->artisan('usdt:reconcile')->expectsOutputToContain('USDT adds up')->assertSuccessful();
+});
+
+test('the daily check does not guess when a sub-account cannot be read', function () {
+    openDepositScreen($this);
+    $this->subBalances = ['sub_test1' => null];
+
+    $report = app(UsdtDepositService::class)->reconcile();
+
+    expect($report['provider_usdt'])->toBeNull()
+        ->and($report['ok'])->toBeFalse();
 });
 
 test('opening the screen finds a deposit by itself, without the webhook', function () {
@@ -242,11 +343,11 @@ test('the daily pass reaches addresses nobody has looked at for a while', functi
 });
 
 test('a deposit passes on the deposit fee, and the customer sees what arrived and what was added', function () {
-    config(['services.strowallet.usdt.fee_fixed' => 0.2, 'services.strowallet.usdt.fee_percent' => 1.5]);
+    config(['services.usdt.fee_fixed' => 0.2, 'services.usdt.fee_percent' => 1.5]);
     openDepositScreen($this);
     usdtArrived($this, 'with-fee', '100.00');
 
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')
+    checkForDeposit($this)
         ->assertOk()
         ->assertJsonPath('deposits.0.amount', 100)
         ->assertJsonPath('deposits.0.credited_amount', 98.3);
@@ -255,98 +356,132 @@ test('a deposit passes on the deposit fee, and the customer sees what arrived an
     expect(usdtOfUser($this->user))->toBe(98.3);
 });
 
-test('an off-chain deposit waits for a person, with a reason that says where to check it', function () {
+test('nothing but ZiiroPay is ever asked', function () {
     openDepositScreen($this);
+    checkForDeposit($this)->assertOk();
 
-    $this->postJson('/api/v1/webhooks/usdt/'.webhookToken($this), [
-        'hash' => 'offChain-df1668', 'type' => 'credit', 'action' => 'receive_usdt', 'channel' => 'offchain', 'amount' => '5',
-    ])->assertOk();
-
-    $deposit = UsdtDeposit::query()->where('tx_hash', 'offChain-df1668')->firstOrFail();
-    expect($deposit->status)->toBe('held')
-        ->and($deposit->hold_reason)->toContain('ZiiroPay dashboard')
-        ->and(usdtOfUser($this->user))->toBe(0.0);
-
-    $this->artisan('usdt:deposits', ['action' => 'approve', 'id' => $deposit->id])->assertSuccessful();
-    expect(usdtOfUser($this->user))->toBe(5.0);
+    Http::assertNotSent(fn ($request) => ! str_contains($request->url(), 'ziiropay.test'));
 });
 
-const OLD_ADDRESS = 'TNjWoGrU2i9uMWbxwgdumRWr2QYy5bQXhn';
-const OLD_TOKEN = 'oooooooooooooooooooooooooooooooooooooooooooooooo';
+test('the app is told which networks USDT can be sent on, TRON first', function () {
+    openDepositScreen($this)->assertOk()
+        ->assertJsonPath('network', 'TRC20')
+        ->assertJsonPath('networks.*.code', ['TRC20', 'BEP20', 'SOL'])
+        ->assertJsonPath('networks.1.label', 'BNB Smart Chain (BEP20)');
+});
 
-function oldStrowalletAddress($test): UsdtDepositAddress
+test('each network gets its own address, all in the one sub-account', function () {
+    openDepositScreen($this)->assertOk()->assertJsonPath('address', USDT_ADDRESS);
+    openNetwork($this, 'BEP20')->assertOk()->assertJsonPath('address', BSC_ADDRESS)->assertJsonPath('network', 'BEP20');
+    openNetwork($this, 'SOL')->assertOk()->assertJsonPath('address', SOL_ADDRESS)->assertJsonPath('network_label', 'Solana (SPL)');
+    openNetwork($this, 'BEP20')->assertOk()->assertJsonPath('address', BSC_ADDRESS);
+
+    expect($this->subOpened)->toHaveCount(1)
+        ->and(array_column($this->coinsAsked, 'chain'))->toBe(['tron', 'bsc', 'solana'])
+        ->and(UsdtDepositAddress::query()->orderBy('id')->pluck('network', 'address')->all())->toBe([
+            USDT_ADDRESS => 'TRC20', BSC_ADDRESS => 'BEP20', SOL_ADDRESS => 'SOL',
+        ]);
+});
+
+test('the app gets each network\'s family, and every address the customer already has', function () {
+    openDepositScreen($this);
+    openNetwork($this, 'SOL')
+        ->assertOk()
+        ->assertJsonPath('networks.*.family', ['tron', 'bsc', 'solana'])
+        ->assertJsonPath('addresses', ['TRC20' => USDT_ADDRESS, 'SOL' => SOL_ADDRESS]);
+});
+
+test('a network that is not offered is turned away', function () {
+    openNetwork($this, 'POLYGON')->assertStatus(503);
+    openNetwork($this, 'DOGE')->assertStatus(503);
+
+    config(['services.usdt.networks' => 'TRC20,BEP20,SOL,POLYGON']);
+    $this->chainAddresses['polygon'] = BSC_ADDRESS;
+    expect(app()->make(UsdtDepositService::class)->addressFor($this->user, 'POLYGON')->address)->toBe(BSC_ADDRESS);
+});
+
+test('live, an address that is not real on its own network is never handed out', function () {
+    $this->chainAddresses['bsc'] = USDT_ADDRESS; // a TRON address, not a BNB Smart Chain one
+
+    openNetwork($this, 'BEP20')->assertStatus(503);
+
+    expect(UsdtDepositAddress::query()->where('network', 'BEP20')->exists())->toBeFalse();
+});
+
+test('a deposit on Solana is credited once, with the Solana address, and says where it came from', function () {
+    openDepositScreen($this);
+    openNetwork($this, 'SOL');
+    usdtArrived($this, 'oc_sol_1', '20.00', chain: 'SOLANA');
+
+    coinWebhook($this, ['hash' => 'oc_sol_1', 'amount' => '20.00', 'chain' => 'solana', 'address' => SOL_ADDRESS])->assertOk();
+    coinWebhook($this, ['hash' => 'oc_sol_1', 'amount' => '20.00', 'chain' => 'solana', 'address' => SOL_ADDRESS])->assertOk();
+
+    $deposit = UsdtDeposit::query()->sole();
+    expect(usdtOfUser($this->user))->toBe(20.0)
+        ->and($deposit->depositAddress->network)->toBe('SOL')
+        ->and(App\Models\Transaction::query()->where('type', 'add_money')->value('meta')['network'])->toBe('SOL');
+    checkForDeposit($this)->assertJsonPath('deposits.0.network', 'SOL');
+});
+
+test('a deposit on a network the customer never opened still reaches their balance', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'oc_bsc_1', '15.00', chain: 'BSC');
+
+    checkForDeposit($this)->assertOk();
+
+    expect(usdtOfUser($this->user))->toBe(15.0);
+});
+
+function usdOfUser(User $user): float
 {
-    return UsdtDepositAddress::query()->create([
-        'user_id' => $test->user->id, 'network' => 'TRC20', 'provider' => 'strowallet', 'address' => OLD_ADDRESS, 'mode' => 'live',
-        'webhook_token_hash' => hash('sha256', OLD_TOKEN),
-    ]);
+    $wallets = app(WalletFlowService::class);
+
+    return $wallets->displayBalance($wallets->walletFor($user, 'USD'), 'USD');
 }
 
-test('an address StroWallet made gives way to a ZiiroPay one, and the old one is kept', function () {
-    $old = oldStrowalletAddress($this);
+test('USDT is offered for the USD balance too, after bKash, and still cannot be booked as an intent', function () {
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/methods?currency=USD')
+        ->assertOk()
+        ->assertJsonFragment(['method_code' => 'USDT_TRC20', 'currency' => 'USD', 'wallet_credit_currency' => 'USD', 'entry_currency' => 'USDT']);
 
-    openDepositScreen($this)->assertOk()
-        ->assertJsonPath('address', USDT_ADDRESS)
-        ->assertJsonPath('previous_address.address', OLD_ADDRESS);
-
-    expect($old->fresh()->retired_at)->not->toBeNull()
-        ->and(UsdtDepositAddress::query()->where('address', USDT_ADDRESS)->value('provider'))->toBe('ziiropay');
-
-    // Seen again: the same new address, nothing made twice.
-    openDepositScreen($this)->assertOk()->assertJsonPath('address', USDT_ADDRESS);
-    expect(UsdtDepositAddress::query()->count())->toBe(2);
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/wallet/add-money/intent', ['method_code' => 'USDT_TRC20', 'amount' => 20, 'currency' => 'USD'])
+        ->assertStatus(422);
 });
 
-test('money sent to the old address after the change still reaches the customer', function () {
-    oldStrowalletAddress($this);
+test('USDT goes to the USDT balance until the customer picks USD', function () {
+    openDepositScreen($this)->assertOk()->assertJsonPath('credit_currency', 'USDT');
+    usdtArrived($this, 'to-usdt', '20.00');
+    checkForDeposit($this);
+
+    expect(usdtOfUser($this->user))->toBe(20.0)
+        ->and(usdOfUser($this->user))->toBe(0.0);
+});
+
+test('picked USD, what arrives is added to the USD balance one to one, less the fee', function () {
+    config(['services.usdt.fee_fixed' => 0.2, 'services.usdt.fee_percent' => 1.5]);
     openDepositScreen($this);
 
-    usdtArrived($this, 'chain-old-1', '25', OLD_ADDRESS);
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/credit-currency', ['currency' => 'USD'])
+        ->assertOk()
+        ->assertJsonPath('credit_currency', 'USD');
 
-    expect(usdtOfUser($this->user))->toBe(25.0);
+    usdtArrived($this, 'to-usd', '100.00', chain: 'BSC');
+    checkForDeposit($this)->assertOk()
+        ->assertJsonPath('deposits.0.credited_currency', 'USD')
+        ->assertJsonPath('deposits.0.credited_amount', 98.3);
+
+    expect(usdOfUser($this->user))->toBe(98.3)
+        ->and(usdtOfUser($this->user))->toBe(0.0)
+        ->and(App\Models\Transaction::query()->where('type', 'add_money')->value('currency'))->toBe('USD');
 });
 
-test('while ZiiroPay cannot make an address, the old one is still shown', function () {
-    oldStrowalletAddress($this);
-    $this->newAddress = '';
+test('the choice covers every network, and only USDT or USD can be picked', function () {
+    openNetwork($this, 'SOL');
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/credit-currency', ['currency' => 'usd', 'network' => 'SOL'])
+        ->assertOk()->assertJsonPath('network', 'SOL')->assertJsonPath('credit_currency', 'USD');
 
-    openDepositScreen($this)->assertOk()->assertJsonPath('address', OLD_ADDRESS)->assertJsonPath('previous_address', null);
-});
-
-test('an off-chain deposit to an old StroWallet address is credited once StroWallet confirms it', function () {
-    oldStrowalletAddress($this);
-    $hook = ['hash' => 'offChain-aa11', 'type' => 'credit', 'channel' => 'offchain', 'amount' => '10'];
-
-    // Not in StroWallet's history yet: held.
-    $this->postJson('/api/v1/webhooks/usdt/'.OLD_TOKEN, $hook)->assertOk();
-    expect(UsdtDeposit::query()->value('status'))->toBe('held')
-        ->and(usdtOfUser($this->user))->toBe(0.0);
-
-    $this->stroHistory = [['hash' => 'offChain-aa11', 'amount' => '10', 'type' => 'credit', 'channel' => 'offchain', 'status' => 'success']];
-    $this->postJson('/api/v1/webhooks/usdt/'.OLD_TOKEN, $hook)->assertOk();
-    $this->postJson('/api/v1/webhooks/usdt/'.OLD_TOKEN, $hook)->assertOk();
-
-    expect(UsdtDeposit::query()->value('status'))->toBe('credited')
-        ->and(usdtOfUser($this->user))->toBe(10.0);
-});
-
-test('StroWallet history entries that are outgoing, unfinished or on-chain are not credited from it', function () {
-    oldStrowalletAddress($this);
-    $this->stroHistory = [
-        ['hash' => 'offChain-out', 'amount' => '10', 'type' => 'debit', 'channel' => 'offchain', 'status' => 'success'],
-        ['hash' => 'offChain-wait', 'amount' => '10', 'type' => 'credit', 'channel' => 'offchain', 'status' => 'pending'],
-        ['hash' => 'abc123onchain', 'amount' => '10', 'type' => 'credit', 'channel' => 'onchain', 'status' => 'success'],
-    ];
-
-    $this->artisan('usdt:sync', ['tier' => 'all'])->assertSuccessful();
-
-    expect(UsdtDeposit::query()->count())->toBe(0);
-});
-
-test('a ZiiroPay address never asks StroWallet', function () {
-    openDepositScreen($this);
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check')->assertOk();
-
-    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'get-usdt-history'));
+    openDepositScreen($this)->assertJsonPath('credit_currency', 'USD');
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/credit-currency', ['currency' => 'GBP'])
+        ->assertStatus(422);
 });

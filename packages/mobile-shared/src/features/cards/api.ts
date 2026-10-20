@@ -175,13 +175,6 @@ export const cardsApi = {
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     });
   },
-  upgradeVirtualCardLimit(id: string | number, payload: { pin: string }, idempotencyKey?: string) {
-    return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.upgradeLimit(id), {
-      requiresAuth: true,
-      body: payload,
-      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-    });
-  },
   refreshVirtualCard(id: string | number, payload?: { sync_transactions?: boolean }) {
     return backendPost<Record<string, any>>(UI_ROUTES.virtualCard.refresh(id), {
       requiresAuth: true,

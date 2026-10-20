@@ -5,10 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
+ * A customer's card KYC at ZiiroPay: the few questions answered once, and where ZiiroPay's check
+ * of them stands. A reloadable card is ordered with the customer id ZiiroPay gives back.
+ *
  * @property int $id
  * @property int $user_id
  * @property string $customer_email
- * @property string|null $card_user_id
  * @property string|null $customer_id
  * @property string $mode
  * @property string $status
@@ -22,8 +24,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $kyc_reference
  * @property \Illuminate\Support\Carbon|null $kyc_checked_at
  */
-class StrowalletCardholder extends Model
+class Cardholder extends Model
 {
+    /** Approved by ZiiroPay: cards can be ordered. */
     public const REGISTERED = 'registered';
 
     public const FAILED = 'failed';
@@ -37,7 +40,7 @@ class StrowalletCardholder extends Model
     public const ANSWERED = 'answered';
 
     protected $fillable = [
-        'user_id', 'customer_email', 'card_user_id', 'customer_id', 'mode', 'status', 'last_error',
+        'user_id', 'customer_email', 'customer_id', 'mode', 'status', 'last_error',
         'occupation', 'employment_status', 'account_purpose', 'annual_income', 'monthly_volume', 'place_of_birth',
         'kyc_reference', 'kyc_checked_at',
     ];

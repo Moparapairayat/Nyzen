@@ -25,7 +25,7 @@ export default function CardTermsPage() {
           body: (
             <ul>
               <li>
-                A NyZen card is a prepaid virtual Visa or Mastercard, issued through our card partner, Strowallet. You
+                A NyZen card is a prepaid virtual Visa or Mastercard, issued through our card partner, ZiiroPay. You
                 can spend only what you have put on it.
               </li>
               <li>You need a verified identity to order one. The card is for you alone.</li>

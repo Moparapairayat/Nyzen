@@ -3,31 +3,29 @@
 use App\Models\User;
 use App\Models\VirtualCard;
 use App\Models\VirtualCardTransaction;
-use App\Services\StrowalletVirtualCardService;
 use App\Services\WalletFlowService;
+use App\Services\ZiiropayCardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
 /*
- * Strowallet's card webhook is unsigned: it only prompts a fresh look at Strowallet, and money
- * goes back to a customer only once Strowallet itself confirms the failure, and only once.
+ * ZiiroPay's card webhook is unsigned: it only prompts a fresh look at ZiiroPay, and money
+ * goes back to a customer only once ZiiroPay itself confirms the failure, and only once.
  */
 
-const CARD_HOOK = '/api/v1/webhooks/strowallet/hook-secret-123';
+const CARD_HOOK = '/api/v1/webhooks/ziiropay/hook-secret-123';
 
 beforeEach(function () {
-    // These cover the older StroWallet cards; ZiiroPay cards have their own tests.
-    config(['services.cards.provider' => 'strowallet']);
     Http::preventStrayRequests();
-    config(['services.strowallet.webhook_token' => 'hook-secret-123', 'services.strowallet.mode' => 'live']);
+    config(['services.ziiropay.webhook_token' => 'hook-secret-123', 'services.ziiropay.mode' => 'live']);
     $this->wallets = app(WalletFlowService::class);
     $this->user = User::factory()->identityVerified()->create();
     $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 100, 0, 100);
 
     $this->card = VirtualCard::query()->create([
-        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'Test Holder', 'provider' => 'strowallet',
+        'user_id' => $this->user->id, 'name' => 'Everyday', 'holder_name' => 'Test Holder', 'provider' => 'ziiropay',
         'provider_card_id' => 'prov-card-9', 'status' => 'processing', 'currency' => 'USD', 'balance' => 5,
         'meta' => ['provider_reference' => 'CARD_CREATE_1'],
     ]);
@@ -43,12 +41,12 @@ function usdNow($test): float
 }
 
 test('a webhook without the secret is turned away', function () {
-    $this->postJson('/api/v1/webhooks/strowallet/wrong', ['event' => 'virtualcard.created.failed', 'cardId' => 'prov-card-9'])->assertNotFound();
+    $this->postJson('/api/v1/webhooks/ziiropay/wrong', ['event' => 'virtualcard.created.failed', 'cardId' => 'prov-card-9'])->assertNotFound();
 });
 
-test('a card Strowallet confirms it could not make is paid back in full, once', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
-        $mock->shouldReceive('fetchCardDetails')->andThrow(new RuntimeException('Strowallet fetch card details failed with HTTP 404: Card not found.'));
+test('a card ZiiroPay confirms it could not make is paid back in full, once', function () {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
+        $mock->shouldReceive('fetchCardDetails')->andThrow(new RuntimeException('ZiiroPay fetch card details failed with HTTP 404: Card not found.'));
     });
 
     $hook = ['event' => 'virtualcard.created.failed', 'cardId' => 'prov-card-9', 'status' => 'failed'];
@@ -59,8 +57,8 @@ test('a card Strowallet confirms it could not make is paid back in full, once', 
         ->and($this->card->fresh()->status)->toBe('failed');
 });
 
-test('a reported failure is ignored while Strowallet still shows the card working', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+test('a reported failure is ignored while ZiiroPay still shows the card working', function () {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardDetails')->andReturn(['success' => true, 'response' => ['card_detail' => ['card_status' => 'active', 'balance' => 5]]]);
     });
 
@@ -70,7 +68,7 @@ test('a reported failure is ignored while Strowallet still shows the card workin
 });
 
 test('a timeout while checking never pays anyone back', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardDetails')->andThrow(new RuntimeException('cURL error 28: timed out'));
     });
 
@@ -91,9 +89,9 @@ function aTopUp($test, float $amount, float $fee): VirtualCardTransaction
     ]);
 }
 
-test('a top-up Strowallet failed is paid back with its fee, once its history agrees', function () {
+test('a top-up ZiiroPay failed is paid back with its fee, once its history agrees', function () {
     aTopUp($this, 20, 2.28);
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardTransactions')->andReturn(['success' => true, 'response' => ['card_transactions' => [
             ['id' => 't1', 'reference' => 'card_fund_ABC', 'amount' => '20', 'type' => 'credit', 'status' => 'failed'],
         ]]]);
@@ -109,7 +107,7 @@ test('a top-up Strowallet failed is paid back with its fee, once its history agr
 
 test('a top-up the history shows as done is never paid back', function () {
     aTopUp($this, 20, 2.28);
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardTransactions')->andReturn(['success' => true, 'response' => ['card_transactions' => [
             ['id' => 't1', 'reference' => 'card_fund_ABC', 'amount' => '20', 'type' => 'credit', 'status' => 'success'],
         ]]]);
@@ -120,8 +118,8 @@ test('a top-up the history shows as done is never paid back', function () {
     expect(usdNow($this))->toBe(62.72);
 });
 
-test('a card that is ready is re-read from Strowallet and becomes active', function () {
-    $this->mock(StrowalletVirtualCardService::class, function ($mock) {
+test('a card that is ready is re-read from ZiiroPay and becomes active', function () {
+    $this->mock(ZiiropayCardService::class, function ($mock) {
         $mock->shouldReceive('fetchCardDetails')->andReturn(['success' => true, 'response' => ['card_detail' => [
             'card_status' => 'active', 'balance' => '5.00', 'last4' => '3351', 'card_number' => '4865533351', 'expiry' => '04/2029',
         ]]]);

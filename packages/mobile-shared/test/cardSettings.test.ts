@@ -5,9 +5,6 @@ import {
   lostCardSteps,
   numberOrNull,
   readCardSettings,
-  tierLine,
-  upgradeProfileChecks,
-  upgradeStatusOf,
 } from '../src/features/cards/cardSettings';
 
 const money = (value: number) => `$${value}`;
@@ -32,26 +29,6 @@ describe('card settings', () => {
     assert.equal(capsLine(null, null, money), 'No caps set');
     assert.equal(capsLine(100, 1000, money), '$100 a day · $1000 a month');
     assert.equal(capsLine(null, 500, money), '$500 a month');
-  });
-});
-
-describe('limit upgrade', () => {
-  it('knows an upgraded card from its tier, whatever the status says', () => {
-    assert.equal(upgradeStatusOf({ limit_tier: 'TIER_2', upgrade_status: 'failed' }, false), 'approved');
-    assert.equal(upgradeStatusOf({ upgrade_status: 'FAILED' }, true), 'pending');
-    assert.equal(upgradeStatusOf({}, false), 'none');
-  });
-
-  it('lists what the provider still needs', () => {
-    const checks = upgradeProfileChecks({ firstname: 'Mopara', lastname: 'Ayat', email: 'a@b.co', kv: 0 });
-    const missing = checks.filter((check) => !check.ok).map((check) => check.key);
-    assert.deepEqual(missing, ['dob', 'address', 'country', 'phone']);
-    assert.equal(checks.find((check) => check.key === 'dob')?.fix, 'kyc');
-  });
-
-  it('describes a tier from whichever limits are sent', () => {
-    assert.equal(tierLine({ monthly_spend: 5000, max_balance: 10000 }, money), 'Spend up to $5000\nHold up to $10000');
-    assert.equal(tierLine(undefined, money), '');
   });
 });
 

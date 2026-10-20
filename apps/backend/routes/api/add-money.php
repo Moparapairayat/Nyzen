@@ -15,3 +15,4 @@ Route::get('/wallet/add-money/history', [AddMoneyController::class, 'addMoneyHis
 // USDT (TRC20): the customer's own deposit address and what has arrived on it.
 Route::get('/wallet/add-money/usdt', [UsdtDepositController::class, 'show']);
 Route::post('/wallet/add-money/usdt/check', [UsdtDepositController::class, 'check']);
+Route::post('/wallet/add-money/usdt/credit-currency', [UsdtDepositController::class, 'creditCurrency']);

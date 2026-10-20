@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '../../../ui/AppIcon';
 import { fonts } from '../../../ui';
+import { CoinMark } from './usdtMarks';
 
 /** A way to top up one balance, as the app passes it between the add-money screens. */
 export type AddMoneyMethod = {
@@ -20,6 +21,8 @@ export type AddMoneyMethod = {
   maxAmount: number;
   feePercent: number;
   feeFixed: number;
+  /** For USDT: the networks it can be sent on, as the server offers them. */
+  networks?: { code: string; name: string }[];
 };
 
 export const TOP_UP_CURRENCIES = [
@@ -49,6 +52,16 @@ const toNumber = (value: unknown, fallback = 0): number => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+/** "TRON, BNB Smart Chain or Solana": the networks USDT can be sent on, as the server lists them. */
+export function usdtNetworkNames(networks: unknown): string {
+  const names = (Array.isArray(networks) ? networks : [])
+    .map((network: any) => String(network?.name ?? '').trim())
+    .filter(Boolean);
+  if (names.length === 0) return 'TRON (TRC20)';
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
 /** Turns the API's method rows into methods for one currency, once each. */
 export function toAddMoneyMethods(rows: unknown, currency: string): AddMoneyMethod[] {
   const list = Array.isArray(rows) ? rows : [];
@@ -72,7 +85,7 @@ export function toAddMoneyMethods(rows: unknown, currency: string): AddMoneyMeth
       id: key,
       name: bkash ? 'bKash' : card ? 'Debit or credit card' : usdt ? 'USDT' : methodName,
       subtitle: usdt
-        ? 'Send USDT on TRON (TRC20) to your own address'
+        ? `Send USDT on ${usdtNetworkNames(method?.networks)} to your own address`
         : bkash
         ? paidIn && paidIn !== methodCurrency
           ? `Pay in ${paidIn}, added as ${methodCurrency}`
@@ -92,6 +105,11 @@ export function toAddMoneyMethods(rows: unknown, currency: string): AddMoneyMeth
       maxAmount: Math.max(minAmount, toNumber(method?.max_amount, 50000)),
       feePercent: Math.max(0, toNumber(method?.fee_percent ?? method?.processing_fee_percent, 0)),
       feeFixed: Math.max(0, toNumber(method?.fee_fixed ?? method?.processing_fee_fixed, 0)),
+      networks: Array.isArray(method?.networks)
+        ? method.networks
+            .map((network: any) => ({ code: String(network?.code ?? ''), name: String(network?.name ?? '') }))
+            .filter((network: { code: string; name: string }) => network.code !== '')
+        : undefined,
     });
   });
 
@@ -103,6 +121,22 @@ export function speedLabel(method: Pick<AddMoneyMethod, 'speed'>): string {
   const speed = String(method.speed ?? '').trim();
   if (!speed || /sheet|native|instant/i.test(speed)) return 'Arrives instantly';
   return speed;
+}
+
+/** The fee in full: "No fee", "1.5% fee", "0.2 USDT + 1.5%". USDT's fee is in USDT, whichever balance it goes to. */
+export function feeDetail(method: Pick<AddMoneyMethod, 'feePercent' | 'feeFixed' | 'currency' | 'methodCode'>): string {
+  const unit = method.methodCode === 'USDT_TRC20' ? 'USDT' : method.currency;
+  const fixed = method.feeFixed ? `${Number(method.feeFixed.toFixed(2))} ${unit}` : '';
+  const percent = method.feePercent ? `${Number(method.feePercent.toFixed(2))}%` : '';
+  if (!fixed && !percent) return 'No fee';
+  if (fixed && percent) return `${fixed} + ${percent} fee`;
+  return `${fixed || percent} fee`;
+}
+
+/** A balance's mark: Tether's for USDT, the country's flag for the rest. */
+export function CurrencyMark({ code, size = 24 }: { code: string; size?: number }) {
+  if (code === 'USDT') return <CoinMark coin="USDT" size={size} />;
+  return <Text style={{ fontSize: Math.round(size * 0.86), lineHeight: Math.round(size * 1.08) }}>{currencyFlag(code)}</Text>;
 }
 
 export function feeLabel(method: Pick<AddMoneyMethod, 'feePercent' | 'feeFixed'>): string {
@@ -120,11 +154,7 @@ type MethodMarkProps = {
 /** A method's mark: bKash's pink tile, or an icon in the brand tint. */
 export function MethodMark({ method, size = 44, colors }: MethodMarkProps) {
   if (method.methodCode === 'USDT_TRC20') {
-    return (
-      <View style={[markStyles.tile, { width: size, height: size, borderRadius: size / 2, backgroundColor: '#26A17B' }]}>
-        <Text style={[markStyles.bkash, { fontSize: Math.round(size * 0.48) }]}>₮</Text>
-      </View>
-    );
+    return <CoinMark coin="USDT" size={size} />;
   }
   if (method.methodCode === 'BKASH_PGW') {
     return (
