@@ -2,7 +2,7 @@
 
 @php
     $currency = strtoupper((string) ($summary['display_currency'] ?? 'USD'));
-    $money = fn ($value) => number_format((float) $value, 2, '.', ',').' '.$currency;
+    $money = fn ($value) => \App\Support\NotificationEmail::money((float) $value, $currency);
     $cells = [
         ['Opening balance', $money($summary['opening_balance'] ?? 0), '#0B1714'],
         ['Money in', '+'.$money($summary['total_credit_amount'] ?? 0), '#007A6C'],
@@ -49,14 +49,14 @@
                         </div>
                     </td>
                     <td valign="top" align="right" style="padding:12px 0;border-top:1px solid #EDF1EF;font-size:14px;line-height:20px;font-weight:700;white-space:nowrap;color:{{ $amount >= 0 ? '#007A6C' : '#0B1714' }};">
-                        {{ $amount >= 0 ? '+' : '−' }}{{ number_format(abs($amount), 2, '.', ',') }} {{ $entryCurrency }}
+                        {{ $amount >= 0 ? '+' : '−' }}{{ \App\Support\NotificationEmail::money($amount, $entryCurrency) }}
                     </td>
                 </tr>
             @endforeach
         </table>
     @endif
 
-    @include('emails.partials.button', ['href' => $appUrl, 'label' => 'See the full statement', 'margin' => '0 0 14px 0'])
+    @include('emails.partials.button', ['href' => rtrim($appUrl, '/').'/open/statements', 'label' => 'See the full statement', 'margin' => '0 0 14px 0'])
     <p style="margin:0;font-size:13px;line-height:20px;color:#6B7B77;">
         Download it as a PDF in the app; every copy can be checked at
         <a href="{{ $appUrl }}/verify/statement" style="color:#007A6C;font-weight:700;text-decoration:none;">nyzen.one/verify/statement</a>.

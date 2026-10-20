@@ -22,5 +22,8 @@
         If it was you, there’s nothing to do.
     </p>
 
-    @include('emails.partials.button', ['href' => $appUrl.'/security', 'label' => 'How we keep you safe', 'margin' => '0'])
+    @include('emails.partials.button', ['href' => rtrim($appUrl, '/').'/open/security', 'label' => 'Check your security', 'margin' => '0 0 14px 0'])
+    <p style="margin:0;font-size:13px;line-height:20px;color:#6B7B77;">
+        <a href="{{ rtrim($appUrl, '/') }}/security" style="color:#007A6C;font-weight:700;text-decoration:none;">How we keep your account safe</a>
+    </p>
 @endsection

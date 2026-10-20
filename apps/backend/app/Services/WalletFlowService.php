@@ -12,6 +12,7 @@ use App\Services\Ledger\LedgerService;
 use App\Services\Ledger\Leg;
 use App\Support\Money\IsoCurrencies;
 use App\Support\Money\Money;
+use App\Support\NotificationEmail;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -525,8 +526,10 @@ class WalletFlowService
                 'direction' => $transaction->direction,
                 'reference' => $transaction->tx_ref,
                 'amount' => (float) $transaction->amount,
+                'fee' => (float) $transaction->fee,
                 'currency' => (string) $transaction->currency,
                 'status' => (string) $transaction->status,
+                'counterparty_name' => (string) data_get($transaction->meta, 'counterparty.name', ''),
             ],
             [
                 'category' => 'transactions',
@@ -541,70 +544,69 @@ class WalletFlowService
      */
     private function transactionNotificationCopy(Transaction $transaction): array
     {
-        $amount = number_format((float) $transaction->amount, 2, '.', '');
         $currency = strtoupper((string) $transaction->currency);
+        $amount = NotificationEmail::money((float) $transaction->amount, $currency);
         $type = strtolower((string) $transaction->type);
         $direction = strtolower((string) $transaction->direction);
         $meta = is_array($transaction->meta) ? $transaction->meta : [];
+        $who = trim((string) data_get($meta, 'counterparty.name', ''));
+        $to = $who !== '' ? " to {$who}" : '';
+        $from = $who !== '' ? " from {$who}" : '';
 
         return match ($type) {
-            'transfer' => ['Transfer sent', "You sent {$amount} {$currency}."],
-            'transfer_receive' => ['Money received', "You received {$amount} {$currency}."],
-            'make_payment' => ['Payment sent', "You paid {$amount} {$currency}."],
-            'make_payment_received' => ['Payment received', "You were paid {$amount} {$currency}."],
-            'request_money_paid' => ['Request paid', "You paid a request of {$amount} {$currency}."],
-            'request_money_received' => ['Request received', "You received {$amount} {$currency} from a money request."],
-            'add_money' => ['Wallet funded', "Your wallet was funded with {$amount} {$currency}."],
+            'transfer' => ['Money sent', "You sent {$amount}{$to}."],
+            'transfer_receive' => ['Money received', "You got {$amount}{$from}. It’s in your balance."],
+            'make_payment' => ['Payment made', "You paid {$amount}{$to}."],
+            'make_payment_received' => ['You got paid', "You were paid {$amount}{$from}. It’s in your balance."],
+            'request_money_paid' => ['Request paid', "You paid {$amount}{$to} for their request."],
+            'request_money_received' => ['Request paid', "You got {$amount}{$from}: they paid your request."],
+            'add_money' => ['Money added', "{$amount} is now in your balance."],
             'usdt_send' => [
                 'USDT on its way',
                 sprintf('%.2f USDT is leaving your wallet for %s on %s.', (float) ($meta['recipient_gets'] ?? $transaction->amount), (string) data_get($meta, 'counterparty.name', 'your address'), (string) ($meta['network_name'] ?? 'its network')),
             ],
-            'usdt_send_refund' => ['USDT returned', "Your USDT send didn’t go through: {$amount} {$currency} is back in your wallet."],
+            'usdt_send_refund' => ['USDT returned', "Your USDT send didn’t go through, so {$amount} is back in your balance."],
             'rewards_cashback' => [
-                'Rewards cashback credited',
+                'Cashback added',
                 sprintf(
-                    'You redeemed %d points and %.2f %s was credited to your wallet.',
+                    'You turned %d points into %s, now in your balance.',
                     (int) ($meta['reward_points_redeemed'] ?? 0),
-                    (float) $transaction->amount,
-                    strtoupper((string) $transaction->currency),
+                    $amount,
                 ),
             ],
-            'bank_transfer' => ['Bank transfer submitted', "Your bank transfer request for {$amount} {$currency} is now under manual processing."],
-            'bank_account_setup_fee' => ['Bank account setup fee charged', "A setup fee of {$amount} {$currency} was charged for your bank account."],
-            'bank_account_monthly_fee' => ['Bank account monthly fee charged', "A monthly fee of {$amount} {$currency} was charged for your bank account."],
-            'make_payment', 'payment' => ['Payment completed', "Payment of {$amount} {$currency} completed."],
+            'bank_transfer' => ['Bank transfer on its way', "Your bank transfer of {$amount}{$to} is being sent. We’ll let you know when it lands."],
+            'bank_account_setup_fee' => ['Account details opened', "{$amount} was taken for opening your {$currency} account details."],
+            'bank_account_monthly_fee' => ['Monthly fee paid', "{$amount} was taken for this month of your {$currency} account details."],
+            'payment' => ['Payment made', "You paid {$amount}{$to}."],
             'bill_pay', 'utility_bill' => [
-                'Bill payment submitted',
+                'Bill payment on its way',
                 sprintf(
-                    'Your %s bill payment request for %.2f %s has been submitted for processing.',
+                    'Your %s bill of %s is being paid. We’ll let you know when it’s done.',
                     (string) ($meta['biller'] ?? 'utility'),
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
+                    NotificationEmail::money((float) ($meta['payout_amount'] ?? $transaction->amount), (string) ($meta['payout_currency'] ?? $currency)),
                 ),
             ],
             'education_fee' => [
-                'Education fee submitted',
+                'Fee payment on its way',
                 sprintf(
-                    'Your %s payment request for %.2f %s has been submitted to %s for processing.',
+                    'Your %s of %s to %s is being paid. We’ll let you know when it’s done.',
                     (string) ($meta['fee_type'] ?? 'education fee'),
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
+                    NotificationEmail::money((float) ($meta['payout_amount'] ?? $transaction->amount), (string) ($meta['payout_currency'] ?? $currency)),
                     (string) ($meta['institution'] ?? 'the institution'),
                 ),
             ],
             'mfs' => [
-                'MFS transfer submitted',
+                'Mobile wallet transfer on its way',
                 sprintf(
-                    'Your %s request for %.2f %s to %s was submitted for manual wallet processing.',
-                    (string) ($meta['service_type_label'] ?? $meta['service_type'] ?? 'MFS transfer'),
-                    (float) ($meta['payout_amount'] ?? $transaction->amount),
-                    strtoupper((string) ($meta['payout_currency'] ?? $transaction->currency)),
-                    (string) ($meta['provider_name'] ?? $meta['provider'] ?? 'the selected provider'),
+                    'Your %s of %s to %s is being sent. We’ll let you know when it arrives.',
+                    strtolower((string) ($meta['service_type_label'] ?? 'transfer')),
+                    NotificationEmail::money((float) ($meta['payout_amount'] ?? $transaction->amount), (string) ($meta['payout_currency'] ?? $currency)),
+                    (string) ($meta['provider_name'] ?? $meta['provider'] ?? 'the wallet'),
                 ),
             ],
             default => $direction === 'debit'
-                ? ['Debit transaction', "A debit of {$amount} {$currency} was recorded."]
-                : ['Credit transaction', "A credit of {$amount} {$currency} was recorded."],
+                ? ['Money out', "{$amount} left your balance{$to}."]
+                : ['Money in', "{$amount} was added to your balance{$from}."],
         };
     }
 }

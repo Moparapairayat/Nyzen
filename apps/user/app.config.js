@@ -47,7 +47,7 @@ module.exports = () => {
     name: 'NyZen',
     slug: 'nyzen-user',
     scheme: 'nyzen',
-    version: '1.0.1',
+    version: '1.0.2',
     orientation: 'default',
     icon: './assets/icon.png',
     // Light, dark or the phone's: the app applies the choice from Preferences at runtime.
@@ -66,7 +66,7 @@ module.exports = () => {
     },
     android: {
       package: 'com.nyzen.user',
-      versionCode: 2,
+      versionCode: 3,
       permissions: ['CAMERA', 'READ_CONTACTS'],
       // A money app's data stays on the phone: no copies in Google Drive backups.
       allowBackup: false,
@@ -82,7 +82,11 @@ module.exports = () => {
         {
           action: 'VIEW',
           autoVerify: true,
-          data: [{ scheme: 'https', host: 'nyzen.one', pathPrefix: '/pay/' }],
+          data: [
+            { scheme: 'https', host: 'nyzen.one', pathPrefix: '/pay/' },
+            // The buttons in NyZen emails.
+            { scheme: 'https', host: 'nyzen.one', pathPrefix: '/open/' },
+          ],
           category: ['BROWSABLE', 'DEFAULT'],
         },
       ],

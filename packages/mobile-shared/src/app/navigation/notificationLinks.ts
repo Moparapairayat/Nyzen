@@ -21,6 +21,10 @@ const LINKABLE = new Set([
   'PaymentLinksScreen',
   'PaymentLinkDetailsScreen',
   'PayLinkScreen',
+  'DashboardScreen',
+  'SecurityScreen',
+  'PrivacyScreen',
+  'KycScreen',
 ]);
 
 let pending: Link | null = null;
@@ -95,7 +99,43 @@ function canOpen(screen: string) {
  */
 export function openWebLink(url: string | null | undefined): boolean {
   const slug = payLinkSlug(String(url ?? ''));
-  return slug ? openNotificationLink({ screen: 'PayLinkScreen', params: { slug } }) : false;
+  if (slug) return openNotificationLink({ screen: 'PayLinkScreen', params: { slug } });
+  const place = openLinkPlace(String(url ?? ''));
+  return place ? openNotificationLink(place) : false;
+}
+
+/**
+ * The screen behind a nyzen.one/open/... address, the buttons in NyZen emails
+ * (also nyzen://open/...). Unknown places open nothing.
+ */
+export function openLinkPlace(url: string): Link | null {
+  const match = url.trim().match(/^(?:nyzen:\/\/open|(?:https?:\/\/)?(?:www\.)?nyzen\.one\/open)(?:\/([^?#]*))?/i);
+  if (!match) return null;
+  const [place = 'home', id = ''] = (match[1] ?? '').split('/').filter(Boolean).map(decodeURIComponent);
+  switch (place) {
+    case 'home':
+      return { screen: 'DashboardScreen' };
+    case 'cards':
+      return id ? { screen: 'SingleCardsScreen', params: { cardId: id } } : { screen: 'DashboardScreen', params: { tab: 'Cards' } };
+    case 'account-details':
+      return { screen: 'AccountDetailsScreen', params: { code: (id || 'USD').toUpperCase() } };
+    case 'transactions':
+      return id
+        ? { screen: 'TransactionDetailsScreen', params: { txReference: id, preferRemoteDetails: true } }
+        : { screen: 'TransactionHistoryScreen' };
+    case 'requests':
+      return { screen: 'RequestMoneyHistoryScreen', params: { tab: id === 'received' ? 'received' : 'sent' } };
+    case 'statements':
+      return { screen: 'StatementScreen' };
+    case 'security':
+      return { screen: 'SecurityScreen' };
+    case 'privacy':
+      return { screen: 'PrivacyScreen' };
+    case 'verify':
+      return { screen: 'KycScreen' };
+    default:
+      return null;
+  }
 }
 
 /** Called when the navigator is ready or changes: opens a link that arrived too early. */

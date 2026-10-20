@@ -729,8 +729,8 @@ class UserProfileController extends Controller
 
         $this->notifications->notify(
             $request->user(),
-            'Data export requested',
-            'Your personal data export request was received and will be prepared shortly.',
+            'We’re preparing your data',
+            'We got your request for a copy of your data and will email it to you once it’s ready.',
             [
                 'type' => 'privacy_data_export',
                 'category' => 'system',

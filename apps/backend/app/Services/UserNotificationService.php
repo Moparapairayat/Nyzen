@@ -83,12 +83,14 @@ class UserNotificationService
             && trim((string) $user->email) !== ''
         ) {
             try {
-                $this->mailService->sendAppNotification(
+                $this->mailService->sendNotification(
                     $user->email,
                     trim((string) ($options['email_subject'] ?? $title)) ?: $title,
+                    $type,
+                    $category,
                     $title,
                     $message,
-                    $this->emailDetailsFromMeta($payloadMeta),
+                    $payloadMeta,
                 );
             } catch (Throwable $exception) {
                 Log::warning('Email notification dispatch failed', [
@@ -261,32 +263,5 @@ class UserNotificationService
             ],
             default => ['in_app' => true, 'push' => false, 'email' => false],
         };
-    }
-
-    /**
-     * @param  array<string, mixed>  $meta
-     * @return array<string, string>
-     */
-    private function emailDetailsFromMeta(array $meta): array
-    {
-        $details = [];
-
-        if (isset($meta['reference'])) {
-            $details['Reference'] = (string) $meta['reference'];
-        }
-
-        if (isset($meta['amount'], $meta['currency'])) {
-            $details['Amount'] = number_format((float) $meta['amount'], 2, '.', '').' '.strtoupper((string) $meta['currency']);
-        }
-
-        if (isset($meta['status'])) {
-            $details['Status'] = strtoupper((string) $meta['status']);
-        }
-
-        if (isset($meta['type'])) {
-            $details['Type'] = str_replace('_', ' ', ucfirst((string) $meta['type']));
-        }
-
-        return $details;
     }
 }

@@ -8,7 +8,7 @@
     @php
         $steps = [
             ['Verify your identity', 'A photo of your ID and a quick selfie. It unlocks cards, account details and larger payments.'],
-            ['Add money', 'From bKash or a card, free from NyZen. Hold dollars, euros, pounds and taka side by side.'],
+            ['Add money', 'Send USDT or USDC from any wallet, on ten networks. Hold dollars and USDT side by side; one USDT is one dollar.'],
             ['Turn on fingerprint login', 'One touch to get in, and a key that belongs to your phone alone.'],
         ];
     @endphp
@@ -28,5 +28,5 @@
         @endforeach
     </table>
 
-    @include('emails.partials.button', ['href' => $appUrl, 'label' => 'Open NyZen', 'margin' => '0'])
+    @include('emails.partials.button', ['href' => rtrim($appUrl, '/').'/open/home', 'label' => 'Open NyZen', 'margin' => '0'])
 @endsection

@@ -960,8 +960,8 @@ class AuthController extends Controller
         try {
             $this->mailService->sendSecurityNotice(
                 $user->email,
-                'NyZen Password Updated',
-                'Your NyZen account password was updated successfully.',
+                'Your NyZen password was changed',
+                'The password for your NyZen account was just changed.',
             );
         } catch (\Throwable) {
             // Keep reset flow resilient if email provider is temporarily unavailable.
@@ -1100,8 +1100,8 @@ class AuthController extends Controller
         try {
             $this->mailService->sendSecurityNotice(
                 $user->email,
-                'NyZen Transaction PIN Updated',
-                'Your NyZen transaction PIN was updated successfully.',
+                'Your NyZen PIN was changed',
+                'The PIN you use to approve payments was just changed.',
             );
         } catch (\Throwable) {
             // Keep reset flow resilient if email provider is temporarily unavailable.

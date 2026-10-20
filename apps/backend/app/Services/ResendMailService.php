@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ProviderSetting;
+use App\Support\NotificationEmail;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -197,10 +198,12 @@ class ResendMailService
             'messageText' => $message,
         ]);
 
-        $this->send($email, $subject, $html, $message."\n\nWasn't you? Change your password in the app now and write to security@nyzen.one.");
+        $this->send($email, $subject, $html, $message."\n\nWasn't you? Change your password in the app now and write to security@nyzen.one.\n\nCheck your security: ".rtrim($this->appUrl(), '/').'/open/security');
     }
 
     /**
+     * A note to the team (reports, things waiting on someone): plain, with no button for customers.
+     *
      * @param  array<string, string>  $details
      */
     public function sendAppNotification(
@@ -213,14 +216,50 @@ class ResendMailService
         $html = $this->renderTemplate('emails.app-notification', [
             'subjectLine' => $subject,
             'heading' => $title,
-            'eyebrow' => 'Update',
+            'eyebrow' => 'Operations',
             'preheader' => $message,
             'messageText' => $message,
             'details' => $details,
+            'button' => null,
+            'note' => null,
         ]);
 
-        $text = trim($title."\n\n".$message);
-        $this->send($email, $subject, $html, $text);
+        $this->send($email, $subject, $html, trim($title."\n\n".$message));
+    }
+
+    /**
+     * A notification to a customer, as NotificationEmail words it.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    public function sendNotification(string $email, string $subject, string $type, string $category, string $title, string $message, array $meta = []): void
+    {
+        $content = NotificationEmail::build($type, $category, $title, $message, $meta, $this->appUrl());
+        $html = $this->renderTemplate('emails.app-notification', [
+            'subjectLine' => $subject,
+            'heading' => $content['heading'],
+            'eyebrow' => $content['eyebrow'],
+            'preheader' => $content['intro'],
+            'messageText' => $content['intro'],
+            'details' => $content['details'],
+            'button' => $content['button'],
+            'note' => $content['note'],
+        ]);
+
+        $lines = [$content['heading'], '', $content['intro']];
+        foreach ($content['details'] as $label => $value) {
+            $lines[] = "{$label}: {$value}";
+        }
+        if ($content['note']) {
+            $lines[] = '';
+            $lines[] = $content['note'];
+        }
+        if ($content['button']) {
+            $lines[] = '';
+            $lines[] = "{$content['button']['label']}: {$content['button']['url']}";
+        }
+
+        $this->send($email, $subject, $html, implode("\n", $lines));
     }
 
     /**

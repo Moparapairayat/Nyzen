@@ -949,25 +949,25 @@ class KycController extends Controller
         $normalized = strtolower(trim($status));
         [$title, $message, $type] = match ($normalized) {
             'approved' => [
-                'KYC approved',
-                'Your identity verification is complete. NyZen account verification is now approved.',
+                'You’re verified',
+                'Your identity is confirmed. Cards, account details and higher limits are now open to you.',
                 'kyc_approved',
             ],
             'rejected' => [
-                'KYC needs attention',
+                'We couldn’t verify you yet',
                 $reason !== ''
-                    ? "Your verification was declined. Reason: {$reason}."
-                    : 'Your verification was declined. Review the submitted details and resubmit.',
+                    ? "We couldn’t confirm your identity: {$reason}. You can try again in the app."
+                    : 'We couldn’t confirm your identity from what was sent. You can try again in the app.',
                 'kyc_rejected',
             ],
             'in_review', 'submitted', 'processing' => [
-                'KYC under review',
-                'Your verification is now under review. We will notify you when a decision is available.',
+                'We’re checking your details',
+                'Thanks for verifying. We’re checking your details now and will let you know as soon as it’s done.',
                 'kyc_under_review',
             ],
             'escalated' => [
-                'KYC review escalated',
-                'Your verification needs additional review. NyZen will notify you once it is resolved.',
+                'Your verification needs a closer look',
+                'Someone from our team is checking your documents. There’s nothing you need to do; we’ll let you know when it’s done.',
                 'kyc_escalated',
             ],
             default => ['', '', ''],
@@ -984,7 +984,6 @@ class KycController extends Controller
             [
                 'category' => 'system',
                 'type' => $type,
-                'status' => strtoupper($status),
                 'kyc_submission_id' => $submission->id,
             ],
             [

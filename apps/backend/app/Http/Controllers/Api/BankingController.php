@@ -750,8 +750,8 @@ class BankingController extends Controller
         if ($freshAccount instanceof UserBankAccount) {
             $this->notifications->notify(
                 $user,
-                strtoupper($currency).' bank account ready',
-                'Your '.strtoupper($currency).' bank account details are now available in NyZen.',
+                'Your '.strtoupper($currency).' account details are ready',
+                'You can now get paid in '.strtoupper($currency).' by bank transfer, straight into your balance.',
                 [
                     'currency' => strtoupper($currency),
                     'reference' => 'BA-'.$freshAccount->id,

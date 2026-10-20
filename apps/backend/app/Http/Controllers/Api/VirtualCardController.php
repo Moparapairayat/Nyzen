@@ -492,9 +492,9 @@ class VirtualCardController extends Controller
         $this->notifyCardEvent(
             $user,
             $card->fresh() ?? $card,
-            'Virtual card created',
+            ($card->fresh() ?? $card)->status === 'active' ? 'Your new card is ready' : 'Your new card is on its way',
             ($card->fresh() ?? $card)->status === 'active'
-                ? 'Your new virtual card is ready to use.'
+                ? 'Your new virtual card is ready. Add it to your favourite shops and start paying online.'
                 : 'Your new virtual card is being made. We’ll let you know the moment it’s ready.',
             'virtual_card_created',
         );
@@ -2089,8 +2089,8 @@ class VirtualCardController extends Controller
         $this->notifyCardEvent(
             $request->user(),
             $card->fresh() ?? $card,
-            'Virtual card canceled',
-            'Your virtual card was canceled successfully.',
+            'Your card is closed',
+            'Your virtual card is closed. Any money left on it has gone back to your balance.',
             'virtual_card_canceled',
         );
 
@@ -3067,7 +3067,8 @@ class VirtualCardController extends Controller
                 'type' => $type,
                 'card_id' => $card->id,
                 'provider_card_id' => $card->provider_card_id,
-                'status' => strtoupper((string) $card->status),
+                'card_last4' => (string) $card->last4,
+                'status' => strtolower((string) $card->status),
                 'currency' => strtoupper((string) $card->currency),
             ],
             [
