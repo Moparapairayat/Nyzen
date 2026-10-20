@@ -1,10 +1,13 @@
 import { currencyDecimals } from './money';
 import * as SecureStore from 'expo-secure-store';
 
-export type CurrencyCode = 'USD' | 'USDT' | 'GBP' | 'BDT';
+export type CurrencyCode = 'USD' | 'USDT';
 
-/** The balances a customer holds, in the order the app shows them. */
-export const WALLET_CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
+/**
+ * The balances a customer holds, in the order the app shows them: dollars and USDT. Pounds and
+ * taka are only ever paid out (bank transfers, mobile wallets, bills), never held.
+ */
+export const WALLET_CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 
 const CURRENCY_KEY = 'currency_code';
 const allowedCurrencies: CurrencyCode[] = WALLET_CURRENCIES;
@@ -58,10 +61,6 @@ export function getCurrencySymbol(code?: CurrencyCode): string {
   switch (resolved) {
     case 'USDT':
       return '\u20AE';
-    case 'GBP':
-      return '\u00A3';
-    case 'BDT':
-      return '\u09F3';
     case 'USD':
     default:
       return '$';
@@ -81,7 +80,7 @@ const grouped = (value: number, decimals: number) => {
 
 /**
  * An amount in one of the wallet's currencies, or the active one when none is given.
- * A code outside the four (a payout in INR, a card in AED) is shown in its own currency
+ * A code outside the two (a payout in BDT or INR, a card in AED) is shown in its own currency
  * rather than falling back to dollars.
  */
 export function formatCurrencyAmount(amount: number | string, code?: CurrencyCode | string | null): string {
@@ -92,8 +91,10 @@ export function formatCurrencyAmount(amount: number | string, code?: CurrencyCod
   return `${safe < 0 ? '-' : ''}${getCurrencySymbol(resolved)}${grouped(safe, currencyDecimals(resolved))}`;
 }
 
-// Currencies money can be paid out in abroad, beyond the four the app holds.
+// Currencies money is paid out in, beyond the two the app holds.
 const PAYOUT_SYMBOLS: Record<string, string> = {
+  BDT: '৳',
+  GBP: '£',
   EUR: '€',
   INR: '₹',
   AUD: 'A$',
@@ -105,7 +106,7 @@ const PAYOUT_SYMBOLS: Record<string, string> = {
   JPY: '¥',
 };
 
-/** Any currency, not just the four balances: "AED 500.00", "₹4,120.00", "$12.00". */
+/** Any currency, not just the two balances: "৳1,500.00", "AED 500.00", "$12.00". */
 export function formatMoney(amount: number | string, code: string): string {
   const upper = String(code ?? '').trim().toUpperCase();
   if ((allowedCurrencies as string[]).includes(upper)) return formatCurrencyAmount(amount, upper);

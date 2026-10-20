@@ -34,13 +34,8 @@ describe('home', () => {
     ]);
   });
 
-  it('keeps the currency chips in one order, whatever the wallet sends', () => {
-    assert.deepEqual(currencyChips({ wallets: [{ currency: 'bdt' }, { currency: 'JPY' }] }, 'USDT'), [
-      'USD',
-      'USDT',
-      'GBP',
-      'BDT',
-    ]);
+  it('offers only the two balances, in one order, whatever the wallet sends', () => {
+    assert.deepEqual(currencyChips({ wallets: [{ currency: 'bdt' }, { currency: 'JPY' }] }, 'USDT'), ['USD', 'USDT']);
   });
 
   it('shows up to eight people who can be paid, by ZenTag or number', () => {

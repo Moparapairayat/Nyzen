@@ -20,7 +20,8 @@ beforeEach(function () {
     Http::fake();
     $this->user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $this->wallets = app(WalletFlowService::class);
-    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'BDT'), 'add_money', 'credit', 5000, 0, 5000);
+    // Customers hold dollars: a bill in taka is paid from the USD balance.
+    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 500, 0, 500);
 
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/bill-pay/create', [
         'category' => 'electricity',
@@ -29,14 +30,14 @@ beforeEach(function () {
         'billing_month' => '2026-09',
         'amount' => 1500,
         'pin' => '482915',
-        'currency' => 'BDT',
+        'currency' => 'USD',
     ])->assertOk();
     $this->bill = Transaction::query()->where('type', 'bill_pay')->where('direction', 'debit')->firstOrFail();
 });
 
-function bdt($test): float
+function billUsdLeft($test): float
 {
-    return $test->wallets->displayBalance($test->wallets->walletFor($test->user, 'BDT'), 'BDT');
+    return $test->wallets->displayBalance($test->wallets->walletFor($test->user, 'USD'), 'USD');
 }
 
 test('the queue lists the bill waiting to be paid', function () {
@@ -65,15 +66,15 @@ test('a bill marked paid needs the biller reference and then shows as done', fun
 });
 
 test('a bill that cannot be paid gives everything back, once', function () {
-    $before = bdt($this);
+    $before = billUsdLeft($this);
     $taken = abs((float) data_get($this->bill->meta, 'source_total_debit'));
 
     $this->artisan('payouts:set-status', ['reference' => $this->bill->tx_ref, 'status' => 'failed', '--note' => 'Account number not found at DPDC.'])
         ->assertSuccessful();
     $this->artisan('payouts:set-status', ['reference' => $this->bill->tx_ref, 'status' => 'failed'])->assertFailed();
 
-    expect(bdt($this))->toBe($before + $taken)
-        ->and(bdt($this))->toBe(5000.0)
+    expect(billUsdLeft($this))->toBe(round($before + $taken, 2))
+        ->and(billUsdLeft($this))->toBe(500.0)
         ->and($this->bill->fresh()->status)->toBe('failed')
         ->and(collect(data_get($this->bill->fresh()->meta, 'timeline'))->firstWhere('state', 'failed')['description'])->toBe('Account number not found at DPDC.');
 });
@@ -83,5 +84,5 @@ test('a paid bill cannot be failed afterwards', function () {
 
     $this->artisan('payouts:set-status', ['reference' => $this->bill->tx_ref, 'status' => 'failed'])->assertFailed();
 
-    expect(bdt($this))->toBeLessThan(5000.0);
+    expect(billUsdLeft($this))->toBeLessThan(500.0);
 });

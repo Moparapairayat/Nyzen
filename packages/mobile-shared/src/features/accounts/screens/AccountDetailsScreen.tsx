@@ -232,7 +232,7 @@ export function AccountDetailsScreen() {
             {issued
               ? `Share these with anyone who pays you in ${CURRENCY_NAMES[code]}. Money lands in your ${code} balance.`
               : unsupported
-                ? `We're working on ${CURRENCY_NAMES[code] ?? code} accounts. Until then, USD and GBP details work for payers abroad.`
+                ? `We're working on ${CURRENCY_NAMES[code] ?? code} accounts. Until then, USD details and your USDT address work for payers abroad.`
                 : `A ${CURRENCY_NAMES[code]} account in your name, so people can pay you by bank transfer.`}
           </Text>
           {unsupported ? (

@@ -510,8 +510,6 @@ class AddMoneyController extends Controller
         foreach ([
             'USD' => ['min' => 5, 'max' => 2500],
             'USDT' => ['min' => 5, 'max' => 2500],
-            'GBP' => ['min' => 5, 'max' => 2500],
-            'BDT' => ['min' => 100, 'max' => 250000],
         ] as $currency => $limits) {
             // USDT comes in on the customer's own address on one of the networks offered: never
             // bought with taka or a card. It can go to the USDT balance, or to the USD balance one
@@ -520,7 +518,7 @@ class AddMoneyController extends Controller
             // On the USD balance both coins land (USDC only ever goes to USD), so it is offered as
             // stablecoins; on the USDT balance only USDT does.
             $coins = $currency === 'USD' ? UsdtNetworks::coins() : ['USDT'];
-            $usdt = in_array($currency, ['USDT', 'USD'], true) && app(UsdtDepositService::class)->isConfigured() ? [
+            $usdt = app(UsdtDepositService::class)->isConfigured() ? [
                 'method_code' => 'USDT_TRC20',
                 'currency' => $currency,
                 'method' => ['name' => count($coins) > 1 ? 'Stablecoins' : 'USDT'],
@@ -544,7 +542,9 @@ class AddMoneyController extends Controller
                 continue;
             }
 
-            if ($this->bkashPayments->isConfigured()) {
+            // bKash is off unless turned back on: taka paid in stays in our bKash account, where
+            // it can't pay for cards, which ZiiroPay settles from our account with it.
+            if ((bool) config('services.bkash.add_money_enabled', false) && $this->bkashPayments->isConfigured()) {
                 $methods[] = [
                     'method_code' => 'BKASH_PGW',
                     'currency' => $currency,

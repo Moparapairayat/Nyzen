@@ -15,8 +15,6 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 const CURRENCIES: Array<{ code: CurrencyCode; name: string; flag: string }> = [
   { code: 'USD', name: 'US Dollar', flag: '🇺🇸' },
   { code: 'USDT', name: 'Tether USD', flag: '\u20AE' },
-  { code: 'GBP', name: 'British Pound', flag: '🇬🇧' },
-  { code: 'BDT', name: 'Bangladeshi Taka', flag: '🇧🇩' },
 ];
 
 const THEMES: Array<{ label: string; value: ThemeMode; icon: AppIconName }> = [

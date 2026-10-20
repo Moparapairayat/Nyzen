@@ -20,11 +20,15 @@ beforeEach(function () {
     $this->user = User::factory()->create();
 });
 
-test('the balances on offer are dollars, USDT, pounds and taka', function () {
+test('the balances on offer are dollars and USDT; pounds and taka are only paid out', function () {
     $summary = $this->wallets->summarizeWallets($this->user, 'USD');
+    $currencies = app(WalletCurrencyService::class);
 
-    expect(collect($summary['wallets'])->pluck('currency')->all())->toBe(['USD', 'USDT', 'GBP', 'BDT'])
-        ->and(collect($summary['supported_currencies'])->pluck('code')->all())->toBe(['USD', 'USDT', 'GBP', 'BDT']);
+    expect(collect($summary['wallets'])->pluck('currency')->all())->toBe(['USD', 'USDT'])
+        ->and(collect($summary['supported_currencies'])->pluck('code')->all())->toBe(['USD', 'USDT'])
+        ->and($currencies->isSupportedWalletCurrency('GBP'))->toBeFalse()
+        ->and($currencies->isSupportedWalletCurrency('BDT'))->toBeFalse()
+        ->and($currencies->rate('USD', 'BDT'))->toBeGreaterThan(1.0);
 });
 
 test('USDT is pinned to the dollar and the euro still has its own rate', function () {
@@ -53,4 +57,12 @@ test('nobody can open a euro balance any more', function () {
     $this->actingAs($this->user, 'sanctum')
         ->postJson('/api/v1/wallet/convert/quote', ['from_currency' => 'USD', 'to_currency' => 'EUR', 'amount' => 10])
         ->assertStatus(422);
+});
+
+test('bKash is not offered to add money while it is off, and taka is no balance to add to', function () {
+    config(['services.bkash.add_money_enabled' => false]);
+    $codes = fn (string $currency) => collect($this->actingAs($this->user, 'sanctum')
+        ->getJson('/api/v1/wallet/add-money/methods?currency='.$currency)->assertOk()->json('methods'))->pluck('method_code')->all();
+
+    expect($codes('USD'))->not->toContain('BKASH_PGW');
 });

@@ -30,8 +30,6 @@ export type AddMoneyMethod = {
 export const TOP_UP_CURRENCIES = [
   { code: 'USD', name: 'US Dollar', flag: '🇺🇸' },
   { code: 'USDT', name: 'Tether USD', flag: '\u20AE' },
-  { code: 'GBP', name: 'British Pound', flag: '🇬🇧' },
-  { code: 'BDT', name: 'Bangladeshi Taka', flag: '🇧🇩' },
 ] as const;
 
 const KNOWN_CODES = new Set<string>(TOP_UP_CURRENCIES.map((item) => item.code));

@@ -34,13 +34,13 @@ const SLIDES: Slide[] = [
   },
   {
     key: 'balances',
-    title: 'Four currencies.\nOne balance each.',
-    body: 'Hold dollars, USDT, pounds and taka side by side. Convert only when you choose, at the rate you see.',
+    title: 'Dollars and USDT.\nSide by side.',
+    body: 'Add USDT or USDC from any wallet, on ten networks. Hold dollars and USDT, and convert only when you choose.',
   },
   {
     key: 'moves',
     title: 'Get paid from abroad.\nSend it home.',
-    body: 'Your own USD and GBP account details for clients. bKash, Nagad or a bank when it’s time to send.',
+    body: 'Your own USD account details and USDT address for clients. bKash, Nagad or a bank when it’s time to send.',
   },
   {
     key: 'pin',
@@ -164,8 +164,6 @@ function CardMoment({ active, width, height }: { active: boolean; width: number;
 const BALANCES = [
   { flag: '🇺🇸', code: 'USD', name: 'US dollar', amount: '$2,480.00' },
   { flag: '\u20AE', code: 'USDT', name: 'Tether USD', amount: '640.20 USDT' },
-  { flag: '🇬🇧', code: 'GBP', name: 'British pound', amount: '£310.75' },
-  { flag: '🇧🇩', code: 'BDT', name: 'Bangladeshi taka', amount: '৳48,200' },
 ];
 
 function BalanceRow({ row, active, index }: { key?: string; row: (typeof BALANCES)[number]; active: boolean; index: number }) {
@@ -196,7 +194,7 @@ function BalancesMoment({ active }: { active: boolean }) {
       <AnimatedView style={[styles.quote, rise(quote, 10)]}>
         <AppIcon name="sync" size={15} color={MINT} weight="regular" />
         <Text style={styles.quoteText}>
-          100 USD <Text style={styles.quoteMuted}>→</Text> 11,940 BDT
+          100 USDT <Text style={styles.quoteMuted}>→</Text> 99.50 USD
         </Text>
         <Text style={styles.quoteMuted}>Rate held 30s</Text>
       </AnimatedView>

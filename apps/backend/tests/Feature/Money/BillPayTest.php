@@ -13,7 +13,8 @@ beforeEach(function () {
     Http::fake();
     $this->user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $wallets = app(WalletFlowService::class);
-    $wallets->record($this->user, $wallets->walletFor($this->user, 'BDT'), 'add_money', 'credit', 5000, 0, 5000);
+    // Customers hold dollars: a bill in taka is paid from the USD balance.
+    $wallets->record($this->user, $wallets->walletFor($this->user, 'USD'), 'add_money', 'credit', 500, 0, 500);
 
     $this->payBill = fn (array $overrides = []) => $this->actingAs($this->user, 'sanctum')
         ->postJson('/api/v1/wallet/bill-pay/create', array_merge([
@@ -23,7 +24,7 @@ beforeEach(function () {
             'billing_month' => '2026-09',
             'amount' => 1500,
             'pin' => '482915',
-            'currency' => 'BDT',
+            'currency' => 'USD',
         ], $overrides));
 });
 
@@ -34,13 +35,14 @@ test('paying a bill answers with the bill, its amounts and the biller', function
         ->assertJsonPath('wallet.bill_payment.account_number', '0123456789')
         ->assertJsonPath('wallet.bill_payment.billing_month', '2026-09')
         ->assertJsonPath('wallet.bill_payment.bill_currency', 'BDT')
-        ->assertJsonPath('wallet.bill_payment.wallet_debit_currency', 'BDT')
+        ->assertJsonPath('wallet.bill_payment.wallet_debit_currency', 'USD')
         ->assertJsonPath('wallet.bill_payment.status_text', fn ($text) => is_string($text) && $text !== '');
 
     // The answer came from the saved bill, not the stand-in used when there is none.
     $bill = BillPayment::query()->firstOrFail();
     expect((float) $bill->payout_amount)->toBe(1500.0)
-        ->and((float) $bill->source_total_debit)->toBe(1510.0);
+        ->and($bill->source_currency)->toBe('USD')
+        ->and((float) $bill->source_total_debit)->toBeGreaterThan(0.0)->toBeLessThan(500.0);
 });
 
 test('bill history lists paid bills', function () {

@@ -75,7 +75,8 @@ export const defaultOrderOptions: HistoryFilterOption[] = [
   { value: 'oldest', label: 'Oldest first' },
 ];
 
-export const CURRENCY_OPTIONS = ['all', 'USD', 'USDT', 'GBP', 'BDT'];
+// Only the balances: a payout in taka or pounds is listed under the balance it was paid from.
+export const CURRENCY_OPTIONS = ['all', 'USD', 'USDT'];
 
 export const MONTH_NAMES = [
   'January',

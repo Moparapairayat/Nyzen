@@ -50,51 +50,37 @@ class WalletCurrencyService
             'country_code' => 'EU',
             'country_name' => 'Euro Area',
         ],
+        // Kept for rates only: bank transfers to the UK are paid out in pounds. Not a balance.
         'GBP' => [
             'name' => 'British Pound',
             'symbol' => 'GBP',
             'usd_rate' => 0.79,
             'country_code' => 'GB',
             'country_name' => 'United Kingdom',
-            'account_title' => 'GBP Account',
-            'account_subtitle' => 'Receive GBP payments with UK account details.',
-            'bank_name' => 'Royal Bank',
-            'bank_address' => '250 Bishopsgate, London EC2M 4AA, United Kingdom',
-            'account_type' => 'Current',
-            'swift_code' => 'RBKUGB2L',
-            'account_setup_fee' => 10.0,
-            'account_monthly_fee' => 2.5,
-            'account_transfer_fee_label' => 'From 1%',
         ],
+        // Kept for rates only: mobile wallet, bank and bill payments in Bangladesh are paid out in
+        // taka. Not a balance.
         'BDT' => [
             'name' => 'Bangladeshi Taka',
             'symbol' => 'BDT',
             'usd_rate' => 121.0,
             'country_code' => 'BD',
             'country_name' => 'Bangladesh',
-            'account_title' => 'BDT Account',
-            'account_subtitle' => 'Receive BDT payments with Bangladesh account details.',
-            'bank_name' => 'Dhaka Bank',
-            'bank_address' => '14 Gulshan Avenue, Dhaka 1212, Bangladesh',
-            'account_type' => 'Current',
-            'swift_code' => 'DHAKBDDH',
-            'account_setup_fee' => 500.0,
-            'account_monthly_fee' => 99.0,
-            'account_transfer_fee_label' => 'From 1%',
         ],
     ];
 
     /**
      * @var list<string>
      */
-    private const BANK_ACCOUNT_CURRENCIES = ['USD', 'GBP', 'BDT'];
+    private const BANK_ACCOUNT_CURRENCIES = ['USD'];
 
     /**
-     * The balances a customer can hold, in the order the app shows them.
+     * The balances a customer can hold, in the order the app shows them: dollars, and USDT.
+     * Everything that comes in arrives as one of them; pounds and taka are only paid out.
      *
      * @var list<string>
      */
-    private const WALLET_CODES = ['USD', 'USDT', 'GBP', 'BDT'];
+    private const WALLET_CODES = ['USD', 'USDT'];
 
     /** Pinned to the dollar rather than priced by the rate provider. */
     private const STABLECOINS = ['USDT' => 1.0];

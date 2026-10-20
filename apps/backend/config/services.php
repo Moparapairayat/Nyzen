@@ -46,6 +46,9 @@ return [
     ],
 
     'bkash' => [
+        // Adding money with bKash: off, as taka paid in can't pay for cards (ZiiroPay settles
+        // those from our account with it). Mobile wallet payouts don't depend on this.
+        'add_money_enabled' => (bool) env('BKASH_ADD_MONEY_ENABLED', false),
         'base_url' => env('BKASH_BASE_URL'),
         'username' => env('BKASH_USERNAME'),
         'password' => env('BKASH_PASSWORD'),

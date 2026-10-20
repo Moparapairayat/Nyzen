@@ -1,6 +1,6 @@
 import type { CurrencyCode } from '../../lib/money/currencyStore';
 
-export const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
+export const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 
 export const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
@@ -58,7 +58,7 @@ export const ACCOUNT_FIELDS: Record<string, Array<{ key: string; label: string }
 export type AccountDetailsState = 'ready' | 'requested' | 'review' | 'declined' | 'none';
 
 /** Currencies you can get your own account details in today. */
-export const DETAIL_CURRENCIES = ['USD', 'GBP', 'BDT'];
+export const DETAIL_CURRENCIES = ['USD'];
 
 /** Where a currency's account details stand, read from the account-details reply. */
 export function accountDetailsState(code: string, data: Record<string, any> | null | undefined): AccountDetailsState {

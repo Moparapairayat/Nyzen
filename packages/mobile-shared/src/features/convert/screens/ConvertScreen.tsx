@@ -32,7 +32,7 @@ type Quote = {
   expiresAt: number;
 };
 
-const CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
+const CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 
 const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',

@@ -13,7 +13,7 @@ export type RequestContact = {
   is_verified?: boolean;
 };
 
-export const REQUEST_CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
+export const REQUEST_CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 
 export const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',

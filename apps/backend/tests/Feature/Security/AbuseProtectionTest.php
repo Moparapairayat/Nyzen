@@ -204,10 +204,10 @@ test('without a card processor, card top-ups are not offered and cannot be confi
 test('money sent to someone who keeps another currency arrives as that currency', function () {
     $sender = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
     $payee = User::factory()->create(['username' => 'payee']);
-    App\Models\UserAppPreference::query()->create(['user_id' => $payee->id, 'currency' => 'BDT']);
+    App\Models\UserAppPreference::query()->create(['user_id' => $payee->id, 'currency' => 'USDT']);
     $wallets = app(WalletFlowService::class);
     $wallets->record($sender, $wallets->walletFor($sender, 'USD'), 'add_money', 'credit', 100, 0, 100);
-    $bdtFor30Usd = $wallets->convertAmount(30, 'USD', 'BDT');
+    $usdtFor30Usd = $wallets->convertAmount(30, 'USD', 'USDT');
 
     $this->actingAs($sender, 'sanctum')
         ->postJson('/api/v1/wallet/transfer', [
@@ -220,7 +220,7 @@ test('money sent to someone who keeps another currency arrives as that currency'
         ->fresh()->balance()->isZero();
 
     expect($wallets->displayBalance($wallets->walletFor($payee, 'USD'), 'USD'))->toBe(0.0)
-        ->and($wallets->displayBalance($wallets->walletFor($payee, 'BDT'), 'BDT'))->toBe($bdtFor30Usd)
+        ->and($wallets->displayBalance($wallets->walletFor($payee, 'USDT'), 'USDT'))->toBe($usdtFor30Usd)
         ->and($transit('USD'))->toBeTrue()
-        ->and($transit('BDT'))->toBeTrue();
+        ->and($transit('USDT'))->toBeTrue();
 });

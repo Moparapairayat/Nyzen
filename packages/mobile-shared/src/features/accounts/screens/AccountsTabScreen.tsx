@@ -45,7 +45,7 @@ type CurrencyBalance = {
   valueInActive: number;
 };
 
-const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'USDT', 'GBP', 'BDT'];
+const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 
 /** Flag emoji for an ISO country code ("US") — regional indicator letters. */
 function flagEmoji(countryCode?: string): string {
@@ -259,7 +259,7 @@ export function AccountsTabScreen() {
                 ? 'Tap a currency to see, copy or share your details.'
                 : waitingCount
                   ? "Your request is being reviewed. We'll notify you when your details are ready."
-                  : 'Your own USD, GBP and BDT account details, and a USDT address, so employers and clients can pay you.'}
+                  : 'Your own USD account details and a USDT address, so employers and clients can pay you.'}
             </Text>
             <View style={styles.detailFlags}>
               {detailStates.map(({ code, state }) => {

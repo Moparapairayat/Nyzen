@@ -33,8 +33,9 @@ function bkashIntent(User $user, string $paymentId, string $payable): AddMoneyIn
         'intent_id' => 'INT-BIG',
         'user_id' => $user->id,
         'method_code' => 'BKASH',
-        'amount' => 5000,
-        'currency' => 'BDT',
+        // Paid in taka, added to the USD balance.
+        'amount' => 40,
+        'currency' => 'USD',
         'status' => 'PENDING',
         'meta' => [
             'gateway' => 'bkash_pgw',
@@ -43,11 +44,11 @@ function bkashIntent(User $user, string $paymentId, string $payable): AddMoneyIn
     ]);
 }
 
-function bdtBalance(User $user): float
+function toppedUpUsd(User $user): float
 {
     $wallets = app(WalletFlowService::class);
 
-    return $wallets->displayBalance($wallets->walletFor($user, 'BDT'), 'BDT');
+    return $wallets->displayBalance($wallets->walletFor($user, 'USD'), 'USD');
 }
 
 test('a small bKash payment cannot be confirmed against a larger top-up', function () {
@@ -63,7 +64,7 @@ test('a small bKash payment cannot be confirmed against a larger top-up', functi
 
     $this->get('/api/v1/wallet/add-money/bkash/callback?intent_id=INT-BIG&paymentID=PAY-SMALL&status=success');
 
-    expect(bdtBalance($user))->toBe(0.0);
+    expect(toppedUpUsd($user))->toBe(0.0);
 });
 
 test('a bKash payment for less than the top-up does not credit it', function () {
@@ -77,7 +78,7 @@ test('a bKash payment for less than the top-up does not credit it', function () 
         ->postJson('/api/v1/wallet/add-money/intent/'.$intent->intent_id.'/confirm')
         ->assertStatus(422);
 
-    expect(bdtBalance($user))->toBe(0.0);
+    expect(toppedUpUsd($user))->toBe(0.0);
 });
 
 test('the bKash payment opened for the top-up credits it', function () {
@@ -91,7 +92,7 @@ test('the bKash payment opened for the top-up credits it', function () {
         ->postJson('/api/v1/wallet/add-money/intent/'.$intent->intent_id.'/confirm')
         ->assertOk();
 
-    expect(bdtBalance($user))->toBe(5000.0);
+    expect(toppedUpUsd($user))->toBe(40.0);
 });
 
 test('a card top-up left over from the old card processor cannot be confirmed on a server', function () {

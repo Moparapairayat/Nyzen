@@ -595,7 +595,7 @@ class UserProfileController extends Controller
     public function updateAppPreferences(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+            'currency' => ['nullable', 'string', 'in:USD,USDT'],
             'theme' => ['nullable', 'string', 'in:light,dark,system'],
             'balance_hidden' => ['nullable', 'boolean'],
             'haptics_enabled' => ['nullable', 'boolean'],
