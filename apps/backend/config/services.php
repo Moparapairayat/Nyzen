@@ -166,6 +166,8 @@ return [
         'base_url' => env('ZIIROPAY_BASE_URL', 'https://ziiropay.com/api'),
         // The webhook set once in ZiiroPay's dashboard goes to /api/v1/webhooks/ziiropay/<this token>.
         'webhook_token' => env('ZIIROPAY_WEBHOOK_TOKEN'),
+        // The only addresses ZiiroPay sends webhooks from (comma separated); empty takes any.
+        'webhook_ips' => env('ZIIROPAY_WEBHOOK_IPS', '67.223.118.202'),
         'timeout_seconds' => (int) env('ZIIROPAY_TIMEOUT_SECONDS', 25),
     ],
 

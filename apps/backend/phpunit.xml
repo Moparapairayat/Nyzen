@@ -34,6 +34,7 @@
         <env name="ZIIROPAY_MODE" value="sandbox"/>
         <env name="ZIIROPAY_PUBLIC_KEY" value=""/>
         <env name="ZIIROPAY_WEBHOOK_TOKEN" value=""/>
+        <env name="ZIIROPAY_WEBHOOK_IPS" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

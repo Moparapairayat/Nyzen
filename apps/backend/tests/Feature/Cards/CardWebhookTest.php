@@ -231,3 +231,11 @@ test('a cross-border fee shows on the card as a fee and is told, once', function
         ->and(notificationsOfType($this, 'virtual_card_crossborder_fee'))->toBe(1)
         ->and((float) $this->card->fresh()->balance)->toBe(4.46);
 });
+
+test('a webhook is taken only from the address ZiiroPay sends from', function () {
+    config(['services.ziiropay.webhook_ips' => '67.223.118.202']);
+    $ping = ['event' => 'ping'];
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->postJson(CARD_HOOK, $ping)->assertNotFound();
+    $this->withServerVariables(['REMOTE_ADDR' => '67.223.118.202'])->postJson(CARD_HOOK, $ping)->assertOk();
+});

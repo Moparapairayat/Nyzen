@@ -953,6 +953,14 @@ class VirtualCardController extends Controller
                 return response()->json(['message' => 'Unknown webhook.'], 404);
             }
         }
+        // ZiiroPay signs nothing, but sends only from the addresses it names: anything else is
+        // someone who has the token, not ZiiroPay.
+        $allowed = array_values(array_filter(array_map('trim', explode(',', (string) config('services.ziiropay.webhook_ips', '')))));
+        if ($allowed !== [] && ! in_array((string) $request->ip(), $allowed, true)) {
+            Log::warning('A ZiiroPay webhook came from an address ZiiroPay does not send from.', ['ip' => $request->ip()]);
+
+            return response()->json(['message' => 'Unknown webhook.'], 404);
+        }
 
         // Verification ping (ZiiroPay "Verify & Save" test)
         if ($request->isMethod('GET') || $request->input('event') === 'ping' || (empty($request->all()) && ! $request->has('cardId'))) {
