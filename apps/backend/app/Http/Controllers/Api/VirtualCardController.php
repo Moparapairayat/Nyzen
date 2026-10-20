@@ -379,7 +379,12 @@ class VirtualCardController extends Controller
         }
 
         $providerCardId = $this->extractProviderCardId($providerPayload);
-        if ($providerCardId === '') {
+        $providerReference = $this->extractProviderReference($providerPayload);
+        // ZiiroPay may answer with only its reference and finish the card later, announcing it on
+        // the webhook (virtualcard.created.complete). Paying the customer back then would leave a
+        // card funded from our account and owned by nobody, so the order waits for it instead.
+        // With neither an ID nor a reference there is nothing to wait for.
+        if ($providerCardId === '' && $providerReference === '') {
             $giveBack();
 
             throw ValidationException::withMessages([
@@ -387,10 +392,9 @@ class VirtualCardController extends Controller
             ]);
         }
 
-        $providerStatus = $this->normalizeSandboxCardStatus(
-            $this->extractProviderStatus($providerPayload, 'active'),
-        );
-        $providerReference = $this->extractProviderReference($providerPayload);
+        $providerStatus = $providerCardId === ''
+            ? 'pending'
+            : $this->normalizeSandboxCardStatus($this->extractProviderStatus($providerPayload, 'active'));
 
         $card = DB::transaction(function () use (
             $user,
@@ -415,7 +419,7 @@ class VirtualCardController extends Controller
                 'name' => $cardName,
                 'holder_name' => strtoupper($fullName),
                 'provider' => 'ziiropay',
-                'provider_card_id' => $providerCardId,
+                'provider_card_id' => $providerCardId !== '' ? $providerCardId : null,
                 'provider_customer_id' => $this->extractProviderCustomerId($providerPayload),
                 'status' => $providerStatus,
                 'currency' => 'USD',
@@ -473,7 +477,7 @@ class VirtualCardController extends Controller
             return $card;
         });
 
-        if (! $this->isSandboxMode()) {
+        if (! $this->isSandboxMode() && $providerCardId !== '') {
             try {
                 $detailsPayload = $partner->fetchCardDetails($providerCardId);
                 $card = $this->syncCardFromProviderDetails($card, $detailsPayload);
@@ -964,21 +968,32 @@ class VirtualCardController extends Controller
             return response()->json(['received' => true, 'matched' => false]);
         }
 
+        // A card ordered before ZiiroPay gave it an ID gets it now.
+        $announcedCardId = trim((string) $request->input('cardId', ''));
+        if (trim((string) $card->provider_card_id) === '' && $announcedCardId !== '') {
+            $card->update(array_filter([
+                'provider_card_id' => $announcedCardId,
+                'last4' => preg_match('/^\d{4}$/', (string) $request->input('lastFour')) ? (string) $request->input('lastFour') : null,
+            ]));
+        }
+
         match (true) {
             $event === 'virtualcard.created.failed' => $this->settleFailedCardOrder($card, $partner),
+            $event === 'virtualcard.crossborder.fee' => $this->recordCrossBorderFee($card, $request->all(), $partner),
             $event === 'virtualcard.topup.failed' => $this->settleFailedTopUp($card, $reference, $partner),
             $event === 'virtualcard.withdrawal.success' => $this->settlePendingWithdrawals($card, $partner, [
                 $reference => is_numeric($request->input('credited')) ? (float) $request->input('credited') : null,
             ]),
-            str_contains($event, 'terminated') => $this->markCardClosedByProvider($card, $partner),
+            str_contains($event, 'terminated') => $this->markCardClosedByProvider(
+                $card,
+                $partner,
+                is_numeric($request->input('balanceBeforeTermination')) ? (float) $request->input('balanceBeforeTermination') : null,
+            ),
             default => $this->syncCardFromProviderIfNeeded($card, $partner, force: true, withTransactions: true),
         };
 
         if ($event === 'virtualcard.created.complete') {
-            $owner = $card->user()->first();
-            if ($owner instanceof User) {
-                $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Your card is ready', 'Your virtual card is active and ready to use.', 'virtual_card_ready');
-            }
+            $this->announceCardReady($card->fresh() ?? $card);
         }
 
         return response()->json(['received' => true, 'matched' => true]);
@@ -1011,6 +1026,18 @@ class VirtualCardController extends Controller
      */
     public function settleNewCard(VirtualCard $card, ZiiropayCardService $partner): void
     {
+        // Ordered, but ZiiroPay hasn't given it an ID yet: only its webhook can. After an hour
+        // someone should look at it in ZiiroPay's dashboard, told once.
+        if (trim((string) $card->provider_card_id) === '') {
+            if ($card->created_at !== null && $card->created_at->lt(now()->subHour()) && ! data_get($card->meta, 'missing_id_reported_at')) {
+                Log::critical('Card order still has no ZiiroPay card ID after an hour: check the ZiiroPay dashboard.', [
+                    'card_id' => $card->id, 'reference' => data_get($card->meta, 'provider_reference'),
+                ]);
+                $card->update(['meta' => array_merge((array) $card->meta, ['missing_id_reported_at' => now()->toIso8601String()])]);
+            }
+
+            return;
+        }
         // A card not found while still being made may just not be listed yet: only after an hour
         // does "no such card" mean it was never made.
         $this->settleFailedCardOrder($card, $partner, notFoundMeansFailed: $card->created_at !== null && $card->created_at->lt(now()->subHour()));
@@ -1020,12 +1047,65 @@ class VirtualCardController extends Controller
         }
         $this->syncCardFromProviderIfNeeded($card, $partner, force: true);
         $card->refresh();
-        if ($card->status === 'active' && ! data_get($card->meta, 'ready_notified_at')) {
-            $card->update(['meta' => array_merge((array) $card->meta, ['ready_notified_at' => now()->toIso8601String()])]);
-            if ($owner = $card->user()->first()) {
-                $this->notifyCardEvent($owner, $card, 'Your card is ready', 'Your virtual card is active and ready to use.', 'virtual_card_ready');
+        if ($card->status === 'active') {
+            $this->announceCardReady($card);
+        }
+    }
+
+    /** "Your card is ready", told once whichever of the webhook and the schedule sees it first. */
+    private function announceCardReady(VirtualCard $card): void
+    {
+        $claimed = DB::transaction(function () use ($card): bool {
+            $locked = VirtualCard::query()->whereKey($card->id)->lockForUpdate()->first();
+            if (! $locked instanceof VirtualCard || data_get($locked->meta, 'ready_notified_at')) {
+                return false;
+            }
+            $locked->update(['meta' => array_merge((array) $locked->meta, ['ready_notified_at' => now()->toIso8601String()])]);
+
+            return true;
+        });
+        $owner = $card->user()->first();
+        if ($claimed && $owner instanceof User) {
+            $this->notifyCardEvent($owner, $card->fresh() ?? $card, 'Your card is ready', 'Your virtual card is active and ready to use.', 'virtual_card_ready');
+        }
+    }
+
+    /**
+     * ZiiroPay's cross-border fee on a card payment abroad: shown on the card's history as a fee,
+     * and told to the customer, so the balance never drops without a reason. Kept under the
+     * event's ID, which a later history sync of the same row updates rather than repeats.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    private function recordCrossBorderFee(VirtualCard $card, array $event, ZiiropayCardService $partner): void
+    {
+        $fee = round(abs((float) ($event['fee'] ?? $event['amount'] ?? 0)), 2);
+        $eventId = trim((string) ($event['id'] ?? ''));
+        if ($fee > 0 && $eventId !== '') {
+            $row = VirtualCardTransaction::query()->firstOrCreate(
+                ['virtual_card_id' => $card->id, 'transaction_id' => $eventId],
+                [
+                    'user_id' => $card->user_id,
+                    'provider_ref' => (string) ($event['reference'] ?? ''),
+                    'type' => 'fee',
+                    'direction' => 'debit',
+                    'amount' => $fee,
+                    'currency' => 'USD',
+                    'merchant' => 'Cross-border fee',
+                    'note' => trim((string) ($event['narrative'] ?? '')) ?: 'Cross-border fee on virtual card',
+                    'status' => 'completed',
+                    'meta' => ['source' => 'ziiropay_webhook', 'event' => 'virtualcard.crossborder.fee'],
+                    'posted_at' => isset($event['date']) && strtotime((string) $event['date']) !== false ? Carbon::parse((string) $event['date']) : now(),
+                ],
+            );
+            $owner = $card->user()->first();
+            if ($row->wasRecentlyCreated && $owner instanceof User) {
+                $this->notifyCardEvent($owner, $card, 'Cross-border fee',
+                    sprintf('A %.2f USD cross-border fee was charged on your card ending %s for a payment abroad.', $fee, (string) ($card->last4 ?: '••••')),
+                    'virtual_card_crossborder_fee');
             }
         }
+        $this->syncCardFromProviderIfNeeded($card, $partner, force: true);
     }
 
     private function settleFailedCardOrder(VirtualCard $card, ZiiropayCardService $partner, bool $notFoundMeansFailed = true): void
@@ -1145,7 +1225,11 @@ class VirtualCardController extends Controller
      * The card partner closed a card itself, and kept what was on it: that is paid to the customer.
      * The webhook is unsigned, so the card partner is asked first.
      */
-    private function markCardClosedByProvider(VirtualCard $card, ZiiropayCardService $partner): void
+    /**
+     * @param  float|null  $reportedBalance  What ZiiroPay's terminated event says was on the card
+     *                                       (balanceBeforeTermination); it decides the amount returned.
+     */
+    private function markCardClosedByProvider(VirtualCard $card, ZiiropayCardService $partner, ?float $reportedBalance = null): void
     {
         if (in_array(strtolower((string) $card->status), ['canceled', 'cancelled'], true)) {
             return;
@@ -1171,12 +1255,17 @@ class VirtualCardController extends Controller
         }
 
         $returned = 0.0;
-        DB::transaction(function () use ($card, $owner, $providerBalance, &$returned): void {
+        DB::transaction(function () use ($card, $owner, $providerBalance, $reportedBalance, &$returned): void {
             $locked = VirtualCard::query()->whereKey($card->id)->lockForUpdate()->first();
             if (! $locked instanceof VirtualCard || in_array(strtolower((string) $locked->status), ['canceled', 'cancelled'], true)) {
                 return;
             }
-            $returned = round(max($providerBalance !== null && $providerBalance > 0 ? $providerBalance : (float) $locked->balance, 0), 2);
+            // ZiiroPay's own figure first; our last reading of the card only when it gives none.
+            $returned = round(max(match (true) {
+                $reportedBalance !== null => $reportedBalance,
+                $providerBalance !== null && $providerBalance > 0 => $providerBalance,
+                default => (float) $locked->balance,
+            }, 0), 2);
             if ($returned > 0) {
                 $this->walletFlow->record(
                     $owner,

@@ -130,3 +130,90 @@ test('a card that is ready is re-read from ZiiroPay and becomes active', functio
 
     expect($this->card->fresh()->status)->toBe('active');
 });
+
+/** ZiiroPay mocked for a card in a given state, its history empty. */
+function ziiroShowsCard($test, string $status, float $balance): void
+{
+    $mock = Mockery::mock(ZiiropayCardService::class);
+    $mock->shouldReceive('fetchCardDetails')->andReturn(['success' => true, 'response' => ['card_detail' => ['card_status' => $status, 'balance' => $balance, 'last4' => '5976']]]);
+    $mock->shouldReceive('fetchCardTransactions')->andReturn(['success' => true, 'response' => []]);
+    $mock->shouldReceive('isSandbox')->andReturn(false);
+    app()->instance(ZiiropayCardService::class, $mock);
+}
+
+function notificationsOfType($test, string $type): int
+{
+    return App\Models\UserNotification::query()->where('user_id', $test->user->id)->get()
+        ->filter(fn ($row) => data_get($row->meta, 'type') === $type)->count();
+}
+
+test('a card ZiiroPay closes gives back what ZiiroPay says was on it, not our last reading', function () {
+    $this->card->update(['status' => 'active', 'balance' => 5]);
+    ziiroShowsCard($this, 'terminated', 0);
+
+    $this->postJson(CARD_HOOK, [
+        'event' => 'virtualcard.transaction.declined.terminated', 'cardId' => 'prov-card-9',
+        'status' => 'success', 'balanceBeforeTermination' => 3.5,
+    ])->assertOk();
+
+    expect(usdNow($this))->toBe(88.5)
+        ->and($this->card->fresh()->status)->toBe('canceled')
+        ->and(data_get($this->card->fresh()->meta, 'balance_returned'))->toBe(3.5);
+});
+
+test('"your card is ready" is told once, however often ZiiroPay says so', function () {
+    ziiroShowsCard($this, 'active', 5);
+    $hook = ['event' => 'virtualcard.created.complete', 'cardId' => 'prov-card-9', 'status' => 'active', 'reference' => 'CARD_CREATE_1'];
+
+    $this->postJson(CARD_HOOK, $hook)->assertOk();
+    $this->postJson(CARD_HOOK, $hook)->assertOk();
+    app(App\Http\Controllers\Api\VirtualCardController::class)->settleNewCard($this->card->fresh(), app(ZiiropayCardService::class));
+
+    expect(notificationsOfType($this, 'virtual_card_ready'))->toBe(1);
+});
+
+test('a card ordered before it had an ID gets it from the webhook', function () {
+    $this->card->update(['provider_card_id' => null, 'status' => 'pending']);
+    ziiroShowsCard($this, 'active', 5);
+
+    $this->postJson(CARD_HOOK, [
+        'event' => 'virtualcard.created.complete', 'cardId' => 'e2a896c0-new', 'lastFour' => '5976',
+        'status' => 'active', 'reference' => 'CARD_CREATE_1',
+    ])->assertOk()->assertJsonPath('matched', true);
+
+    $card = $this->card->fresh();
+    expect($card->provider_card_id)->toBe('e2a896c0-new')
+        ->and($card->status)->toBe('active')
+        ->and(usdNow($this))->toBe(85.0);
+});
+
+test('a card still without an ID is left waiting, not paid back', function () {
+    $this->card->forceFill(['provider_card_id' => null, 'status' => 'pending', 'created_at' => now()->subHours(2)])->save();
+    $this->mock(ZiiropayCardService::class, fn ($mock) => $mock->shouldNotReceive('fetchCardDetails'));
+
+    app(App\Http\Controllers\Api\VirtualCardController::class)->settleNewCard($this->card->fresh(), app(ZiiropayCardService::class));
+
+    expect($this->card->fresh()->status)->toBe('pending')
+        ->and(usdNow($this))->toBe(85.0)
+        ->and(data_get($this->card->fresh()->meta, 'missing_id_reported_at'))->not->toBeNull();
+});
+
+test('a cross-border fee shows on the card as a fee and is told, once', function () {
+    $this->card->update(['status' => 'active', 'last4' => '5976']);
+    ziiroShowsCard($this, 'active', 4.46);
+    $hook = [
+        'id' => '13108c63-42b9-46789abc', 'event' => 'virtualcard.crossborder.fee', 'date' => '2026-10-17T23:08:38Z',
+        'amount' => '0.54', 'fee' => '0.54', 'cardId' => 'prov-card-9', 'status' => 'complete',
+        'narrative' => 'Cross-border fee on virtual card', 'reference' => 'IIDSABQC',
+    ];
+
+    $this->postJson(CARD_HOOK, $hook)->assertOk();
+    $this->postJson(CARD_HOOK, $hook)->assertOk();
+
+    $fees = VirtualCardTransaction::query()->where('virtual_card_id', $this->card->id)->where('type', 'fee')->get();
+    expect($fees)->toHaveCount(1)
+        ->and((float) $fees->first()->amount)->toBe(0.54)
+        ->and($fees->first()->direction)->toBe('debit')
+        ->and(notificationsOfType($this, 'virtual_card_crossborder_fee'))->toBe(1)
+        ->and((float) $this->card->fresh()->balance)->toBe(4.46);
+});

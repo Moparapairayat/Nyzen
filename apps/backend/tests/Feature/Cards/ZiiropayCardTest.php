@@ -46,6 +46,7 @@ beforeEach(function () {
     $this->detailMissing = false;
     $this->newCardStatus = 'pending';
     $this->createRefusal = null;
+    $this->createWithoutId = false;
     $this->accountBalance = '500.00';
     $this->asked = [];
     Http::fake(function ($request) {
@@ -81,6 +82,10 @@ beforeEach(function () {
         }
         if (str_contains($url, '/bitvcard/create-nfc-card')) {
             $this->cardOrdered = $request->data();
+
+            if ($this->createWithoutId) {
+                return Http::response(['success' => true, 'message' => 'Card creation in progress', 'response' => ['card_status' => 'processing', 'reference' => 'CARD_1']]);
+            }
 
             return Http::response(['success' => true, 'response' => ['card_id' => 'nfc-1', 'card_status' => $this->newCardStatus, 'card_brand' => 'visa', 'reference' => 'CARD_1']]);
         }
@@ -824,4 +829,17 @@ test('a live card still being made is not shown as ready', function () {
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertSuccessful();
 
     expect(VirtualCard::query()->value('status'))->not->toBe('active');
+});
+
+test('a card ZiiroPay answers with only a reference stays paid and waits for its ID', function () {
+    approvedForCards($this);
+    $this->createWithoutId = true;
+
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertCreated();
+
+    $card = VirtualCard::query()->firstOrFail();
+    expect($card->provider_card_id)->toBeNull()
+        ->and($card->status)->toBe('pending')
+        ->and(data_get($card->meta, 'provider_reference'))->toBe('CARD_1')
+        ->and(usdLeft($this))->toBe(85.0);
 });
