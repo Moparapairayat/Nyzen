@@ -22,7 +22,8 @@ Route::delete('/auth/devices/{deviceId}', [TrustedDeviceController::class, 'dest
 Route::post('/auth/security/two-factor', [AuthLegacyController::class, 'securityTwoFactor']);
 Route::get('/user-info', [UserProfileController::class, 'userInfo']);
 Route::post('/profile-setting', [UserProfileController::class, 'profileSetting']);
-Route::post('/profile/avatar', [UserProfileController::class, 'uploadAvatar']);
+// A few photos a minute is plenty for anyone choosing one.
+Route::post('/profile/avatar', [UserProfileController::class, 'uploadAvatar'])->middleware('throttle:5,1');
 Route::delete('/profile/avatar', [UserProfileController::class, 'removeAvatar']);
 Route::post('/change-password', [UserProfileController::class, 'changePassword'])->middleware('throttle:password-change');
 Route::post('/user-data-submit', [UserProfileController::class, 'userDataSubmit']);

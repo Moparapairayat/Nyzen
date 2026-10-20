@@ -22,6 +22,22 @@ type ProfileForm = {
   zip: string;
 };
 
+/** The server's limits for a profile photo: JPG or PNG, 5 MB, 200 pixels on the short side. */
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+const AVATAR_MIN_SIDE = 200;
+/** How much the gallery re-encodes the photo: enough to shrink it, not enough to show. */
+const AVATAR_QUALITY = 0.8;
+
+/** The photo's type if it is one the server takes, by what the picker says or else the file's ending. */
+function avatarType(mimeType: string | null | undefined, uri: string): 'image/jpeg' | 'image/png' | null {
+  const mime = String(mimeType ?? '').toLowerCase();
+  if (mime === 'image/jpeg' || mime === 'image/jpg') return 'image/jpeg';
+  if (mime === 'image/png') return 'image/png';
+  if (mime) return null;
+  const ending = uri.split('?')[0].split('.').pop()?.toLowerCase();
+  return ending === 'jpg' || ending === 'jpeg' ? 'image/jpeg' : ending === 'png' ? 'image/png' : null;
+}
+
 export function ProfileEditScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -157,7 +173,9 @@ export function ProfileEditScreen() {
 
   const handlePickAvatar = async () => {
     try {
-      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      // Re-encoded a little on the way out of the gallery: a 10 MB camera photo leaves as 1–2 MB,
+      // and an iPhone's HEIC as JPEG. The picture is cut to a 512px square anyway.
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: AVATAR_QUALITY });
       if (picked.canceled || !picked.assets?.length) return;
 
       const asset = picked.assets[0];
@@ -166,10 +184,24 @@ export function ProfileEditScreen() {
         Alert.alert('Upload failed', 'Selected image path is invalid.');
         return;
       }
+      // JPG or PNG up to 5 MB, as the server takes them: anything else is said now, not after an upload.
+      const type = avatarType(asset.mimeType, fileUri);
+      if (!type) {
+        Alert.alert('Use a JPG or PNG photo', 'This photo’s format can’t be used for your profile. Choose another one.');
+        return;
+      }
+      if (asset.fileSize && asset.fileSize > AVATAR_MAX_BYTES) {
+        Alert.alert('Photo too large', `This photo is ${(asset.fileSize / 1024 / 1024).toFixed(1)} MB. Choose one up to 5 MB.`);
+        return;
+      }
+      if (asset.width > 0 && asset.height > 0 && Math.min(asset.width, asset.height) < AVATAR_MIN_SIDE) {
+        Alert.alert('Photo too small', `Choose a photo at least ${AVATAR_MIN_SIDE} pixels across, so it stays sharp.`);
+        return;
+      }
       const photo = {
         uri: fileUri,
-        name: asset.fileName ?? `avatar-${Date.now()}.jpg`,
-        type: asset.mimeType ?? 'image/jpeg',
+        name: `avatar-${Date.now()}.${type === 'image/png' ? 'png' : 'jpg'}`,
+        type,
       };
       // Frame it in the circle first; without its size there's nothing to frame, so it goes as is.
       if (asset.width > 0 && asset.height > 0) {
@@ -232,7 +264,7 @@ export function ProfileEditScreen() {
                 {avatarMutation.isPending ? 'Uploading…' : removeMutation.isPending ? 'Removing…' : hasPhoto ? 'Change photo' : 'Add photo'}
               </Text>
             </Pressable>
-            <Text style={styles.photoHint}>JPG, PNG or WEBP, up to 10 MB</Text>
+            <Text style={styles.photoHint}>JPG or PNG, up to 5 MB</Text>
           </View>
 
           <Text style={styles.sectionTitle}>Name</Text>

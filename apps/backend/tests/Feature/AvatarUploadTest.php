@@ -107,3 +107,64 @@ it('removes the photo, file and all', function () {
 it('refuses a crop that is only half given', function () {
     uploadAvatar($this, halvesJpeg(400, 200), ['crop_x' => 0.2])->assertStatus(422);
 });
+
+it('takes a PNG too', function () {
+    $image = imagecreatetruecolor(300, 300);
+    ob_start();
+    imagepng($image);
+    $png = (string) ob_get_clean();
+    $file = UploadedFile::fake()->createWithContent('photo.png', $png);
+
+    $this->actingAs($this->user, 'sanctum')->post('/api/v1/profile/avatar', ['avatar' => $file], ['Accept' => 'application/json'])->assertOk();
+    expect(storedAvatar($this->user))->toBeInstanceOf(GdImage::class);
+});
+
+it('refuses anything but JPG or PNG, whatever the file is called', function () {
+    $image = imagecreatetruecolor(300, 300);
+    ob_start();
+    imagewebp($image);
+    $webp = (string) ob_get_clean();
+
+    $named = fn (string $name, string $bytes) => $this->actingAs($this->user, 'sanctum')
+        ->post('/api/v1/profile/avatar', ['avatar' => UploadedFile::fake()->createWithContent($name, $bytes)], ['Accept' => 'application/json']);
+
+    $named('photo.webp', $webp)->assertStatus(422)->assertJsonPath('errors.avatar.0', 'Use a JPG or PNG photo.');
+    $named('photo.jpg', $webp)->assertStatus(422);
+    $named('photo.jpg', 'not a picture at all')->assertStatus(422);
+    expect($this->user->fresh()->profile_photo_path)->toBeNull();
+});
+
+it('refuses a photo over 5 MB', function () {
+    $file = UploadedFile::fake()->createWithContent('photo.jpg', halvesJpeg(400, 400))->size(5121);
+
+    $this->actingAs($this->user, 'sanctum')->post('/api/v1/profile/avatar', ['avatar' => $file], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.avatar.0', 'That photo is over 5 MB. Choose a smaller one.');
+});
+
+it('refuses a photo too small to fill the circle', function () {
+    uploadAvatar($this, halvesJpeg(150, 150))->assertStatus(422)
+        ->assertJsonPath('errors.avatar.0', 'That photo is too small. Use one at least 200 pixels across.');
+});
+
+it('refuses a photo of more pixels than can be opened', function () {
+    expect(AvatarImage::fitsInMemory((function () {
+        $path = tempnam(sys_get_temp_dir(), 'av');
+        file_put_contents($path, halvesJpeg(400, 400));
+
+        return $path;
+    })()))->toBeTrue();
+
+    // A PNG header that claims 10,000 × 10,000 pixels.
+    $header = "\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.pack('NN', 10000, 10000)."\x08\x02\x00\x00\x00";
+    $path = tempnam(sys_get_temp_dir(), 'av');
+    file_put_contents($path, $header.pack('N', crc32('IHDR'.substr($header, 16, 13))));
+    expect(AvatarImage::fitsInMemory($path))->toBeFalse();
+});
+
+it('allows only a few uploads a minute', function () {
+    foreach (range(1, 5) as $ignored) {
+        uploadAvatar($this, halvesJpeg(300, 300))->assertOk();
+    }
+    uploadAvatar($this, halvesJpeg(300, 300))->assertStatus(429);
+});

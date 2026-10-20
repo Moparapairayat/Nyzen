@@ -11,6 +11,31 @@ class AvatarImage
 {
     public const SIZE = 512;
 
+    /** The largest photo accepted, in KB: 5 MB. */
+    public const MAX_KB = 5120;
+
+    /** The shortest side a photo may have, in pixels. */
+    public const MIN_SIDE = 200;
+
+    /** The most pixels opened (a 48 MP phone photo is about this): each costs 4–5 bytes in memory. */
+    public const MAX_PIXELS = 50_000_000;
+
+    /** Whether the file really is a JPEG or a PNG, read from its own header, whatever it is called. */
+    public static function isJpegOrPng(string $file): bool
+    {
+        $size = @getimagesize($file);
+
+        return is_array($size) && in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true);
+    }
+
+    /** Whether the photo can be opened without running out of memory, judged from its header alone. */
+    public static function fitsInMemory(string $file): bool
+    {
+        $size = @getimagesize($file);
+
+        return is_array($size) && $size[0] > 0 && $size[1] > 0 && $size[0] * $size[1] <= self::MAX_PIXELS;
+    }
+
     /**
      * @param  array{x: float, y: float, size: float}|null  $crop  The square as fractions: x of the
      *                                                             width, y of the height, size of the shorter side.

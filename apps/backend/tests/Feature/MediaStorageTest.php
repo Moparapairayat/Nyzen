@@ -29,7 +29,7 @@ beforeEach(function () {
 
 function squareJpeg(): string
 {
-    $image = imagecreatetruecolor(64, 64);
+    $image = imagecreatetruecolor(300, 300);
     ob_start();
     imagejpeg($image);
 

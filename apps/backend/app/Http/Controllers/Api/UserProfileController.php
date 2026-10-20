@@ -183,12 +183,23 @@ class UserProfileController extends Controller
 
     public function uploadAvatar(Request $request): JsonResponse
     {
+        // JPG or PNG up to 5 MB, judged by what the file holds rather than its name, and big enough
+        // to fill the 512px square without looking soft.
         $validated = $request->validate([
-            'avatar' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'avatar' => [
+                'required', 'file', 'mimes:jpg,jpeg,png', 'mimetypes:image/jpeg,image/png', 'max:'.AvatarImage::MAX_KB,
+                'dimensions:min_width='.AvatarImage::MIN_SIDE.',min_height='.AvatarImage::MIN_SIDE,
+            ],
             // The square the user framed in the app, as fractions of the photo.
             'crop_x' => ['nullable', 'numeric', 'between:0,1', 'required_with:crop_y,crop_size'],
             'crop_y' => ['nullable', 'numeric', 'between:0,1', 'required_with:crop_x,crop_size'],
             'crop_size' => ['nullable', 'numeric', 'between:0.05,1', 'required_with:crop_x,crop_y'],
+        ], [
+            'avatar.required' => 'Choose a photo to upload.',
+            'avatar.mimes' => 'Use a JPG or PNG photo.',
+            'avatar.mimetypes' => 'Use a JPG or PNG photo.',
+            'avatar.max' => 'That photo is over 5 MB. Choose a smaller one.',
+            'avatar.dimensions' => 'That photo is too small. Use one at least '.AvatarImage::MIN_SIDE.' pixels across.',
         ]);
 
         /** @var User $user */
@@ -196,6 +207,13 @@ class UserProfileController extends Controller
         $oldPath = trim((string) ($user->profile_photo_path ?? ''));
 
         $avatarFile = $validated['avatar'];
+        if (! AvatarImage::isJpegOrPng((string) $avatarFile->getRealPath())) {
+            throw ValidationException::withMessages(['avatar' => ['Use a JPG or PNG photo.']]);
+        }
+        // A photo of a vast number of pixels is a few MB on disk but gigabytes once opened.
+        if (! AvatarImage::fitsInMemory((string) $avatarFile->getRealPath())) {
+            throw ValidationException::withMessages(['avatar' => ['That photo is too large to use. Try a smaller one.']]);
+        }
         $crop = isset($validated['crop_size'])
             ? ['x' => (float) $validated['crop_x'], 'y' => (float) $validated['crop_y'], 'size' => (float) $validated['crop_size']]
             : null;
