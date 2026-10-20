@@ -87,24 +87,16 @@ test('a wallet transfer still being checked is cancelled and refunded', function
     expect(balance($this))->toBe(100.0);
 });
 
-test('a bank is named from its code only where the source is right', function () {
+test('a bank is named only in Bangladesh, from our own catalog, and never guessed', function () {
+    $this->actingAs($this->user, 'sanctum')
+        ->getJson('/api/v1/bank-transfer/lookup?country=BD&field=swift_code&value=BRAKBDDH')
+        ->assertOk()
+        ->assertJsonPath('bank_name', 'BRAC Bank');
+
+    // Banks elsewhere are not sent to, so not looked up.
     $this->actingAs($this->user, 'sanctum')
         ->getJson('/api/v1/bank-transfer/lookup?country=IN&field=ifsc&value=HDFC0000060')
-        ->assertOk()
-        ->assertJsonPath('bank.name', 'HDFC Bank')
-        ->assertJsonPath('bank.branch', 'Andheri East');
-
-    $this->actingAs($this->user, 'sanctum')
-        ->getJson('/api/v1/bank-transfer/lookup?country=CA&field=institution_number&value=003')
-        ->assertOk()
-        ->assertJsonPath('bank_name', 'Royal Bank of Canada');
-
-    $this->actingAs($this->user, 'sanctum')
-        ->getJson('/api/v1/bank-transfer/lookup?country=AU&field=bsb&value=062-000')
-        ->assertOk()
-        ->assertJsonPath('bank_name', 'Commonwealth Bank');
-
-    // A sort code has no source here: not known, rather than a guess.
+        ->assertNotFound();
     $this->actingAs($this->user, 'sanctum')
         ->getJson('/api/v1/bank-transfer/lookup?country=GB&field=sort_code&value=601613')
         ->assertNotFound();
@@ -138,4 +130,19 @@ test('payers into account details are grouped with their totals', function () {
         ->assertJsonPath('payers.0.name', 'Acme Ltd')
         ->assertJsonPath('payers.0.total', 70)
         ->assertJsonPath('payers.0.count', 2);
+});
+
+test('a bank transfer goes only to a bank in Bangladesh, in taka', function () {
+    $user = User::factory()->identityVerified()->create(['transaction_pin' => '482915']);
+    $this->wallets->record($user, $this->wallets->walletFor($user, 'USD'), 'add_money', 'credit', 500, 0, 500);
+    $send = fn (array $to) => $this->actingAs($user, 'sanctum')->postJson('/api/v1/bank-transfer/store', $to + [
+        'amount' => 2000, 'pin' => '482915', 'account_number' => '1234567890123', 'account_name' => 'Rahim Uddin', 'currency' => 'USD',
+    ]);
+
+    $send(['country_code' => 'GB', 'payout_currency' => 'GBP', 'bank_name' => 'Barclays'])->assertUnprocessable()
+        ->assertJsonPath('errors.country_code.0', 'Bank transfers go to banks in Bangladesh only.');
+    $send(['country_code' => 'US', 'payout_currency' => 'USD', 'bank_name' => 'Chase'])->assertUnprocessable();
+    expect($this->wallets->displayBalance($this->wallets->walletFor($user, 'USD'), 'USD'))->toBe(500.0);
+
+    $send(['bank_id' => 'bdt-brac-bank', 'country_code' => 'BD', 'payout_currency' => 'BDT'])->assertOk();
 });

@@ -42,24 +42,8 @@ class WalletCurrencyService
             'country_code' => '',
             'country_name' => 'Stablecoin',
         ],
-        // Kept for rates only (bank transfers paid out in euros); not a wallet anyone holds.
-        'EUR' => [
-            'name' => 'Euro',
-            'symbol' => 'EUR',
-            'usd_rate' => 0.92,
-            'country_code' => 'EU',
-            'country_name' => 'Euro Area',
-        ],
-        // Kept for rates only: bank transfers to the UK are paid out in pounds. Not a balance.
-        'GBP' => [
-            'name' => 'British Pound',
-            'symbol' => 'GBP',
-            'usd_rate' => 0.79,
-            'country_code' => 'GB',
-            'country_name' => 'United Kingdom',
-        ],
-        // Kept for rates only: mobile wallet, bank and bill payments in Bangladesh are paid out in
-        // taka. Not a balance.
+        // Kept for rates only: mobile wallet, bank and bill payments, all in Bangladesh, are paid
+        // out in taka. Not a balance.
         'BDT' => [
             'name' => 'Bangladeshi Taka',
             'symbol' => 'BDT',
@@ -76,7 +60,7 @@ class WalletCurrencyService
 
     /**
      * The balances a customer can hold, in the order the app shows them: dollars, and USDT.
-     * Everything that comes in arrives as one of them; pounds and taka are only paid out.
+     * Everything that comes in arrives as one of them; taka is only paid out.
      *
      * @var list<string>
      */

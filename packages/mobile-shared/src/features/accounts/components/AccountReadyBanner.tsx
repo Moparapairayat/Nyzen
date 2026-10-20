@@ -14,7 +14,7 @@ const CODES = DETAIL_CURRENCIES;
 const SEEN_KEY = 'account_ready_seen_v1';
 
 /**
- * A one-time Home card for account details that were just issued, so a new USD, GBP or BDT account
+ * A one-time Home card for account details that were just issued, so a new USD account
  * gets noticed and shared. Closing it, or opening the details, hides it for that currency.
  */
 export function AccountReadyBanner() {

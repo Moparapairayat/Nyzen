@@ -61,7 +61,7 @@ class CurrencyResource extends Resource
                     ->maxLength(5)
                     ->extraInputAttributes(['style' => 'text-transform: uppercase'])
                     ->disabled(fn (?Currency $record): bool => $record !== null)
-                    ->helperText('3-4 letters (e.g. USD, USDT, BDT, EUR, GBP, CAD).'),
+                    ->helperText('3-4 letters (e.g. USD, USDT, BDT).'),
                 TextInput::make('name')
                     ->label('Display Name')
                     ->required()

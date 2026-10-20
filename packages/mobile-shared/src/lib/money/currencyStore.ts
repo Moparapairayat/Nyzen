@@ -94,8 +94,6 @@ export function formatCurrencyAmount(amount: number | string, code?: CurrencyCod
 // Currencies money is paid out in, beyond the two the app holds.
 const PAYOUT_SYMBOLS: Record<string, string> = {
   BDT: '৳',
-  GBP: '£',
-  EUR: '€',
   INR: '₹',
   AUD: 'A$',
   CAD: 'CA$',

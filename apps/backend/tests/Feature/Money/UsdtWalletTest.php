@@ -31,12 +31,13 @@ test('the balances on offer are dollars and USDT; pounds and taka are only paid 
         ->and($currencies->rate('USD', 'BDT'))->toBeGreaterThan(1.0);
 });
 
-test('USDT is pinned to the dollar and the euro still has its own rate', function () {
+test('USDT is pinned to the dollar, taka keeps its own rate, and pounds and euros are gone', function () {
     $currencies = app(WalletCurrencyService::class);
 
     expect($currencies->rate('USDT', 'USD'))->toBe(1.0)
-        ->and($currencies->rate('USD', 'EUR'))->not->toBe(1.0)
-        ->and($currencies->isSupportedWalletCurrency('EUR'))->toBeFalse()
+        ->and($currencies->rate('USD', 'BDT'))->toBeGreaterThan(1.0)
+        ->and($currencies->rateCodes())->not->toContain('EUR')
+        ->and($currencies->rateCodes())->not->toContain('GBP')
         ->and($currencies->isSupportedWalletCurrency('USDT'))->toBeTrue();
 });
 

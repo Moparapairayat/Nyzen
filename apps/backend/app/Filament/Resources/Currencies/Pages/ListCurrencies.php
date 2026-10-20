@@ -45,8 +45,6 @@ class ListCurrencies extends ListRecords
                             'USD' => 'USD ($)',
                             'USDT' => 'USDT (Tether)',
                             'BDT' => 'BDT (৳)',
-                            'GBP' => 'GBP (£)',
-                            'EUR' => 'EUR (€)',
                         ])
                         ->default('USD')
                         ->required(),
@@ -56,8 +54,6 @@ class ListCurrencies extends ListRecords
                             'BDT' => 'BDT (৳)',
                             'USD' => 'USD ($)',
                             'USDT' => 'USDT (Tether)',
-                            'GBP' => 'GBP (£)',
-                            'EUR' => 'EUR (€)',
                         ])
                         ->default('BDT')
                         ->required(),

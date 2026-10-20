@@ -37,13 +37,12 @@ const CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
   USDT: 'Tether USD',
-  GBP: 'British Pound',
   BDT: 'Bangladeshi Taka',
 };
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'] as const;
 
-/** Flag emoji for a currency: ISO 4217 codes start with the country (EUR → EU). */
+/** Flag emoji for a currency: ISO 4217 codes start with the country (USD → US). */
 function flagForCurrency(currency: string): string {
   const code = currency.slice(0, 2).toUpperCase();
   if (!/^[A-Z]{2}$/.test(code)) return '';

@@ -56,7 +56,7 @@ function flagEmoji(countryCode?: string): string {
   return String.fromCodePoint(...[...code].map((char) => 127397 + char.charCodeAt(0)));
 }
 
-// ISO 4217 codes start with the issuing country's code (EUR → EU).
+// ISO 4217 codes start with the issuing country's code (USD → US).
 // USDT has no country: its mark is the tugrik-like ₮ Tether uses.
 const flagForCurrency = (currency: string) => (currency === 'USDT' ? '₮' : flagEmoji(currency.slice(0, 2)));
 

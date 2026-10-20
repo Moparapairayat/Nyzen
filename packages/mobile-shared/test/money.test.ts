@@ -66,13 +66,13 @@ describe('amount keypad', () => {
 });
 
 describe('wallet amounts in any currency', () => {
-  it('keeps the four wallet currencies as they were', () => {
+  it('shows the two balances, and taka paid out, with their signs', () => {
     assert.equal(formatCurrencyAmount(12000, 'USD'), '$12,000.00');
-    assert.equal(formatCurrencyAmount(5, 'bdt'), '৳5.00');
     assert.equal(formatCurrencyAmount(-3.5, 'USDT'), '-₮3.50');
-    assert.equal(formatMoney(25, 'USDT'), '₮25.00');
-    // The euro is no longer a balance but is still paid out in, and keeps its sign.
-    assert.equal(formatCurrencyAmount(-3.5, 'EUR'), '-€3.50');
+    assert.equal(formatAnyCurrency(25, 'USDT'), '₮25.00');
+    // Taka is no balance, only paid out (wallets, banks, bills), and keeps its sign.
+    assert.equal(formatCurrencyAmount(5, 'bdt'), '৳5.00');
+    assert.equal(formatAnyCurrency(1500, 'BDT'), '৳1,500.00');
   });
 
   it('shows another currency as itself, never as dollars', () => {

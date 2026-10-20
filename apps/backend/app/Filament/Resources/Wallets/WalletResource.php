@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
- * Multi-currency customer wallets holding balances across USD, BDT, EUR, GBP, and USDT.
+ * Customer wallets: the USD and USDT balances each customer holds.
  */
 class WalletResource extends Resource
 {
@@ -67,8 +67,6 @@ class WalletResource extends Resource
                     'USD' => 'primary',
                     'USDT' => 'success',
                     'BDT' => 'warning',
-                    'EUR' => 'info',
-                    'GBP' => 'secondary',
                     default => 'gray',
                 }),
                 TextColumn::make('balance')->label('Available balance')

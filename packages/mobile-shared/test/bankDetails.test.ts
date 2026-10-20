@@ -81,9 +81,9 @@ describe('corridors', () => {
     }
   });
 
-  it('finds a saved account’s country from its IBAN when the code is missing', () => {
-    assert.equal(countryOf(undefined, 'DE89370400440532013000'), 'DE');
-    assert.equal(countryOf('GB', 'DE89370400440532013000'), 'GB');
+  it('sends to Bangladesh only, and files anything else under another country', () => {
+    assert.equal(countryOf('BD', '1234567890123'), 'BD');
+    assert.equal(countryOf(undefined, 'DE89370400440532013000'), OTHER_CORRIDOR.country);
     assert.equal(countryOf(undefined, '12345678'), OTHER_CORRIDOR.country);
   });
 

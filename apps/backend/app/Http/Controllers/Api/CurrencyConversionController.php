@@ -33,7 +33,6 @@ class CurrencyConversionController extends Controller
             'min_amounts' => config('fx.min_amounts', [
                 'USD' => '0.10',
                 'USDT' => '0.10',
-                'GBP' => '0.10',
                 'BDT' => '10.00',
             ]),
             'rates' => $this->fx->ratesFrom($base),

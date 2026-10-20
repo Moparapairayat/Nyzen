@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { AppIcon } from '../../../ui/AppIcon';
 import {
@@ -17,25 +17,13 @@ import { type BankDraft, useBankTransferCatalog, useCorridors } from '../bankTra
 import { type Corridor, OTHER_CORRIDOR, corridorFor } from '../corridors';
 import { TransferSteps } from '../../cross-border/components/TransferSteps';
 
-/** Send to a bank, step 1: someone you've sent to before, or the country to send to. */
+/** Send to a bank in Bangladesh, step 1: someone you've sent to before, or someone new. */
 export function BankTransferScreen() {
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const catalog = useBankTransferCatalog();
   const corridors = useCorridors();
-  const [query, setQuery] = useState('');
-
-  const needle = query.trim().toLowerCase();
-  const matches = (item: Corridor) =>
-    !needle ||
-    item.name.toLowerCase().includes(needle) ||
-    item.country.toLowerCase() === needle ||
-    item.currencies.some((code) => code.toLowerCase().includes(needle));
-  const popular = needle ? [] : corridors.filter((item) => item.popular);
-  const rest = corridors
-    .filter((item) => (needle ? matches(item) : !item.popular))
-    .sort((a, b) => a.name.localeCompare(b.name));
 
   const open = (draft: BankDraft) => navigation.navigate('BankTransferDetailsScreen', { draft });
   const start = (corridor: Corridor) =>
@@ -92,7 +80,7 @@ export function BankTransferScreen() {
         </>
       ) : null}
 
-      {catalog.savedAccounts.length && !needle ? (
+      {catalog.savedAccounts.length ? (
         <>
           <SectionLabel>Your recipients</SectionLabel>
           <View style={styles.list}>
@@ -123,56 +111,10 @@ export function BankTransferScreen() {
         </>
       ) : null}
 
-      <SectionLabel style={catalog.savedAccounts.length && !needle ? styles.gap : undefined}>
+      <SectionLabel style={catalog.savedAccounts.length ? styles.gap : undefined}>
         Send to someone new
       </SectionLabel>
-      <View style={styles.search}>
-        <AppIcon name="search" size={18} color={colors.muted} />
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Country or currency"
-          placeholderTextColor={colors.muted}
-          autoCorrect={false}
-          returnKeyType="search"
-          accessibilityLabel="Search countries"
-        />
-        {query ? (
-          <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear">
-            <AppIcon name="closeCircle" size={18} color={colors.muted} weight="fill" />
-          </Pressable>
-        ) : null}
-      </View>
-
-      {popular.length ? (
-        <>
-          <Text style={styles.groupTitle}>Popular</Text>
-          <View style={styles.list}>{popular.map(countryRow)}</View>
-        </>
-      ) : null}
-
-      <Text style={styles.groupTitle}>{needle ? 'Results' : 'All countries'}</Text>
-      <View style={styles.list}>
-        {rest.map(countryRow)}
-        {!needle || 'another country other swift'.includes(needle) ? (
-          <Pressable
-            style={({ pressed }) => [styles.row, rest.length > 0 && styles.rowBorder, pressed && styles.rowPressed]}
-            onPress={() => start(OTHER_CORRIDOR)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.flag}>{OTHER_CORRIDOR.flag}</Text>
-            <View style={styles.rowText}>
-              <Text style={styles.rowName}>Another country</Text>
-              <Text style={styles.rowMeta}>By SWIFT, in USD, EUR or GBP</Text>
-            </View>
-            <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
-          </Pressable>
-        ) : null}
-        {needle && !rest.length && !'another country other swift'.includes(needle) ? (
-          <Text style={styles.noMatch}>No countries match “{query.trim()}”.</Text>
-        ) : null}
-      </View>
+      <View style={styles.list}>{corridors.map(countryRow)}</View>
 
       <ServiceNote icon="info" style={styles.gap}>
         You’ll see the fee, the exchange rate and when it arrives before you send.
@@ -195,16 +137,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       borderWidth: 1,
       borderColor: colors.borderLight,
       overflow: 'hidden',
-    },
-    groupTitle: {
-      marginTop: spacing.m,
-      marginBottom: spacing.s,
-      marginLeft: 2,
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      letterSpacing: 0.4,
-      textTransform: 'uppercase',
-      color: colors.muted,
     },
     row: {
       flexDirection: 'row',
@@ -255,31 +187,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
     rowMeta: {
       marginTop: 2,
       fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    search: {
-      height: 50,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingHorizontal: spacing.m - 2,
-      borderRadius: radius.l,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    searchInput: {
-      flex: 1,
-      height: '100%',
-      fontSize: 15,
-      fontFamily: fonts.regular,
-      color: colors.text,
-    },
-    noMatch: {
-      padding: spacing.l,
-      textAlign: 'center',
-      fontSize: 13,
       fontFamily: fonts.regular,
       color: colors.muted,
     },

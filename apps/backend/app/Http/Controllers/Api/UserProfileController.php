@@ -762,7 +762,7 @@ class UserProfileController extends Controller
             'status' => ['nullable', 'string', 'in:all,pending,completed,failed'],
             'search' => ['nullable', 'string', 'max:120'],
             'order' => ['nullable', 'string', 'in:latest,oldest'],
-            'display_currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+            'display_currency' => ['nullable', 'string', 'in:USD,USDT'],
             'page' => ['nullable', 'integer', 'min:1'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
@@ -784,7 +784,7 @@ class UserProfileController extends Controller
             'year' => ['nullable', 'integer', 'min:2020', 'max:2100'],
             'from' => ['required_if:period,custom', 'date_format:Y-m-d'],
             'to' => ['required_if:period,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'display_currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+            'display_currency' => ['nullable', 'string', 'in:USD,USDT'],
         ]);
 
         /** @var User $user */
@@ -868,7 +868,7 @@ class UserProfileController extends Controller
             'status' => ['nullable', 'string', 'in:all,pending,completed,failed'],
             'search' => ['nullable', 'string', 'max:120'],
             'order' => ['nullable', 'string', 'in:latest,oldest'],
-            'display_currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
+            'display_currency' => ['nullable', 'string', 'in:USD,USDT'],
         ]);
 
         return response()->json(

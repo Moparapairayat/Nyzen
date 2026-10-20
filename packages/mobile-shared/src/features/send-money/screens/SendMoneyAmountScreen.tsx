@@ -45,7 +45,6 @@ const CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
   USDT: 'Tether USD',
-  GBP: 'British Pound',
   BDT: 'Bangladeshi Taka',
 };
 

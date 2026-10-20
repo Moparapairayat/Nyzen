@@ -43,8 +43,8 @@ export function toAccountDetails(code: string, data: Record<string, any> | null 
         ? {
             account_holder: text(account.account_name ?? account.accountName),
             account_number: number,
-            routing_number: code === 'GBP' ? '' : routing,
-            sort_code: code === 'GBP' ? routing : '',
+            routing_number: routing,
+            sort_code: '',
             iban: text(account.iban),
             bic: text(account.swift_code ?? account.swift),
             bank_name: text(account.bank_name ?? account.bank),

@@ -15,15 +15,11 @@ type Source = { key: string; label: string; icon: AppIconName; steps: Step[] };
 // The local rail each currency's details are paid over.
 const RAIL: Record<string, string> = {
   USD: 'ACH',
-  EUR: 'SEPA',
-  GBP: 'Faster Payments',
 };
 
 // The details each payer asks for, per currency.
 const PAYER_FIELDS: Record<string, string[]> = {
   USD: ['account_holder', 'routing_number', 'account_number', 'account_type'],
-  EUR: ['account_holder', 'iban', 'bic'],
-  GBP: ['account_holder', 'sort_code', 'account_number'],
 };
 
 function sourcesFor(code: string): Source[] {

@@ -321,7 +321,6 @@ class CustomerResource extends Resource
                                                     ->color(fn (string $state): string => match ($state) {
                                                         'BDT' => 'success',
                                                         'USD' => 'primary',
-                                                        'EUR', 'GBP' => 'warning',
                                                         'USDT' => 'success',
                                                         default => 'gray',
                                                     }),

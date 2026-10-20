@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { AppIcon } from '../../../ui/AppIcon';
 import {
@@ -25,18 +25,6 @@ export function MfsScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const catalog = useMfsCatalog();
   const corridors = useWalletCorridors();
-  const [query, setQuery] = useState('');
-
-  const needle = query.trim().toLowerCase();
-  const matches = (item: WalletCorridor) =>
-    !needle ||
-    item.name.toLowerCase().includes(needle) ||
-    item.currency.toLowerCase().includes(needle) ||
-    item.wallets.some((wallet) => wallet.name.toLowerCase().includes(needle));
-  const popular = needle ? [] : corridors.filter((item) => item.popular);
-  const rest = corridors
-    .filter((item) => (needle ? matches(item) : !item.popular))
-    .sort((a, b) => a.name.localeCompare(b.name));
 
   const open = (draft: Partial<MfsDraft> & { country: string }) => navigation.navigate('MfsRecipientScreen', { draft });
   const sendAgain = (recipient: MfsRecipient) =>
@@ -95,7 +83,7 @@ export function MfsScreen() {
         </>
       ) : null}
 
-      {catalog.recipients.length && !needle ? (
+      {catalog.recipients.length ? (
         <View style={styles.againCard}>
           <Text style={styles.againTitle}>Send again</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.againRow}>
@@ -129,42 +117,10 @@ export function MfsScreen() {
         </View>
       ) : null}
 
-      <SectionLabel style={catalog.recipients.length && !needle ? styles.gap : undefined}>
+      <SectionLabel style={catalog.recipients.length ? styles.gap : undefined}>
         Send to someone new
       </SectionLabel>
-      <View style={styles.search}>
-        <AppIcon name="search" size={18} color={colors.muted} />
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Country, currency or wallet"
-          placeholderTextColor={colors.muted}
-          autoCorrect={false}
-          returnKeyType="search"
-          accessibilityLabel="Search countries and wallets"
-        />
-        {query ? (
-          <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear">
-            <AppIcon name="closeCircle" size={18} color={colors.muted} weight="fill" />
-          </Pressable>
-        ) : null}
-      </View>
-
-      {popular.length ? (
-        <>
-          <Text style={styles.groupTitle}>Popular</Text>
-          <View style={styles.list}>{popular.map(countryRow)}</View>
-        </>
-      ) : null}
-      <Text style={styles.groupTitle}>{needle ? 'Results' : 'All countries'}</Text>
-      <View style={styles.list}>
-        {rest.length ? (
-          rest.map(countryRow)
-        ) : (
-          <Text style={styles.noMatch}>No countries or wallets match “{query.trim()}”.</Text>
-        )}
-      </View>
+      <View style={styles.list}>{corridors.map(countryRow)}</View>
 
       <ServiceNote icon="info" style={styles.gap}>
         Most wallet transfers arrive in seconds. You’ll see the fee and the exchange rate before you send.
@@ -232,34 +188,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       fontFamily: fonts.regular,
       color: colors.muted,
     },
-    search: {
-      height: 50,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s,
-      paddingHorizontal: spacing.m - 2,
-      borderRadius: radius.l,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    searchInput: {
-      flex: 1,
-      height: '100%',
-      fontSize: 15,
-      fontFamily: fonts.regular,
-      color: colors.text,
-    },
-    groupTitle: {
-      marginTop: spacing.m,
-      marginBottom: spacing.s,
-      marginLeft: 2,
-      fontSize: 12,
-      fontFamily: fonts.bold,
-      letterSpacing: 0.4,
-      textTransform: 'uppercase',
-      color: colors.muted,
-    },
     list: {
       borderRadius: radius.xl,
       backgroundColor: colors.surface,
@@ -303,13 +231,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
     currency: {
       fontSize: 12,
       fontFamily: fonts.bold,
-      color: colors.muted,
-    },
-    noMatch: {
-      padding: spacing.l,
-      textAlign: 'center',
-      fontSize: 13,
-      fontFamily: fonts.regular,
       color: colors.muted,
     },
   });

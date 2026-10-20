@@ -34,7 +34,6 @@ type Props = {
 const THEMES: Record<string, { colors: [string, string, string]; symbol: string; bar: string }> = {
   USD: { colors: ['#06301F', '#0E6247', '#1C9C6E'], symbol: '$', bar: '#1FB57F' },
   USDT: { colors: ['#06372E', '#137A63', '#26A17B'], symbol: '\u20AE', bar: '#3FD1A8' },
-  GBP: { colors: ['#23104A', '#552A98', '#8A58DC'], symbol: '£', bar: '#9D6BF0' },
   BDT: { colors: ['#01352F', '#00705F', '#13AE93'], symbol: '৳', bar: '#2FD3B5' },
 };
 const TOTAL_THEME: [string, string, string] = ['#070B0E', '#14222A', '#1E4A42'];

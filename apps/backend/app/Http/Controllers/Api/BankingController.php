@@ -1059,12 +1059,6 @@ class BankingController extends Controller
         $numericSeed = str_pad($numericSeed, 24, '0');
 
         return match ($resolvedCurrency) {
-            'GBP' => [
-                'account_number' => 'GB-'.substr($numericSeed, 0, 10),
-                'routing_number' => substr($numericSeed, 10, 2).'-'.substr($numericSeed, 12, 2).'-'.substr($numericSeed, 14, 2),
-                'iban' => 'GB33RBKU'.substr($numericSeed, 0, 14),
-                'swift_code' => 'RBKUGB2L',
-            ],
             'BDT' => [
                 'account_number' => 'BD-'.substr($numericSeed, 0, 10),
                 'routing_number' => substr($numericSeed, 10, 4).'-'.substr($numericSeed, 14, 4),
@@ -1372,9 +1366,6 @@ class BankingController extends Controller
     private function fallbackTransferBanks(): array
     {
         return [
-            ['id' => 'usd-community-bank', 'name' => 'Community Bank', 'code' => 'CMNB', 'country' => 'United States', 'country_code' => 'US', 'currency' => 'USD', 'swift_code' => 'CMNBUS33'],
-            ['id' => 'usd-partner-bank', 'name' => 'Partner Bank', 'code' => 'PBNK', 'country' => 'United States', 'country_code' => 'US', 'currency' => 'USD', 'swift_code' => 'PBNKUS44'],
-            ['id' => 'gbp-royal-bank', 'name' => 'Royal Bank', 'code' => 'RBKU', 'country' => 'United Kingdom', 'country_code' => 'GB', 'currency' => 'GBP', 'swift_code' => 'RBKUGB2L'],
             ['id' => 'bdt-dhaka-bank', 'name' => 'Dhaka Bank', 'code' => 'DHAK', 'country' => 'Bangladesh', 'country_code' => 'BD', 'currency' => 'BDT', 'swift_code' => 'DHAKBDDH'],
             ['id' => 'bdt-brac-bank', 'name' => 'BRAC Bank', 'code' => 'BRAC', 'country' => 'Bangladesh', 'country_code' => 'BD', 'currency' => 'BDT', 'swift_code' => 'BRAKBDDH'],
             ['id' => 'bdt-dutch-bangla-bank', 'name' => 'Dutch-Bangla Bank', 'code' => 'DBBL', 'country' => 'Bangladesh', 'country_code' => 'BD', 'currency' => 'BDT', 'swift_code' => 'DBBLBDDH'],
@@ -1396,11 +1387,6 @@ class BankingController extends Controller
                 ['code' => 'standard', 'label' => 'Standard', 'description' => 'Regular domestic payout.', 'settlement_eta' => 'Same day', 'base_fee' => 25, 'percent_fee' => 0.0015, 'min_amount' => 100, 'max_amount' => 500000],
                 ['code' => 'priority', 'label' => 'Priority', 'description' => 'Faster bank settlement.', 'settlement_eta' => 'Within 1 hour', 'base_fee' => 45, 'percent_fee' => 0.0025, 'min_amount' => 100, 'max_amount' => 500000],
                 ['code' => 'international', 'label' => 'International', 'description' => 'Cross-border payout with compliance checks.', 'settlement_eta' => '1-2 business days', 'base_fee' => 650, 'percent_fee' => 0.006, 'min_amount' => 500, 'max_amount' => 1000000],
-            ],
-            'GBP' => [
-                ['code' => 'standard', 'label' => 'Standard', 'description' => 'Regular GBP bank payout.', 'settlement_eta' => 'Same day', 'base_fee' => 0.65, 'percent_fee' => 0.0015, 'min_amount' => 5, 'max_amount' => 5000],
-                ['code' => 'priority', 'label' => 'Priority', 'description' => 'Faster GBP transfer.', 'settlement_eta' => 'Within 1 hour', 'base_fee' => 1.10, 'percent_fee' => 0.0025, 'min_amount' => 5, 'max_amount' => 10000],
-                ['code' => 'international', 'label' => 'International', 'description' => 'Cross-border GBP transfer.', 'settlement_eta' => '1-2 business days', 'base_fee' => 4.00, 'percent_fee' => 0.006, 'min_amount' => 10, 'max_amount' => 15000],
             ],
             default => [
                 ['code' => 'standard', 'label' => 'Standard', 'description' => 'Regular bank transfer with same-day settlement.', 'settlement_eta' => 'Same day', 'base_fee' => 0.75, 'percent_fee' => 0.0015, 'min_amount' => 5, 'max_amount' => 5000],
@@ -1431,6 +1417,13 @@ class BankingController extends Controller
         $payoutAmount = round((float) ($validated['amount'] ?? 0), 2);
         $beneficiary = $this->resolveTransferBeneficiary($user, $validated, $sourceCurrency);
         $payoutCurrency = strtoupper((string) ($beneficiary['currency'] ?? $beneficiary['bank']['currency'] ?? $sourceCurrency));
+        // Bank transfers go to banks in Bangladesh, in taka, and nowhere else.
+        $country = strtoupper((string) ($beneficiary['country_code'] ?? $beneficiary['bank']['country_code'] ?? 'BD'));
+        if ($payoutCurrency !== 'BDT' || $country !== 'BD') {
+            throw ValidationException::withMessages([
+                'country_code' => ['Bank transfers go to banks in Bangladesh only.'],
+            ]);
+        }
         $transferType = $this->resolveTransferType((string) ($validated['transfer_type'] ?? ''), $payoutCurrency);
 
         if ($payoutAmount < (float) ($transferType['min_amount'] ?? 0) || $payoutAmount > (float) ($transferType['max_amount'] ?? INF)) {
@@ -1589,15 +1582,13 @@ class BankingController extends Controller
         $bankCode = trim((string) ($validated['bank_code'] ?? $savedBeneficiary?->bank_code ?? ($bank['code'] ?? '')));
         $swiftCode = trim((string) ($validated['swift_code'] ?? $savedBeneficiary?->swift_code ?? ($bank['swift_code'] ?? '')));
         $countryCode = strtoupper(trim((string) ($validated['country_code'] ?? $savedBeneficiary?->country_code ?? ($bank['country_code'] ?? ''))));
-        $supportedCurrencies = array_column($this->walletFlow->supportedBankAccountCurrencies(), 'currency');
+        // Paid out in taka unless something else is named, which is then turned away: bank
+        // transfers go to banks in Bangladesh only.
         $bankCurrency = strtoupper(trim((string) (
             $validated['payout_currency']
             ?? data_get($savedBeneficiary?->meta, 'currency')
-            ?? ($bank['currency'] ?? $currency)
-        )));
-        if (! in_array($bankCurrency, $supportedCurrencies, true)) {
-            $bankCurrency = strtoupper($currency);
-        }
+            ?? ($bank['currency'] ?? 'BDT')
+        ))) ?: 'BDT';
 
         $resolvedBank = $bank ?? [
             'id' => null,

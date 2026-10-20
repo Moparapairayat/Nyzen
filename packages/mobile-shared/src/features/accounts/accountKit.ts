@@ -5,11 +5,10 @@ export const SUPPORTED_CURRENCIES: CurrencyCode[] = ['USD', 'USDT'];
 export const CURRENCY_NAMES: Record<string, string> = {
   USD: 'US Dollar',
   USDT: 'Tether USD',
-  GBP: 'British Pound',
   BDT: 'Bangladeshi Taka',
 };
 
-/** Flag emoji for a currency: ISO 4217 codes start with the issuing country (EUR → EU). */
+/** Flag emoji for a currency: ISO 4217 codes start with the issuing country (USD → US). */
 export function flagForCurrency(currency: string): string {
   if (String(currency ?? '').toUpperCase() === 'USDT') return '\u20AE';
   const code = String(currency ?? '')
@@ -31,27 +30,12 @@ export const ACCOUNT_FIELDS: Record<string, Array<{ key: string; label: string }
     { key: 'bank_name', label: 'Bank name' },
     { key: 'bank_address', label: 'Bank address' },
   ],
-  EUR: [
-    { key: 'account_holder', label: 'Account holder' },
-    { key: 'iban', label: 'IBAN' },
-    { key: 'bic', label: 'BIC / SWIFT' },
-    { key: 'bank_name', label: 'Bank name' },
-    { key: 'bank_address', label: 'Bank address' },
-  ],
   BDT: [
     { key: 'account_holder', label: 'Account holder' },
     { key: 'account_number', label: 'Account number' },
     { key: 'routing_number', label: 'Routing number' },
     { key: 'bank_name', label: 'Bank name' },
     { key: 'bank_address', label: 'Bank address' },
-  ],
-  GBP: [
-    { key: 'account_holder', label: 'Account holder' },
-    { key: 'account_number', label: 'Account number' },
-    { key: 'sort_code', label: 'Sort code' },
-    { key: 'iban', label: 'IBAN' },
-    { key: 'bic', label: 'BIC / SWIFT' },
-    { key: 'bank_name', label: 'Bank name' },
   ],
 };
 
