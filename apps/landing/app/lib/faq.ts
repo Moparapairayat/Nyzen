@@ -2,7 +2,7 @@
 export const FAQS = [
   {
     q: 'Which currencies can I hold?',
-    a: 'US dollars, euros, British pounds and Bangladeshi taka. You can keep a balance in each and convert between them whenever you like, with the fee and rate shown before you confirm.',
+    a: 'US dollars, USDT (Tether), British pounds and Bangladeshi taka. You can keep a balance in each and convert between them whenever you like, with the fee and rate shown before you confirm.',
   },
   {
     q: 'How do I get paid from abroad?',

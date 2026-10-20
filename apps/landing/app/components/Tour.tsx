@@ -28,7 +28,7 @@ const CHAPTERS: Chapter[] = [
         one calm screen.
       </>
     ),
-    body: 'Dollars, euros, pounds and taka sit side by side. Tap a currency to switch, and see everything you hold in one total.',
+    body: 'Dollars, USDT, pounds and taka sit side by side. Tap a currency to switch, and see everything you hold in one total.',
     points: ['USD, EUR, GBP and BDT balances', 'Cards and recent people up front', 'Hide your balance with one tap'],
     note: { icon: <IconGlobe size={16} />, title: '4 currencies', sub: '≈ $12,256.74 in total' },
   },

@@ -140,7 +140,7 @@ export function Hero() {
             </h1>
 
             <m.p className="hero-sub" {...rise(0.6)}>
-              Send, spend, convert and get paid from one calm app. Dollars, euros, pounds and taka side by side, with
+              Send, spend, convert and get paid from one calm app. Dollars, USDT, pounds and taka side by side, with
               virtual cards you control down to the last setting.
             </m.p>
 
