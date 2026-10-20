@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\PhysicalCardWaitlistController;
 use App\Http\Controllers\Api\VirtualCardController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,3 +22,8 @@ Route::post('/virtual-card/refresh/{id}', [VirtualCardController::class, 'refres
 Route::get('/virtual-card/transaction', [VirtualCardController::class, 'transaction']);
 Route::get('/virtual-card/transaction/export', [VirtualCardController::class, 'transactionExport']);
 Route::get('/virtual-card/transaction/{id}', [VirtualCardController::class, 'transactionDetails']);
+
+// The line for the physical card, until it can be ordered.
+Route::get('/physical-card/waitlist', [PhysicalCardWaitlistController::class, 'show']);
+Route::post('/physical-card/waitlist', [PhysicalCardWaitlistController::class, 'join'])->middleware('throttle:10,1');
+Route::delete('/physical-card/waitlist', [PhysicalCardWaitlistController::class, 'leave'])->middleware('throttle:10,1');

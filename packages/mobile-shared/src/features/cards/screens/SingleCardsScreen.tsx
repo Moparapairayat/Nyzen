@@ -11,7 +11,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
@@ -32,6 +31,7 @@ import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { haptics } from '../../../lib/device/haptics';
 import { cardsApi } from '../api';
 import { walletApi } from '../../../lib/api/wallet';
+import { PhysicalCardBanner } from '../components/PhysicalCardWaitlist';
 import { VirtualCardView } from '../components/VirtualCardView';
 import { cardDesignLabel, mapThemeFromApi, networkFromApi } from '../components/cardTheme';
 import { refreshCardData, toCard } from '../cardData';
@@ -590,25 +590,7 @@ export function SingleCardsScreen() {
               />
             </SettingsGroup>
 
-            <LinearGradient
-              colors={isDark ? ['#15181C', '#23282E'] : ['#111418', '#2B3036']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.physical}
-            >
-              <View style={styles.physicalText}>
-                <View style={styles.soonPill}>
-                  <Text style={styles.soonText}>Coming soon</Text>
-                </View>
-                <Text style={styles.physicalTitle}>NyZen physical card</Text>
-                <Text style={styles.physicalSubtitle}>
-                  Want this card in plastic? Tap to pay in shops and withdraw cash at ATMs worldwide.
-                </Text>
-              </View>
-              <View style={styles.physicalArt}>
-                <AppIcon name="card" size={30} color={colors.accent} weight="duotone" duotoneOpacity={0.3} />
-              </View>
-            </LinearGradient>
+            <PhysicalCardBanner subtitle="Want this card in plastic? Tap to pay in shops and withdraw cash at ATMs worldwide." />
 
             <View style={styles.sectionHead}>
               <Text style={styles.sectionTitle}>Recent activity</Text>
@@ -907,49 +889,5 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors, is
     },
     txOut: {
       color: colors.text,
-    },
-    physical: {
-      marginTop: spacing.m + 4,
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderRadius: radius.xl,
-      padding: spacing.m,
-    },
-    physicalText: {
-      flex: 1,
-    },
-    soonPill: {
-      alignSelf: 'flex-start',
-      marginBottom: spacing.s,
-      paddingHorizontal: spacing.s,
-      paddingVertical: 2,
-      borderRadius: radius.max,
-      backgroundColor: 'rgba(232,182,90,0.2)',
-    },
-    soonText: {
-      fontSize: 11,
-      fontFamily: fonts.bold,
-      color: colors.accent,
-    },
-    physicalTitle: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
-    physicalSubtitle: {
-      marginTop: 4,
-      fontSize: 12,
-      lineHeight: 17,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.72)',
-    },
-    physicalArt: {
-      width: 60,
-      height: 60,
-      marginLeft: spacing.s,
-      borderRadius: 30,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(255,255,255,0.08)',
     },
   });

@@ -20,6 +20,7 @@ import { useTheme } from '../../../lib/hooks/useTheme';
 import { CurrencyCode, formatCurrencyAmount } from '../../../lib/money/currencyStore';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { cardsApi } from '../api';
+import { PhysicalCardBanner } from '../components/PhysicalCardWaitlist';
 import { VirtualCardView } from '../components/VirtualCardView';
 import { CardPreviewTheme } from '../components/cardTheme';
 import { useTabBarSpace } from '../../home/tabBarSpace';
@@ -370,23 +371,7 @@ export function CardsTabScreen() {
           </LinearGradient>
         )}
 
-        <LinearGradient
-          colors={isDark ? ['#15181C', '#23282E'] : ['#111418', '#2B3036']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.physical}
-        >
-          <View style={styles.physicalText}>
-            <View style={styles.soonPill}>
-              <Text style={styles.soonText}>Coming soon</Text>
-            </View>
-            <Text style={styles.physicalTitle}>NyZen physical card</Text>
-            <Text style={styles.physicalSubtitle}>Tap to pay in shops and withdraw cash at ATMs worldwide.</Text>
-          </View>
-          <View style={styles.physicalArt}>
-            <AppIcon name="card" size={30} color={colors.accent} weight="duotone" duotoneOpacity={0.3} />
-          </View>
-        </LinearGradient>
+        <PhysicalCardBanner subtitle="Tap to pay in shops and withdraw cash at ATMs worldwide." />
 
         {selected ? (
           <>
@@ -696,49 +681,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       fontSize: 14,
       fontFamily: fonts.bold,
       color: '#0E1B1F',
-    },
-    physical: {
-      marginTop: spacing.m + 4,
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderRadius: radius.xl,
-      padding: spacing.m,
-    },
-    physicalText: {
-      flex: 1,
-    },
-    soonPill: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: spacing.s,
-      paddingVertical: 2,
-      borderRadius: radius.max,
-      backgroundColor: 'rgba(232,182,90,0.2)',
-      marginBottom: spacing.s,
-    },
-    soonText: {
-      fontSize: 11,
-      fontFamily: fonts.bold,
-      color: colors.accent,
-    },
-    physicalTitle: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
-    physicalSubtitle: {
-      marginTop: 4,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.72)',
-    },
-    physicalArt: {
-      width: 60,
-      height: 60,
-      borderRadius: 30,
-      marginLeft: spacing.s,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(255,255,255,0.08)',
     },
     activityLoader: {
       marginVertical: spacing.l,

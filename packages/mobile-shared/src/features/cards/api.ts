@@ -1,5 +1,5 @@
 import { UI_ROUTES } from '../../lib/api/routes';
-import { backendGet, backendPost } from '../../lib/api/transport';
+import { backendDelete, backendGet, backendPost } from '../../lib/api/transport';
 
 /** What a card top-up costs on top of the amount: a fixed part plus a share of it. */
 /** How many cards a customer may hold at once (the card partner's limit), and how many they hold. */
@@ -23,7 +23,28 @@ export type CardProfile = {
   message?: string | null;
 };
 
+/** Your place in line for the physical card. */
+export type PhysicalCardWaitlist = {
+  joined: boolean;
+  position: number | null;
+  city: string | null;
+  joined_at: string | null;
+  total: number;
+};
+
 export const cardsApi = {
+  getPhysicalWaitlist() {
+    return backendGet<PhysicalCardWaitlist>(UI_ROUTES.virtualCard.physicalWaitlist, { requiresAuth: true });
+  },
+  joinPhysicalWaitlist(city: string) {
+    return backendPost<PhysicalCardWaitlist>(UI_ROUTES.virtualCard.physicalWaitlist, {
+      requiresAuth: true,
+      body: { city },
+    });
+  },
+  leavePhysicalWaitlist() {
+    return backendDelete<PhysicalCardWaitlist>(UI_ROUTES.virtualCard.physicalWaitlist, { requiresAuth: true });
+  },
   getCardProfile() {
     return backendGet<CardProfile>(UI_ROUTES.virtualCard.profile, { requiresAuth: true });
   },

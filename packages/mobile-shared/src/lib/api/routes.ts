@@ -169,6 +169,7 @@ export const UI_ROUTES = {
     controls: (id: string | number) => `/virtual-card/controls/${id}`,
     refresh: (id: string | number) => `/virtual-card/refresh/${id}`,
     settings: (id: string | number) => `/virtual-card/settings/${id}`,
+    physicalWaitlist: '/physical-card/waitlist',
   },
   bankTransfer: {
     create: '/bank-transfer/create',
