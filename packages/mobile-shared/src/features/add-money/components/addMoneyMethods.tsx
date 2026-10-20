@@ -21,8 +21,10 @@ export type AddMoneyMethod = {
   maxAmount: number;
   feePercent: number;
   feeFixed: number;
-  /** For USDT: the networks it can be sent on, as the server offers them. */
+  /** For stablecoins: the networks they can be sent on, as the server offers them. */
   networks?: { code: string; name: string }[];
+  /** For stablecoins: the coins that land on this balance (USDT, and USDC on USD). */
+  coins?: Array<'USDT' | 'USDC'>;
 };
 
 export const TOP_UP_CURRENCIES = [
@@ -80,12 +82,15 @@ export function toAddMoneyMethods(rows: unknown, currency: string): AddMoneyMeth
     const bkash = methodCode === 'BKASH_PGW';
     const card = methodCode === 'CARD_GATEWAY';
     const usdt = methodCode === 'USDT_TRC20';
+    const coins = (Array.isArray(method?.coins) ? method.coins : ['USDT'])
+      .map((coin: unknown) => String(coin).toUpperCase())
+      .filter((coin: string): coin is 'USDT' | 'USDC' => coin === 'USDT' || coin === 'USDC');
     const paidIn = String(method?.entry_currency ?? method?.payable_currency ?? '').trim().toUpperCase();
     unique.set(key, {
       id: key,
-      name: bkash ? 'bKash' : card ? 'Debit or credit card' : usdt ? 'USDT' : methodName,
+      name: bkash ? 'bKash' : card ? 'Debit or credit card' : usdt ? (coins.length > 1 ? 'Stablecoins' : 'USDT') : methodName,
       subtitle: usdt
-        ? `Send USDT on ${usdtNetworkNames(method?.networks)} to your own address`
+        ? `Send ${coins.join(' or ')} on ${usdtNetworkNames(method?.networks)} to your own address`
         : bkash
         ? paidIn && paidIn !== methodCurrency
           ? `Pay in ${paidIn}, added as ${methodCurrency}`
@@ -110,6 +115,7 @@ export function toAddMoneyMethods(rows: unknown, currency: string): AddMoneyMeth
             .map((network: any) => ({ code: String(network?.code ?? ''), name: String(network?.name ?? '') }))
             .filter((network: { code: string; name: string }) => network.code !== '')
         : undefined,
+      coins: usdt ? (coins.length > 0 ? coins : ['USDT']) : undefined,
     });
   });
 
@@ -146,15 +152,27 @@ export function feeLabel(method: Pick<AddMoneyMethod, 'feePercent' | 'feeFixed'>
 }
 
 type MethodMarkProps = {
-  method: Pick<AddMoneyMethod, 'methodCode' | 'icon'>;
+  method: Pick<AddMoneyMethod, 'methodCode' | 'icon' | 'coins'>;
   size?: number;
-  colors: { primary: string; primarySoft: string };
+  colors: { primary: string; primarySoft: string; surface?: string };
 };
 
 /** A method's mark: bKash's pink tile, or an icon in the brand tint. */
 export function MethodMark({ method, size = 44, colors }: MethodMarkProps) {
   if (method.methodCode === 'USDT_TRC20') {
-    return <CoinMark coin="USDT" size={size} />;
+    if ((method.coins?.length ?? 0) < 2) return <CoinMark coin="USDT" size={size} />;
+    // Both coins, Tether in front and USD Coin peeking out behind it.
+    const small = Math.round(size * 0.74);
+    return (
+      <View style={{ width: size, height: size }}>
+        <View style={{ position: 'absolute', right: 0, top: 0 }}>
+          <CoinMark coin="USDC" size={small} />
+        </View>
+        <View style={[markStyles.ring, { borderRadius: small / 2 + 2, backgroundColor: colors.surface ?? '#FFFFFF' }]}>
+          <CoinMark coin="USDT" size={small} />
+        </View>
+      </View>
+    );
   }
   if (method.methodCode === 'BKASH_PGW') {
     return (
@@ -171,6 +189,7 @@ export function MethodMark({ method, size = 44, colors }: MethodMarkProps) {
 }
 
 const markStyles = StyleSheet.create({
+  ring: { position: 'absolute', left: 0, bottom: 0, padding: 2 },
   tile: {
     alignItems: 'center',
     justifyContent: 'center',

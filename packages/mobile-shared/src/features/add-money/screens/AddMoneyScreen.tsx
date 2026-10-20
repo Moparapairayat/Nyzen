@@ -167,18 +167,23 @@ export function AddMoneyScreen() {
                   <Text style={styles.methodBody}>
                     {usdt
                       ? currency === 'USD'
-                        ? 'Send USDT, added as USD 1:1'
+                        ? `${(method.coins ?? ['USDT']).join(' · ')}, added as USD 1:1`
                         : 'Send to your own address'
                       : method.subtitle}
                   </Text>
                   {usdt && method.networks && method.networks.length > 0 ? (
                     <View style={styles.networkRow}>
-                      {method.networks.map((network) => (
+                      {method.networks.slice(0, NETWORK_CHIPS).map((network) => (
                         <View key={network.code} style={styles.networkChip}>
                           <NetworkMark code={network.code} size={13} />
                           <Text style={styles.networkChipText}>{network.name === 'BNB Smart Chain' ? 'BNB Chain' : network.name}</Text>
                         </View>
                       ))}
+                      {method.networks.length > NETWORK_CHIPS ? (
+                        <View style={styles.networkChip}>
+                          <Text style={styles.networkChipText}>+{method.networks.length - NETWORK_CHIPS} more</Text>
+                        </View>
+                      ) : null}
                     </View>
                   ) : null}
                   <View style={styles.tagRow}>
@@ -207,6 +212,9 @@ export function AddMoneyScreen() {
 }
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
+
+/** Network chips shown on the stablecoin row before the rest are counted. */
+const NETWORK_CHIPS = 4;
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({

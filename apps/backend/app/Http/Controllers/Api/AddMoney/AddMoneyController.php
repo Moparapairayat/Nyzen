@@ -517,11 +517,15 @@ class AddMoneyController extends Controller
             // bought with taka or a card. It can go to the USDT balance, or to the USD balance one
             // to one, so it is offered under both. The method code stays USDT_TRC20, which the app
             // knows the method by.
+            // On the USD balance both coins land (USDC only ever goes to USD), so it is offered as
+            // stablecoins; on the USDT balance only USDT does.
+            $coins = $currency === 'USD' ? UsdtNetworks::coins() : ['USDT'];
             $usdt = in_array($currency, ['USDT', 'USD'], true) && app(UsdtDepositService::class)->isConfigured() ? [
                 'method_code' => 'USDT_TRC20',
                 'currency' => $currency,
-                'method' => ['name' => 'USDT'],
-                'networks' => UsdtNetworks::forApp(),
+                'method' => ['name' => count($coins) > 1 ? 'Stablecoins' : 'USDT'],
+                'coins' => $coins,
+                'networks' => count($coins) > 1 ? UsdtNetworks::forApp() : UsdtNetworks::forApp('USDT'),
                 'provider' => 'NyZen',
                 'entry_currency' => 'USDT',
                 'wallet_credit_currency' => $currency,

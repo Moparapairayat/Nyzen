@@ -609,3 +609,15 @@ test('the new networks are known by the names ZiiroPay uses for them', function 
         ->and(UsdtNetworks::explorerUrl('TRC20', 'abc'))->toBe('https://tronscan.org/#/transaction/abc')
         ->and(UsdtNetworks::explorerUrl('SOL', 'oc_123'))->toBeNull();
 });
+
+test('on the USD balance it is offered as stablecoins, USDT and USDC; on the USDT balance as USDT alone', function () {
+    $usd = collect($this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/methods?currency=USD')->assertOk()->json('methods'))
+        ->firstWhere('method_code', 'USDT_TRC20');
+    $usdt = collect($this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/methods?currency=USDT')->assertOk()->json('methods'))
+        ->firstWhere('method_code', 'USDT_TRC20');
+
+    expect($usd['method']['name'])->toBe('Stablecoins')
+        ->and($usd['coins'])->toBe(['USDT', 'USDC'])
+        ->and($usdt['method']['name'])->toBe('USDT')
+        ->and($usdt['coins'])->toBe(['USDT']);
+});
