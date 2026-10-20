@@ -6,6 +6,7 @@ use App\Models\Country;
 use App\Models\LedgerAccount;
 use App\Models\UsdtDeposit;
 use App\Models\UsdtDepositAddress;
+use App\Models\UsdtSweep;
 use App\Models\User;
 use App\Models\ZiiropaySubaccount;
 use App\Services\Ledger\LedgerService;
@@ -285,7 +286,7 @@ class UsdtDepositService
      * sub-accounts hold of it at ZiiroPay. Deposits still waiting for a person are counted apart.
      * The sub-accounts are only counted when every one of them could be read.
      *
-     * @return array{owed: float, owed_usdt: float, owed_usd_from_usdt: float, provider_usdt: float|null, short_by: float, owed_usdc: float, provider_usdc: float|null, usdc_short_by: float, held_count: int, held_amount: float, ok: bool}
+     * @return array{owed: float, owed_usdt: float, owed_usd_from_usdt: float, moved_to_main: float, provider_usdt: float|null, short_by: float, owed_usdc: float, provider_usdc: float|null, usdc_short_by: float, held_count: int, held_amount: float, ok: bool}
      */
     public function reconcile(): array
     {
@@ -300,7 +301,13 @@ class UsdtDepositService
             ->where('coin', $coin)
             ->where('credited_currency', 'USD')
             ->sum('credited_amount'), 2);
-        $owedUsd = $addedAsUsd('USDT');
+        // What was moved to the main account (UsdtSweepService) no longer needs to be in the
+        // sub-accounts: it is NyZen's part of them, which pays for cards from there.
+        $moved = round((float) UsdtSweep::query()
+            ->whereIn('status', [UsdtSweep::SUBMITTED, UsdtSweep::COMPLETED])
+            ->selectRaw('COALESCE(SUM(amount + COALESCE(provider_fee, 0)), 0) as total')
+            ->value('total'), 2);
+        $owedUsd = round(max($addedAsUsd('USDT') - $moved, 0), 2);
         $owed = round($owedUsdt + $owedUsd, 2);
         $owedUsdc = $addedAsUsd('USDC');
 
@@ -333,6 +340,7 @@ class UsdtDepositService
             'owed' => $owed,
             'owed_usdt' => $owedUsdt,
             'owed_usd_from_usdt' => $owedUsd,
+            'moved_to_main' => $moved,
             'provider_usdt' => $providerUsdt,
             'short_by' => $shortBy,
             'owed_usdc' => $owedUsdc,

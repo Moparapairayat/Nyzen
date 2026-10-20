@@ -205,6 +205,16 @@ return [
         // Extra on a network that comes to cost more, as NETWORK:extra pairs ("ETHEREUM:2");
         // none while ZiiroPay charges the same everywhere.
         'send_network_fees' => env('USDT_SEND_NETWORK_FEES', ''),
+        // What ZiiroPay takes from a sub-account for each SendCoins, on every network.
+        'provider_send_fee' => (float) env('USDT_PROVIDER_SEND_FEE', 1.5),
+        // Moving NyZen's part of each sub-account (deposits added to USD, and deposit fees) to
+        // the main ZiiroPay account, which pays for cards. Off until turned on in the admin panel.
+        'sweep_enabled' => (bool) env('USDT_SWEEP_ENABLED', false),
+        // The main account's own USDT address, from the ZiiroPay dashboard, and its network.
+        'sweep_address' => env('USDT_SWEEP_ADDRESS', ''),
+        'sweep_network' => env('USDT_SWEEP_NETWORK', 'BEP20'),
+        // Less than this is left for later: each move costs the 1.50 USDT fee.
+        'sweep_min' => (float) env('USDT_SWEEP_MIN', 50),
         // Where the daily check writes when the numbers don't add up.
         'ops_inbox' => env('USDT_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
     ],

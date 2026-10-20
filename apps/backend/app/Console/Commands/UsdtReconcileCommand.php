@@ -26,6 +26,7 @@ class UsdtReconcileCommand extends Command
             ['Owed to customers', number_format($report['owed'], 2).' USDT'],
             ['  of which USDT balances', number_format($report['owed_usdt'], 2)],
             ['  of which added to USD balances', number_format($report['owed_usd_from_usdt'], 2)],
+            ['Moved to the main account so far', number_format($report['moved_to_main'], 2).' USDT'],
             ['Held in ZiiroPay sub-accounts', $provider],
             ['Short by', number_format($report['short_by'], 2)],
             ['USDC added to USD balances', number_format($report['owed_usdc'], 2).' USDC'],

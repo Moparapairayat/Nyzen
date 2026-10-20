@@ -36,6 +36,8 @@ final class AdjustableSettings
         'services.usdt.send_min' => ['USDT sends', 'Least send (USDT)', 'money', 1, 1000, ''],
         'services.usdt.send_review_above' => ['USDT sends', 'Checked by a person above (USDT)', 'money', 10, 1000000, ''],
         'services.usdt.send_daily_max' => ['USDT sends', 'Most one customer sends in 24 hours (USDT)', 'money', 10, 1000000, ''],
+        'services.usdt.sweep_enabled' => ['USDT to the main account', 'Move NyZen’s part of the sub-accounts to the main account', 'bool'],
+        'services.usdt.sweep_min' => ['USDT to the main account', 'Least moved at a time (USDT)', 'money', 5, 100000, 'Each move costs ZiiroPay’s 1.50 USDT.'],
         'fx.spread_percent' => ['Foreign exchange (FX)', 'Exchange spread markup (%)', 'percent', 0, 20, 'NyZen margin applied over mid-market rate.'],
         'fx.manual_mode' => ['Foreign exchange (FX)', 'Manual exchange rate overrides', 'bool'],
         'fx.rates.bdt' => ['Foreign exchange (FX)', 'BDT manual rate per USD', 'money', 1, 500, 'Fixed BDT rate when manual overrides are enabled.'],

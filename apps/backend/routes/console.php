@@ -28,3 +28,5 @@ Schedule::command('usdt:sync active')->hourly()->withoutOverlapping();
 Schedule::command('usdt:sync all --limit=5000')->dailyAt('03:30')->withoutOverlapping();
 // USDT sends are finished even when ZiiroPay's webhook never arrives.
 Schedule::command('usdt:sends')->everyTwoMinutes()->withoutOverlapping();
+// NyZen's part of the USDT sub-accounts goes to the main account, which pays for cards.
+Schedule::command('usdt:sweep')->hourly()->withoutOverlapping();
