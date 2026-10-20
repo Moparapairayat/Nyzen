@@ -3,7 +3,7 @@ import { IconBank, IconBell, IconCard, IconFingerprint, IconGlobe, IconReceipt, 
 const WORDS = ['Send', 'Spend', 'Convert', 'Get paid', 'Save'];
 
 const FACTS = [
-  { icon: <IconGlobe size={20} />, text: 'USD · EUR · GBP · BDT' },
+  { icon: <IconGlobe size={20} />, text: 'USD · USDT · USDC' },
   { icon: <IconCard size={20} />, text: 'Visa & Mastercard virtual cards' },
   { icon: <IconFingerprint size={20} />, text: 'Fingerprint approvals' },
   { icon: <IconSnow size={20} />, text: 'Freeze in one tap' },

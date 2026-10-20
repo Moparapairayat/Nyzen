@@ -1416,11 +1416,8 @@ button {
 .wallet-pill.usd {
   background: linear-gradient(120deg, #06301f, #1c9c6e);
 }
-.wallet-pill.eur {
-  background: linear-gradient(120deg, #0a2350, #3777db);
-}
-.wallet-pill.gbp {
-  background: linear-gradient(120deg, #23104a, #8a58dc);
+.wallet-pill.usdt {
+  background: linear-gradient(120deg, #063a2c, #26a17b);
 }
 .wallet-pill.bdt {
   background: linear-gradient(120deg, #01352f, #13ae93);

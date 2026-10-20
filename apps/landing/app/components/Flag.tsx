@@ -1,5 +1,5 @@
 // Small drawn flags: Windows shows flag emoji as bare letters ("us"), so the page draws its own.
-export type FlagCode = 'USD' | 'EUR' | 'GBP' | 'BDT';
+export type FlagCode = 'USD' | 'USDT' | 'BDT';
 
 export function Flag({ code, size = 18 }: { code: FlagCode; size?: number }) {
   const width = Math.round(size * 1.4);
@@ -22,33 +22,13 @@ export function Flag({ code, size = 18 }: { code: FlagCode; size?: number }) {
       </svg>
     );
   }
-  if (code === 'EUR') {
+  if (code === 'USDT') {
+    // Tether's mark: a white T with its bar, on Tether green.
     return (
       <svg {...common} viewBox="0 0 28 20">
-        <rect width="28" height="20" fill="#003399" />
-        {Array.from({ length: 12 }, (_, index) => {
-          const angle = (index / 12) * Math.PI * 2;
-          return (
-            <circle
-              key={index}
-              cx={Math.round((14 + Math.cos(angle) * 6) * 100) / 100}
-              cy={Math.round((10 + Math.sin(angle) * 6) * 100) / 100}
-              r="0.95"
-              fill="#FFCC00"
-            />
-          );
-        })}
-      </svg>
-    );
-  }
-  if (code === 'GBP') {
-    return (
-      <svg {...common} viewBox="0 0 28 20">
-        <rect width="28" height="20" fill="#012169" />
-        <path d="M0 0l28 20M28 0L0 20" stroke="#fff" strokeWidth="4" />
-        <path d="M0 0l28 20M28 0L0 20" stroke="#C8102E" strokeWidth="1.6" />
-        <path d="M14 0v20M0 10h28" stroke="#fff" strokeWidth="6" />
-        <path d="M14 0v20M0 10h28" stroke="#C8102E" strokeWidth="3.4" />
+        <rect width="28" height="20" fill="#26A17B" />
+        <path d="M8.5 5.2h11v2.4h-4.3v8.6h-2.4V7.6H8.5z" fill="#fff" />
+        <ellipse cx="14" cy="10.4" rx="6.4" ry="1.5" fill="none" stroke="#fff" strokeWidth="1.1" />
       </svg>
     );
   }

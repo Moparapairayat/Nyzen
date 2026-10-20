@@ -10,9 +10,9 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: 'swap',
 });
 
-const TITLE = 'NyZen — Multi-currency wallet, virtual cards & global payments';
+const TITLE = 'NyZen — Dollar & USDT wallet, virtual cards and money home';
 const DESCRIPTION =
-  'Hold USD, EUR, GBP and BDT in one app. Get paid from abroad with your own account details, send money in seconds and spend online with virtual Visa and Mastercard cards. Join the NyZen waitlist.';
+  'Hold dollars and USDT in one app. Get paid from abroad, send money home to bKash, Nagad or any bank in Bangladesh, and spend online with virtual Visa and Mastercard cards. Join the NyZen waitlist.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
@@ -22,14 +22,14 @@ export const metadata: Metadata = {
   category: 'finance',
   keywords: [
     'NyZen',
-    'multi-currency wallet',
+    'USDT wallet',
     'virtual card',
     'virtual Visa card',
     'virtual Mastercard',
     'receive USD in Bangladesh',
     'freelancer payments',
     'USD account',
-    'GBP account',
+    'USDT wallet Bangladesh',
     'send money',
     'currency exchange',
     'digital wallet Bangladesh',

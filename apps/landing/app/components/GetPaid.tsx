@@ -14,7 +14,7 @@ const WAYS: Array<{ id: Way; icon: React.ReactNode; title: string; body: string 
     id: 'account',
     icon: <IconBank />,
     title: 'Your own account details',
-    body: 'USD, GBP and BDT account numbers in your name. Clients and employers pay you by bank transfer.',
+    body: 'A USD account number and USDT address in your name. Clients and employers pay you by bank transfer or in crypto.',
   },
   {
     id: 'link',

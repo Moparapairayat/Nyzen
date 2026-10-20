@@ -2,11 +2,11 @@
 export const FAQS = [
   {
     q: 'Which currencies can I hold?',
-    a: 'US dollars, USDT (Tether), British pounds and Bangladeshi taka. You can keep a balance in each and convert between them whenever you like, with the fee and rate shown before you confirm.',
+    a: 'US dollars and USDT (Tether). Add USDT or USDC from any wallet, on ten networks, and convert between dollars and USDT whenever you like, with the fee and rate shown before you confirm. Money sent home arrives in taka, to bKash, Nagad or any bank in Bangladesh.',
   },
   {
     q: 'How do I get paid from abroad?',
-    a: 'Open your own USD, GBP or BDT account details in the app. Share them with a client or employer and their bank transfer lands straight in your NyZen balance. You can also send a payment link that anyone with NyZen can pay in a tap.',
+    a: 'Open your own USD account details in the app, or share your USDT address. Share them with a client or employer and their bank transfer lands straight in your NyZen balance. You can also send a payment link that anyone with NyZen can pay in a tap.',
   },
   {
     q: 'What does a virtual card cost?',

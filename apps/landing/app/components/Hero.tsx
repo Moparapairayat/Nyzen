@@ -23,7 +23,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const LINE_ONE = ['Your', 'money,'];
 const LINE_TWO = ['in', 'motion.'];
 
-const ORBIT: FlagCode[] = ['USD', 'EUR', 'GBP', 'BDT'];
+const ORBIT: FlagCode[] = ['USD', 'USDT', 'BDT'];
 
 /** A piece that drifts with the pointer; deeper pieces move further, which reads as depth. */
 function Depth({
@@ -140,8 +140,8 @@ export function Hero() {
             </h1>
 
             <m.p className="hero-sub" {...rise(0.6)}>
-              Send, spend, convert and get paid from one calm app. Dollars, USDT, pounds and taka side by side, with
-              virtual cards you control down to the last setting.
+              Send, spend and get paid from one calm app. Dollars and USDT side by side, money home to bKash, Nagad
+              or any bank in Bangladesh, and virtual cards you control down to the last setting.
             </m.p>
 
             <m.div className="hero-ctas" {...rise(0.72)}>

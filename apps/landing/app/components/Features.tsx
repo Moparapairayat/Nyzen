@@ -61,8 +61,8 @@ export function Features() {
               <span className="tile-icon">
                 <IconSwap />
               </span>
-              <h3>Convert at a glance</h3>
-              <p>See the fee and the rate before you tap. Try it.</p>
+              <h3>Send home at a glance</h3>
+              <p>Dollars to taka, to bKash, Nagad or any bank in Bangladesh. Try it.</p>
             </div>
             <RateCalculator />
           </Reveal>
@@ -72,15 +72,13 @@ export function Features() {
               <span className="tile-icon">
                 <IconGlobe />
               </span>
-              <h3>Four currencies, one wallet</h3>
-              <p>Hold, switch and spend in the currency you need.</p>
+              <h3>Dollars and USDT, one wallet</h3>
+              <p>Add USDT or USDC from any wallet, on ten networks, and spend it in dollars.</p>
             </div>
             <div className="wallet-stack" aria-hidden>
               {[
                 { code: 'USD' as FlagCode, amount: '$12,480.50', tone: 'usd' },
-                { code: 'EUR' as FlagCode, amount: '€860.00', tone: 'eur' },
-                { code: 'GBP' as FlagCode, amount: '£412.20', tone: 'gbp' },
-                { code: 'BDT' as FlagCode, amount: '৳45,000', tone: 'bdt' },
+                { code: 'USDT' as FlagCode, amount: '₮3,260.00', tone: 'usdt' },
               ].map((item) => (
                 <div key={item.code} className={`wallet-pill ${item.tone}`}>
                   <span className="wallet-code">

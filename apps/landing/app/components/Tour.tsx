@@ -23,14 +23,14 @@ const CHAPTERS: Chapter[] = [
     kicker: 'Home',
     title: (
       <>
-        Every currency,
+        Dollars and USDT,
         <br />
         one calm screen.
       </>
     ),
-    body: 'Dollars, USDT, pounds and taka sit side by side. Tap a currency to switch, and see everything you hold in one total.',
-    points: ['USD, EUR, GBP and BDT balances', 'Cards and recent people up front', 'Hide your balance with one tap'],
-    note: { icon: <IconGlobe size={16} />, title: '4 currencies', sub: '≈ $12,256.74 in total' },
+    body: 'Dollars and USDT sit side by side. Tap a balance to switch, and see everything you hold in one total.',
+    points: ['USD and USDT balances', 'Cards and recent people up front', 'Hide your balance with one tap'],
+    note: { icon: <IconGlobe size={16} />, title: '2 balances', sub: '≈ $12,256.74 in total' },
   },
   {
     key: 'send',

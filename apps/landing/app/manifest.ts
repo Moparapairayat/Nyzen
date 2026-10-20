@@ -3,9 +3,9 @@ import type { MetadataRoute } from 'next';
 /** Lets phones add the site to the home screen with NyZen's name, icon and colours. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'NyZen — Multi-currency wallet & virtual cards',
+    name: 'NyZen — Dollar & USDT wallet and virtual cards',
     short_name: 'NyZen',
-    description: 'Hold USD, EUR, GBP and BDT, get paid from abroad and spend with virtual cards.',
+    description: 'Hold dollars and USDT, get paid from abroad and spend with virtual cards.',
     start_url: '/',
     display: 'standalone',
     background_color: '#021A17',

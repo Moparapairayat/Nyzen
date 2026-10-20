@@ -31,7 +31,7 @@ export function StructuredData() {
         operatingSystem: 'iOS, Android',
         applicationCategory: 'FinanceApplication',
         description:
-          'A multi-currency wallet for USD, EUR, GBP and BDT with your own account details to get paid from abroad, instant transfers and virtual Visa and Mastercard cards.',
+          'A wallet for dollars and USDT with your own account details to get paid from abroad, transfers home to bKash, Nagad and banks in Bangladesh, and virtual Visa and Mastercard cards.',
         url: SITE,
         publisher: { '@id': `${SITE}/#organization` },
       },
