@@ -17,13 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Behind Cloudflare or the host's proxy, the visitor's address arrives in a header; only
-        // the proxies listed in TRUSTED_PROXIES are believed, so nobody can claim another address.
-        // Without it, every visitor would share the proxy's address (and its rate limits).
-        $proxies = trim((string) env('TRUSTED_PROXIES', ''));
-        if ($proxies !== '') {
-            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
-        }
+        // Which proxies may report the visitor's address is set in config/proxies.php and applied
+        // in AppServiceProvider, so it still works once the config is cached.
 
         $middleware->redirectGuestsTo(function (Request $request) {
             if ($request->is('api/*')) {

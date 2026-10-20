@@ -14,6 +14,7 @@ use App\Observers\TransactionObserver;
 use App\Services\Fx\WalletCurrencyFxRateProvider;
 use App\Support\AdjustableSettings;
 use App\Support\AdminAudit;
+use App\Support\TrustedProxies;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -38,6 +39,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Behind Cloudflare the visitor's address arrives in a header. Only the proxies in
+        // config/proxies.php are believed, so nobody else can claim another address; without
+        // this every visitor would share Cloudflare's address, and its rate limits.
+        TrustedProxies::apply();
+
         // Every link the server writes (emails, payment returns, callbacks) is https in production.
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
