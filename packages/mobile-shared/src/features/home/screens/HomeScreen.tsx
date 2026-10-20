@@ -368,9 +368,12 @@ export function HomeScreen() {
             </Pressable>
           </View>
 
-          {(heldCurrencies > 1 || hasFundsInOtherCurrencies) && showBalance ? (
+          {/* Kept while the balance is hidden, dotted out, so the hero (and the fan sized to it)
+              stays the same height. */}
+          {heldCurrencies > 1 || hasFundsInOtherCurrencies ? (
             <Text style={styles.totalText}>
-              ≈ {formatCurrencyAmount(totalBalanceValue, activeCurrency)} total across all wallets
+              ≈ {showBalance ? formatCurrencyAmount(totalBalanceValue, activeCurrency) : '•••••'} total across all
+              wallets
             </Text>
           ) : null}
 
