@@ -173,8 +173,11 @@ export const COMING_SOON = new Set([
 // Services shown with a "New" tag for a while after they arrive.
 export const NEW_SERVICES = new Set(['PaymentLinksScreen', 'UsdtSendScreen']);
 
-/** Shown but not open yet: as the admin panel says, or the app's own list for an older server. */
-export const isComingSoon = (item: ServiceItem) => (item.state ? item.state === 'soon' : COMING_SOON.has(item.screen));
+/**
+ * Shown but not open yet: what the admin panel marks soon, and always the app's own list, whose
+ * screens aren't built yet (marked live, they would open to nothing).
+ */
+export const isComingSoon = (item: ServiceItem) => COMING_SOON.has(item.screen) || item.state === 'soon';
 
 /** Tagged "New": as the admin panel says, or the app's own list. */
 export const isNewService = (item: ServiceItem) => (item.state ? item.state === 'new' : NEW_SERVICES.has(item.screen));
