@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use App\Services\Fx\FxService;
 use App\Services\WalletCurrencyService;
 use App\Services\WalletFlowService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,23 +40,9 @@ test('USDT is pinned to the dollar, taka keeps its own rate, and pounds and euro
         ->and($currencies->isSupportedWalletCurrency('USDT'))->toBeTrue();
 });
 
-test('USDT converts to dollars and back through the usual quote', function () {
-    $this->wallets->record($this->user, $this->wallets->walletFor($this->user, 'USDT'), 'add_money', 'credit', 100, 0, 100);
-    $fx = app(FxService::class);
-
-    $fx->convert($this->user, (string) $fx->quote($this->user, 'USDT', 'USD', '100')->uuid);
-
-    $usdt = $this->wallets->displayBalance($this->wallets->walletFor($this->user, 'USDT'), 'USDT');
-    $usd = $this->wallets->displayBalance($this->wallets->walletFor($this->user, 'USD'), 'USD');
-    expect($usdt)->toBe(0.0)
-        ->and($usd)->toBeGreaterThan(99.0)
-        ->and($usd)->toBeLessThanOrEqual(100.0);
-});
-
-test('nobody can open a euro balance any more', function () {
-    $this->actingAs($this->user, 'sanctum')
-        ->postJson('/api/v1/wallet/convert/quote', ['from_currency' => 'USD', 'to_currency' => 'EUR', 'amount' => 10])
-        ->assertStatus(422);
+test('there is no converting between the balances: both are spent as they are', function () {
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/convert/quote', ['from_currency' => 'USD', 'to_currency' => 'USDT', 'amount' => 10])->assertNotFound();
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/convert', ['quote_id' => (string) Illuminate\Support\Str::uuid()])->assertNotFound();
 });
 
 test('bKash is not offered to add money while it is off, and taka is no balance to add to', function () {

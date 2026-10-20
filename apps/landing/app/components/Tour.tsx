@@ -64,22 +64,6 @@ const CHAPTERS: Chapter[] = [
     points: ['Visa and Mastercard', 'Freeze and unfreeze instantly', 'Limits and settings per card'],
     note: { icon: <IconSnow size={16} />, title: 'Card frozen', sub: 'Unfreeze whenever you like' },
   },
-  {
-    key: 'convert',
-    shot: '/brand/tour-convert.png',
-    height: 1478,
-    kicker: 'Convert',
-    title: (
-      <>
-        Swap currencies
-        <br />
-        at a rate you see.
-      </>
-    ),
-    body: 'See the exact rate and fee before you convert. The rate is held for you while you decide, so what you see is what you get.',
-    points: ['Rate and fee shown up front', 'Rate held while you decide', 'Money lands in your balance at once'],
-    note: { icon: <IconSwap size={16} />, title: '1 USD = 120.99 BDT', sub: 'Rate held for 30s' },
-  },
 ];
 
 const ICONS = [

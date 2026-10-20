@@ -74,7 +74,6 @@ export { ProfileUpdateSuccessScreen } from '../../features/profile/screens/Profi
 export { ActiveDevicesScreen } from '../../features/profile/screens/ActiveDevicesScreen';
 export { SecurityScreen } from '../../features/profile/screens/SecurityScreen';
 export { MyQrCodeScreen } from '../../features/qr/screens/MyQrCodeScreen';
-export { ConvertScreen } from '../../features/convert/screens/ConvertScreen';
 export { ScanQrCodeScreen } from '../../features/qr/screens/ScanQrCodeScreen';
 export { RequestMoneyApproveScreen } from '../../features/request-money/screens/RequestMoneyApproveScreen';
 export { RequestMoneyHistoryScreen } from '../../features/request-money/screens/RequestMoneyHistoryScreen';

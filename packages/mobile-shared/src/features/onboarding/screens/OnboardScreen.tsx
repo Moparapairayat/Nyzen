@@ -35,7 +35,7 @@ const SLIDES: Slide[] = [
   {
     key: 'balances',
     title: 'Dollars and USDT.\nSide by side.',
-    body: 'Add USDT or USDC from any wallet, on ten networks. Hold dollars and USDT, and convert only when you choose.',
+    body: 'Add USDT or USDC from any wallet, on ten networks. Spend dollars or USDT anywhere in the app, one to one.',
   },
   {
     key: 'moves',
@@ -194,9 +194,9 @@ function BalancesMoment({ active }: { active: boolean }) {
       <AnimatedView style={[styles.quote, rise(quote, 10)]}>
         <AppIcon name="sync" size={15} color={MINT} weight="regular" />
         <Text style={styles.quoteText}>
-          100 USDT <Text style={styles.quoteMuted}>→</Text> 99.50 USD
+          1 USDT <Text style={styles.quoteMuted}>=</Text> 1 USD
         </Text>
-        <Text style={styles.quoteMuted}>Rate held 30s</Text>
+        <Text style={styles.quoteMuted}>Spend either, anywhere</Text>
       </AnimatedView>
     </View>
   );

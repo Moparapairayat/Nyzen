@@ -243,8 +243,8 @@ export function HomeScreen() {
 
   const heroActions: Array<{ key: HomeActionGlyphName; label: string; onPress: () => void }> = [
     { key: 'add', label: 'Add', onPress: () => navigation.navigate('AddMoneyScreen') },
-    { key: 'convert', label: 'Convert', onPress: () => navigation.navigate('ConvertScreen', { from: activeCurrency }) },
     { key: 'send', label: 'Send', onPress: () => navigation.navigate('SendMoneyScreen') },
+    { key: 'request', label: 'Request', onPress: () => navigation.navigate('RequestMoneyScreen') },
     { key: 'more', label: 'More', onPress: () => openServices() },
   ];
 

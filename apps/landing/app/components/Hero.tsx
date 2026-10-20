@@ -216,7 +216,7 @@ export function Hero() {
               />
             </Depth>
             <Depth depth={36} px={px} py={py} className="layer note-convert">
-              <Note icon={<IconSwap size={16} />} tone="swap" title="$200 → ৳24,460" meta="Converted in 2 seconds" />
+              <Note icon={<IconSwap size={16} />} tone="swap" title="$200 → ৳24,460" meta="Sent to bKash in seconds" />
             </Depth>
             <Depth depth={70} px={px} py={py} className="layer note-card">
               <Note icon={<IconSnow size={16} />} tone="frozen" title="Card •••• 2704 frozen" meta="Payments paused" />

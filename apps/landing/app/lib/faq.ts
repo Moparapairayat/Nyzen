@@ -2,7 +2,7 @@
 export const FAQS = [
   {
     q: 'Which currencies can I hold?',
-    a: 'US dollars and USDT (Tether). Add USDT or USDC from any wallet, on ten networks, and convert between dollars and USDT whenever you like, with the fee and rate shown before you confirm. Money sent home arrives in taka, to bKash, Nagad or any bank in Bangladesh.',
+    a: 'US dollars and USDT (Tether). Add USDT or USDC from any wallet, on ten networks. One USDT is one dollar, and you can spend either anywhere in the app. Money sent home arrives in taka, to bKash, Nagad or any bank in Bangladesh.',
   },
   {
     q: 'How do I get paid from abroad?',

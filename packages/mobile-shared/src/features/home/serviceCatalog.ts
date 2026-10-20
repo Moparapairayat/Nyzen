@@ -33,7 +33,6 @@ const fallbackServices: ServiceItem[] = [
 ];
 
 const extraServices: ServiceItem[] = [
-  { label: 'Convert', icon: 'swap-horizontal-outline', screen: 'ConvertScreen' },
   { label: 'Send USDT', icon: 'send', screen: 'UsdtSendScreen' },
   { label: 'Rewards', icon: 'trophy-outline', screen: 'RewardsScreen' },
   { label: 'My QR', icon: 'qr-code-outline', screen: 'MyQrCodeScreen' },
@@ -42,7 +41,7 @@ const extraServices: ServiceItem[] = [
 ];
 
 // Features that are gone: an older server may still list them, but they're never shown.
-const REMOVED_SCREENS = new Set(['CashOutScreen', 'RemittanceScreen']);
+const REMOVED_SCREENS = new Set(['CashOutScreen', 'RemittanceScreen', 'ConvertScreen']);
 
 // Screens the server may still name that now live elsewhere in the app.
 const MOVED_SCREENS: Record<string, string> = {
@@ -109,7 +108,6 @@ const GROUP_OF: Record<string, ServiceGroupKey> = {
   RequestMoneyScreen: 'money',
   PaymentScreen: 'money',
   AddMoneyScreen: 'money',
-  ConvertScreen: 'money',
   UsdtSendScreen: 'money',
   PaymentLinksScreen: 'money',
   MyQrCodeScreen: 'money',
@@ -137,7 +135,6 @@ const KEYWORDS: Record<string, string> = {
   RequestMoneyScreen: 'ask collect owe',
   PaymentScreen: 'merchant shop store pay qr',
   AddMoneyScreen: 'top up deposit fund load',
-  ConvertScreen: 'exchange fx currency dollar euro pound taka',
   UsdtSendScreen: 'crypto tether withdraw wallet address trc20 bep20 erc20 binance trust',
   PaymentLinksScreen: 'link invoice get paid',
   MyQrCodeScreen: 'receive scan code',

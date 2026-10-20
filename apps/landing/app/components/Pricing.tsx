@@ -82,8 +82,8 @@ export function Pricing() {
                 <b>Shown first</b>
               </li>
               <li>
-                <span>Converting currencies</span>
-                <b>Rate + fee shown first</b>
+                <span>Dollars and USDT</span>
+                <b>1 to 1, no fee</b>
               </li>
               <li>
                 <span>Bills, recharge, merchants</span>

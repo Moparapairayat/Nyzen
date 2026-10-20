@@ -143,10 +143,10 @@ export function AddMoneyScreen() {
               <AppIcon name="wallet" size={20} color={colors.primary} />
             </View>
             <Text style={styles.emptyTitle}>No way to add {currency} yet</Text>
-            <Text style={styles.emptyBody}>Add money to another balance, then convert it to {currency}.</Text>
-            <Pressable style={styles.emptyAction} onPress={() => navigation.navigate('ConvertScreen')} accessibilityRole="button">
-              <AppIcon name="transfer" size={14} color={colors.primary} />
-              <Text style={styles.emptyActionText}>Convert money</Text>
+            <Text style={styles.emptyBody}>Ask someone on NyZen to send it to you, or try again a little later.</Text>
+            <Pressable style={styles.emptyAction} onPress={() => navigation.navigate('RequestMoneyScreen')} accessibilityRole="button">
+              <AppIcon name="request" size={14} color={colors.primary} />
+              <Text style={styles.emptyActionText}>Request money</Text>
             </Pressable>
           </View>
         ) : (

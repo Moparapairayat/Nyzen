@@ -34,7 +34,6 @@ const GROUPS: Array<{ title: string; tint: string; items: Array<{ icon: ReactNod
       { icon: <IconSend />, label: 'Send' },
       { icon: <IconRequest />, label: 'Request' },
       { icon: <IconQr />, label: 'Pay merchants' },
-      { icon: <IconSwap />, label: 'Convert' },
       { icon: <IconLink />, label: 'Payment links' },
     ],
   },

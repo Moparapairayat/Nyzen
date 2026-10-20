@@ -86,12 +86,7 @@ export function CurrencyBalanceScreen() {
       primary: true,
       onPress: () => navigation.navigate('AddMoneyScreen', { currency: code }),
     },
-    {
-      key: 'convert',
-      label: 'Convert',
-      icon: 'transfer',
-      onPress: () => navigation.navigate('ConvertScreen', { from: code }),
-    },
+    { key: 'request', label: 'Request', icon: 'request', onPress: () => navigation.navigate('RequestMoneyScreen') },
     { key: 'send', label: 'Send', icon: 'send', onPress: () => navigation.navigate('SendMoneyScreen') },
     {
       key: 'details',
@@ -227,7 +222,7 @@ export function CurrencyBalanceScreen() {
               <AppIcon name="history" size={24} color={colors.primary} />
             </View>
             <Text style={styles.emptyTitle}>Nothing in {code} yet</Text>
-            <Text style={styles.emptyBody}>Add or convert money into {code} and it will show up here.</Text>
+            <Text style={styles.emptyBody}>Add money to your {code} balance and it will show up here.</Text>
           </View>
         ) : (
           groups.map((group) => (

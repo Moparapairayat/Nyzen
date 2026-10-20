@@ -1,6 +1,6 @@
 import { IconBank, IconBell, IconCard, IconFingerprint, IconGlobe, IconReceipt, IconSnow } from './icons';
 
-const WORDS = ['Send', 'Spend', 'Convert', 'Get paid', 'Save'];
+const WORDS = ['Send', 'Spend', 'Get paid', 'Send home', 'Save'];
 
 const FACTS = [
   { icon: <IconGlobe size={20} />, text: 'USD · USDT · USDC' },
@@ -20,7 +20,7 @@ export function Kinetic() {
   const words = [...WORDS, ...WORDS];
   const facts = [...FACTS, ...FACTS];
   return (
-    <section className="kinetic" aria-label="What NyZen does: send, spend, convert, get paid and save">
+    <section className="kinetic" aria-label="What NyZen does: send, spend, get paid, send home and save">
       <div className="kinetic-row kinetic-words" aria-hidden>
         {words.map((word, index) => (
           <span key={index} className={`kinetic-word${index % 2 ? ' outline' : ''}`}>

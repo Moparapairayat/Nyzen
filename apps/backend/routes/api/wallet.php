@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Api\CurrencyConversionController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\QrCodeController;
 use App\Http\Controllers\Api\TransactionController;
@@ -9,13 +8,10 @@ use App\Http\Controllers\Api\WalletController;
 use App\Http\Controllers\Api\WalletFeatureController;
 use Illuminate\Support\Facades\Route;
 
-// Balances, conversion, the transaction list, sending to other NyZen users, and QR codes.
+// Balances, the transaction list, sending to other NyZen users, and QR codes.
 
 Route::get('/dashboard', [DashboardController::class, 'show']);
 Route::get('/wallet/summary', [DashboardController::class, 'walletSummary']);
-Route::get('/wallet/fx/rates', [CurrencyConversionController::class, 'rates']);
-Route::post('/wallet/convert/quote', [CurrencyConversionController::class, 'quote']);
-Route::post('/wallet/convert', [CurrencyConversionController::class, 'convert']);
 Route::get('/wallet', [WalletController::class, 'show']);
 Route::get('/wallet/transactions', [WalletFeatureController::class, 'transactions']);
 Route::get('/wallet/transactions/{reference}', [WalletFeatureController::class, 'transactionDetails']);

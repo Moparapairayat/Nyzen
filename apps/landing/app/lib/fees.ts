@@ -5,7 +5,6 @@
  *   card issue fee      backend config services.cards.issue_fee (CARD_ISSUE_FEE)
  *   first card top-up   VirtualCardController prefund default
  *   account details     the currency's account template (setup and monthly fee)
- *   conversion          config fx.spread_percent (FX_SPREAD_PERCENT) and fx.min_amount
  *   bank transfers      BankingController transfer types (banks in Bangladesh, in taka)
  *   mobile wallets      ServiceCatalog MFS providers
  *   bills, education    BillPayCatalog, ServiceCatalog institutions
@@ -16,8 +15,6 @@ export const CARD = { issueFee: 10, firstTopUp: 5, currency: 'USD' } as const;
 export const ACCOUNTS = [
   { code: 'USD' as const, name: 'US dollar account', open: '$12', monthly: '$3' },
 ];
-
-export const FX = { spreadPercent: 0.5, minimum: 'the equivalent of 1 unit of the currency you convert from' } as const;
 
 export const BANK_TRANSFERS: Array<{ currency: string; tiers: Array<{ label: string; fee: string; eta: string; limits: string }> }> = [
   {

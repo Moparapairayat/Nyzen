@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Contracts\FxRateProvider;
 use App\Models\Admin;
 use App\Models\AirtimeTopup;
 use App\Models\BillPayment;
@@ -11,7 +10,6 @@ use App\Models\MfsTransfer;
 use App\Models\Transaction;
 use App\Observers\FinancialAuditObserver;
 use App\Observers\TransactionObserver;
-use App\Services\Fx\WalletCurrencyFxRateProvider;
 use App\Support\AdjustableSettings;
 use App\Support\AdminAudit;
 use App\Support\TrustedProxies;
@@ -29,10 +27,7 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Register any application services.
      */
-    public function register(): void
-    {
-        $this->app->bind(FxRateProvider::class, WalletCurrencyFxRateProvider::class);
-    }
+    public function register(): void {}
 
     /**
      * Bootstrap any application services.

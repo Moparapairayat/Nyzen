@@ -150,12 +150,7 @@ export function AccountsTabScreen() {
       primary: true,
       onPress: () => navigation.navigate('AddMoneyScreen'),
     },
-    {
-      key: 'convert',
-      label: 'Convert',
-      icon: 'transfer',
-      onPress: () => navigation.navigate('ConvertScreen', { from: activeCurrency }),
-    },
+    { key: 'send', label: 'Send', icon: 'send', onPress: () => navigation.navigate('SendMoneyScreen') },
     { key: 'receive', label: 'Receive', icon: 'qr', onPress: () => navigation.navigate('MyQrCodeScreen') },
   ];
 

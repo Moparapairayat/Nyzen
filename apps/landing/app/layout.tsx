@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     'USD account',
     'USDT wallet Bangladesh',
     'send money',
-    'currency exchange',
+    'send money to bKash',
     'digital wallet Bangladesh',
   ],
   alternates: { canonical: '/' },

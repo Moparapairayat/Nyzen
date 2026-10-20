@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DocNote, DocPage, DocTable } from '../components/DocPage';
 import { UPDATED } from '../lib/company';
-import { ACCOUNTS, BANK_TRANSFERS, CARD, FX, MOBILE_WALLETS } from '../lib/fees';
+import { ACCOUNTS, BANK_TRANSFERS, CARD, MOBILE_WALLETS } from '../lib/fees';
 
 export const metadata: Metadata = {
   title: 'Fees',
@@ -41,15 +41,18 @@ export default function FeesPage() {
           ),
         },
         {
-          id: 'convert',
-          title: 'Converting currencies',
+          id: 'rates',
+          title: 'Dollars, USDT and taka',
           body: (
             <>
               <p>
-                We convert at the mid-market rate with a margin of <strong>{FX.spreadPercent}%</strong> built in. The
-                rate you see is the rate you get while the quote is shown; there is no separate fee on top.
+                One USDT is one dollar: you spend either balance anywhere in the app as it is, with nothing to convert
+                and nothing charged for it.
               </p>
-              <p>The smallest conversion is {FX.minimum}.</p>
+              <p>
+                Money sent home in taka goes at the day’s market rate, shown before you send. The only charge is the
+                transfer fee listed below.
+              </p>
             </>
           ),
         },
