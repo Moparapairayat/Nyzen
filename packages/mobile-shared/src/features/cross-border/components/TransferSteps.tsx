@@ -3,21 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 import { fonts, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 
-const STEPS = ['Country', 'Recipient', 'Amount', 'Review'];
+// Bangladesh is the only country, so there is no country to pick.
+const STEPS = ['Recipient', 'Amount', 'Review'];
 
-/** Where the user is in sending to a bank: four short bars, the done ones filled. */
-export function TransferSteps({ step }: { step: 1 | 2 | 3 | 4 }) {
+/** Where the user is in sending money home: three short bars, the done ones filled. */
+export function TransferSteps({ step }: { step: 1 | 2 | 3 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   return (
-    <View style={styles.wrap} accessibilityLabel={`Step ${step} of 4, ${STEPS[step - 1]}`}>
+    <View style={styles.wrap} accessibilityLabel={`Step ${step} of ${STEPS.length}, ${STEPS[step - 1]}`}>
       <View style={styles.bars}>
         {STEPS.map((label, index) => (
           <View key={label} style={[styles.bar, index < step && styles.barOn]} />
         ))}
       </View>
       <Text style={styles.label}>
-        Step {step} of 4 · {STEPS[step - 1]}
+        Step {step} of {STEPS.length} · {STEPS[step - 1]}
       </Text>
     </View>
   );

@@ -90,7 +90,7 @@ export function BankTransferAmountScreen() {
       <PageHeader title="Amount" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <TransferSteps step={3} />
+        <TransferSteps step={2} />
         <Text style={styles.to} numberOfLines={1}>
           To {draft?.accountName} · {maskAccount(accountNumberOf(draft?.fields ?? {}))} · {rail?.label}
         </Text>

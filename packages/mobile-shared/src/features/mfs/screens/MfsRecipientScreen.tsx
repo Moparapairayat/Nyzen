@@ -142,7 +142,7 @@ export function MfsRecipientScreen() {
       onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
       footer={<ActionButton label="Continue" onPress={handleContinue} disabled={!ready} />}
     >
-      <TransferSteps step={2} />
+      <TransferSteps step={1} />
 
       <View style={styles.country}>
         <Text style={styles.countryFlag}>{corridor.flag}</Text>

@@ -140,7 +140,7 @@ export function MfsReviewScreen() {
       onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)}
       footer={<ConfirmFooter label={`Slide to send ${money(quote.total, source)}`} onConfirm={() => setPinOpen(true)} />}
     >
-      <TransferSteps step={4} />
+      <TransferSteps step={3} />
 
       <TransferTicket
         send={{ flag: flagForCurrency(source), amount: money(quote.total, source) }}

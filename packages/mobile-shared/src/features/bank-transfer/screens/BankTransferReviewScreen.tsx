@@ -149,7 +149,7 @@ export function BankTransferReviewScreen() {
         />
       }
     >
-      <TransferSteps step={4} />
+      <TransferSteps step={3} />
 
       <TransferTicket
         send={{ flag: flagForCurrency(source), amount: money(quote?.total ?? 0, source) }}

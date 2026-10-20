@@ -105,7 +105,7 @@ export function MfsAmountScreen() {
       <PageHeader title="Amount" onBack={() => (navigation.canGoBack() ? navigation.goBack() : undefined)} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <TransferSteps step={3} />
+        <TransferSteps step={2} />
         <View style={styles.to}>
           <ProviderMark name={wallet.name} color={wallet.color} size={24} />
           <Text style={styles.toText} numberOfLines={1}>

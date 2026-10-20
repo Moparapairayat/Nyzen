@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { AppIcon } from '../../../ui/AppIcon';
@@ -14,7 +14,6 @@ import {
   spacing,
 } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import { TransferSteps } from '../../cross-border/components/TransferSteps';
 import { type MfsDraft, type MfsRecipient, useMfsCatalog, useWalletCorridors } from '../mfsCatalog';
 import { type WalletCorridor, maskNumber, walletCorridorFor } from '../mfsCorridors';
 
@@ -38,24 +37,33 @@ export function MfsScreen() {
       } satisfies MfsDraft,
     });
 
+  // With nobody sent to before, this page would only hold the one way on: go straight there.
+  const skipped = useRef(false);
+  useEffect(() => {
+    if (skipped.current || catalog.isLoading || catalog.error || catalog.recipients.length || !corridors[0]) return;
+    skipped.current = true;
+    navigation.replace('MfsRecipientScreen', { draft: { country: corridors[0].country } });
+  }, [catalog.isLoading, catalog.error, catalog.recipients.length, corridors, navigation]);
+
   const countryRow = (item: WalletCorridor, index: number) => (
     <Pressable
       key={item.country}
       style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}
       onPress={() => open({ country: item.country })}
       accessibilityRole="button"
-      accessibilityLabel={`${item.name}, ${item.wallets.map((wallet) => wallet.name).join(', ')}`}
+      accessibilityLabel={`New recipient on ${item.wallets.map((wallet) => wallet.name).join(', ')}`}
     >
-      <Text style={styles.flag}>{item.flag}</Text>
+      <View style={styles.newIcon}>
+        <AppIcon name="userPlus" size={18} color={colors.primary} />
+      </View>
       <View style={styles.rowText}>
         <Text style={styles.rowName} numberOfLines={1}>
-          {item.name}
+          New recipient
         </Text>
         <Text style={styles.rowMeta} numberOfLines={1}>
           {item.wallets.map((wallet) => wallet.name).join(' · ')}
         </Text>
       </View>
-      <Text style={styles.currency}>{item.currency}</Text>
       <AppIcon name="chevronRight" size={16} color={colors.muted} weight="bold" />
     </Pressable>
   );
@@ -72,7 +80,6 @@ export function MfsScreen() {
         />
       }
     >
-      <TransferSteps step={1} />
 
       {catalog.error ? (
         <>
@@ -209,10 +216,13 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
     rowPressed: {
       backgroundColor: colors.surfaceAlt,
     },
-    flag: {
+    newIcon: {
       width: 36,
-      fontSize: 28,
-      textAlign: 'center',
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
     rowText: {
       flex: 1,
@@ -226,11 +236,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       marginTop: 2,
       fontSize: 12,
       fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    currency: {
-      fontSize: 12,
-      fontFamily: fonts.bold,
       color: colors.muted,
     },
   });

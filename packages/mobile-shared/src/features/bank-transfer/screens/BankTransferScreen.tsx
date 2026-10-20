@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { AppIcon } from '../../../ui/AppIcon';
@@ -15,7 +15,6 @@ import {
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { type BankDraft, useBankTransferCatalog, useCorridors } from '../bankTransferCatalog';
 import { type Corridor, OTHER_CORRIDOR, corridorFor } from '../corridors';
-import { TransferSteps } from '../../cross-border/components/TransferSteps';
 
 /** Send to a bank in Bangladesh, step 1: someone you've sent to before, or someone new. */
 export function BankTransferScreen() {
@@ -35,21 +34,33 @@ export function BankTransferScreen() {
       fields: {},
     });
 
+  // With nobody sent to before, this page would only hold the one way on: go straight there.
+  const skipped = useRef(false);
+  useEffect(() => {
+    if (skipped.current || catalog.isLoading || catalog.error || catalog.savedAccounts.length || !corridors[0]) return;
+    skipped.current = true;
+    navigation.replace('BankTransferDetailsScreen', {
+      draft: { country: corridors[0].country, currency: corridors[0].currencies[0], recipientType: 'person', accountName: '', fields: {} },
+    });
+  }, [catalog.isLoading, catalog.error, catalog.savedAccounts.length, corridors, navigation]);
+
   const countryRow = (item: Corridor, index: number) => (
     <Pressable
       key={item.country}
       style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.rowPressed]}
       onPress={() => start(item)}
       accessibilityRole="button"
-      accessibilityLabel={`${item.name}, ${item.currencies.join(' or ')}`}
+      accessibilityLabel={`New recipient, any bank in ${item.name}`}
     >
-      <Text style={styles.flag}>{item.flag}</Text>
+      <View style={styles.newIcon}>
+        <AppIcon name="userPlus" size={18} color={colors.primary} />
+      </View>
       <View style={styles.rowText}>
         <Text style={styles.rowName} numberOfLines={1}>
-          {item.name}
+          New recipient
         </Text>
         <Text style={styles.rowMeta} numberOfLines={1}>
-          {item.currencies.join(' · ')}
+          Any bank in {item.name}, in {item.currencies[0]}
           {item.rails[0] && item.rails[0].days === 0 ? ' · instant available' : ''}
         </Text>
       </View>
@@ -69,8 +80,6 @@ export function BankTransferScreen() {
         />
       }
     >
-      <TransferSteps step={1} />
-
       {catalog.error ? (
         <>
           <ServiceNote tone="danger">{catalog.error}</ServiceNote>
@@ -152,10 +161,13 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
     rowPressed: {
       backgroundColor: colors.surfaceAlt,
     },
-    flag: {
+    newIcon: {
       width: 36,
-      fontSize: 28,
-      textAlign: 'center',
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
     },
     avatar: {
       width: 42,
