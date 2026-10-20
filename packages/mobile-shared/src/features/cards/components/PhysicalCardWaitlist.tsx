@@ -1,16 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppIcon, type AppIconName } from '../../../ui/AppIcon';
 import { ActionButton, FormField, fonts, radius, spacing } from '../../../ui';
-import { BrandWordmark } from '../../../ui/BrandWordmark';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { cardsApi, type PhysicalCardWaitlist } from '../api';
+import { VirtualCardView } from './VirtualCardView';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
@@ -96,7 +96,14 @@ function WaitlistSheet({
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const queryClient = useQueryClient();
-  const profileCity = String((session?.user as any)?.city ?? '').trim();
+  const { width: screenWidth } = useWindowDimensions();
+  const cardWidth = Math.min(340, Math.round(screenWidth * 0.8));
+  const profile = (session?.user ?? {}) as Record<string, any>;
+  const profileCity = String(profile.city ?? '').trim();
+  const holderName =
+    String(profile.name ?? '').trim() ||
+    [profile.firstname, profile.lastname].filter(Boolean).join(' ').trim() ||
+    'Your name';
   const [city, setCity] = useState<string | null>(null);
   const deliverTo = city ?? profileCity;
   const joined = Boolean(status?.joined);
@@ -137,24 +144,20 @@ function WaitlistSheet({
         <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.m }]}>
           <View style={styles.sheetHandle} />
 
-          <LinearGradient
-            colors={['#0B1F1C', '#16302C', '#0E1416']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.cardArt}
-          >
-            <View style={styles.cardArtTop}>
-              <BrandWordmark size={14} />
-              <View style={styles.contactless}>
-                <AppIcon name="wifi" size={18} color="rgba(255,255,255,0.7)" />
-              </View>
-            </View>
-            <View style={styles.chip} />
-            <View style={styles.cardArtBottom}>
-              <Text style={styles.cardArtNumber}>•••• •••• •••• ••••</Text>
-              <Text style={styles.cardArtNetwork}>VISA</Text>
-            </View>
-          </LinearGradient>
+          {/* The physical card wears the Signature design. */}
+          <View style={styles.cardArt}>
+            <VirtualCardView
+              holderName={holderName}
+              last4="••••"
+              balance=""
+              validFrom="--/--"
+              validThru="MM/YY"
+              brand="VISA"
+              palette="signature"
+              width={cardWidth}
+              height={Math.round(cardWidth * 0.63)}
+            />
+          </View>
 
           {joined ? (
             <>
@@ -317,48 +320,12 @@ const createStyles = (colors: ThemeColors) =>
       marginBottom: spacing.m,
     },
     cardArt: {
-      alignSelf: 'center',
-      width: '78%',
-      aspectRatio: 1.586,
-      borderRadius: 16,
-      padding: spacing.m,
-      justifyContent: 'space-between',
-      marginBottom: spacing.m + 4,
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.08)',
-    },
-    cardArtTop: {
-      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      marginBottom: spacing.m + 4,
     },
     // The wifi fan turned on its side reads as the contactless mark.
     contactless: {
       transform: [{ rotate: '90deg' }],
-    },
-    chip: {
-      width: 34,
-      height: 26,
-      borderRadius: 5,
-      backgroundColor: '#D9B46A',
-      opacity: 0.9,
-    },
-    cardArtBottom: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      justifyContent: 'space-between',
-    },
-    cardArtNumber: {
-      fontSize: 13,
-      letterSpacing: 1,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.75)',
-    },
-    cardArtNetwork: {
-      fontSize: 18,
-      fontStyle: 'italic',
-      fontFamily: fonts.bold,
-      color: '#FFFFFF',
     },
     eyebrow: {
       textAlign: 'center',
