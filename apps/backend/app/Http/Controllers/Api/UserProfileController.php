@@ -21,13 +21,13 @@ use App\Services\WalletFlowService;
 use App\Support\AccountClosure;
 use App\Support\AvatarImage;
 use App\Support\DeviceSessions;
+use App\Support\MediaStorage;
 use App\Support\PasswordChanged;
 use App\Support\PasswordRules;
 use App\Support\TransactionPin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -163,9 +163,7 @@ class UserProfileController extends Controller
 
         if (! empty($validated['remove_avatar'])) {
             $oldPath = trim((string) ($user->profile_photo_path ?? ''));
-            if ($oldPath !== '') {
-                Storage::disk('public')->delete($oldPath);
-            }
+            MediaStorage::deleteMedia($oldPath);
             $updates['profile_photo_path'] = null;
         }
 
@@ -196,9 +194,6 @@ class UserProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
         $oldPath = trim((string) ($user->profile_photo_path ?? ''));
-        if ($oldPath !== '') {
-            Storage::disk('public')->delete($oldPath);
-        }
 
         $avatarFile = $validated['avatar'];
         $crop = isset($validated['crop_size'])
@@ -208,8 +203,10 @@ class UserProfileController extends Controller
         if ($square === null) {
             throw ValidationException::withMessages(['avatar' => ['That photo couldn’t be opened. Try another one.']]);
         }
-        $path = 'avatars/'.Str::random(40).'.jpg';
-        Storage::disk('public')->put($path, $square);
+        $path = 'avatars/'.Str::uuid().'.jpg';
+        MediaStorage::media()->put($path, $square, ['visibility' => 'public', 'ContentType' => 'image/jpeg', 'CacheControl' => 'public, max-age=31536000, immutable']);
+        // Only once the new photo is safely stored does the old one go.
+        MediaStorage::deleteMedia($oldPath);
 
         $user->forceFill([
             'profile_photo_path' => $path,
@@ -230,10 +227,7 @@ class UserProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $oldPath = trim((string) ($user->profile_photo_path ?? ''));
-        if ($oldPath !== '') {
-            Storage::disk('public')->delete($oldPath);
-        }
+        MediaStorage::deleteMedia($user->profile_photo_path);
         $user->forceFill(['profile_photo_path' => null])->save();
 
         return response()->json([
@@ -1206,21 +1200,7 @@ class UserProfileController extends Controller
 
     private function publicAssetUrl(?string $path): ?string
     {
-        $cleanPath = trim((string) $path);
-        if ($cleanPath === '') {
-            return null;
-        }
-
-        $relativeUrl = Storage::disk('public')->url($cleanPath);
-
-        if (
-            str_starts_with($relativeUrl, 'http://')
-            || str_starts_with($relativeUrl, 'https://')
-        ) {
-            return $relativeUrl;
-        }
-
-        return url($relativeUrl);
+        return MediaStorage::url($path);
     }
 
     /**

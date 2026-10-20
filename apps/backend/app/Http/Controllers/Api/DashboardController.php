@@ -6,9 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\HomeScreenSetting;
 use App\Models\KycSubmission;
 use App\Services\WalletFlowService;
+use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class DashboardController extends Controller
 {
@@ -150,19 +150,6 @@ class DashboardController extends Controller
 
     private function publicAssetUrl(?string $path): ?string
     {
-        $cleanPath = trim((string) $path);
-        if ($cleanPath === '') {
-            return null;
-        }
-
-        $relativeUrl = Storage::disk('public')->url($cleanPath);
-        if (
-            str_starts_with($relativeUrl, 'http://')
-            || str_starts_with($relativeUrl, 'https://')
-        ) {
-            return $relativeUrl;
-        }
-
-        return url($relativeUrl);
+        return MediaStorage::url($path);
     }
 }

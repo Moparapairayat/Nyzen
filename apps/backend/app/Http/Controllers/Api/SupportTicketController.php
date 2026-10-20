@@ -6,9 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketAttachment;
 use App\Models\SupportTicketReply;
+use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class SupportTicketController extends Controller
@@ -159,7 +159,8 @@ class SupportTicketController extends Controller
         ]);
 
         $file = $validated['file'];
-        $path = $file->store('support/attachments', 'public');
+        // Support files can hold IDs and statements, so they go to the private disk.
+        $path = $file->storeAs('support/attachments', Str::uuid().'.'.($file->extension() ?: 'bin'), MediaStorage::privateDisk());
 
         $attachment = SupportTicketAttachment::create([
             'attachment_key' => 'att-'.Str::lower(Str::random(24)),
@@ -294,7 +295,8 @@ class SupportTicketController extends Controller
         return [
             'key' => $attachment->attachment_key,
             'name' => $attachment->name,
-            'url' => Storage::disk('public')->url($attachment->storage_path),
+            // A fresh link each time the ticket is loaded, which stops working after a few minutes.
+            'url' => MediaStorage::temporaryUrl($attachment->storage_path),
             'content_type' => $attachment->content_type,
             'size' => $attachment->size,
         ];
