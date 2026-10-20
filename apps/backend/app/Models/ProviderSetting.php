@@ -6,6 +6,29 @@ use App\Support\Encryption\EncryptedProviderSecret;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Columns added after the table was first created, which the static analyser cannot read
+ * from the migrations on its own.
+ *
+ * @property string|null $currency_provider
+ * @property string|null $currencyapi_api_key
+ * @property string|null $currencyapi_base_url
+ * @property string|null $currencylayer_api_key
+ * @property string|null $currencylayer_base_url
+ * @property int|null $currency_cache_minutes
+ * @property bool|null $fx_manual_mode
+ * @property string|null $fx_rate_bdt
+ * @property bool|null $onesignal_enabled
+ * @property string|null $onesignal_app_id
+ * @property string|null $onesignal_api_key
+ * @property string|null $onesignal_base_url
+ * @property bool|null $whatsapp_enabled
+ * @property string|null $whatsapp_gateway_url
+ * @property string|null $whatsapp_gateway_token
+ * @property bool|null $whatsapp_require_otp
+ * @property int|null $whatsapp_daily_cap
+ * @property string|null $maxmind_license_key
+ */
 class ProviderSetting extends Model
 {
     protected $fillable = [
