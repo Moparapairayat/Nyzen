@@ -112,6 +112,11 @@ export function greetingFor(hour: number) {
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
+/** A small mark for the time of day, beside the greeting. */
+export function greetingEmojiFor(hour: number) {
+  return hour < 12 ? '☀️' : hour < 18 ? '🌤️' : '🌙';
+}
+
 /** Dots about as wide as the balance they hide, so the eye beside it barely moves. */
 export function hiddenBalance(shown: string) {
   return '•'.repeat(Math.min(10, Math.max(5, shown.replace(/\D/g, '').length)));

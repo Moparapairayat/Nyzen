@@ -42,6 +42,7 @@ import { useTabBarSpace } from '../tabBarSpace';
 import { CardsStrip, QuickTransferRow, RecentActivity, SectionHeader } from '../components/HomeSections';
 import {
   currencyChips,
+  greetingEmojiFor,
   greetingFor,
   hiddenBalance,
   kycStatusOf,
@@ -154,7 +155,7 @@ export function HomeScreen() {
     dashboardData?.user?.firstname ?? session?.user?.firstname ?? displayName.split(' ')[0] ?? '',
   ).trim();
   const hour = new Date().getHours();
-  const greeting = greetingFor(hour);
+  const greeting = `${greetingFor(hour)} ${greetingEmojiFor(hour)}`;
 
   const username = String(user?.username ?? '')
     .trim()
