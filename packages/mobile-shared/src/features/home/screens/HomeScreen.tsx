@@ -372,8 +372,7 @@ export function HomeScreen() {
               stays the same height. */}
           {heldCurrencies > 1 || hasFundsInOtherCurrencies ? (
             <Text style={styles.totalText}>
-              ≈ {showBalance ? formatCurrencyAmount(totalBalanceValue, activeCurrency) : '•••••'} total across all
-              wallets
+              ≈ {showBalance ? formatCurrencyAmount(totalBalanceValue, activeCurrency) : '•••••'} in all wallets
             </Text>
           ) : null}
 
