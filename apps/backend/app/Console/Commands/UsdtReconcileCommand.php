@@ -19,6 +19,8 @@ class UsdtReconcileCommand extends Command
 
         $this->table(['', ''], [
             ['Owed to customers', number_format($report['owed'], 2).' USDT'],
+            ['  of which USDT balances', number_format($report['owed_usdt'], 2)],
+            ['  of which added to USD balances', number_format($report['owed_usd_from_usdt'], 2)],
             ['Held in ZiiroPay sub-accounts', $provider],
             ['Short by', number_format($report['short_by'], 2)],
             ['Deposits waiting for review', $report['held_count'].' ('.number_format($report['held_amount'], 2).' USDT)'],
@@ -51,6 +53,7 @@ class UsdtReconcileCommand extends Command
                 implode(' ', $problems),
                 [
                     'Owed to customers' => number_format($report['owed'], 2).' USDT',
+                    'Of which added to USD balances' => number_format($report['owed_usd_from_usdt'], 2),
                     'Held in ZiiroPay sub-accounts' => $provider,
                     'Short by' => number_format($report['short_by'], 2),
                     'Waiting for review' => $report['held_count'].' ('.number_format($report['held_amount'], 2).' USDT)',

@@ -284,11 +284,13 @@ class UsdtDepositService
     }
 
     /**
-     * Whether ZiiroPay holds enough for every customer's USDT: the sum of all USDT balances
-     * against what the customers' sub-accounts hold at ZiiroPay, plus the deposits still waiting
-     * for a person. The sub-accounts are only counted when every one of them could be read.
+     * Whether ZiiroPay holds enough for what customers own because of USDT: every USDT balance,
+     * plus the USDT deposits that were added to USD balances (that USDT stays in the
+     * sub-accounts too), against what the sub-accounts hold at ZiiroPay. Deposits still waiting
+     * for a person are counted apart. The sub-accounts are only counted when every one of them
+     * could be read.
      *
-     * @return array{owed: float, provider_usdt: float|null, short_by: float, held_count: int, held_amount: float, ok: bool}
+     * @return array{owed: float, owed_usdt: float, owed_usd_from_usdt: float, provider_usdt: float|null, short_by: float, held_count: int, held_amount: float, ok: bool}
      */
     public function reconcile(): array
     {
@@ -296,7 +298,13 @@ class UsdtDepositService
             ->where('purpose', LedgerService::PURPOSE_WALLET)
             ->where('currency', 'USDT')
             ->sum('balance_minor');
-        $owed = round($owedMinor / 100, 2);
+        $owedUsdt = round($owedMinor / 100, 2);
+        // USDT that arrived and was added as USD, one to one, with the deposit fee kept by us.
+        $owedUsd = round((float) UsdtDeposit::query()
+            ->where('status', UsdtDeposit::CREDITED)
+            ->where('credited_currency', 'USD')
+            ->sum('credited_amount'), 2);
+        $owed = round($owedUsdt + $owedUsd, 2);
 
         $provider = 0.0;
         foreach (ZiiropaySubaccount::query()->where('mode', $this->mode)->pluck('sub_id') as $subId) {
@@ -318,6 +326,8 @@ class UsdtDepositService
 
         return [
             'owed' => $owed,
+            'owed_usdt' => $owedUsdt,
+            'owed_usd_from_usdt' => $owedUsd,
             'provider_usdt' => $provider,
             'short_by' => $shortBy,
             'held_count' => (clone $held)->count(),
@@ -544,12 +554,13 @@ class UsdtDepositService
         // dollar). The choice as it stands now, when the money is in.
         $currency = (string) ZiiropaySubaccount::query()->where('sub_id', (string) ($address->sub_id ?? ''))->value('credit_currency');
         $currency = in_array($currency, ZiiropaySubaccount::CREDIT_CURRENCIES, true) ? $currency : 'USDT';
-        // ZiiroPay's own deposit fee is passed on: a fixed part plus a share of the amount.
-        $fee = min($amount, round(
-            (float) config('services.usdt.fee_fixed', 0.2)
-            + $amount * (float) config('services.usdt.fee_percent', 1.5) / 100,
-            2,
-        ));
+        // Our deposit fee, a fixed part plus a share, is there to pass on ZiiroPay's. Should
+        // ZiiroPay take more on this deposit (its history lists the fee with each credit), the
+        // sub-account received less, so at least that much comes off: the customer is never
+        // credited more than arrived.
+        $ourFee = (float) config('services.usdt.fee_fixed', 0.2) + $amount * (float) config('services.usdt.fee_percent', 1.5) / 100;
+        $ziiroFee = $this->ziiroPayFee($deposit);
+        $fee = min($amount, round(max($ourFee, $ziiroFee), 2));
         $credited = round($amount - $fee, 2);
 
         DB::transaction(function () use ($deposit, $user, $fee, $credited, $network, $currency): void {
@@ -597,6 +608,14 @@ class UsdtDepositService
         }
 
         return $fresh;
+    }
+
+    /** What ZiiroPay itself took from this deposit, as its sub-account history lists it. */
+    private function ziiroPayFee(UsdtDeposit $deposit): float
+    {
+        $fee = data_get($deposit->provider_payload, 'history.fee');
+
+        return is_numeric($fee) ? max((float) $fee, 0.0) : 0.0;
     }
 
     private function tell(UsdtDeposit $deposit, string $title, string $body): void

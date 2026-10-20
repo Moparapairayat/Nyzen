@@ -73,10 +73,10 @@ beforeEach(function () {
 });
 
 /** Real USDT arriving: the completed credit ZiiroPay lists in the sub-account's history. */
-function usdtArrived($test, string $hash, string $amount, string $type = 'credit', string $status = 'completed', string $token = 'USDT', string $chain = 'TRON'): void
+function usdtArrived($test, string $hash, string $amount, string $type = 'credit', string $status = 'completed', string $token = 'USDT', string $chain = 'TRON', string $fee = '0.000000'): void
 {
     $test->subHistory[] = [
-        'sub_id' => 'sub_test1', 'amount' => $amount, 'fee' => '0.000000', 'trx_type' => $type, 'status' => $status,
+        'sub_id' => 'sub_test1', 'amount' => $amount, 'fee' => $fee, 'trx_type' => $type, 'status' => $status,
         'details' => "Received {$token} on {$chain}. Hash: {$hash}", 'trx' => 'RCV_'.$hash, 'created_at' => now()->toIso8601String(),
     ];
 }
@@ -484,4 +484,42 @@ test('the choice covers every network, and only USDT or USD can be picked', func
     openDepositScreen($this)->assertJsonPath('credit_currency', 'USD');
     $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/credit-currency', ['currency' => 'GBP'])
         ->assertStatus(422);
+});
+
+test('when ZiiroPay took more than our fee, the customer pays the fee ZiiroPay took', function () {
+    openDepositScreen($this);
+    usdtArrived($this, 'ziiro-fee', '100.00', fee: '1.500000');
+
+    checkForDeposit($this)->assertOk()->assertJsonPath('deposits.0.credited_amount', 98.5);
+
+    expect(usdtOfUser($this->user))->toBe(98.5);
+});
+
+test('the fee ZiiroPay took is not charged on top of ours when ours already covers it', function () {
+    config(['services.usdt.fee_fixed' => 0.2, 'services.usdt.fee_percent' => 1.5]);
+    openDepositScreen($this);
+    usdtArrived($this, 'small-ziiro-fee', '100.00', fee: '0.500000');
+
+    checkForDeposit($this)->assertOk();
+
+    // Ours, 0.20 + 1.5% = 1.70, already covers ZiiroPay's 0.50.
+    expect(usdtOfUser($this->user))->toBe(98.3);
+});
+
+test('the daily check counts USDT that was added to USD balances', function () {
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/credit-currency', ['currency' => 'USD'])->assertOk();
+    usdtArrived($this, 'as-usd', '25.00');
+    checkForDeposit($this);
+    $this->subBalances = ['sub_test1' => '10.000000'];
+
+    $report = app(UsdtDepositService::class)->reconcile();
+
+    expect($report['owed_usdt'])->toBe(0.0)
+        ->and($report['owed_usd_from_usdt'])->toBe(25.0)
+        ->and($report['owed'])->toBe(25.0)
+        ->and($report['short_by'])->toBe(15.0)
+        ->and($report['ok'])->toBeFalse();
+
+    $this->subBalances = ['sub_test1' => '25.000000'];
+    expect(app(UsdtDepositService::class)->reconcile()['ok'])->toBeTrue();
 });
