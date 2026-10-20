@@ -327,6 +327,8 @@ class VirtualCardController extends Controller
         }
 
         $totalDebit = round($issueFee + $prefundAmount, 2);
+        // ZiiroPay pays for the card from our account with it: checked before the customer pays.
+        $this->assertPartnerCanCover($partner, $totalDebit);
         $wallet = $this->walletFlow->walletFor($user, 'USD');
 
         // The wallet pays first, under the ledger's lock, and only then is the card ordered:
@@ -542,6 +544,8 @@ class VirtualCardController extends Controller
                 'card' => ['Provider card reference is missing.'],
             ]);
         }
+        // ZiiroPay loads the card from our account with it: checked before the customer pays.
+        $this->assertPartnerCanCover($partner, round($amount + $fee, 2));
 
         // The wallet pays first, under the ledger's lock, and only then is the card funded:
         // checking the balance and debiting afterwards let parallel requests fund the card
@@ -1792,6 +1796,28 @@ class VirtualCardController extends Controller
             + $amount * (float) config('services.cards.fund_fee_percent', 2.0) / 100,
             2,
         );
+    }
+
+    /**
+     * Whether our account with ZiiroPay holds enough to make or load a card for this much (the
+     * customer's price is never less than ZiiroPay's own). Short, the customer is told before
+     * anything leaves their wallet, and operations are alerted. When the balance can't be read
+     * the request goes ahead: ZiiroPay's own refusal still returns the money.
+     */
+    private function assertPartnerCanCover(ZiiropayCardService $partner, float $amount): void
+    {
+        if ($this->isSandboxMode()) {
+            return;
+        }
+        $available = $partner->accountBalance();
+        if ($available === null || $available >= $amount) {
+            return;
+        }
+        Log::critical('Our ZiiroPay account is too low to make or load a card: top up ZiiroPay.', ['needed' => $amount, 'available' => $available]);
+
+        throw ValidationException::withMessages([
+            'amount' => ['Card services are busy right now. Nothing has left your wallet. Please try again in a little while.'],
+        ]);
     }
 
     private function moveUsdtFloatToDollars(User $user, float $amount, string $reference): void

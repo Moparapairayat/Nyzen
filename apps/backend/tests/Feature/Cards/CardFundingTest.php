@@ -168,3 +168,34 @@ test('a refused top-up gives back the fee too', function () {
 
     expect(usdBalance($this))->toBe(100.0);
 });
+
+test('live, a top-up our ZiiroPay account cannot cover is turned away before the customer pays', function () {
+    config(['services.ziiropay.mode' => 'live', 'services.ziiropay.public_key' => 'ziiro_test']);
+    $this->mock(ZiiropayCardService::class, function ($mock) {
+        $mock->shouldReceive('isSandbox')->andReturn(false);
+        $mock->shouldReceive('accountBalance')->andReturn(10.0);
+        $mock->shouldNotReceive('fundCard');
+    });
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/add/fund/'.$this->card->id, ['amount' => 40, 'pin' => '482915'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.amount.0', 'Card services are busy right now. Nothing has left your wallet. Please try again in a little while.');
+
+    expect(usdBalance($this))->toBe(100.0);
+});
+
+test('live, a top-up goes ahead when ZiiroPay\'s balance can\'t be read: its own refusal still pays back', function () {
+    config(['services.ziiropay.mode' => 'live', 'services.ziiropay.public_key' => 'ziiro_test']);
+    $this->mock(ZiiropayCardService::class, function ($mock) {
+        $mock->shouldReceive('isSandbox')->andReturn(false);
+        $mock->shouldReceive('accountBalance')->andReturn(null);
+        $mock->shouldReceive('fundCard')->once()->andThrow(new RuntimeException('Card provider is down.'));
+    });
+
+    $this->actingAs($this->user, 'sanctum')
+        ->postJson('/api/v1/virtual-card/add/fund/'.$this->card->id, ['amount' => 40, 'pin' => '482915'])
+        ->assertStatus(422);
+
+    expect(usdBalance($this))->toBe(100.0);
+});
