@@ -44,11 +44,15 @@ export function HomeActionGlyph({ name, size = 26, color = '#FFFFFF', accent = '
 
       {name === 'request' ? (
         <>
-          {/* A banknote, and money coming in down to the left: send's mirror. */}
-          <Rect x={2.25} y={9.5} width={15.5} height={10} rx={2.25} {...line} />
-          <Circle cx={10} cy={14.5} r={2.25} {...line} />
-          <Path d="M5.25 14.5 H5.3 M14.7 14.5 H14.75" {...line} strokeOpacity={0.6} />
-          <Path d="M20.75 2.75 L16.25 7.25 M16.25 3.25 V7.25 H20.25" {...lit} />
+          {/* An open hand, and a coin coming down into it. */}
+          <Path d="M2.75 13.25 H5.25 V20.75 H2.75" {...line} />
+          <Path
+            d="M5.25 14.25 H9.4 C10.55 14.25 11.5 15.05 11.75 16.1 L16.35 14.35 C17.4 13.95 18.55 14.5 18.85 15.55 C19.1 16.4 18.7 17.3 17.9 17.7 L12.85 20.15 C12.05 20.55 11.15 20.65 10.3 20.45 L5.25 19.3"
+            {...line}
+          />
+          <Path d="M9 17.6 H11.85" {...line} />
+          <Circle cx={15} cy={7} r={4} fill={accent} />
+          <Circle cx={15} cy={7} r={2} fill="none" stroke={INK} strokeWidth={1.3} />
         </>
       ) : null}
 
