@@ -5,7 +5,8 @@ import { fonts, radius, spacing } from './theme';
 import { useTheme } from '../lib/hooks/useTheme';
 
 type FormFieldProps = TextInputProps & {
-  label: string;
+  /** Left out where a section heading above already names the field. */
+  label?: string;
   icon?: AppIconName;
   /** Shown under the field; turns red with `error`. */
   hint?: string;
@@ -26,7 +27,7 @@ export function FormField({ label, icon, hint, error, locked, right, inputRef, s
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>{label}</Text>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
       <View style={[styles.box, focused && styles.boxFocused, locked && styles.boxLocked, error ? styles.boxError : null]}>
         {icon ? <AppIcon name={icon} size={18} color={focused ? colors.primary : colors.muted} weight="regular" /> : null}
         <TextInput

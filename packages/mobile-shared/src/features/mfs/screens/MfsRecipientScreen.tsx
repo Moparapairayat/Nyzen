@@ -4,7 +4,6 @@ import {
   FlatList,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -19,7 +18,6 @@ import {
   ChoiceChip,
   FormField,
   PageHeader,
-  ProviderMark,
   SectionLabel,
   ServiceNote,
   ServicePage,
@@ -36,7 +34,7 @@ import { MFS_PURPOSES, isUpiId, nationalNumber, walletCorridorFor, walletForNumb
 
 type Check = { state: 'checking' | 'found' | 'missing' | 'unavailable'; name?: string } | null;
 
-/** Send to a mobile wallet, step 2: which wallet, whose number (or UPI ID), and what it's for. */
+/** Send to a mobile wallet, step 1: which wallet, whose number, and what it's for. */
 export function MfsRecipientScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -144,16 +142,8 @@ export function MfsRecipientScreen() {
     >
       <TransferSteps step={1} />
 
-      <View style={styles.country}>
-        <Text style={styles.countryFlag}>{corridor.flag}</Text>
-        <View style={styles.flex}>
-          <Text style={styles.countryName}>{corridor.name}</Text>
-          <Text style={styles.countryMeta}>They’ll get {corridor.currency}</Text>
-        </View>
-      </View>
-
-      <SectionLabel>Which wallet?</SectionLabel>
-      <View style={styles.wallets}>
+      <SectionLabel>Send to</SectionLabel>
+      <View style={styles.wallets} accessibilityRole="radiogroup">
         {corridor.wallets.map((item) => {
           const selected = item.id === wallet.id;
           return (
@@ -169,7 +159,7 @@ export function MfsRecipientScreen() {
               accessibilityState={{ selected }}
               accessibilityLabel={item.name}
             >
-              <ProviderMark name={item.name} color={item.color} size={40} />
+              <WalletMark name={item.name} color={item.color} />
               <Text style={[styles.walletName, selected && styles.walletNameOn]} numberOfLines={1}>
                 {item.name}
               </Text>
@@ -199,32 +189,32 @@ export function MfsRecipientScreen() {
           right={valid ? <AppIcon name="checkCircle" size={18} color={colors.success} weight="fill" /> : undefined}
         />
       ) : (
-        <View style={styles.phoneRow}>
+        <View style={[styles.phoneField, valid && styles.phoneFieldOk, typedEnough && !valid && styles.phoneFieldError]}>
           <View style={styles.dial}>
             <Text style={styles.dialFlag}>{corridor.flag}</Text>
             <Text style={styles.dialCode}>+{corridor.dialCode}</Text>
           </View>
-          <View style={[styles.phoneBox, typedEnough && !valid && styles.phoneBoxError]}>
-            <TextInput
-              style={styles.phoneInput}
-              value={address}
-              onChangeText={setAddress}
-              placeholder={corridor.numberExample}
-              placeholderTextColor={colors.muted}
-              keyboardType="phone-pad"
-              autoComplete="tel"
-              maxLength={18}
-              accessibilityLabel={`${wallet.name} number`}
-            />
-            {valid ? <AppIcon name="checkCircle" size={18} color={colors.success} weight="fill" /> : null}
-          </View>
+          <View style={styles.dialDivider} />
+          <TextInput
+            style={styles.phoneInput}
+            value={address}
+            onChangeText={setAddress}
+            placeholder={corridor.numberExample}
+            placeholderTextColor={colors.muted}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            maxLength={18}
+            accessibilityLabel={`${wallet.name} number`}
+          />
+          {valid ? <AppIcon name="checkCircle" size={20} color={colors.success} weight="fill" /> : null}
           <Pressable
-            style={styles.contacts}
+            style={({ pressed }) => [styles.contacts, pressed && styles.pressed]}
             onPress={() => setContactsOpen(true)}
+            hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel="Pick from contacts"
           >
-            <AppIcon name="profile" size={20} color={colors.primary} />
+            <AppIcon name="users" size={18} color={colors.primary} />
           </Pressable>
         </View>
       )}
@@ -266,8 +256,9 @@ export function MfsRecipientScreen() {
         </View>
       ) : null}
 
+      <SectionLabel>{check?.state === 'found' ? 'Their name (optional)' : 'Their name'}</SectionLabel>
       <FormField
-        label={check?.state === 'found' ? 'Their name (optional)' : 'Their name'}
+        accessibilityLabel="Their name"
         icon="profile"
         placeholder="So you’ll know who it’s for"
         autoCapitalize="words"
@@ -279,11 +270,11 @@ export function MfsRecipientScreen() {
       {corridor.needsPurpose ? (
         <>
           <SectionLabel>What’s it for?</SectionLabel>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.purposes}>
+          <View style={styles.purposes}>
             {MFS_PURPOSES.map((item) => (
               <ChoiceChip key={item} label={item} selected={purpose === item} onPress={() => setPurpose(item)} />
             ))}
-          </ScrollView>
+          </View>
         </>
       ) : null}
 
@@ -315,6 +306,32 @@ export function MfsRecipientScreen() {
 }
 
 const titleCase = (value: string) => value.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
+
+/** A wallet's mark: its brand colour, solid, with the letter people know it by (bKash's "b"). */
+function WalletMark({ name, color }: { name: string; color: string }) {
+  const letter = name.toLowerCase().startsWith('bkash') ? 'b' : name.charAt(0).toUpperCase();
+  return (
+    <View style={[markStyles.mark, { backgroundColor: color }]}>
+      <Text style={markStyles.letter}>{letter}</Text>
+    </View>
+  );
+}
+
+const markStyles = StyleSheet.create({
+  mark: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  letter: {
+    fontSize: 19,
+    fontFamily: fonts.bold,
+    color: '#FFFFFF',
+    marginTop: -1,
+  },
+});
 
 /** Contacts whose numbers could belong to this country, to search and pick from. */
 function ContactsPicker({
@@ -417,43 +434,18 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       opacity: 0.85,
       transform: [{ scale: 0.98 }],
     },
-    country: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s + 4,
-      padding: spacing.m - 2,
-      borderRadius: radius.xl,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    countryFlag: {
-      fontSize: 34,
-    },
-    countryName: {
-      fontSize: 16,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    countryMeta: {
-      marginTop: 2,
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
     wallets: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
       gap: spacing.s,
     },
     wallet: {
-      width: '31.5%',
-      minWidth: 96,
-      flexGrow: 1,
+      flex: 1,
+      minWidth: 0,
       alignItems: 'center',
-      gap: spacing.s,
-      paddingVertical: spacing.m - 4,
-      paddingHorizontal: spacing.xs,
+      gap: 6,
+      paddingTop: spacing.s + 4,
+      paddingBottom: spacing.s + 2,
+      paddingHorizontal: 4,
       borderRadius: radius.l,
       backgroundColor: colors.surface,
       borderWidth: 1.5,
@@ -464,7 +456,7 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       backgroundColor: colors.primarySoft,
     },
     walletName: {
-      fontSize: 13,
+      fontSize: 12.5,
       fontFamily: fonts.bold,
       color: colors.body,
     },
@@ -473,8 +465,8 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
     },
     tick: {
       position: 'absolute',
-      top: 8,
-      right: 8,
+      top: 6,
+      right: 6,
       width: 18,
       height: 18,
       borderRadius: 9,
@@ -488,20 +480,34 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       fontFamily: fonts.bold,
       color: colors.primary,
     },
-    phoneRow: {
+    phoneField: {
+      height: 56,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s,
+      paddingLeft: spacing.m - 2,
+      paddingRight: 6,
       marginBottom: spacing.s,
+      borderRadius: radius.l,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderLight,
+    },
+    phoneFieldOk: {
+      borderColor: colors.success,
+    },
+    phoneFieldError: {
+      borderColor: colors.danger,
     },
     dial: {
-      height: 52,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingHorizontal: spacing.s + 2,
-      borderRadius: radius.l,
-      backgroundColor: colors.surfaceAlt,
+    },
+    dialDivider: {
+      width: 1,
+      height: 24,
+      backgroundColor: colors.border,
     },
     dialFlag: {
       fontSize: 18,
@@ -510,20 +516,6 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       fontSize: 15,
       fontFamily: fonts.bold,
       color: colors.text,
-    },
-    phoneBox: {
-      flex: 1,
-      height: 52,
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: spacing.m - 4,
-      borderRadius: radius.l,
-      backgroundColor: colors.surface,
-      borderWidth: 1.5,
-      borderColor: colors.borderLight,
-    },
-    phoneBoxError: {
-      borderColor: colors.danger,
     },
     phoneInput: {
       flex: 1,
@@ -534,11 +526,11 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       color: colors.text,
     },
     contacts: {
-      width: 52,
-      height: 52,
+      width: 42,
+      height: 42,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: radius.l,
+      borderRadius: 21,
       backgroundColor: colors.primarySoft,
     },
     error: {
@@ -569,6 +561,8 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       color: colors.text,
     },
     purposes: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.s,
       paddingBottom: spacing.m,
     },
