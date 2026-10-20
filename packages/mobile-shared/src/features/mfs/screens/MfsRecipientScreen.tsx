@@ -4,6 +4,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -270,11 +271,16 @@ export function MfsRecipientScreen() {
       {corridor.needsPurpose ? (
         <>
           <SectionLabel>What’s it for?</SectionLabel>
-          <View style={styles.purposes}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.purposeRow}
+            contentContainerStyle={styles.purposes}
+          >
             {MFS_PURPOSES.map((item) => (
               <ChoiceChip key={item} label={item} selected={purpose === item} onPress={() => setPurpose(item)} />
             ))}
-          </View>
+          </ScrollView>
         </>
       ) : null}
 
@@ -560,11 +566,14 @@ const createStyles = (colors: typeof import('../../../ui/theme').lightColors) =>
       fontFamily: fonts.bold,
       color: colors.text,
     },
+    // One line that scrolls sideways, running to the screen's edges.
+    purposeRow: {
+      marginHorizontal: -spacing.m,
+      marginBottom: spacing.m,
+    },
     purposes: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
       gap: spacing.s,
-      paddingBottom: spacing.m,
+      paddingHorizontal: spacing.m,
     },
     option: {
       marginBottom: spacing.m,
