@@ -90,8 +90,8 @@ function lifecycleSteps(raw: unknown): LifecycleStep[] {
 }
 
 // Debits worth sharing with a friend: purchases and bills, not moving your own money.
-const NOT_SPLITTABLE =
-  /^(add_money|currency_convert|bank_transfer|donation|request_money|transfer|send_money|savings|investment|loan|withdraw|mfs|microfinance|card_fund|card_topup)/;
+// Spends that can be split with friends: paying a shop, a bill or a phone top-up.
+const SPLITTABLE = /^(make_payment|payment|merchant_payment|bill_pay|utility_bill|airtime|education_fee)$/;
 
 const humanizeRemark = (value?: string) => {
   if (!value) return 'Transaction';
@@ -395,11 +395,12 @@ export function TransactionDetailsScreen() {
           ? { label: 'Request', icon: 'request', run: () => navigation.navigate('RequestMoneyScreen') }
           : null;
 
-  const canSplit = isDebit && tone === 'success' && !person && amountValue > 0 && !NOT_SPLITTABLE.test(remark);
+  // Only something bought can be shared out: a shop, a bill, a top-up. Never a fee or a transfer.
+  const canSplit =
+    isDebit && tone === 'success' && !person && amountValue > 0 && SPLITTABLE.test(remark);
   const split = () =>
     navigation.navigate('RequestMoneyScreen', {
-      amount: (Math.round((amountValue / 2) * 100) / 100).toFixed(2),
-      note: `Split: ${headline}`,
+      split: { total: amountValue, currency: transactionCurrency, title: headline },
     });
 
   const getHelp = () =>

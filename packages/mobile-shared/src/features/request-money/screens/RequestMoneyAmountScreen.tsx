@@ -40,8 +40,14 @@ export function RequestMoneyAmountScreen() {
   const contact: RequestContact = route.params?.contact ?? { name: 'Contact', phone: '' };
   const identifier = String(contact.identifier ?? contact.phone ?? '').trim();
 
+  // A split asks in the currency the spend was in.
+  const askedCurrency = String(route.params?.currency ?? '').toUpperCase() as CurrencyCode;
   const [currency, setCurrency] = useState<CurrencyCode>(
-    REQUEST_CURRENCIES.includes(activeCurrency) ? activeCurrency : 'USD',
+    REQUEST_CURRENCIES.includes(askedCurrency)
+      ? askedCurrency
+      : REQUEST_CURRENCIES.includes(activeCurrency)
+        ? activeCurrency
+        : 'USD',
   );
   const [amountInput, setAmountInput] = useState(String(route.params?.amount ?? '').trim());
   const [note, setNote] = useState(String(route.params?.note ?? '').trim());

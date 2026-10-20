@@ -169,8 +169,7 @@ export function VirtualCardTransactionDetailsScreen() {
   const split = () => {
     haptics.select();
     navigation.navigate('RequestMoneyScreen', {
-      amount: (Math.round((Math.abs(signedAmount) / 2) * 100) / 100).toFixed(2),
-      note: `Split: ${tx.merchant}`,
+      split: { total: Math.abs(signedAmount), currency: tx.currency, title: tx.merchant },
     });
   };
 

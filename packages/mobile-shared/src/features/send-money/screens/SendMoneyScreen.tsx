@@ -41,10 +41,13 @@ type PickerPurpose = 'send' | 'request';
 export function SendMoneyScreen({
   purpose = 'send',
   prefill,
+  banner,
 }: {
   purpose?: PickerPurpose;
-  /** An amount and note to carry to the next step, e.g. half of a bill to split. */
-  prefill?: { amount?: string; note?: string };
+  /** An amount, note and currency to carry to the next step, e.g. a share of a bill to split. */
+  prefill?: { amount?: string; note?: string; currency?: string };
+  /** Shown under the title, e.g. what is being split. */
+  banner?: React.ReactNode;
 } = {}) {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
@@ -209,6 +212,7 @@ export function SendMoneyScreen({
         navigation.navigate('RequestMoneyAmountScreen', {
           amount: prefill?.amount,
           note: prefill?.note,
+          currency: prefill?.currency,
           contact: {
             name: resolvedName || contact?.name || 'Recipient',
             phone: resolvedMobile || identifier,
@@ -300,6 +304,8 @@ export function SendMoneyScreen({
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.title}>{asking ? 'Who are you asking?' : 'Who are you sending to?'}</Text>
+
+        {banner}
 
         <RecipientSearchBar
           inputRef={searchRef}
