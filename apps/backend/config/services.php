@@ -212,7 +212,7 @@ return [
         'sweep_enabled' => (bool) env('USDT_SWEEP_ENABLED', false),
         // The main account's own USDT address, from the ZiiroPay dashboard, and its network.
         'sweep_address' => env('USDT_SWEEP_ADDRESS', ''),
-        'sweep_network' => env('USDT_SWEEP_NETWORK', 'BEP20'),
+        'sweep_network' => env('USDT_SWEEP_NETWORK', 'TRC20'),
         // Less than this is left for later: each move costs the 1.50 USDT fee.
         'sweep_min' => (float) env('USDT_SWEEP_MIN', 50),
         // Where the daily check writes when the numbers don't add up.
