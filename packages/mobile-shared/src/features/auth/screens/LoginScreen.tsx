@@ -92,6 +92,9 @@ export function LoginScreen() {
   const [error, setError] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [biometricReady, setBiometricReady] = useState(false);
+  // The phone can read a fingerprint: the button shows, and explains itself until it's set up.
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricHint, setBiometricHint] = useState('');
   const [savedName, setSavedName] = useState('');
 
   // Greet the owner of this phone's fingerprint key, and ask for the touch straight away, once.
@@ -100,7 +103,9 @@ export function LoginScreen() {
     let mounted = true;
     void (async () => {
       const [supported, note] = await Promise.all([deviceKey.isSupported(), deviceKey.note()]);
-      if (!mounted || !supported || !note) return;
+      if (!mounted || !supported) return;
+      setBiometricSupported(true);
+      if (!note) return;
       setBiometricReady(true);
       setSavedName(note.firstName);
       if (!asked.current) {
@@ -154,6 +159,12 @@ export function LoginScreen() {
   const handleBiometricLogin = async () => {
     if (isSending) return;
     setError('');
+    // Not set up on this phone yet: it takes one password login first.
+    if (!biometricReady) {
+      setBiometricHint('Log in with your password once, then turn on fingerprint login. After that, a touch is all it takes.');
+      return;
+    }
+    setBiometricHint('');
     let unlocked: { deviceId: string; secret: string };
     try {
       unlocked = await deviceKey.unlock('Log in to NyZen');
@@ -302,19 +313,31 @@ export function LoginScreen() {
                 <Text style={[styles.primaryText, !canSubmit && styles.primaryTextIdle]}>Log in</Text>
               )}
             </Pressable>
-            {biometricReady ? (
+            {biometricSupported ? (
               <Pressable
-                style={({ pressed }) => [styles.fingerprint, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.fingerprint, !biometricReady && styles.fingerprintIdle, pressed && styles.pressed]}
                 onPress={() => void handleBiometricLogin()}
                 disabled={isSending}
                 hitSlop={4}
                 accessibilityRole="button"
-                accessibilityLabel={savedName ? `Log in as ${savedName} with fingerprint` : 'Log in with fingerprint'}
+                accessibilityLabel={
+                  !biometricReady
+                    ? 'Fingerprint login, not turned on yet'
+                    : savedName
+                      ? `Log in as ${savedName} with fingerprint`
+                      : 'Log in with fingerprint'
+                }
               >
-                <AppIcon name="fingerprint" size={26} color={MINT} />
+                <AppIcon name="fingerprint" size={26} color={biometricReady ? MINT : MUTED} />
               </Pressable>
             ) : null}
           </View>
+          {biometricHint ? (
+            <View style={styles.hint} accessibilityLiveRegion="polite">
+              <AppIcon name="fingerprint" size={16} color={MINT} />
+              <Text style={styles.hintText}>{biometricHint}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.social}>
             <SocialSignIn onError={setError} disabled={isSending} tone="dark" />
@@ -469,6 +492,30 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(110,231,200,0.1)',
     borderWidth: 1,
     borderColor: 'rgba(110,231,200,0.35)',
+  },
+  // Shown before fingerprint login is set up on this phone: quieter, until it's turned on.
+  fingerprintIdle: {
+    backgroundColor: 'transparent',
+    borderColor: 'rgba(238,245,243,0.18)',
+  },
+  hint: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(110,231,200,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(110,231,200,0.3)',
+  },
+  hintText: {
+    flex: 1,
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: '#EEF5F3',
   },
   social: {
     marginTop: 12,
