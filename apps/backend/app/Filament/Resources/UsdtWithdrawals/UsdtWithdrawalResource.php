@@ -48,7 +48,7 @@ class UsdtWithdrawalResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $waiting = UsdtWithdrawal::query()->where('status', UsdtWithdrawal::REVIEW)->count();
+        $waiting = UsdtWithdrawal::query()->needingAPerson()->count();
 
         return $waiting > 0 ? (string) $waiting : null;
     }
@@ -95,6 +95,7 @@ class UsdtWithdrawalResource extends Resource
                 SelectFilter::make('status')
                     ->options([
                         UsdtWithdrawal::REVIEW => 'Waiting',
+                        UsdtWithdrawal::SENDING => 'Being handed to ZiiroPay',
                         UsdtWithdrawal::SUBMITTED => 'Submitted',
                         UsdtWithdrawal::COMPLETED => 'Completed',
                         UsdtWithdrawal::FAILED => 'Paid back',
@@ -145,7 +146,7 @@ class UsdtWithdrawalResource extends Resource
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
                     ->color('danger')
                     ->visible(fn (UsdtWithdrawal $record): bool => in_array($record->status, [UsdtWithdrawal::REVIEW, UsdtWithdrawal::SUBMITTED, UsdtWithdrawal::SENDING], true))
-                    ->modalDescription('Returns the amount and the fee to the customer’s USDT balance. Only when the ZiiroPay dashboard shows it was not sent.')
+                    ->modalDescription('Returns the amount and the fee to the customer’s USDT balance. Only when the ZiiroPay dashboard shows it was not sent (for one stuck being handed over, check for it by amount and address).')
                     ->schema([
                         Textarea::make('reason')->label('Why')->required()->maxLength(180),
                     ])

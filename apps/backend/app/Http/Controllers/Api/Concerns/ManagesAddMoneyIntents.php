@@ -116,7 +116,7 @@ trait ManagesAddMoneyIntents
 
         $matches = $expectedId !== '' && hash_equals($expectedId, $paidId)
             && ($invoice === '' || $expectedInvoice === '' || hash_equals($expectedInvoice, $invoice))
-            && ($paid === null || ($expectedAmount !== null && abs((float) $paid - (float) $expectedAmount) < 0.005))
+            && is_numeric($paid) && is_numeric($expectedAmount) && abs((float) $paid - (float) $expectedAmount) < 0.005
             && $currency === 'BDT';
 
         if (! $matches) {

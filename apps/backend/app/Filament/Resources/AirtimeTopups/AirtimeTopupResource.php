@@ -100,7 +100,9 @@ class AirtimeTopupResource extends Resource
                             TextEntry::make('recipient_mobile')->label('Mobile')->state($topup->recipient_mobile),
                             TextEntry::make('operator')->label('Operator')->state($topup->operator_name ?? 'Standard Top-up'),
                             TextEntry::make('debited')->label('Customer Debit')->state(number_format((float) $topup->source_total_debit, 2).' '.$topup->source_currency),
-                            TextEntry::make('fx_rate')->label('Exchange Rate')->state('1 '.$topup->source_currency.' = '.number_format((float) $topup->fx_rate_to_payout, 2).' '.$topup->payout_currency),
+                            TextEntry::make('delivered')->label('Delivered')->state($topup->delivered_amount !== null
+                                ? number_format((float) $topup->delivered_amount, 2).' '.$topup->delivered_currency
+                                : '—'),
                             TextEntry::make('provider_ref')->label('Provider Reference')->state($topup->provider_reference ?? '—'),
                             TextEntry::make('status')->label('Status')->state(strtoupper($topup->status)),
                         ]),

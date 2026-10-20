@@ -1270,6 +1270,15 @@ class VirtualCardController extends Controller
                 $providerBalance !== null && $providerBalance > 0 => $providerBalance,
                 default => (float) $locked->balance,
             }, 0), 2);
+            // The figure comes with an unsigned webhook: never more than the card was last known
+            // to hold, by us or by ZiiroPay when asked just now. Anything above waits for a person.
+            $ceiling = round(max((float) $locked->balance, (float) ($providerBalance ?? 0)), 2);
+            if ($returned > $ceiling) {
+                Log::critical('A closed card was reported to hold more than it was known to: paid what it was known to hold.', [
+                    'card_id' => $locked->id, 'reported' => $returned, 'known' => $ceiling,
+                ]);
+                $returned = $ceiling;
+            }
             if ($returned > 0) {
                 $this->walletFlow->record(
                     $owner,

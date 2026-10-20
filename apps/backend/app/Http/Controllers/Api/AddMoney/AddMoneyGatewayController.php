@@ -10,6 +10,7 @@ use App\Services\BkashPaymentService;
 use App\Services\WalletFlowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -46,6 +47,18 @@ class AddMoneyGatewayController extends Controller
             return response()->json([
                 'message' => 'Webhook accepted. Intent not found.',
             ], 202);
+        }
+
+        // bKash top-ups are confirmed only by asking bKash itself (its callback and the app's
+        // confirm): a shared secret here must never stand in for that.
+        if ((string) data_get($intent->meta, 'gateway') === 'bkash_pgw') {
+            return response()->json(['message' => 'This top-up is confirmed with bKash, not by webhook.'], 409);
+        }
+        // What is credited is what the top-up was opened for, never a figure the webhook brings.
+        if (isset($validated['amount']) && abs((float) $validated['amount'] - (float) $intent->amount) >= 0.005) {
+            Log::warning('Add-money webhook named another amount than its top-up.', ['intent_id' => $intent->intent_id, 'amount' => $validated['amount']]);
+
+            throw ValidationException::withMessages(['amount' => ['The amount does not match this top-up.']]);
         }
 
         $nextStatus = $this->normalizeIntentStatus((string) $validated['status']);
@@ -114,7 +127,7 @@ class AddMoneyGatewayController extends Controller
         }
 
         $wallet = $this->walletFlow->walletFor($user, $intent->currency);
-        $amount = round((float) ($validated['amount'] ?? $intent->amount), 2);
+        $amount = round((float) $intent->amount, 2);
 
         $tx = $this->walletFlow->record(
             $user,

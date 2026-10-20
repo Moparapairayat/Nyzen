@@ -72,6 +72,25 @@ test('the add-money webhook refuses a wrong secret', function () {
         ->assertStatus(401);
 });
 
+test('the add-money webhook credits only what the top-up was for, and never a bKash top-up', function () {
+    config(['services.add_money.webhook_secret' => 'right-secret']);
+    $user = User::factory()->create();
+    $intent = fn (array $meta) => App\Models\AddMoneyIntent::query()->create([
+        'intent_id' => 'INT-'.uniqid(), 'user_id' => $user->id, 'method_code' => 'TEST', 'currency' => 'USD',
+        'amount' => 20, 'status' => 'PENDING', 'meta' => $meta,
+    ]);
+    $hook = fn (App\Models\AddMoneyIntent $row, array $extra = []) => $this->withHeader('X-Webhook-Secret', 'right-secret')
+        ->postJson('/api/v1/wallet/add-money/webhook', ['intent_id' => $row->intent_id, 'status' => 'CONFIRMED'] + $extra);
+    $wallets = app(WalletFlowService::class);
+
+    $hook($intent(['gateway' => 'bkash_pgw']))->assertStatus(409);
+    $hook($intent([]), ['amount' => 5000])->assertUnprocessable();
+    expect($wallets->displayBalance($wallets->walletFor($user, 'USD'), 'USD'))->toBe(0.0);
+
+    $hook($intent([]), ['amount' => 20])->assertOk();
+    expect($wallets->displayBalance($wallets->walletFor($user, 'USD'), 'USD'))->toBe(20.0);
+});
+
 test('send money needs the PIN; a "fingerprint said yes" flag is not enough', function () {
     $sender = User::factory()->identityVerified()->create(['transaction_pin' => '482915', 'biometric_enabled' => true]);
     $recipient = User::factory()->create(['username' => 'recipient']);

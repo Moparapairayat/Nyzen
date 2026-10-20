@@ -18,7 +18,7 @@ class UsdtReconcileCommand extends Command
         $report = $deposits->reconcile();
         $provider = $report['provider_usdt'] === null ? 'unknown' : number_format($report['provider_usdt'], 2).' USDT';
         $providerUsdc = $report['provider_usdc'] === null ? 'unknown' : number_format($report['provider_usdc'], 2).' USDC';
-        $sendsWaiting = UsdtWithdrawal::query()->where('status', UsdtWithdrawal::REVIEW);
+        $sendsWaiting = UsdtWithdrawal::query()->needingAPerson();
         $sendsWaitingCount = (clone $sendsWaiting)->count();
         $sendsWaitingAmount = round((float) (clone $sendsWaiting)->sum('amount'), 2);
 

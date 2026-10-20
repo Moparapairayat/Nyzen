@@ -64,6 +64,19 @@ class UsdtWithdrawal extends Model
         ];
     }
 
+    /**
+     * Sends a person must look at: those held for review, and any stuck being handed to ZiiroPay
+     * (the server stopped part way) for more than ten minutes.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<self>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<self>
+     */
+    public function scopeNeedingAPerson(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where(fn ($q) => $q->where('status', self::REVIEW)
+            ->orWhere(fn ($stuck) => $stuck->where('status', self::SENDING)->where('updated_at', '<', now()->subMinutes(10))));
+    }
+
     /** What left the customer's balance: the amount and our fee. */
     public function totalDebit(): float
     {

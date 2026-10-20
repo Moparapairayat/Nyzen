@@ -161,6 +161,20 @@ test('a card ZiiroPay closes gives back what ZiiroPay says was on it, not our la
         ->and(data_get($this->card->fresh()->meta, 'balance_returned'))->toBe(3.5);
 });
 
+test('a closed card is never paid back more than it was known to hold, whatever the webhook says', function () {
+    $this->card->update(['status' => 'active', 'balance' => 5]);
+    ziiroShowsCard($this, 'terminated', 0);
+    $before = usdNow($this);
+
+    $this->postJson(CARD_HOOK, [
+        'event' => 'virtualcard.transaction.declined.terminated', 'cardId' => 'prov-card-9',
+        'status' => 'success', 'balanceBeforeTermination' => 5000,
+    ])->assertOk();
+
+    expect(usdNow($this))->toBe($before + 5.0)
+        ->and((float) data_get($this->card->fresh()->meta, 'balance_returned'))->toBe(5.0);
+});
+
 test('"your card is ready" is told once, however often ZiiroPay says so', function () {
     ziiroShowsCard($this, 'active', 5);
     $hook = ['event' => 'virtualcard.created.complete', 'cardId' => 'prov-card-9', 'status' => 'active', 'reference' => 'CARD_CREATE_1'];

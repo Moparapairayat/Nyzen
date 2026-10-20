@@ -123,6 +123,12 @@ class UsdtSendService
         $subId = $this->deposits->subAccountId($user);
 
         $send = DB::transaction(function () use ($user, $network, $toAddress, $amount, $fee, $subId): UsdtWithdrawal {
+            // One send at a time per customer, so two at once can't both fit under the day's limit.
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+            $left = $this->limits($user)['left_today'];
+            if ($amount > $left) {
+                throw new RuntimeException(sprintf('You can send %s more USDT today.', $this->plain($left)));
+            }
             $send = UsdtWithdrawal::query()->create([
                 'user_id' => $user->id,
                 'coin' => 'USDT',
