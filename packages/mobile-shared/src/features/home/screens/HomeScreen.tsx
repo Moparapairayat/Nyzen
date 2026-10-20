@@ -148,7 +148,11 @@ export function HomeScreen() {
     [dashboardData?.user?.firstname, dashboardData?.user?.lastname].filter(Boolean).join(' ') ||
     session?.user?.name ||
     'Guest User';
-  const firstName = String(dashboardData?.user?.firstname ?? displayName.split(' ')[0] ?? '').trim();
+  // The first name as the account has it, from the session until the dashboard arrives: a first
+  // name of two words ("Mopara Pair") is never cut to its first word and then grown back.
+  const firstName = String(
+    dashboardData?.user?.firstname ?? session?.user?.firstname ?? displayName.split(' ')[0] ?? '',
+  ).trim();
   const hour = new Date().getHours();
   const greeting = greetingFor(hour);
 
