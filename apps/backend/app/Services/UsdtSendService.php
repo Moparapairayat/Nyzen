@@ -46,7 +46,7 @@ class UsdtSendService
     }
 
     /**
-     * The extra a send costs on networks where gas costs more ("ETHEREUM:5").
+     * The extra a send costs on a network that comes to cost more ("ETHEREUM:2").
      *
      * @return array<string, float>
      */
@@ -314,43 +314,29 @@ class UsdtSendService
     }
 
     /**
-     * ZiiroPay's webhook for a send (coin.transfer.success). Unsigned, so it can only finish a
-     * send ZiiroPay accepted from us, matched by its own reference; it never moves money.
+     * ZiiroPay's webhook for a send (coin.transfer.success). Its reference is ZiiroPay's own for
+     * the transfer, not the one SendCoins gave us, so it can't name our send: it is a nudge to
+     * look at the history now, which lists each send under SendCoins' reference with its hash.
+     * Unsigned either way, so it moves no money. Returns how many sends were finished.
      *
      * @param  array<string, mixed>  $payload
      */
-    public function handleWebhook(array $payload): ?UsdtWithdrawal
+    public function handleWebhook(array $payload): int
     {
-        $reference = trim((string) ($payload['reference'] ?? ''));
-        $send = $reference !== '' ? UsdtWithdrawal::query()->where('provider_reference', $reference)->first() : null;
-        if (! $send instanceof UsdtWithdrawal) {
-            return null;
-        }
-        $event = strtolower((string) ($payload['event'] ?? ''));
-        $status = strtolower((string) ($payload['status'] ?? ''));
-        if (str_contains($event, 'fail') || in_array($status, ['failed', 'rejected', 'reversed'], true)) {
-            // Told it failed, by a message anyone could send: a person checks before paying back.
-            return $send->status === UsdtWithdrawal::SUBMITTED
-                ? $this->hold($send, 'ZiiroPay reported this send failed: check its dashboard, then pay it back.')
-                : $send;
-        }
-        if (str_contains($event, 'success') || in_array($status, ['success', 'successful', 'completed'], true)) {
-            return $this->complete($send, trim((string) ($payload['hash'] ?? '')) ?: null);
-        }
-
-        return $send;
+        return $this->confirmSubmitted(50, 0);
     }
 
     /**
      * Sends ZiiroPay accepted but hasn't been heard of since: finished once the sub-account's
-     * history lists them completed. Returns how many were finished.
+     * history lists them completed (a submitted send can't fail, ZiiroPay says; it is only
+     * waiting for the chain). Returns how many were finished.
      */
-    public function confirmSubmitted(int $limit = 200): int
+    public function confirmSubmitted(int $limit = 200, int $olderThanSeconds = 60): int
     {
         $finished = 0;
         UsdtWithdrawal::query()
             ->where('status', UsdtWithdrawal::SUBMITTED)
-            ->where('submitted_at', '<=', now()->subMinute())
+            ->where('submitted_at', '<=', now()->subSeconds($olderThanSeconds))
             ->where('submitted_at', '>=', now()->subDays(7))
             ->whereNotNull('provider_reference')
             ->orderBy('submitted_at')

@@ -111,9 +111,11 @@ test('a send takes the amount and fee, and ZiiroPay sends the amount from the cu
         ->and(Transaction::query()->where('tx_ref', $send->transaction_ref)->value('status'))->toBe('pending');
 });
 
-test('ZiiroPay\'s webhook finishes the send, once, with its hash', function () {
+test('ZiiroPay\'s webhook, under its own reference, finishes the send from the history, once', function () {
     sendUsdt($this)->assertCreated();
-    $hook = ['event' => 'coin.transfer.success', 'type' => 'debit', 'action' => 'send_usdt', 'reference' => 'Ziirocoin-abc123', 'hash' => '0xfeed', 'status' => 'success', 'currency' => 'USDT', 'amount' => '50.00'];
+    // The webhook carries ZiiroPay's reference for the transfer, never the one SendCoins gave us.
+    $hook = ['event' => 'coin.transfer.success', 'type' => 'debit', 'action' => 'send_usdt', 'reference' => 'ZP-transfer-77', 'hash' => '0xfeed', 'status' => 'success', 'currency' => 'USDT', 'amount' => '50.00'];
+    $this->history = [['sub_id' => 'sub_mine', 'amount' => '50.000000', 'fee' => '1.500000', 'trx_type' => 'debit', 'status' => 'completed', 'details' => 'Sent USDT on TRON. Hash: 0xfeed', 'trx' => 'Ziirocoin-abc123']];
 
     $this->postJson('/api/v1/webhooks/ziiropay/hook-z', $hook)->assertOk();
     $this->postJson('/api/v1/webhooks/ziiropay/hook-z', $hook)->assertOk();
@@ -137,14 +139,12 @@ test('a send nobody heard of is finished from ZiiroPay\'s history', function () 
         ->and(UsdtWithdrawal::query()->sole()->tx_hash)->toBe('abc999');
 });
 
-test('a webhook for a send we do not know, or saying it failed, moves no money', function () {
+test('a webhook the history does not bear out moves nothing', function () {
     sendUsdt($this)->assertCreated();
 
-    $this->postJson('/api/v1/webhooks/ziiropay/hook-z', ['event' => 'coin.transfer.success', 'type' => 'debit', 'reference' => 'Ziirocoin-other', 'status' => 'success'])->assertOk();
-    expect(UsdtWithdrawal::query()->sole()->status)->toBe(UsdtWithdrawal::SUBMITTED);
+    $this->postJson('/api/v1/webhooks/ziiropay/hook-z', ['event' => 'coin.transfer.success', 'type' => 'debit', 'reference' => 'Ziirocoin-abc123', 'status' => 'success'])->assertOk();
 
-    $this->postJson('/api/v1/webhooks/ziiropay/hook-z', ['event' => 'coin.transfer.failed', 'type' => 'debit', 'reference' => 'Ziirocoin-abc123', 'status' => 'failed'])->assertOk();
-    expect(UsdtWithdrawal::query()->sole()->status)->toBe(UsdtWithdrawal::REVIEW)
+    expect(UsdtWithdrawal::query()->sole()->status)->toBe(UsdtWithdrawal::SUBMITTED)
         ->and(usdtBalanceOf($this->user))->toBe(148.0);
 });
 

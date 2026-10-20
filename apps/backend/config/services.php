@@ -183,8 +183,9 @@ return [
         'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
         // Above this a deposit waits for a person to look at it before it is credited.
         'review_above' => (float) env('USDT_REVIEW_ABOVE', 2000),
-        // What a deposit costs the customer: ZiiroPay's own USDT deposit fee, passed on
-        // (0.20 USDT + 1.5%).
+        // What a deposit costs the customer. ZiiroPay charges nothing to receive into a
+        // sub-account, so this is NyZen's own fee (it also covers the 1.50 USDT it later costs
+        // to move the coins on, from the sub-account to the main account).
         'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 1.5),
         'fee_fixed' => (float) env('USDT_DEPOSIT_FEE_FIXED', 0.2),
         // Sending USDT out to an address of the customer's choosing (ZiiroPay SendCoins).
@@ -195,12 +196,13 @@ return [
         'send_daily_max' => (float) env('USDT_SEND_DAILY_MAX', 10000),
         // Above this a send waits for a person before it goes.
         'send_review_above' => (float) env('USDT_SEND_REVIEW_ABOVE', 1000),
-        // What a send costs the customer: covers ZiiroPay's network fee (1.50 USDT on Solana in
-        // its docs), a fixed part plus a share, with more on networks where gas costs more.
+        // What a send costs the customer: covers ZiiroPay's fee, 1.50 USDT on every network,
+        // a fixed part plus a share.
         'send_fee_fixed' => (float) env('USDT_SEND_FEE_FIXED', 2.0),
         'send_fee_percent' => (float) env('USDT_SEND_FEE_PERCENT', 0.5),
-        // NETWORK:extra pairs, e.g. "ETHEREUM:5".
-        'send_network_fees' => env('USDT_SEND_NETWORK_FEES', 'ETHEREUM:5'),
+        // Extra on a network that comes to cost more, as NETWORK:extra pairs ("ETHEREUM:2");
+        // none while ZiiroPay charges the same everywhere.
+        'send_network_fees' => env('USDT_SEND_NETWORK_FEES', ''),
         // Where the daily check writes when the numbers don't add up.
         'ops_inbox' => env('USDT_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
     ],
