@@ -35,8 +35,6 @@ type RouteParams = {
   dailyLimit?: number;
   monthlyLimit?: number;
   steps?: number;
-  /** one_time: loaded once with prefundAmount, never topped up. */
-  kind?: 'reloadable' | 'one_time';
 };
 
 export function VirtualCardReviewScreen() {
@@ -64,7 +62,6 @@ export function VirtualCardReviewScreen() {
   const theme = mapThemeFromApi(params.theme);
   const network = networkFromApi(params.network);
   const cardWidth = Math.min(width - spacing.xl * 2, 300);
-  const oneTime = params.kind === 'one_time';
   // A retry after a dropped connection can't order a second card.
   const orderKey = useIdempotencyKey('card-order');
 
@@ -84,7 +81,6 @@ export function VirtualCardReviewScreen() {
         prefund_amount: prefundAmount,
         theme,
         network,
-        kind: oneTime ? 'one_time' : 'reloadable',
       }, orderKey.key());
       orderKey.renew();
 
@@ -121,12 +117,8 @@ export function VirtualCardReviewScreen() {
     ['Design', cardDesignLabel(theme)],
     ['Network', network === 'mastercard' ? 'Mastercard' : 'Visa'],
     ['Pay from', 'USD balance'],
-    ...((oneTime
-      ? [['Card type', 'One-time · can’t be topped up']]
-      : [
-          ['Daily spend limit', formatCurrencyAmount(dailyLimit, 'USD')],
-          ['Monthly spend limit', formatCurrencyAmount(monthlyLimit, 'USD')],
-        ]) as Array<[string, string]>),
+    ['Daily spend limit', formatCurrencyAmount(dailyLimit, 'USD')],
+    ['Monthly spend limit', formatCurrencyAmount(monthlyLimit, 'USD')],
   ];
 
   return (
@@ -172,7 +164,7 @@ export function VirtualCardReviewScreen() {
             <Text style={styles.rowValue}>{formatCurrencyAmount(issueFee, 'USD')}</Text>
           </View>
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>{oneTime ? 'Loaded on card' : 'First top-up'}</Text>
+            <Text style={styles.rowLabel}>First top-up</Text>
             <Text style={styles.rowValue}>{formatCurrencyAmount(prefundAmount, 'USD')}</Text>
           </View>
           <View style={styles.row}>

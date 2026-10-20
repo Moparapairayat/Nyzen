@@ -200,7 +200,6 @@ test('cards can be unfrozen and terminated by authorized staff', function () {
         'currency' => 'USD',
         'balance' => 50,
         'status' => 'frozen',
-        'kind' => 'reloadable',
     ]);
 
     // The card partner, mocked

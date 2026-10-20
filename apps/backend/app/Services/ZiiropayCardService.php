@@ -7,7 +7,6 @@ use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -19,9 +18,6 @@ use RuntimeException;
  */
 class ZiiropayCardService
 {
-    /** Card networks a one-time card can be ordered on; reloadable cards are Visa only. */
-    public const CARD_NETWORKS = ['visa', 'mastercard'];
-
     private string $publicKey;
 
     private string $mode;
@@ -71,36 +67,6 @@ class ZiiropayCardService
     public function submitCardKyc(array $profile): array
     {
         return $this->call('POST', 'cardkyc', $profile, 'submit card KYC');
-    }
-
-    /**
-     * A one-time (non-reloadable) card: loaded once, with no card KYC, only the verified ID.
-     * Visa or Mastercard.
-     *
-     * @return array<string, mixed>
-     */
-    public function createOneTimeCard(string $holderName, float $amount, string $network, string $idNumber, string $idType): array
-    {
-        // While ZiiroPay has one-time cards paused (sandbox too), the flow can still be tried end
-        // to end with a made-up card. Sandbox only: live always asks ZiiroPay.
-        if ($this->isSandbox() && (bool) config('services.cards.one_time.simulate_in_sandbox', false)) {
-            return ['success' => true, 'message' => 'Simulated one-time card (sandbox)', 'response' => [
-                'card_id' => 'sim_lite_'.Str::lower(Str::random(10)),
-                'card_status' => 'active',
-                'card_brand' => strtolower($network) === 'mastercard' ? 'mastercard' : 'visa',
-                'name_on_card' => $holderName,
-                'last4' => (string) random_int(1000, 9999),
-                'reference' => 'SIM_'.Str::upper(Str::random(10)),
-            ]];
-        }
-
-        return $this->call('POST', 'create_litecard', [
-            'amount' => $this->formatAmount($amount),
-            'brand' => strtolower($network) === 'mastercard' ? 'MASTERCARD' : 'VISA',
-            'name_on_card' => $this->nameOnCard($holderName),
-            'id_number' => $idNumber,
-            'id_type' => in_array($idType, ['national_id', 'passport', 'driver_license'], true) ? $idType : 'national_id',
-        ], 'create one-time card');
     }
 
     /**

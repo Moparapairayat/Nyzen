@@ -356,8 +356,7 @@ export function SingleCardsScreen() {
     busy?: boolean;
     on?: boolean;
   }> = [
-    // A one-time card is loaded once, when it's made.
-    ...(card.reloadable ? [{ key: 'fund', label: 'Add funds', icon: 'addMoney' as AppIconName, onPress: () => openMove('fund') }] : []),
+    { key: 'fund', label: 'Add funds', icon: 'addMoney', onPress: () => openMove('fund') },
     { key: 'withdraw', label: 'Withdraw', icon: 'incoming', onPress: () => openMove('withdraw') },
     {
       key: 'freeze',

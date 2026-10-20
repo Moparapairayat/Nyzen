@@ -21,17 +21,11 @@ final class AdjustableSettings
      * @var array<string, array{0: string, 1: string, 2: string, 3?: float, 4?: float, 5?: string}>
      */
     public const DEFINITIONS = [
-        'services.cards.issue_fee' => ['Reloadable cards', 'Card fee (USD)', 'money', 0, 50, 'ZiiroPay charges 2.50 USD + 2% of the first top-up.'],
-        'services.cards.first_top_up' => ['Reloadable cards', 'Least first top-up (USD)', 'money', 1, 100, 'Stays on the card.'],
-        'services.cards.fund_fee_fixed' => ['Reloadable cards', 'Top-up fee, fixed part (USD)', 'money', 0, 20, 'ZiiroPay charges 1.50 USD + 2%.'],
-        'services.cards.fund_fee_percent' => ['Reloadable cards', 'Top-up fee, share (%)', 'percent', 0, 10, ''],
-        'services.cards.max_per_customer' => ['Reloadable cards', 'Cards per customer', 'count', 1, 3, 'ZiiroPay allows 3 per email.'],
-        'services.cards.one_time.enabled' => ['One-time cards', 'Offered', 'bool'],
-        'services.cards.one_time.fee_fixed' => ['One-time cards', 'Card fee, fixed part (USD)', 'money', 0, 20, 'ZiiroPay charges 2.00 USD + 2%.'],
-        'services.cards.one_time.fee_percent' => ['One-time cards', 'Card fee, share (%)', 'percent', 0, 10, ''],
-        'services.cards.one_time.min_amount' => ['One-time cards', 'Least amount (USD)', 'money', 3, 100, 'ZiiroPay’s least is 3 USD.'],
-        'services.cards.one_time.max_amount' => ['One-time cards', 'Most amount (USD)', 'money', 10, 5000, ''],
-        'services.cards.one_time.max_per_customer' => ['One-time cards', 'Cards per customer', 'count', 1, 50, ''],
+        'services.cards.issue_fee' => ['Cards', 'Card fee (USD)', 'money', 0, 50, 'ZiiroPay charges 2.50 USD + 2% of the first top-up.'],
+        'services.cards.first_top_up' => ['Cards', 'Least first top-up (USD)', 'money', 1, 100, 'Stays on the card.'],
+        'services.cards.fund_fee_fixed' => ['Cards', 'Top-up fee, fixed part (USD)', 'money', 0, 20, 'ZiiroPay charges 1.50 USD + 2%.'],
+        'services.cards.fund_fee_percent' => ['Cards', 'Top-up fee, share (%)', 'percent', 0, 10, ''],
+        'services.cards.max_per_customer' => ['Cards', 'Cards per customer', 'count', 1, 3, 'ZiiroPay allows 3 per email.'],
         'services.cards.float_alert_below' => ['Alerts', 'Warn when ZiiroPay holds less than (USD)', 'money', 0, 100000, ''],
         'services.usdt.min_deposit' => ['USDT deposits', 'Least deposit credited by itself (USDT)', 'money', 1, 1000, 'Smaller ones wait for a person.'],
         'services.usdt.review_above' => ['USDT deposits', 'Checked by a person above (USDT)', 'money', 50, 1000000, ''],

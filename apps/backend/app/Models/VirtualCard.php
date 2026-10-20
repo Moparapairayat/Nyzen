@@ -14,7 +14,6 @@ class VirtualCard extends Model
         'name',
         'holder_name',
         'provider',
-        'kind',
         'provider_card_id',
         'provider_customer_id',
         'status',

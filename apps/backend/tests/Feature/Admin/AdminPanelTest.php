@@ -178,7 +178,6 @@ test('customer view page renders full profile with wallets, cards, transactions,
         'currency' => 'USD',
         'balance' => 10,
         'last4' => '4321',
-        'kind' => 'reloadable',
     ]);
     App\Models\KycSubmission::query()->create([
         'user_id' => $customer->id,

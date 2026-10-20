@@ -14,8 +14,6 @@ export type Card = {
   currency: string;
   brand: 'visa' | 'mastercard';
   kind: string;
-  /** False for a one-time card: loaded once, never topped up. */
-  reloadable: boolean;
   formFactor: 'Virtual' | 'Physical';
   status: string;
   frozen: boolean;
@@ -52,7 +50,6 @@ export function toCard(raw: any): Card {
       ? 'mastercard'
       : 'visa',
     kind: String(raw?.kind ?? 'Debit'),
-    reloadable: raw?.reloadable !== false,
     formFactor: formFactor.includes('physical') ? 'Physical' : 'Virtual',
     status,
     frozen,

@@ -41,14 +41,11 @@ export function CardDesignScreen() {
   const loadNetworks = useCallback(async () => {
     try {
       const response = await queryClient.fetchQuery(cardsQueryOptions(String(session?.user?.id ?? 'guest')));
-      // A one-time card comes in Visa or Mastercard even while reloadable ones are Visa only.
-      setNetworks(
-        availableNetworksFromApi(params.kind === 'one_time' ? response?.one_time?.networks : response?.available_networks),
-      );
+      setNetworks(availableNetworksFromApi(response?.available_networks));
     } catch {
       setNetworks(['visa']);
     }
-  }, [queryClient, session?.user?.id, params.kind]);
+  }, [queryClient, session?.user?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -61,7 +58,7 @@ export function CardDesignScreen() {
   const goOn = () => {
     // One network on offer is not a choice, so that step is skipped.
     if (networks.length > 1) {
-      navigation.navigate('CardNetworkScreen', { theme, networks, holderName, network, cardName, steps: 4, kind: params.kind });
+      navigation.navigate('CardNetworkScreen', { theme, networks, holderName, network, cardName, steps: 4 });
       return;
     }
     navigation.navigate('CreateVCCardScreen', {
@@ -72,7 +69,6 @@ export function CardDesignScreen() {
       network: networks[0],
       chipStyle: 'gold',
       steps: 3,
-      kind: params.kind,
     });
   };
 

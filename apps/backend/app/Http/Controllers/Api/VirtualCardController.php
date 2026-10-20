@@ -86,26 +86,9 @@ class VirtualCardController extends Controller
             // How many cards a customer may hold at once, and how many they hold now.
             'card_limit' => [
                 'max' => $this->maxCardsPerCustomer(),
-                'active' => $cards->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card, 'reloadable'))->count(),
-            ],
-            // Cards loaded once, for a trial, an ad account or a site not trusted with a real card.
-            'one_time' => [
-                'available' => $this->oneTimeCardsEnabled(),
-                'networks' => $this->oneTimeNetworks(),
-                'fee_fixed' => round((float) config('services.cards.one_time.fee_fixed', 3), 2),
-                'fee_percent' => round((float) config('services.cards.one_time.fee_percent', 2), 2),
-                'min_amount' => round((float) config('services.cards.one_time.min_amount', 5), 2),
-                'max_amount' => round((float) config('services.cards.one_time.max_amount', 1000), 2),
-                'max' => $this->maxOneTimeCards(),
-                'active' => $cards->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card, 'one_time'))->count(),
+                'active' => $cards->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card))->count(),
             ],
         ]);
-    }
-
-    /** A one-time card made up in sandbox while ZiiroPay has them paused. */
-    private function isSimulatedCard(string $providerCardId): bool
-    {
-        return str_starts_with($providerCardId, 'sim_lite_');
     }
 
     /**
@@ -145,60 +128,16 @@ class VirtualCardController extends Controller
         return CardDataScrubber::scrub(Arr::only($payload, ['success', 'message', 'response', 'data']));
     }
 
-    private function oneTimeCardsEnabled(): bool
-    {
-        return (bool) config('services.cards.one_time.enabled', false);
-    }
-
-    /** @return list<string> */
-    private function oneTimeNetworks(): array
-    {
-        $networks = array_values(array_intersect(
-            array_map('trim', explode(',', strtolower((string) config('services.cards.one_time.networks', 'visa,mastercard')))),
-            ZiiropayCardService::CARD_NETWORKS,
-        ));
-
-        return $networks !== [] ? $networks : ['visa'];
-    }
-
-    private function maxOneTimeCards(): int
-    {
-        return max(1, (int) config('services.cards.one_time.max_per_customer', 10));
-    }
-
-    /** What making a one-time card costs: ZiiroPay's 2.00 USD + 2%, plus our share. */
-    private function oneTimeCardFee(float $amount): float
-    {
-        return round(
-            (float) config('services.cards.one_time.fee_fixed', 3)
-            + $amount * (float) config('services.cards.one_time.fee_percent', 2) / 100,
-            2,
-        );
-    }
-
-    /** ZiiroPay's spelling of the verified ID type for a one-time card. */
-    private function oneTimeIdType(string $idType): string
-    {
-        $type = strtolower($idType);
-
-        return match (true) {
-            str_contains($type, 'passport') => 'passport',
-            str_contains($type, 'driv') => 'driver_license',
-            default => 'national_id',
-        };
-    }
-
     /** The card partner allows this many reloadable cards per customer at once. */
     private function maxCardsPerCustomer(): int
     {
         return max(1, (int) config('services.cards.max_per_customer', 3));
     }
 
-    /** Every card of this kind the customer still holds, ordered or working: not one that failed or was closed. */
-    private function countsTowardCardLimit(VirtualCard $card, string $kind): bool
+    /** Every card the customer still holds, ordered or working: not one that failed or was closed. */
+    private function countsTowardCardLimit(VirtualCard $card): bool
     {
-        return ($card->kind ?: 'reloadable') === $kind
-            && ! in_array(strtolower((string) $card->status), ['failed', 'canceled', 'cancelled'], true);
+        return ! in_array(strtolower((string) $card->status), ['failed', 'canceled', 'cancelled'], true);
     }
 
     public function show(
@@ -314,13 +253,10 @@ class VirtualCardController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'prefund_amount' => ['nullable', 'numeric', 'min:0'],
             'theme' => ['nullable', 'string', 'in:'.implode(',', self::CARD_THEMES)],
-            'network' => ['nullable', 'string', 'in:'.implode(',', ZiiropayCardService::CARD_NETWORKS)],
-            // reloadable: topped up any time; one_time: loaded once when made, never topped up.
-            'kind' => ['nullable', 'string', 'in:reloadable,one_time'],
+            'network' => ['nullable', 'string', 'max:20'],
         ]);
         $theme = (string) ($validated['theme'] ?? self::CARD_THEMES[0]);
-        $oneTime = ($validated['kind'] ?? 'reloadable') === 'one_time';
-        $networks = $oneTime ? $this->oneTimeNetworks() : $partner->availableCardNetworks();
+        $networks = $partner->availableCardNetworks();
         $network = (string) ($validated['network'] ?? $networks[0]);
         if (! in_array($network, $networks, true)) {
             throw ValidationException::withMessages([
@@ -336,25 +272,14 @@ class VirtualCardController extends Controller
             ]);
         }
 
-        if ($oneTime && ! $this->oneTimeCardsEnabled()) {
-            return response()->json([
-                'status' => 'error',
-                'reason_code' => 'ONE_TIME_UNAVAILABLE',
-                'message' => 'One-time cards aren’t available right now. A reloadable card works today.',
-            ], 422);
-        }
-
         // Turned away before anything is charged: the card partner would refuse one more.
-        $kind = $oneTime ? 'one_time' : 'reloadable';
-        $max = $oneTime ? $this->maxOneTimeCards() : $this->maxCardsPerCustomer();
-        $held = $user->virtualCards()->get()->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card, $kind))->count();
+        $max = $this->maxCardsPerCustomer();
+        $held = $user->virtualCards()->get()->filter(fn (VirtualCard $card) => $this->countsTowardCardLimit($card))->count();
         if ($held >= $max) {
             return response()->json([
                 'status' => 'error',
                 'reason_code' => 'CARD_LIMIT_REACHED',
-                'message' => $oneTime
-                    ? "You can have up to {$max} one-time cards at a time. Close one you’ve used up to make a new one."
-                    : "You can have up to {$max} cards at a time. Close one you don't use to order a new one.",
+                'message' => "You can have up to {$max} cards at a time. Close one you don't use to order a new one.",
                 'card_limit' => ['max' => $max, 'active' => $held],
             ], 422);
         }
@@ -376,16 +301,9 @@ class VirtualCardController extends Controller
 
         // The owner's card KYC is approved at ZiiroPay before any money moves: a reloadable card
         // can't be ordered without it, and nothing is charged if it can't be done.
-        $oneTimeId = null;
         try {
-            if ($oneTime) {
-                // No card KYC: only the verified ID, sent with the card itself.
-                $identity = app(CardholderService::class)->profileFor($user, (string) $user->email, testDocument: $partner->isSandbox());
-                $oneTimeId = ['number' => $identity['idNumber'], 'type' => $this->oneTimeIdType($identity['idType'])];
-            } else {
-                app(CardholderService::class)->ensureFor($user);
-                $identity = app(CardholderService::class)->profileFor($user, (string) $user->email, testDocument: $partner->isSandbox());
-            }
+            app(CardholderService::class)->ensureFor($user);
+            $identity = app(CardholderService::class)->profileFor($user, (string) $user->email, testDocument: $partner->isSandbox());
             // ZiiroPay would print any name; ours prints only the verified one, whatever the app sends.
             $fullName = trim($identity['firstName'].' '.$identity['lastName']);
         } catch (CardProfileException $exception) {
@@ -401,17 +319,7 @@ class VirtualCardController extends Controller
         $issueFee = round(max((float) config('services.cards.issue_fee', 6), 0), 2);
         $firstTopUp = round(max((float) config('services.cards.first_top_up', 4), 0), 2);
         $prefundAmount = round(max((float) ($validated['prefund_amount'] ?? $firstTopUp), 0), 2);
-        if ($oneTime) {
-            // A one-time card holds exactly what it is loaded with, so the amount is the customer's.
-            $min = (float) config('services.cards.one_time.min_amount', 5);
-            $maxAmount = (float) config('services.cards.one_time.max_amount', 1000);
-            if ($prefundAmount < $min || $prefundAmount > $maxAmount) {
-                throw ValidationException::withMessages([
-                    'prefund_amount' => [sprintf('Load a one-time card with $%s to $%s.', rtrim(rtrim(number_format($min, 2, '.', ''), '0'), '.'), rtrim(rtrim(number_format($maxAmount, 2, '.', ''), '0'), '.'))],
-                ]);
-            }
-            $issueFee = $this->oneTimeCardFee($prefundAmount);
-        } elseif ($prefundAmount < $firstTopUp) {
+        if ($prefundAmount < $firstTopUp) {
             throw ValidationException::withMessages([
                 'prefund_amount' => [sprintf('A new card is loaded with at least $%s.', rtrim(rtrim(number_format($firstTopUp, 2, '.', ''), '0'), '.'))],
             ]);
@@ -450,15 +358,13 @@ class VirtualCardController extends Controller
         };
 
         try {
-            $providerPayload = $oneTimeId !== null
-                ? $partner->createOneTimeCard(strtoupper($fullName), $prefundAmount, $network, $oneTimeId['number'], $oneTimeId['type'])
-                : $partner->createVirtualCard($user, strtoupper($fullName), $prefundAmount);
+            $providerPayload = $partner->createVirtualCard($user, strtoupper($fullName), $prefundAmount);
         } catch (CardProviderUnreachable $exception) {
             // No answer: the customer is paid back now, and someone checks the card partner's
             // dashboard for a card made anyway (freezing it there returns its money to us).
             $giveBack();
             Log::critical('Card order: card partner unreachable, customer refunded. Check ZiiroPay for a card made anyway.', [
-                'user_id' => $user->id, 'kind' => $kind, 'network' => $network, 'amount' => $prefundAmount, 'at' => now()->toIso8601String(),
+                'user_id' => $user->id, 'network' => $network, 'amount' => $prefundAmount, 'at' => now()->toIso8601String(),
             ]);
 
             throw ValidationException::withMessages([
@@ -501,8 +407,7 @@ class VirtualCardController extends Controller
             $prefundAmount,
             $totalDebit,
             $feeTx,
-            $fundingTx,
-            $kind
+            $fundingTx
         ): VirtualCard {
             $card = VirtualCard::create([
                 'user_id' => $user->id,
@@ -510,7 +415,6 @@ class VirtualCardController extends Controller
                 'name' => $cardName,
                 'holder_name' => strtoupper($fullName),
                 'provider' => 'ziiropay',
-                'kind' => $kind,
                 'provider_card_id' => $providerCardId,
                 'provider_customer_id' => $this->extractProviderCustomerId($providerPayload),
                 'status' => $providerStatus,
@@ -569,7 +473,7 @@ class VirtualCardController extends Controller
             return $card;
         });
 
-        if (! $this->isSandboxMode() && ! $this->isSimulatedCard($providerCardId)) {
+        if (! $this->isSandboxMode()) {
             try {
                 $detailsPayload = $partner->fetchCardDetails($providerCardId);
                 $card = $this->syncCardFromProviderDetails($card, $detailsPayload);
@@ -617,11 +521,6 @@ class VirtualCardController extends Controller
         if (in_array(strtolower($card->status), ['canceled', 'cancelled'], true)) {
             throw ValidationException::withMessages([
                 'card' => ['Canceled card cannot be funded.'],
-            ]);
-        }
-        if ($card->kind === 'one_time') {
-            throw ValidationException::withMessages([
-                'card' => ['A one-time card can’t be topped up. Make a new one for another payment.'],
             ]);
         }
         TransactionPin::verify($user, (string) $validated['pin']);
@@ -1112,9 +1011,6 @@ class VirtualCardController extends Controller
      */
     public function settleNewCard(VirtualCard $card, ZiiropayCardService $partner): void
     {
-        if ($this->isSimulatedCard((string) $card->provider_card_id)) {
-            return;
-        }
         // A card not found while still being made may just not be listed yet: only after an hour
         // does "no such card" mean it was never made.
         $this->settleFailedCardOrder($card, $partner, notFoundMeansFailed: $card->created_at !== null && $card->created_at->lt(now()->subHour()));
@@ -2390,7 +2286,6 @@ class VirtualCardController extends Controller
             'id' => (string) $card->id,
             'card_id' => (string) ($card->provider_card_id ?: $card->id),
             'name' => (string) $card->name,
-            'reloadable' => ($card->kind ?: 'reloadable') !== 'one_time',
             'holder_name' => (string) $card->holder_name,
             'last4' => (string) ($card->last4 ?: '0000'),
             'balance' => (float) $card->balance,
@@ -2584,10 +2479,6 @@ class VirtualCardController extends Controller
 
         $providerCardId = trim((string) $card->provider_card_id);
         if ($providerCardId === '') {
-            return false;
-        }
-        // A made-up sandbox card exists nowhere at ZiiroPay.
-        if ($this->isSimulatedCard($providerCardId)) {
             return false;
         }
         // A closed card stays closed. ZiiroPay can't terminate a card, so closing only freezes it

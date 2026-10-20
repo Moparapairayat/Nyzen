@@ -74,7 +74,6 @@ class CardResource extends Resource
                     ->description(fn (VirtualCard $card): string => '•••• '.(string) ($card->last4 ?: '----')),
                 TextColumn::make('user.email')->label('Customer')->searchable()
                     ->url(fn (VirtualCard $card): ?string => $card->user_id ? CustomerResource::getUrl('view', ['record' => $card->user_id]) : null),
-                TextColumn::make('kind')->state(fn (VirtualCard $card): string => $card->kind === 'one_time' ? 'One-time' : 'Reloadable')->badge()->color('gray'),
                 TextColumn::make('brand')->label('Network')->state(fn (VirtualCard $card): string => ucfirst((string) data_get($card->meta, 'brand', 'visa'))),
                 TextColumn::make('balance')->state(fn (VirtualCard $card): string => number_format((float) $card->balance, 2).' '.$card->currency),
                 TextColumn::make('status')->badge()
@@ -89,7 +88,6 @@ class CardResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('status')->options(['active' => 'Active', 'frozen' => 'Frozen', 'pending' => 'Being made', 'canceled' => 'Closed', 'failed' => 'Failed']),
-                SelectFilter::make('kind')->options(['reloadable' => 'Reloadable', 'one_time' => 'One-time']),
             ])
             ->recordActions([
                 Action::make('freeze')

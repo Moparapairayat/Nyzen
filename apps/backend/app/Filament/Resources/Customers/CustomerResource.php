@@ -365,12 +365,6 @@ class CustomerResource extends Resource
                                                     ->fontFamily('mono')
                                                     ->weight('bold'),
 
-                                                TextEntry::make('kind')
-                                                    ->label('Type')
-                                                    ->badge()
-                                                    ->state(fn (VirtualCard $card): string => $card->kind === 'one_time' ? 'One-time' : 'Reloadable')
-                                                    ->color('gray'),
-
                                                 TextEntry::make('balance')
                                                     ->label('Balance')
                                                     ->weight('bold')

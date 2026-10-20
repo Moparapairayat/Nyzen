@@ -157,19 +157,6 @@ return [
         // (ZiiroPay charges 1.50 USD + 2%; this keeps a small margin on every amount).
         'fund_fee_fixed' => (float) env('CARD_FUND_FEE_FIXED', 1.90),
         'fund_fee_percent' => (float) env('CARD_FUND_FEE_PERCENT', 2.0),
-        // One-time (non-reloadable) cards: loaded once, no card KYC. Off while ZiiroPay has them paused.
-        'one_time' => [
-            'enabled' => (bool) env('ONE_TIME_CARDS_ENABLED', false),
-            'networks' => env('ONE_TIME_CARD_NETWORKS', 'visa,mastercard'),
-            // What the customer pays to make one: ZiiroPay charges 2.00 USD + 2%, we add a dollar.
-            'fee_fixed' => (float) env('ONE_TIME_CARD_FEE_FIXED', 3.00),
-            'fee_percent' => (float) env('ONE_TIME_CARD_FEE_PERCENT', 2.0),
-            'min_amount' => (float) env('ONE_TIME_CARD_MIN', 5),
-            'max_amount' => (float) env('ONE_TIME_CARD_MAX', 1000),
-            'max_per_customer' => (int) env('ONE_TIME_CARD_MAX_PER_CUSTOMER', 10),
-            // Sandbox only: make a pretend card instead of asking ZiiroPay, to try the flow while they're paused.
-            'simulate_in_sandbox' => (bool) env('ONE_TIME_CARDS_SANDBOX_SIMULATE', false),
-        ],
     ],
 
     // ZiiroPay: cards and USDT addresses. Docs: https://ziiropay.readme.io

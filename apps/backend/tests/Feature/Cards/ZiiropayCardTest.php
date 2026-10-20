@@ -39,8 +39,6 @@ beforeEach(function () {
     $this->kycSent = null;
     $this->kycStatus = 'pending';
     $this->cardOrdered = null;
-    $this->oneTimeOrdered = null;
-    $this->oneTimePaused = false;
     $this->history = [];
     $this->unreachable = [];
     $this->detailStatus = 'active';
@@ -74,14 +72,6 @@ beforeEach(function () {
             $this->kycSent = $request->data();
 
             return Http::response(['success' => true, 'data' => ['reference' => 'ZIIR_KYC_1', 'customer_id' => 'cust-77', 'status' => 'pending']]);
-        }
-        if (str_contains($url, '/bitvcard/create_litecard')) {
-            $this->oneTimeOrdered = $request->data();
-            if ($this->oneTimePaused) {
-                return Http::response(['success' => false, 'message' => 'Card creation is temporarily unavailable. Please use a reloadable card for now.'], 400);
-            }
-
-            return Http::response(['success' => true, 'message' => 'Card creation in progress', 'response' => ['card_id' => 'card_lite1', 'card_status' => 'processing', 'card_brand' => 'mastercard', 'reference' => 'LITE_1']]);
         }
         if (str_contains($url, '/wallet/balance/USD')) {
             return Http::response(['balance' => $this->accountBalance]);
@@ -280,89 +270,6 @@ test('live, an identity with no ID document on file is never sent, and the custo
     expect($this->kycSent)->toBeNull();
 });
 
-function orderOneTimeCard($test, float $amount = 20, string $network = 'mastercard')
-{
-    return $test->actingAs($test->user, 'sanctum')->postJson('/api/v1/virtual-card/store', [
-        'kind' => 'one_time', 'prefund_amount' => $amount, 'network' => $network,
-    ]);
-}
-
-test('while one-time cards are switched off, an order is turned away and nothing is charged', function () {
-    orderOneTimeCard($this)->assertStatus(422)->assertJsonPath('reason_code', 'ONE_TIME_UNAVAILABLE');
-
-    expect(usdLeft($this))->toBe(100.0)
-        ->and($this->oneTimeOrdered)->toBeNull();
-});
-
-test('a one-time card needs no card profile, and costs its amount plus 3 USD + 2%', function () {
-    config(['services.cards.one_time.enabled' => true]);
-
-    orderOneTimeCard($this, 20)->assertSuccessful()->assertJsonPath('card.reloadable', false);
-
-    // 20 on the card, 3 + 2% of 20 = 3.40 to make it.
-    expect(usdLeft($this))->toBe(76.6)
-        ->and($this->oneTimeOrdered)->toMatchArray(['amount' => '20.00', 'brand' => 'MASTERCARD', 'name_on_card' => 'MOPARA PAIR AYAT', 'id_number' => 'A1234567', 'id_type' => 'passport'])
-        ->and($this->kycSent)->toBeNull()
-        ->and(VirtualCard::query()->value('kind'))->toBe('one_time');
-});
-
-test('a one-time card ZiiroPay refuses costs nothing', function () {
-    config(['services.cards.one_time.enabled' => true]);
-    $this->oneTimePaused = true;
-
-    orderOneTimeCard($this)->assertStatus(422);
-
-    expect(usdLeft($this))->toBe(100.0)
-        ->and(VirtualCard::query()->count())->toBe(0);
-});
-
-test('a one-time card is loaded within its limits, and can never be topped up', function () {
-    config(['services.cards.one_time.enabled' => true]);
-    orderOneTimeCard($this, 2)->assertStatus(422)->assertJsonValidationErrors('prefund_amount');
-    orderOneTimeCard($this, 5000)->assertStatus(422)->assertJsonValidationErrors('prefund_amount');
-
-    orderOneTimeCard($this, 10)->assertSuccessful();
-    $card = VirtualCard::query()->firstOrFail();
-
-    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/add/fund/'.$card->id, ['amount' => 5, 'pin' => '482915'])
-        ->assertStatus(422);
-});
-
-test('one-time cards have their own limit, apart from the three reloadable ones', function () {
-    config(['services.cards.one_time.enabled' => true, 'services.cards.one_time.max_per_customer' => 2]);
-    holdCards($this, 3);
-
-    orderOneTimeCard($this, 10)->assertSuccessful();
-    orderOneTimeCard($this, 10)->assertSuccessful();
-    orderOneTimeCard($this, 10)->assertStatus(422)->assertJsonPath('reason_code', 'CARD_LIMIT_REACHED');
-
-    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/virtual-card/list')
-        ->assertJsonPath('card_limit.active', 3)
-        ->assertJsonPath('one_time.active', 2)
-        ->assertJsonPath('one_time.max', 2);
-});
-
-test('in sandbox, a one-time card can be simulated while ZiiroPay has them paused', function () {
-    config(['services.cards.one_time.enabled' => true, 'services.cards.one_time.simulate_in_sandbox' => true, 'services.ziiropay.mode' => 'sandbox']);
-    $this->oneTimePaused = true;
-
-    orderOneTimeCard($this, 20)->assertSuccessful();
-
-    expect($this->oneTimeOrdered)->toBeNull()
-        ->and(VirtualCard::query()->value('provider_card_id'))->toStartWith('sim_lite_')
-        ->and(usdLeft($this))->toBe(76.6);
-});
-
-test('live, a one-time card is never simulated', function () {
-    config(['services.cards.one_time.enabled' => true, 'services.cards.one_time.simulate_in_sandbox' => true]);
-    $this->oneTimePaused = true;
-
-    orderOneTimeCard($this, 20)->assertStatus(422);
-
-    expect(VirtualCard::query()->count())->toBe(0)
-        ->and(usdLeft($this))->toBe(100.0);
-});
-
 test('a reloadable card is first loaded with at least 4 USD, and costs 6 USD to make', function () {
     config(['services.cards.issue_fee' => 6, 'services.cards.first_top_up' => 4]);
     answerCardQuestions($this);
@@ -411,10 +318,10 @@ test('card numbers kept by earlier versions are taken out', function () {
 });
 
 test('a card order the card partner does not answer is paid back in full', function () {
-    config(['services.cards.one_time.enabled' => true]);
-    $this->unreachable = ['/bitvcard/create_litecard'];
+    approvedForCards($this);
+    $this->unreachable = ['/bitvcard/create-nfc-card'];
 
-    orderOneTimeCard($this, 20)->assertStatus(422);
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])->assertStatus(422);
 
     expect(usdLeft($this))->toBe(100.0)
         ->and(VirtualCard::query()->count())->toBe(0);
@@ -756,11 +663,12 @@ test('money already on its way off a card cannot be withdrawn again', function (
 });
 
 test('the customer sees the card partner\'s reason, without our plumbing', function () {
-    config(['services.cards.one_time.enabled' => true]);
-    $this->oneTimePaused = true;
+    approvedForCards($this);
+    $this->createRefusal = 'Card creation is temporarily unavailable.';
 
-    orderOneTimeCard($this)->assertStatus(422)
-        ->assertJsonPath('errors.card.0', 'Card creation is temporarily unavailable. Please use a reloadable card for now.');
+    $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/virtual-card/store', ['prefund_amount' => 5])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.card.0', 'Card creation is temporarily unavailable.');
 });
 
 test('our account running low at the card partner is never told to the customer as theirs', function () {

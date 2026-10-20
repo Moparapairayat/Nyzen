@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { cardsQueryOptions } from '../cardData';
 import { AppIcon } from '../../../ui/AppIcon';
-import { ChoiceChip, FormField, fonts, radius, spacing } from '../../../ui';
+import { fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { formatCurrencyAmount } from '../../../lib/money/currencyStore';
@@ -30,10 +30,7 @@ type RouteParams = {
   chipStyle?: 'gold' | 'platinum';
   /** Steps in the whole flow: 3, or 4 when a network was picked. */
   steps?: number;
-  kind?: 'reloadable' | 'one_time';
 };
-
-const ONE_TIME_AMOUNTS = [10, 25, 50, 100];
 
 export function CreateVCCardScreen() {
   const navigation = useNavigation<any>();
@@ -54,27 +51,16 @@ export function CreateVCCardScreen() {
   const [usdBalance, setUsdBalance] = useState<number | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
 
-  // A one-time card holds exactly what the customer loads; it costs a fixed part plus a share.
-  const oneTime = params.kind === 'one_time';
+  // The server's prices, set in the admin panel; the built-in ones only until it answers.
   const { session } = useAuth();
   const cards = useQuery(cardsQueryOptions(String(session?.user?.id ?? 'guest')));
-  const oneTimeInfo = cards.data?.one_time;
-  const [picked, setPicked] = useState<number | null>(25);
-  const [custom, setCustom] = useState('');
-  const oneTimeAmount = picked ?? (Number(custom.replace(/[^0-9.]/g, '')) || 0);
-  const minAmount = oneTimeInfo?.min_amount ?? 5;
-  const maxAmount = oneTimeInfo?.max_amount ?? 1000;
-  const amountOk = !oneTime || (oneTimeAmount >= minAmount && oneTimeAmount <= maxAmount);
-
-  const issueFee = oneTime
-    ? Math.round(((oneTimeInfo?.fee_fixed ?? 3) + (oneTimeAmount * (oneTimeInfo?.fee_percent ?? 2)) / 100) * 100) / 100
-    : (cards.data?.issue_fee ?? CARD_ISSUE_FEE);
-  const prefundAmount = oneTime ? oneTimeAmount : (cards.data?.first_top_up ?? CARD_FIRST_TOP_UP);
+  const issueFee = cards.data?.issue_fee ?? CARD_ISSUE_FEE;
+  const prefundAmount = cards.data?.first_top_up ?? CARD_FIRST_TOP_UP;
   const totalDebit = issueFee + prefundAmount;
   const shortfall = usdBalance === null ? 0 : Math.max(totalDebit - usdBalance, 0);
   // If the balance cannot be read, the server still checks it when the card is issued.
   const canContinue =
-    cardType === 'virtual' && amountOk && (usdBalance === null ? Boolean(walletError) : shortfall === 0);
+    cardType === 'virtual' && (usdBalance === null ? Boolean(walletError) : shortfall === 0);
   const cardWidth = Math.min(width - spacing.xl * 2, 320);
 
   // The card is paid from the USD balance, so that is the balance shown.
@@ -115,7 +101,7 @@ export function CreateVCCardScreen() {
           <VirtualCardView
             holderName={holderName}
             last4="••••"
-            balance={`USD ${(oneTime && amountOk ? oneTimeAmount : 0).toFixed(2)}`}
+            balance="USD 0.00"
             validFrom="--/--"
             validThru="MM/YY"
             brand={network === 'mastercard' ? 'MASTERCARD' : 'VISA'}
@@ -124,38 +110,6 @@ export function CreateVCCardScreen() {
             palette={theme}
           />
         </View>
-
-        {oneTime ? (
-          <>
-            <Text style={styles.sectionTitle}>Load the card with</Text>
-            <View style={styles.amounts}>
-              {ONE_TIME_AMOUNTS.map((value) => (
-                <ChoiceChip
-                  key={String(value)}
-                  label={`$${value}`}
-                  selected={picked === value}
-                  onPress={() => {
-                    setPicked(value);
-                    setCustom('');
-                  }}
-                />
-              ))}
-            </View>
-            <FormField
-              label="Another amount"
-              placeholder={`$${minAmount} – $${maxAmount}`}
-              keyboardType="decimal-pad"
-              value={custom}
-              onChangeText={(text) => {
-                setCustom(text);
-                setPicked(null);
-              }}
-            />
-            {!amountOk ? (
-              <Text style={styles.amountHint}>{`Choose $${minAmount} to $${maxAmount}.`}</Text>
-            ) : null}
-          </>
-        ) : null}
 
         <Text style={styles.sectionTitle}>Pay from</Text>
         <View style={[styles.sourceCard, shortfall > 0 && styles.sourceCardShort]}>
@@ -213,15 +167,15 @@ export function CreateVCCardScreen() {
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>Card fee</Text>
               <Text style={styles.rowHint}>
-                {oneTime ? `$${oneTimeInfo?.fee_fixed ?? 3} + ${oneTimeInfo?.fee_percent ?? 2}% of the amount` : 'One-time'}
+                Charged once, when the card is made
               </Text>
             </View>
             <Text style={styles.rowValue}>{formatCurrencyAmount(issueFee, 'USD')}</Text>
           </View>
           <View style={styles.row}>
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>{oneTime ? 'Loaded on card' : 'First top-up'}</Text>
-              <Text style={styles.rowHint}>{oneTime ? 'All it will ever hold: no top-ups' : 'Goes onto your card to spend'}</Text>
+              <Text style={styles.rowLabel}>First top-up</Text>
+              <Text style={styles.rowHint}>Goes onto your card to spend</Text>
             </View>
             <Text style={styles.rowValue}>{formatCurrencyAmount(prefundAmount, 'USD')}</Text>
           </View>
@@ -256,7 +210,6 @@ export function CreateVCCardScreen() {
               monthlyLimit: 5000,
               allowOnline: true,
               allowInternational: true,
-              kind: oneTime ? 'one_time' : 'reloadable',
             })
           }
           accessibilityRole="button"
@@ -273,8 +226,6 @@ type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
-    amounts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s, marginBottom: spacing.s },
-    amountHint: { marginTop: 4, marginBottom: spacing.s, fontFamily: fonts.regular, fontSize: 12.5, color: colors.danger },
     safe: {
       flex: 1,
       backgroundColor: colors.background,
