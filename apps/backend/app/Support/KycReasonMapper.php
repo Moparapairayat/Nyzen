@@ -8,7 +8,6 @@ class KycReasonMapper
      * @return array{
      *   code:string,
      *   en:string,
-     *   bn:string,
      *   tips:list<string>
      * }
      */
@@ -27,7 +26,6 @@ class KycReasonMapper
 
         $bucket = (array) ($map[$code] ?? $map['generic_rejected'] ?? []);
         $en = trim((string) ($bucket['en'] ?? 'Verification did not pass. Please resubmit.'));
-        $bn = trim((string) ($bucket['bn'] ?? 'ভেরিফিকেশন সম্পন্ন হয়নি। আবার সাবমিট করুন।'));
 
         $tipsRaw = $bucket['tips'] ?? [];
         $tips = [];
@@ -43,7 +41,6 @@ class KycReasonMapper
         return [
             'code' => $code,
             'en' => $en,
-            'bn' => $bn,
             'tips' => $tips,
         ];
     }

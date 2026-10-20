@@ -18,7 +18,6 @@ Route::get('/general-setting', [AppConfigController::class, 'generalSetting']);
 Route::get('/policies', [AppConfigController::class, 'policies']);
 Route::get('/faq', [AppConfigController::class, 'faq']);
 Route::get('/module-setting', [AppConfigController::class, 'moduleSetting']);
-Route::get('/language/{key}', [AppConfigController::class, 'language']);
 Route::get('/limit-charge', [AppConfigController::class, 'limitCharge']);
 Route::get('/countries', [CountryController::class, 'index']);
 Route::get('/get-countries', [CountryController::class, 'index']);

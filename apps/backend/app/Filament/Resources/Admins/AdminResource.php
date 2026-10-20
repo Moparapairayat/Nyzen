@@ -76,7 +76,6 @@ class AdminResource extends Resource
             TextInput::make('name')->required()->maxLength(120),
             TextInput::make('email')->email()->required()->maxLength(190)->unique(ignoreRecord: true),
             Select::make('role')->options(self::ROLE_LABELS)->required()->default(Admin::SUPPORT),
-            Select::make('locale')->label(__('admin.language'))->options(['en' => 'English', 'bn' => 'বাংলা'])->required()->default('en'),
             Toggle::make('is_active')->label('Can sign in')->default(true),
             TextInput::make('password')
                 ->label(fn (string $operation): string => $operation === 'create' ? 'One-time password' : 'New password (leave empty to keep)')

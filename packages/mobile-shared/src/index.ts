@@ -7,8 +7,5 @@ export { AuthStack } from './app/navigation/AuthStack';
 export { UserStack } from './app/navigation/UserStack';
 export { useTheme, useThemeMode } from './lib/hooks/useTheme';
 export { useCurrency, useCurrencyCode } from './lib/hooks/useCurrency';
-export { useLanguage, useLanguageCode } from './lib/hooks/useLanguage';
-export type { LanguageApp } from './lib/i18n/i18n';
 export { applyThemeMode, getThemeMode, resolveThemeMode } from './lib/storage/themeStore';
 export { applyCurrency, getCurrency, getCurrencySnapshot, resolveCurrency } from './lib/money/currencyStore';
-export { applyLanguage, getLanguage, getLanguageSnapshot, resolveLanguage } from './lib/storage/languageStore';

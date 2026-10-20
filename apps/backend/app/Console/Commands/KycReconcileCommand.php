@@ -118,7 +118,7 @@ class KycReconcileCommand extends Command
                     : null,
                 'rejection_reason_code' => $isRejected ? $reasonMap['code'] : null,
                 'rejection_reason_i18n' => $isRejected
-                    ? ['en' => $reasonMap['en'], 'bn' => $reasonMap['bn'], 'tips' => $reasonMap['tips']]
+                    ? ['en' => $reasonMap['en'], 'tips' => $reasonMap['tips']]
                     : null,
                 'retention_expires_at' => KycStatusStateMachine::isTerminal($next)
                     ? now()->addDays(max((int) config('kyc.retention.pii_days', 90), 1))

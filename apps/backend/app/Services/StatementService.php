@@ -372,7 +372,6 @@ class StatementService
             [
                 'currency' => 'USD',
                 'theme' => 'system',
-                'language' => 'en',
                 'balance_hidden' => false,
                 'haptics_enabled' => true,
                 'statement_email' => trim((string) $user->email) !== '' ? strtolower((string) $user->email) : null,

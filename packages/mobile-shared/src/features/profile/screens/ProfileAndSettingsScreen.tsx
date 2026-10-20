@@ -207,7 +207,6 @@ export function ProfileAndSettingsScreen() {
             value={activeCurrency}
             onPress={() => navigation.navigate('AppPreferencesScreen')}
           />
-          <SettingsRow icon="language" title="Language" value="English" onPress={() => navigation.navigate('LanguageScreen')} />
           <SettingsRow icon="eyeOff" title="Privacy" subtitle="Your data, policies and terms" onPress={() => navigation.navigate('PrivacyScreen')} />
         </SettingsGroup>
 

@@ -746,7 +746,7 @@ class KycController extends Controller
     }
 
     /**
-     * @return array{code:?string,en:?string,bn:?string,tips:list<string>}
+     * @return array{code:?string,en:?string,tips:list<string>}
      */
     private function resolutionFromSubmission(KycSubmission $submission): array
     {
@@ -765,7 +765,6 @@ class KycController extends Controller
         return [
             'code' => $submission->rejection_reason_code,
             'en' => isset($i18n['en']) ? (string) $i18n['en'] : null,
-            'bn' => isset($i18n['bn']) ? (string) $i18n['bn'] : null,
             'tips' => $tips,
         ];
     }
@@ -925,7 +924,7 @@ class KycController extends Controller
                 : null,
             'rejection_reason_code' => $isRejected ? $reasonMap['code'] : null,
             'rejection_reason_i18n' => $isRejected
-                ? ['en' => $reasonMap['en'], 'bn' => $reasonMap['bn'], 'tips' => $reasonMap['tips']]
+                ? ['en' => $reasonMap['en'], 'tips' => $reasonMap['tips']]
                 : null,
             'risk_score' => (int) $risk['score'],
             'risk_level' => (string) $risk['level'],

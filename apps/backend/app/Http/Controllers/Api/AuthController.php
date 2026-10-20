@@ -646,7 +646,6 @@ class AuthController extends Controller
             [
                 'currency' => (string) $wallet->currency,
                 'theme' => 'system',
-                'language' => 'en',
                 'balance_hidden' => false,
                 'haptics_enabled' => true,
             ],

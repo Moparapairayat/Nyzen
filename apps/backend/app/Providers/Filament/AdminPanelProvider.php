@@ -3,7 +3,6 @@
 namespace App\Providers\Filament;
 
 use App\Http\Controllers\Admin\OpenSupportAttachmentController;
-use App\Http\Middleware\SetAdminLocale;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -94,7 +93,6 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-                SetAdminLocale::class,
             ])
             // A customer's support file, through a fresh short-lived link (see the controller).
             ->authenticatedRoutes(function (): void {

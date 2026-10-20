@@ -7,9 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
 import { View } from 'react-native';
 import {
-  applyLanguage,
   applyThemeMode,
-  getLanguage,
   getThemeMode,
   getCurrency,
   resolveCurrency,
@@ -38,9 +36,7 @@ export default function App() {
       // First run follows the phone; a choice made in Preferences sticks after that.
       const resolved = resolveThemeMode(stored ?? 'system');
       const storedCurrency = await getCurrency();
-      const storedLanguage = await getLanguage();
       await applyThemeMode(stored ?? 'system');
-      await applyLanguage(storedLanguage ?? 'en');
       (global as any).__nyzenCurrency = resolveCurrency(storedCurrency);
       if (!mounted) return;
       setBootScheme(resolved);

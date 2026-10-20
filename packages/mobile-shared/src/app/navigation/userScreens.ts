@@ -47,7 +47,6 @@ export { EducationFeeDetailsScreen } from '../../features/education-fee/screens/
 export { EducationFeeReviewScreen } from '../../features/education-fee/screens/EducationFeeReviewScreen';
 export { EducationFeeSuccessScreen } from '../../features/education-fee/screens/EducationFeeSuccessScreen';
 export { FaqScreen } from '../../features/support/screens/FaqScreen';
-export { LanguageScreen } from '../../features/profile/screens/LanguageScreen';
 export { MfsAmountScreen } from '../../features/mfs/screens/MfsAmountScreen';
 export { MfsHistoryScreen } from '../../features/mfs/screens/MfsHistoryScreen';
 export { MfsRecipientScreen } from '../../features/mfs/screens/MfsRecipientScreen';

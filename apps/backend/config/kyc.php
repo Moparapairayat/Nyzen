@@ -50,7 +50,6 @@ return [
     'reason_map' => [
         'document_blurry' => [
             'en' => 'Document image is blurry. Please retake in good lighting.',
-            'bn' => 'ডকুমেন্টের ছবি ঝাপসা হয়েছে। ভালো আলোতে আবার তুলুন।',
             'tips' => [
                 'Retake photo in bright light',
                 'Keep all edges visible',
@@ -59,7 +58,6 @@ return [
         ],
         'document_expired' => [
             'en' => 'Document appears expired. Upload a valid document.',
-            'bn' => 'ডকুমেন্টের মেয়াদ শেষ। বৈধ ডকুমেন্ট আপলোড করুন।',
             'tips' => [
                 'Check expiry date',
                 'Upload a currently valid document',
@@ -67,7 +65,6 @@ return [
         ],
         'face_mismatch' => [
             'en' => 'Face did not match the document.',
-            'bn' => 'ডকুমেন্টের ছবির সাথে মুখের মিল পাওয়া যায়নি।',
             'tips' => [
                 'Remove cap/mask/glasses',
                 'Stay centered during selfie step',
@@ -75,7 +72,6 @@ return [
         ],
         'unsupported_country' => [
             'en' => 'KYC is currently unavailable for selected country.',
-            'bn' => 'নির্বাচিত দেশের জন্য KYC বর্তমানে উপলব্ধ নয়।',
             'tips' => [
                 'Confirm profile country',
                 'Contact support if your country should be supported',
@@ -83,7 +79,6 @@ return [
         ],
         'generic_rejected' => [
             'en' => 'Verification did not pass. Please review and resubmit.',
-            'bn' => 'ভেরিফিকেশন সম্পন্ন হয়নি। দেখে আবার সাবমিট করুন।',
             'tips' => [
                 'Use clear document photos',
                 'Ensure details match your profile',

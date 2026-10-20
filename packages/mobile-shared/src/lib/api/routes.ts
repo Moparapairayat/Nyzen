@@ -5,7 +5,6 @@ export const UI_ROUTES = {
     policies: '/policies',
     faq: '/faq',
     moduleSetting: '/module-setting',
-    language: (key: string) => `/language/${key}`,
   },
   v2Auth: {
     register: '/auth/register',

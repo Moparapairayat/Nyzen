@@ -11,7 +11,6 @@ class UserAppPreference extends Model
         'user_id',
         'currency',
         'theme',
-        'language',
         'statement_email',
         'statement_auto_send',
         'statement_last_sent_period',

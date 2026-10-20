@@ -70,14 +70,6 @@ class AppConfigController extends Controller
         ]);
     }
 
-    public function language(string $key): JsonResponse
-    {
-        return response()->json([
-            'key' => $key,
-            'translations' => [],
-        ]);
-    }
-
     public function limitCharge(): JsonResponse
     {
         return response()->json([

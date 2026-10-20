@@ -577,7 +577,6 @@ class UserProfileController extends Controller
             [
                 'currency' => 'USD',
                 'theme' => 'system',
-                'language' => 'en',
                 'balance_hidden' => false,
                 'haptics_enabled' => true,
             ],
@@ -587,7 +586,6 @@ class UserProfileController extends Controller
             'preferences' => [
                 'currency' => strtoupper((string) $settings->currency),
                 'theme' => (string) $settings->theme,
-                'language' => strtolower((string) ($settings->language ?: 'en')),
                 'balance_hidden' => (bool) $settings->balance_hidden,
                 'haptics_enabled' => (bool) $settings->haptics_enabled,
             ],
@@ -599,7 +597,6 @@ class UserProfileController extends Controller
         $validated = $request->validate([
             'currency' => ['nullable', 'string', 'in:USD,EUR,GBP,BDT'],
             'theme' => ['nullable', 'string', 'in:light,dark,system'],
-            'language' => ['nullable', 'string', 'in:en,bn'],
             'balance_hidden' => ['nullable', 'boolean'],
             'haptics_enabled' => ['nullable', 'boolean'],
         ]);
@@ -609,7 +606,6 @@ class UserProfileController extends Controller
             [
                 'currency' => 'USD',
                 'theme' => 'system',
-                'language' => 'en',
                 'balance_hidden' => false,
                 'haptics_enabled' => true,
             ],
@@ -623,9 +619,6 @@ class UserProfileController extends Controller
         }
         if (array_key_exists('theme', $validated)) {
             $updates['theme'] = (string) $validated['theme'];
-        }
-        if (array_key_exists('language', $validated)) {
-            $updates['language'] = strtolower((string) $validated['language']);
         }
         if (array_key_exists('balance_hidden', $validated)) {
             $updates['balance_hidden'] = (bool) $validated['balance_hidden'];
@@ -650,7 +643,6 @@ class UserProfileController extends Controller
             'preferences' => [
                 'currency' => strtoupper((string) ($fresh?->currency ?? 'USD')),
                 'theme' => (string) ($fresh?->theme ?? 'system'),
-                'language' => strtolower((string) (($fresh?->language ?? 'en'))),
                 'balance_hidden' => (bool) ($fresh?->balance_hidden ?? false),
                 'haptics_enabled' => (bool) ($fresh?->haptics_enabled ?? true),
             ],

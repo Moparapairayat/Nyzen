@@ -30,7 +30,7 @@ class KycStatusSupportTest extends TestCase
 
         $this->assertSame('face_mismatch', $faceMismatch['code']);
         $this->assertNotEmpty($faceMismatch['en']);
-        $this->assertNotEmpty($faceMismatch['bn']);
+        $this->assertArrayNotHasKey('bn', $faceMismatch);
         $this->assertIsArray($faceMismatch['tips']);
 
         $fallback = KycReasonMapper::map(
@@ -41,6 +41,5 @@ class KycStatusSupportTest extends TestCase
 
         $this->assertSame('generic_rejected', $fallback['code']);
         $this->assertNotEmpty($fallback['en']);
-        $this->assertNotEmpty($fallback['bn']);
     }
 }

@@ -76,7 +76,6 @@ export const profileApi = {
   updateAppPreferences(payload: {
     currency?: string;
     theme?: 'light' | 'dark' | 'system';
-    language?: 'en' | 'bn';
     balance_hidden?: boolean;
     haptics_enabled?: boolean;
   }): Promise<AppPreferencesPayload> {
