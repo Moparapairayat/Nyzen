@@ -692,13 +692,16 @@ class BankingController extends Controller
                     ], fn ($value) => $value !== null && $value !== ''),
                 ]);
 
-                $generated = $this->generateBankAccountIdentity($user->id, $currency, $account->id);
+                $generated = $this->generateBankAccountIdentity($user->id, $currency, $account->id, $template);
                 $resolvedAccountNumber = (string) ($validated['account_number'] ?? $generated['account_number']);
                 $account->update(array_merge([
                     'account_number' => $resolvedAccountNumber,
                     'routing_number' => $validated['routing_number'] ?? $generated['routing_number'],
                     'iban' => $validated['iban'] ?? $generated['iban'],
                     'swift_code' => $validated['swift_code'] ?? $generated['swift_code'],
+                    'meta' => array_merge((array) $account->meta, array_filter([
+                        'wire_routing_number' => $generated['wire_routing_number'] ?? null,
+                    ])),
                 ], $this->pii->identifier('account_number', $resolvedAccountNumber)));
 
                 if ($setupFee > 0) {
@@ -1020,6 +1023,9 @@ class BankingController extends Controller
             'accountNumberLast4' => $accountNumberLast4,
             'routing_number' => $account->routing_number,
             'routing' => $account->routing_number,
+            'wire_routing_number' => $resolvedCurrency === 'USD'
+                ? (string) ($meta['wire_routing_number'] ?? $template['wire_routing'] ?? '')
+                : '',
             'iban' => $resolvedCurrency === 'BDT' ? null : $account->iban,
             'swift_code' => $account->swift_code,
             'swift' => $account->swift_code,
@@ -1050,9 +1056,10 @@ class BankingController extends Controller
     }
 
     /**
+     * @param  array<string, mixed>  $template
      * @return array<string, string|null>
      */
-    private function generateBankAccountIdentity(int $userId, string $currency, int $accountId): array
+    private function generateBankAccountIdentity(int $userId, string $currency, int $accountId, array $template = []): array
     {
         $resolvedCurrency = strtoupper($currency);
         $numericSeed = preg_replace('/\D/', '', hash('sha256', $userId.'|'.$resolvedCurrency.'|'.$accountId)) ?: '0';
@@ -1065,11 +1072,14 @@ class BankingController extends Controller
                 'iban' => null,
                 'swift_code' => 'DHAKBDDH',
             ],
+            // The bank's routing numbers and SWIFT, and a 12-digit account number of the customer's
+            // own (US accounts have no IBAN).
             default => [
-                'account_number' => 'US-'.substr($numericSeed, 0, 10),
-                'routing_number' => '021'.substr($numericSeed, 10, 6),
-                'iban' => 'US81CMNB'.substr($numericSeed, 0, 12),
-                'swift_code' => 'CMNBUS33',
+                'account_number' => (string) ((int) substr($numericSeed, 0, 1) % 9 + 1).substr($numericSeed, 1, 11),
+                'routing_number' => (string) ($template['ach_routing'] ?? '') ?: null,
+                'wire_routing_number' => (string) ($template['wire_routing'] ?? '') ?: null,
+                'iban' => null,
+                'swift_code' => (string) ($template['swift_code'] ?? '') ?: null,
             ],
         };
     }
@@ -1084,7 +1094,8 @@ class BankingController extends Controller
         $kycStatus = KycSubmission::effectiveStatusForUser((int) $user->id);
 
         $fullName = trim((string) ($payload['full_name'] ?? $user->name ?? ''));
-        $nationality = trim((string) ($payload['nationality'] ?? ''));
+        // The app doesn't ask for nationality: the country on the profile stands in for it.
+        $nationality = trim((string) ($payload['nationality'] ?? $user->country_code ?? ''));
         $address = trim((string) ($payload['address'] ?? $user->address ?? ''));
         $city = trim((string) ($payload['city'] ?? $user->city ?? ''));
         $postalCode = trim((string) ($payload['postal_code'] ?? $user->zip ?? ''));

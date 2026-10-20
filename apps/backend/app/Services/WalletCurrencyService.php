@@ -234,7 +234,7 @@ class WalletCurrencyService
     {
         return collect(self::BANK_ACCOUNT_CURRENCIES)
             ->map(function (string $code): array {
-                $meta = self::WALLET_CURRENCIES[$code] ?? [];
+                $meta = $this->accountMeta($code);
 
                 return [
                     'id' => strtolower($code),
@@ -257,12 +257,35 @@ class WalletCurrencyService
     }
 
     /**
+     * A currency's settings, with the USD account's bank as configured (services.usd_account).
+     *
+     * @return array<string, mixed>
+     */
+    private function accountMeta(string $code): array
+    {
+        $meta = self::WALLET_CURRENCIES[$code] ?? [];
+        if ($code !== 'USD') {
+            return $meta;
+        }
+        $bank = (array) config('services.usd_account', []);
+
+        return array_merge($meta, array_filter([
+            'bank_name' => $bank['bank_name'] ?? null,
+            'bank_address' => $bank['bank_address'] ?? null,
+            'swift_code' => $bank['swift'] ?? null,
+            'account_type' => $bank['account_type'] ?? null,
+            'ach_routing' => $bank['ach_routing'] ?? null,
+            'wire_routing' => $bank['wire_routing'] ?? null,
+        ], fn ($value): bool => is_string($value) && trim($value) !== ''));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function bankAccountTemplate(string $currency): array
     {
         $resolved = $this->normalizeWalletCurrency($currency);
-        $meta = self::WALLET_CURRENCIES[$resolved] ?? [];
+        $meta = $this->accountMeta($resolved);
 
         return [
             'currency' => $resolved,
@@ -272,6 +295,8 @@ class WalletCurrencyService
             'bank_address' => (string) ($meta['bank_address'] ?? 'Global banking corridor'),
             'account_type' => (string) ($meta['account_type'] ?? 'Checking'),
             'swift_code' => (string) ($meta['swift_code'] ?? ''),
+            'ach_routing' => (string) ($meta['ach_routing'] ?? ''),
+            'wire_routing' => (string) ($meta['wire_routing'] ?? ''),
             'title' => (string) ($meta['account_title'] ?? ($resolved.' Account')),
             'subtitle' => (string) ($meta['account_subtitle'] ?? ('Receive '.$resolved.' transfers.')),
             'setup_fee' => round((float) ($meta['account_setup_fee'] ?? 0), 2),

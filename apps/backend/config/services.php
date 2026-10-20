@@ -174,6 +174,18 @@ return [
         'timeout_seconds' => (int) env('ZIIROPAY_TIMEOUT_SECONDS', 25),
     ],
 
+    // The bank behind every customer's USD account details. Until a partner bank is signed these
+    // are demo values: a made-up bank whose routing numbers fail the ABA check, so no real bank
+    // can ever take a payment meant for it. Each customer's account number is their own.
+    'usd_account' => [
+        'bank_name' => env('USD_ACCOUNT_BANK_NAME', 'Harbor Point Bank, N.A.'),
+        'bank_address' => env('USD_ACCOUNT_BANK_ADDRESS', '400 Harbor Boulevard, Suite 1200, New York, NY 10004, United States'),
+        'ach_routing' => env('USD_ACCOUNT_ACH_ROUTING', '021000099'),
+        'wire_routing' => env('USD_ACCOUNT_WIRE_ROUTING', '021000098'),
+        'swift' => env('USD_ACCOUNT_SWIFT', 'HRBPUS33XXX'),
+        'account_type' => env('USD_ACCOUNT_TYPE', 'Checking'),
+    ],
+
     // Stablecoin (USDT, USDC) deposits and USDT sends: each customer gets permanent addresses in
     // a ZiiroPay sub-account of their own; what arrives is checked against ZiiroPay's history of it.
     'usdt' => [
