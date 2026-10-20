@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\CurrencyConversionController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\QrCodeController;
 use App\Http\Controllers\Api\TransactionController;
+use App\Http\Controllers\Api\UsdtSendController;
 use App\Http\Controllers\Api\WalletController;
 use App\Http\Controllers\Api\WalletFeatureController;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,10 @@ Route::post('/wallet/recipient/favorite', [WalletFeatureController::class, 'reci
 Route::get('/wallet/transfer/preview', [WalletFeatureController::class, 'transferPreview']);
 Route::get('/wallet/transfer/history', [WalletFeatureController::class, 'transferHistory']);
 Route::post('/wallet/transfer', [WalletFeatureController::class, 'transfer'])->middleware('kyc.verified');
+// Sending USDT out to an address of the customer's choosing.
+Route::get('/wallet/usdt/send', [UsdtSendController::class, 'show']);
+Route::post('/wallet/usdt/send', [UsdtSendController::class, 'store'])->middleware('kyc.verified');
+Route::get('/wallet/usdt/send/{id}', [UsdtSendController::class, 'status'])->whereNumber('id');
 Route::post('/wallet/dev/fund', [WalletFeatureController::class, 'devFund']);
 Route::get('/qr-code', [QrCodeController::class, 'show']);
 Route::post('/qr-code/scan', [QrCodeController::class, 'scan']);

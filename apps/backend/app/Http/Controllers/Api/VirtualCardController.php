@@ -15,6 +15,7 @@ use App\Services\CardProviderUnreachable;
 use App\Services\Ledger\LedgerService;
 use App\Services\Ledger\Leg;
 use App\Services\UsdtDepositService;
+use App\Services\UsdtSendService;
 use App\Services\UserNotificationService;
 use App\Services\WalletFlowService;
 use App\Services\ZiiropayCardService;
@@ -955,10 +956,13 @@ class VirtualCardController extends Controller
         }
 
         $event = strtolower(trim((string) $request->input('event', '')));
-        // ZiiroPay sends every event to the one webhook set in its dashboard: coin events are USDT
-        // deposits, not cards.
+        // ZiiroPay sends every event to the one webhook set in its dashboard: coin events are
+        // stablecoin deposits and USDT sends, not cards.
         if (str_starts_with($event, 'coin.')) {
-            app(UsdtDepositService::class)->handleZiiroPayWebhook($request->all());
+            $outgoing = str_contains($event, 'transfer') || strtolower((string) $request->input('type')) === 'debit';
+            $outgoing
+                ? app(UsdtSendService::class)->handleWebhook($request->all())
+                : app(UsdtDepositService::class)->handleZiiroPayWebhook($request->all());
 
             return response()->json(['received' => true]);
         }

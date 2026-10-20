@@ -34,6 +34,7 @@ const fallbackServices: ServiceItem[] = [
 
 const extraServices: ServiceItem[] = [
   { label: 'Convert', icon: 'swap-horizontal-outline', screen: 'ConvertScreen' },
+  { label: 'Send USDT', icon: 'send', screen: 'UsdtSendScreen' },
   { label: 'Rewards', icon: 'trophy-outline', screen: 'RewardsScreen' },
   { label: 'My QR', icon: 'qr-code-outline', screen: 'MyQrCodeScreen' },
   { label: 'Payment links', icon: 'open-outline', screen: 'PaymentLinksScreen' },
@@ -109,6 +110,7 @@ const GROUP_OF: Record<string, ServiceGroupKey> = {
   PaymentScreen: 'money',
   AddMoneyScreen: 'money',
   ConvertScreen: 'money',
+  UsdtSendScreen: 'money',
   PaymentLinksScreen: 'money',
   MyQrCodeScreen: 'money',
   VirtualCardsScreen: 'accounts',
@@ -136,6 +138,7 @@ const KEYWORDS: Record<string, string> = {
   PaymentScreen: 'merchant shop store pay qr',
   AddMoneyScreen: 'top up deposit fund load',
   ConvertScreen: 'exchange fx currency dollar euro pound taka',
+  UsdtSendScreen: 'crypto tether withdraw wallet address trc20 bep20 erc20 binance trust',
   PaymentLinksScreen: 'link invoice get paid',
   MyQrCodeScreen: 'receive scan code',
   VirtualCardsScreen: 'card visa mastercard virtual online shopping',
@@ -168,7 +171,7 @@ export const COMING_SOON = new Set([
 ]);
 
 // Services shown with a "New" tag for a while after they arrive.
-export const NEW_SERVICES = new Set(['PaymentLinksScreen']);
+export const NEW_SERVICES = new Set(['PaymentLinksScreen', 'UsdtSendScreen']);
 
 /** Shown but not open yet: as the admin panel says, or the app's own list for an older server. */
 export const isComingSoon = (item: ServiceItem) => (item.state ? item.state === 'soon' : COMING_SOON.has(item.screen));

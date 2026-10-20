@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from '../../../ui/AppIcon';
 import { fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
-import type { UsdtNetwork } from '../api';
+import type { StableCoin, UsdtNetwork } from '../api';
 import { CoinMark, NetworkMark } from './usdtMarks';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -133,8 +133,24 @@ export function NetworkSheetContent({
   );
 }
 
-/** Step 2: the coin. USDT now; USDC is on its way. */
-export function CoinSheetContent({ onPick }: { onPick: (coin: 'USDT') => void }) {
+const COIN_NOTES: Record<StableCoin, string> = {
+  USDT: 'Kept as USDT, or added to USD',
+  USDC: 'Added to your USD balance, 1:1',
+};
+
+/** Step 2: the coin, each with where it goes and how many networks it runs on. */
+export function CoinSheetContent({
+  coins,
+  selected,
+  networkCounts,
+  onPick,
+}: {
+  coins: Array<{ code: StableCoin; name: string }>;
+  selected: StableCoin;
+  /** How many of the offered networks take each coin. */
+  networkCounts: Partial<Record<StableCoin, number>>;
+  onPick: (coin: StableCoin) => void;
+}) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   return (
@@ -142,30 +158,36 @@ export function CoinSheetContent({ onPick }: { onPick: (coin: 'USDT') => void })
       <Text style={styles.step}>STEP 2</Text>
       <Text style={styles.sheetTitle}>Select coin</Text>
 
-      <Pressable
-        onPress={() => onPick('USDT')}
-        style={({ pressed }) => [styles.option, styles.optionActive, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Tether, USDT"
-      >
-        <CoinMark coin="USDT" size={32} />
-        <View style={styles.optionText}>
-          <Text style={styles.optionMain}>Tether</Text>
-          <Text style={styles.optionHint}>USDT</Text>
-        </View>
-        <AppIcon name="checkCircle" size={19} color="#26A17B" weight="fill" />
-      </Pressable>
-
-      <View style={[styles.option, styles.optionSoon]} accessibilityLabel="USD Coin, USDC, coming soon">
-        <CoinMark coin="USDC" size={32} />
-        <View style={styles.optionText}>
-          <Text style={styles.optionMain}>USD Coin</Text>
-          <Text style={styles.optionHint}>USDC</Text>
-        </View>
-        <View style={styles.soon}>
-          <Text style={styles.soonText}>Soon</Text>
-        </View>
-      </View>
+      {coins.map((coin) => {
+        const active = coin.code === selected;
+        const count = networkCounts[coin.code];
+        return (
+          <Pressable
+            key={coin.code}
+            onPress={() => onPick(coin.code)}
+            style={({ pressed }) => [styles.option, active && styles.optionActive, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={`${coin.name}, ${coin.code}`}
+          >
+            <CoinMark coin={coin.code} size={32} />
+            <View style={styles.optionText}>
+              <Text style={styles.optionMain}>
+                {coin.name} <Text style={styles.optionCode}>{coin.code}</Text>
+              </Text>
+              <Text style={styles.optionHint}>
+                {COIN_NOTES[coin.code]}
+                {count ? ` · ${count} network${count === 1 ? '' : 's'}` : ''}
+              </Text>
+            </View>
+            {active ? (
+              <AppIcon name="checkCircle" size={19} color="#26A17B" weight="fill" />
+            ) : (
+              <AppIcon name="chevronRight" size={17} color={colors.muted} />
+            )}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -221,17 +243,10 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderColor: '#26A17B',
       backgroundColor: isDark ? 'rgba(38,161,123,0.12)' : 'rgba(38,161,123,0.06)',
     },
-    optionSoon: { opacity: 0.6 },
     optionText: { flex: 1 },
+    optionCode: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.muted },
     optionHint: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.muted },
     optionMain: { marginTop: 1, fontFamily: fonts.bold, fontSize: 14, color: colors.text },
     optionMainMuted: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted },
-    soon: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: radius.max,
-      backgroundColor: colors.surfaceAlt,
-    },
-    soonText: { fontFamily: fonts.bold, fontSize: 11, color: colors.muted },
     pressed: { opacity: 0.85 },
   });

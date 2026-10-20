@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\ZiiropaySubaccount;
 use App\Services\UsdtDepositService;
 use App\Services\WalletFlowService;
+use App\Support\UsdtNetworks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
@@ -31,6 +32,8 @@ beforeEach(function () {
         'services.usdt.fee_fixed' => 0,
         'services.ziiropay.base_url' => 'https://ziiropay.test/api',
         'services.ziiropay.webhook_token' => 'hook-z',
+        'services.usdt.networks' => 'TRC20,BEP20,SOL',
+        'services.usdt.coins' => 'USDT,USDC',
     ]);
     $this->subHistory = [];
     $this->subOpened = [];
@@ -187,7 +190,7 @@ test('money sent out of the sub-account, unfinished credits and other tokens are
     openDepositScreen($this);
     usdtArrived($this, 'sent', '30', type: 'debit');
     usdtArrived($this, 'waiting', '30', status: 'pending');
-    usdtArrived($this, 'usdc', '30', token: 'USDC');
+    usdtArrived($this, 'dai', '30', token: 'DAI');
 
     checkForDeposit($this)->assertOk();
 
@@ -522,4 +525,87 @@ test('the daily check counts USDT that was added to USD balances', function () {
 
     $this->subBalances = ['sub_test1' => '25.000000'];
     expect(app(UsdtDepositService::class)->reconcile()['ok'])->toBeTrue();
+});
+
+test('the app is told which coins can be received, and USDC is offered only where ZiiroPay runs it', function () {
+    config(['services.usdt.networks' => 'TRC20,BEP20,SOL,POLYGON,ETHEREUM,ARBITRUM,BASE,OPTIMISM,AVALANCHE,PLASMA']);
+    $this->chainAddresses['base'] = BSC_ADDRESS;
+
+    openDepositScreen($this)->assertOk()
+        ->assertJsonPath('coins.*.code', ['USDT', 'USDC'])
+        ->assertJsonPath('networks.*.code', ['TRC20', 'BEP20', 'SOL', 'POLYGON', 'ETHEREUM', 'ARBITRUM', 'OPTIMISM', 'AVALANCHE', 'PLASMA'])
+        ->assertJsonPath('credit_options', ['USDT', 'USD']);
+
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt?coin=USDC&network=BASE')->assertOk()
+        ->assertJsonPath('coin', 'USDC')
+        ->assertJsonPath('networks.*.code', ['BEP20', 'SOL', 'POLYGON', 'ETHEREUM', 'ARBITRUM', 'BASE', 'OPTIMISM', 'AVALANCHE'])
+        ->assertJsonPath('credits_currency', 'USD')
+        ->assertJsonPath('credit_options', ['USD']);
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt?coin=USDC&network=TRC20')->assertStatus(503);
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt?coin=DAI&network=BEP20')->assertStatus(503);
+});
+
+test('a USDC address is its own, even where ZiiroPay gives USDT and USDC the same 0x address', function () {
+    openNetwork($this, 'BEP20')->assertOk()->assertJsonPath('address', BSC_ADDRESS);
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt?coin=USDC&network=BEP20')->assertOk()->assertJsonPath('address', BSC_ADDRESS);
+
+    expect(UsdtDepositAddress::query()->where('network', 'BEP20')->pluck('coin')->sort()->values()->all())->toBe(['USDC', 'USDT'])
+        ->and(array_column($this->coinsAsked, 'token'))->toBe(['USDT', 'USDC'])
+        ->and($this->subOpened)->toHaveCount(1);
+});
+
+test('USDC that arrives goes to the USD balance one to one, whatever USDT is set to, less the fee', function () {
+    config(['services.usdt.fee_fixed' => 0.2, 'services.usdt.fee_percent' => 1]);
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt?coin=USDC&network=SOL')->assertOk();
+    usdtArrived($this, 'usdc-1', '100.000000', token: 'USDC', chain: 'SOLANA');
+
+    $response = $this->actingAs($this->user, 'sanctum')->postJson('/api/v1/wallet/add-money/usdt/check', ['coin' => 'USDC', 'network' => 'SOL'])->assertOk();
+
+    $deposit = UsdtDeposit::query()->sole();
+    $wallets = app(WalletFlowService::class);
+    expect($deposit->coin)->toBe('USDC')
+        ->and($deposit->credited_currency)->toBe('USD')
+        ->and((float) $deposit->credited_amount)->toBe(98.8)
+        ->and($wallets->displayBalance($wallets->walletFor($this->user, 'USD'), 'USD'))->toBe(98.8)
+        ->and(usdtOfUser($this->user))->toBe(0.0)
+        ->and($response->json('deposits.0.coin'))->toBe('USDC')
+        ->and($response->json('deposits.0.explorer_url'))->toBe('https://solscan.io/tx/usdc-1');
+});
+
+test('a USDC deposit the customer never opened an address for still reaches their USD balance', function () {
+    openNetwork($this, 'SOL');
+    usdtArrived($this, 'usdc-2', '40.000000', token: 'USDC', chain: 'SOLANA');
+
+    checkForDeposit($this)->assertOk();
+
+    expect(UsdtDeposit::query()->sole()->coin)->toBe('USDC')
+        ->and(UsdtDeposit::query()->sole()->credited_currency)->toBe('USD');
+});
+
+test('the daily check holds USDC added to USD against the USDC in the sub-accounts', function () {
+    $this->actingAs($this->user, 'sanctum')->getJson('/api/v1/wallet/add-money/usdt?coin=USDC&network=SOL');
+    usdtArrived($this, 'usdc-3', '30.000000', token: 'USDC', chain: 'SOLANA');
+    checkForDeposit($this);
+    $this->subBalances = ['sub_test1' => '0.000000'];
+
+    $report = app(UsdtDepositService::class)->reconcile();
+
+    expect($report['owed'])->toBe(0.0)
+        ->and($report['owed_usdc'])->toBe(30.0)
+        ->and($report['provider_usdc'])->toBe(0.0)
+        ->and($report['usdc_short_by'])->toBe(30.0)
+        ->and($report['ok'])->toBeFalse();
+});
+
+test('the new networks are known by the names ZiiroPay uses for them', function () {
+    expect(UsdtNetworks::forChain('ethereum'))->toBe('ETHEREUM')
+        ->and(UsdtNetworks::forChain('ARBITRUM'))->toBe('ARBITRUM')
+        ->and(UsdtNetworks::forChain('base'))->toBe('BASE')
+        ->and(UsdtNetworks::forChain('Avalanche'))->toBe('AVALANCHE')
+        ->and(UsdtNetworks::forChain('plasma'))->toBe('PLASMA')
+        ->and(UsdtNetworks::isAddress('ETHEREUM', BSC_ADDRESS))->toBeTrue()
+        ->and(UsdtNetworks::supports('BASE', 'USDT'))->toBeFalse()
+        ->and(UsdtNetworks::supports('PLASMA', 'USDC'))->toBeFalse()
+        ->and(UsdtNetworks::explorerUrl('TRC20', 'abc'))->toBe('https://tronscan.org/#/transaction/abc')
+        ->and(UsdtNetworks::explorerUrl('SOL', 'oc_123'))->toBeNull();
 });

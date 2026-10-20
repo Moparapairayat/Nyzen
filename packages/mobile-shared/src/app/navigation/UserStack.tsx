@@ -37,6 +37,7 @@ const MONEY_OUT = new Set([
   'MfsRecipientScreen',
   'MfsAmountScreen',
   'MfsReviewScreen',
+  'UsdtSendScreen',
   'BankTransferScreen',
   'BankTransferAmountScreen',
   'BankTransferReviewScreen',

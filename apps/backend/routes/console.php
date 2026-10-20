@@ -26,3 +26,5 @@ Schedule::command('admin:daily-report')->dailyAt('08:00')->timezone('Asia/Dhaka'
 Schedule::command('usdt:sync recent')->everyTwoMinutes()->withoutOverlapping();
 Schedule::command('usdt:sync active')->hourly()->withoutOverlapping();
 Schedule::command('usdt:sync all --limit=5000')->dailyAt('03:30')->withoutOverlapping();
+// USDT sends are finished even when ZiiroPay's webhook never arrives.
+Schedule::command('usdt:sends')->everyTwoMinutes()->withoutOverlapping();

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
@@ -9,7 +9,7 @@ import { AppIcon } from '../../../ui/AppIcon';
 import { PageHeader, fonts, radius, spacing } from '../../../ui';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { haptics } from '../../../lib/device/haptics';
-import { addMoneyApi, type UsdtDeposit, type UsdtDepositInfo, type UsdtNetwork } from '../api';
+import { addMoneyApi, type StableCoin, type UsdtDeposit, type UsdtDepositInfo, type UsdtNetwork } from '../api';
 import { usdtAcknowledgement } from '../usdtAcknowledgement';
 import { CoinMark, NetworkMark } from '../components/usdtMarks';
 import { CurrencyMark } from '../components/addMoneyMethods';
@@ -27,27 +27,38 @@ const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 type Sheet = 'network' | 'coin' | 'qr' | null;
 
 /** Shown before the server has said which networks it offers. */
-const TRON: UsdtNetwork = { code: 'TRC20', chain: 'tron', name: 'TRON', label: 'TRON (TRC20)', standard: 'TRC20', family: 'tron' };
+const TRON: UsdtNetwork = { code: 'TRC20', chain: 'tron', name: 'TRON', label: 'TRON (TRC20)', standard: 'TRC20', family: 'tron', coins: ['USDT'] };
+const BSC: UsdtNetwork = { code: 'BEP20', chain: 'bsc', name: 'BNB Smart Chain', label: 'BNB Smart Chain (BEP20)', standard: 'BEP20', family: 'bsc', coins: ['USDT', 'USDC'] };
+const COINS: Array<{ code: StableCoin; name: string; networks?: number }> = [
+  { code: 'USDT', name: 'Tether' },
+  { code: 'USDC', name: 'USD Coin' },
+];
+
+/** The rule a network's address carries is confirmed per coin: USDT keeps the key it always had. */
+const ackKey = (coin: StableCoin, network: string) => (coin === 'USDT' ? network : `${coin}_${network}`);
 
 /**
- * Receiving USDT, in two steps: the network the customer will send on, then the coin. Their own
- * address on that network follows, with the one rule that matters (only USDT, only on that
- * network), which they confirm once per network before the address can be copied, shared or
- * scanned. Below: what has arrived in their one USDT balance, on any network.
+ * Receiving stablecoins, in two steps: the network the customer will send on, then the coin
+ * (USDT or USDC). Their own address for that coin on that network follows, with the one rule
+ * that matters (only that coin, only on that network), which they confirm once before the address
+ * can be copied, shared or scanned. Below: what has arrived, on any network.
  */
 export function UsdtDepositScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   // Opened from the USD balance: what arrives goes to USD unless the customer says otherwise.
   const askedCredit = route.params?.creditCurrency === 'USD' ? 'USD' : route.params?.creditCurrency === 'USDT' ? 'USDT' : null;
+  const askedCoin: StableCoin = route.params?.coin === 'USDC' ? 'USDC' : 'USDT';
   const appliedAsk = useRef(false);
   const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
 
-  const [network, setNetwork] = useState<string>(TRON.code);
-  const [networks, setNetworks] = useState<UsdtNetwork[]>([TRON]);
+  const [coin, setCoin] = useState<StableCoin>(askedCoin);
+  const [network, setNetwork] = useState<string>(askedCoin === 'USDC' ? BSC.code : TRON.code);
+  const [networks, setNetworks] = useState<UsdtNetwork[]>([askedCoin === 'USDC' ? BSC : TRON]);
+  const [coins, setCoins] = useState(COINS);
   const [addresses, setAddresses] = useState<Record<string, string>>({});
   const [sheet, setSheet] = useState<Sheet>(null);
   const [copied, setCopied] = useState(false);
@@ -56,33 +67,36 @@ export function UsdtDepositScreen() {
   const focused = useIsFocused();
   // While the screen is open it keeps looking, so a deposit shows up without a tap.
   const query = useQuery({
-    queryKey: ['usdt-deposit', network],
-    queryFn: () => addMoneyApi.getUsdtDeposit(network),
+    queryKey: ['usdt-deposit', coin, network],
+    queryFn: () => addMoneyApi.getUsdtDeposit(network, coin),
     staleTime: 15_000,
     refetchInterval: focused ? 20_000 : false,
   });
-  // Only ever the address of the network picked: never one left over from another network.
-  const info: UsdtDepositInfo | undefined = query.data && query.data.network === network ? query.data : undefined;
-  const current = networks.find((item) => item.code === network) ?? TRON;
+  // Only ever the address of the coin and network picked: never one left over from another.
+  const info: UsdtDepositInfo | undefined =
+    query.data && query.data.network === network && (query.data.coin ?? 'USDT') === coin ? query.data : undefined;
+  const current = networks.find((item) => item.code === network) ?? (coin === 'USDC' ? BSC : TRON);
+  const coinName = coins.find((item) => item.code === coin)?.name ?? coin;
 
   // The networks on offer and the addresses already made, kept while another network loads.
   useEffect(() => {
     if (!info) return;
     if (info.networks && info.networks.length > 0) setNetworks(info.networks);
+    if (info.coins && info.coins.length > 0) setCoins(info.coins);
     setAddresses((known) => ({ ...known, ...(info.addresses ?? {}), [info.network]: info.address }));
   }, [info]);
 
-  // The rule is confirmed once per network, and remembered on this phone.
+  // The rule is confirmed once per coin and network, and remembered on this phone.
   useEffect(() => {
     let alive = true;
     setUnderstood(false);
-    void usdtAcknowledgement.isGiven(network).then((given) => {
+    void usdtAcknowledgement.isGiven(ackKey(coin, network)).then((given) => {
       if (alive) setUnderstood(given);
     });
     return () => {
       alive = false;
     };
-  }, [network]);
+  }, [coin, network]);
 
   // A deposit just credited: the balances elsewhere in the app catch up, and the phone says so.
   const creditedCount = (info?.deposits ?? []).filter((deposit) => deposit.status === 'credited').length;
@@ -97,9 +111,9 @@ export function UsdtDepositScreen() {
   }, [creditedCount, info, queryClient]);
 
   const check = useMutation({
-    mutationFn: () => addMoneyApi.checkUsdtDeposit(network),
+    mutationFn: () => addMoneyApi.checkUsdtDeposit(network, coin),
     onSuccess: (result) => {
-      queryClient.setQueryData(['usdt-deposit', result.network], result);
+      queryClient.setQueryData(['usdt-deposit', result.coin ?? 'USDT', result.network], result);
       void queryClient.invalidateQueries({ queryKey: ['wallet-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -108,26 +122,29 @@ export function UsdtDepositScreen() {
   const setCredit = useMutation({
     mutationFn: (currency: 'USDT' | 'USD') => addMoneyApi.setUsdtCreditCurrency(currency, network),
     onSuccess: (result) => {
-      queryClient.setQueryData(['usdt-deposit', result.network], result);
+      queryClient.setQueryData(['usdt-deposit', result.coin ?? 'USDT', result.network], result);
       void queryClient.invalidateQueries({ queryKey: ['usdt-deposit'] });
     },
   });
+  // USDC has no balance of its own: it always goes to USD.
+  const creditOptions: Array<'USDT' | 'USD'> = info?.credit_options ?? (coin === 'USDC' ? ['USD'] : ['USDT', 'USD']);
   // What the customer asked for shows from the first moment, not after the server agrees.
-  const creditCurrency: 'USDT' | 'USD' = setCredit.isPending && setCredit.variables
+  const usdtCredit: 'USDT' | 'USD' = setCredit.isPending && setCredit.variables
     ? setCredit.variables
     : !appliedAsk.current && askedCredit
       ? askedCredit
       : info?.credit_currency ?? 'USDT';
+  const creditCurrency: 'USDT' | 'USD' = coin === 'USDC' ? 'USD' : usdtCredit;
 
   // The balance the customer came from is where the money goes, once, when the screen opens.
   useEffect(() => {
-    if (appliedAsk.current || !info || !askedCredit) return;
+    if (appliedAsk.current || !info || !askedCredit || coin !== 'USDT') return;
     appliedAsk.current = true;
     if (info.credit_currency !== askedCredit) setCredit.mutate(askedCredit);
-  }, [askedCredit, info, setCredit]);
+  }, [askedCredit, coin, info, setCredit]);
 
   const pickCredit = (currency: 'USDT' | 'USD') => {
-    if (currency === creditCurrency || setCredit.isPending) return;
+    if (coin !== 'USDT' || currency === creditCurrency || setCredit.isPending) return;
     haptics.select();
     setCredit.mutate(currency);
   };
@@ -140,11 +157,27 @@ export function UsdtDepositScreen() {
     setNetwork(code);
   };
 
+  // Another coin: the network stays if the coin runs on it, or else the first one that takes it.
+  const pickCoin = (next: StableCoin) => {
+    setSheet(null);
+    if (next === coin) return;
+    haptics.select();
+    setCopied(false);
+    const here = networks.find((item) => item.code === network);
+    if (!here?.coins || !here.coins.includes(next)) {
+      const fallback = networks.find((item) => item.coins?.includes(next)) ?? (next === 'USDC' ? BSC : TRON);
+      setNetwork(fallback.code);
+      setNetworks((known) => (known.some((item) => item.code === fallback.code) ? known : [fallback, ...known]));
+    }
+    setAddresses({});
+    setCoin(next);
+  };
+
   const toggleUnderstood = () => {
     haptics.select();
     const next = !understood;
     setUnderstood(next);
-    if (next) void usdtAcknowledgement.give(network);
+    if (next) void usdtAcknowledgement.give(ackKey(coin, network));
   };
 
   // The copy button gives a small press-and-release bounce when the address is copied.
@@ -163,7 +196,7 @@ export function UsdtDepositScreen() {
 
   const share = () => {
     if (!info?.address || !understood) return;
-    void Share.share({ message: `My USDT address on ${current.label}:\n${info.address}\n\nSend only USDT on ${current.label}.` });
+    void Share.share({ message: `My ${coin} address on ${current.label}:\n${info.address}\n\nSend only ${coin} on ${current.label}.` });
   };
 
   const deposits: UsdtDeposit[] = info?.deposits ?? [];
@@ -174,7 +207,24 @@ export function UsdtDepositScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <PageHeader title="Deposit" onBack={() => navigation.goBack()} />
+      <PageHeader
+        title="Deposit"
+        onBack={() => navigation.goBack()}
+        right={
+          info?.can_send ? (
+            <Pressable
+              onPress={() => navigation.navigate('UsdtSendScreen')}
+              style={({ pressed }) => [styles.sendPill, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Send USDT to an address"
+              hitSlop={6}
+            >
+              <AppIcon name="send" size={14} color={colors.primary} weight="bold" />
+              <Text style={styles.sendPillText}>Send</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
       <ScrollView
         contentContainerStyle={[styles.body, { paddingBottom: 104 + insets.bottom }]}
         refreshControl={
@@ -211,14 +261,14 @@ export function UsdtDepositScreen() {
             onPress={() => setSheet('coin')}
             style={({ pressed }) => [styles.stepRow, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="Coin: USDT. Change"
+            accessibilityLabel={`Coin: ${coin}. Change`}
           >
             <Text style={styles.stepLabel}>STEP 2</Text>
             <View style={styles.stepMain}>
-              <CoinMark coin="USDT" size={34} />
+              <CoinMark coin={coin} size={34} />
               <View style={styles.flex}>
-                <Text style={styles.stepTitle}>USDT</Text>
-                <Text style={styles.stepHint}>Tether</Text>
+                <Text style={styles.stepTitle}>{coin}</Text>
+                <Text style={styles.stepHint}>{coinName}</Text>
               </View>
               <AppIcon name="chevronDown" size={18} color={colors.muted} />
             </View>
@@ -227,13 +277,13 @@ export function UsdtDepositScreen() {
           <View style={styles.stepRow}>
             <Text style={styles.stepLabel}>ADDS TO</Text>
             <View style={styles.creditRow} accessibilityRole="radiogroup">
-              {(['USDT', 'USD'] as const).map((code) => {
+              {creditOptions.map((code) => {
                 const active = creditCurrency === code;
                 return (
                   <Pressable
                     key={code}
                     onPress={() => pickCredit(code)}
-                    disabled={!ready}
+                    disabled={!ready || creditOptions.length < 2}
                     style={({ pressed }) => [styles.creditOption, active && styles.creditOptionActive, pressed && styles.pressed]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: active }}
@@ -245,7 +295,7 @@ export function UsdtDepositScreen() {
                         {code} balance
                       </Text>
                       <Text style={styles.creditHint} numberOfLines={1}>
-                        {code === 'USDT' ? 'Kept as USDT' : '1 USDT = 1 USD'}
+                        {code === 'USDT' ? 'Kept as USDT' : `1 ${coin} = 1 USD`}
                       </Text>
                     </View>
                   </Pressable>
@@ -264,7 +314,7 @@ export function UsdtDepositScreen() {
           ) : !ready ? (
             <View style={styles.loading}>
               <AppIcon name="alertCircle" size={24} color={colors.danger} />
-              <Text style={styles.muted}>{errorMessage || 'Your USDT address isn’t available right now.'}</Text>
+              <Text style={styles.muted}>{errorMessage || `Your ${coin} address isn’t available right now.`}</Text>
               <Pressable style={styles.secondary} onPress={() => void query.refetch()} accessibilityRole="button">
                 <Text style={styles.secondaryText}>Try again</Text>
               </Pressable>
@@ -281,7 +331,7 @@ export function UsdtDepositScreen() {
               <View style={styles.note}>
                 <AppIcon name="info" size={17} color={colors.info} />
                 <Text style={styles.noteText}>
-                  Send only <Text style={styles.bold}>USDT</Text> on the <Text style={styles.bold}>{current.label}</Text>{' '}
+                  Send only <Text style={styles.bold}>{coin}</Text> on the <Text style={styles.bold}>{current.label}</Text>{' '}
                   network to this address.
                 </Text>
               </View>
@@ -301,9 +351,9 @@ export function UsdtDepositScreen() {
                 {understood ? <AppIcon name="check" size={13} color={colors.white} weight="bold" /> : null}
               </View>
               <Text style={styles.ackText}>
-                I understand that I can only send <Text style={styles.bold}>USDT</Text> on the{' '}
-                <Text style={styles.bold}>{current.label}</Text> network. If I send other coins to this address, or send
-                USDT on another network, the money is lost for good.
+                I understand that I can only send <Text style={styles.bold}>{coin}</Text> on the{' '}
+                <Text style={styles.bold}>{current.label}</Text> network. If I send other coins to this address, or send{' '}
+                {coin} on another network, the money is lost for good.
               </Text>
             </Pressable>
 
@@ -320,13 +370,13 @@ export function UsdtDepositScreen() {
             </View>
 
             <View style={styles.facts}>
-              <Fact styles={styles} label="Minimum" value={`${info!.min_deposit} USDT`} />
+              <Fact styles={styles} label="Minimum" value={`${info!.min_deposit} ${coin}`} />
               <Fact
                 styles={styles}
                 label="Deposit fee"
                 value={
                   info!.fee_percent || info!.fee_fixed
-                    ? `${info!.fee_fixed ? `${info!.fee_fixed} USDT + ` : ''}${info!.fee_percent}%`
+                    ? `${info!.fee_fixed ? `${info!.fee_fixed} ${coin} + ` : ''}${info!.fee_percent}%`
                     : 'Free'
                 }
               />
@@ -431,9 +481,14 @@ export function UsdtDepositScreen() {
         {sheet === 'network' ? (
           <NetworkSheetContent networks={networks} addresses={addresses} selected={network} onPick={pickNetwork} />
         ) : sheet === 'coin' ? (
-          <CoinSheetContent onPick={() => setSheet(null)} />
+          <CoinSheetContent
+            coins={coins}
+            selected={coin}
+            networkCounts={Object.fromEntries(coins.map((item) => [item.code, item.networks ?? 0]))}
+            onPick={pickCoin}
+          />
         ) : sheet === 'qr' && info?.address ? (
-          <UsdtQrCard network={current} address={info.address} />
+          <UsdtQrCard network={current} address={info.address} coin={coin} />
         ) : null}
       </DepositSheet>
     </SafeAreaView>
@@ -495,11 +550,21 @@ function DepositRow({
   const credited = deposit.status === 'credited';
   const rejected = deposit.status === 'rejected';
   const when = deposit.created_at ? new Date(deposit.created_at).toLocaleString() : '';
+  const coin = deposit.coin ?? 'USDT';
+  const explorer = deposit.explorer_url;
   return (
-    <View style={styles.depositRow}>
+    <Pressable
+      style={({ pressed }) => [styles.depositRow, pressed && explorer ? styles.pressed : null]}
+      disabled={!explorer}
+      onPress={() => (explorer ? void Linking.openURL(explorer) : undefined)}
+      accessibilityRole={explorer ? 'link' : undefined}
+      accessibilityLabel={`${deposit.amount.toFixed(2)} ${coin} on ${networkName}`}
+    >
       <View style={[styles.depositDot, { backgroundColor: credited ? colors.success : rejected ? colors.danger : colors.warning }]} />
       <View style={styles.flex}>
-        <Text style={styles.depositAmount}>{deposit.amount.toFixed(2)} USDT</Text>
+        <Text style={styles.depositAmount}>
+          {deposit.amount.toFixed(2)} {coin}
+        </Text>
         <Text style={styles.depositMeta} numberOfLines={1}>
           {networkName} · {when}
           {deposit.tx_hash ? ` · ${deposit.tx_hash.slice(0, 10)}…` : ''}
@@ -514,7 +579,8 @@ function DepositRow({
             ? 'Not added'
             : 'Being checked'}
       </Text>
-    </View>
+      {explorer ? <AppIcon name="external" size={13} color={colors.muted} /> : null}
+    </Pressable>
   );
 }
 
@@ -724,5 +790,15 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     live: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
     liveText: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
+    sendPill: {
+      minHeight: 34,
+      paddingHorizontal: 12,
+      borderRadius: radius.max,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.primarySoft,
+    },
+    sendPillText: { fontFamily: fonts.bold, fontSize: 13, color: colors.primary },
     pressed: { opacity: 0.85 },
   });

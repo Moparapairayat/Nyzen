@@ -97,6 +97,8 @@ export const UI_ROUTES = {
     usdtDeposit: '/wallet/add-money/usdt',
     usdtDepositCheck: '/wallet/add-money/usdt/check',
     usdtDepositCreditCurrency: '/wallet/add-money/usdt/credit-currency',
+    usdtSend: '/wallet/usdt/send',
+    usdtSendStatus: (id: number) => `/wallet/usdt/send/${id}`,
     walletAddMoneyIntentStatus: (intentId: string) => `/wallet/add-money/intent/${intentId}`,
     walletAddMoneyConfirm: (intentId: string) => `/wallet/add-money/intent/${intentId}/confirm`,
     walletAddMoneyHistory: '/wallet/add-money/history',

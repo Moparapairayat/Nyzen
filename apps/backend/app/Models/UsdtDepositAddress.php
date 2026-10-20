@@ -7,11 +7,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A customer's USDT address, made by ZiiroPay in the customer's own sub-account.
+ * A customer's address for one coin (USDT or USDC) on one network, made by ZiiroPay in the
+ * customer's own sub-account.
  *
  * @property int $id
  * @property int $user_id
  * @property string $network
+ * @property string $coin
  * @property string|null $sub_id
  * @property string $address
  * @property string $mode
@@ -20,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class UsdtDepositAddress extends Model
 {
-    protected $fillable = ['user_id', 'network', 'sub_id', 'address', 'mode', 'last_checked_at', 'last_viewed_at'];
+    protected $fillable = ['user_id', 'network', 'coin', 'sub_id', 'address', 'mode', 'last_checked_at', 'last_viewed_at'];
 
     protected function casts(): array
     {

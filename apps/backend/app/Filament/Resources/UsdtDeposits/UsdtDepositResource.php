@@ -7,6 +7,7 @@ use App\Filament\Resources\UsdtDeposits\Pages\ListUsdtDeposits;
 use App\Models\UsdtDeposit;
 use App\Services\UsdtDepositService;
 use App\Support\AdminAudit;
+use App\Support\UsdtNetworks;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -19,7 +20,7 @@ use Filament\Tables\Table;
 use RuntimeException;
 use UnitEnum;
 
-/** USDT deposits that wait for a person: too small, very large, off-chain or not found on chain. */
+/** USDT and USDC deposits that wait for a person: too small, very large, or not in ZiiroPay's history yet. */
 class UsdtDepositResource extends Resource
 {
     use GuardedByAbility;
@@ -30,7 +31,7 @@ class UsdtDepositResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Needs attention';
 
-    protected static ?string $navigationLabel = 'Add money (USDT)';
+    protected static ?string $navigationLabel = 'Add money (USDT, USDC)';
 
     protected static ?string $modelLabel = 'USDT deposit';
 
@@ -63,7 +64,8 @@ class UsdtDepositResource extends Resource
                     ->description(fn (UsdtDeposit $record): string => (string) $record->user?->email)
                     ->searchable(),
                 TextColumn::make('amount')->label('Amount')
-                    ->formatStateUsing(fn ($state): string => number_format((float) $state, 2).' USDT'),
+                    ->formatStateUsing(fn ($state, UsdtDeposit $record): string => number_format((float) $state, 2).' '.($record->coin ?: 'USDT'))
+                    ->description(fn (UsdtDeposit $record): string => UsdtNetworks::name((string) ($record->depositAddress->network ?? UsdtNetworks::DEFAULT))),
                 TextColumn::make('status')->badge()
                     ->formatStateUsing(fn (string $state): string => $state === UsdtDeposit::HELD ? 'waiting' : $state)
                     ->color(fn (string $state): string => match ($state) {
@@ -73,9 +75,7 @@ class UsdtDepositResource extends Resource
                     }),
                 TextColumn::make('hold_reason')->label('Why it waits')->wrap()->limit(90),
                 TextColumn::make('tx_hash')->label('Hash')->limit(16)->copyable()
-                    ->url(fn (UsdtDeposit $record): ?string => str_starts_with(strtolower((string) $record->tx_hash), 'offchain')
-                        ? null
-                        : 'https://tronscan.org/#/transaction/'.$record->tx_hash, shouldOpenInNewTab: true),
+                    ->url(fn (UsdtDeposit $record): ?string => UsdtNetworks::explorerUrl((string) ($record->depositAddress->network ?? UsdtNetworks::DEFAULT), (string) $record->tx_hash), shouldOpenInNewTab: true),
                 TextColumn::make('created_at')->label('Arrived')->since(),
             ])
             ->filters([
@@ -91,8 +91,9 @@ class UsdtDepositResource extends Resource
                     ->visible(fn (UsdtDeposit $record): bool => $record->status === UsdtDeposit::HELD)
                     ->requiresConfirmation()
                     ->modalDescription(fn (UsdtDeposit $record): string => sprintf(
-                        'Credits %s USDT, less the deposit fee, to %s. Check the hash on Tronscan (or the ZiiroPay dashboard for an off-chain one) first.',
+                        'Credits %s %s, less the deposit fee, to %s. Check the hash on the network’s explorer (or the ZiiroPay dashboard for an off-chain one) first.',
                         number_format((float) $record->amount, 2),
+                        $record->coin ?: 'USDT',
                         $record->user?->name ?? 'the customer',
                     ))
                     ->action(function (UsdtDeposit $record): void {

@@ -10,7 +10,7 @@ import { fonts, radius, spacing } from '../../../ui';
 import { haptics } from '../../../lib/device/haptics';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { userImages } from '../../../assets/userImages';
-import type { UsdtNetwork } from '../api';
+import type { StableCoin, UsdtNetwork } from '../api';
 import { CoinMark, NetworkMark } from './usdtMarks';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
@@ -20,10 +20,10 @@ const grouped = (address: string) => address.match(/.{1,4}/g)?.join(' ') ?? addr
 
 /**
  * The deposit address as a QR card: the coin and network on top, the code, the address in full,
- * and the one rule (only USDT, only on this network). The whole card is what gets saved or shared,
+ * and the one rule (only this coin, only on this network). The whole card is what gets saved or shared,
  * so whoever sends the money sees the network too, not just a bare code.
  */
-export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address: string }) {
+export function UsdtQrCard({ network, address, coin = 'USDT' }: { network: UsdtNetwork; address: string; coin?: StableCoin }) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { width } = useWindowDimensions();
@@ -33,7 +33,7 @@ export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address
   const [copied, setCopied] = useState(false);
 
   const capture = () => captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
-  const message = `My USDT address on ${network.label}:\n${address}\n\nSend only USDT on ${network.label}.`;
+  const message = `My ${coin} address on ${network.label}:\n${address}\n\nSend only ${coin} on ${network.label}.`;
 
   const copy = async () => {
     await Clipboard.setStringAsync(address);
@@ -53,7 +53,7 @@ export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address
       const asset = await MediaLibrary.createAssetAsync(await capture());
       await MediaLibrary.createAlbumAsync('NyZen', asset, false).catch(() => undefined);
       haptics.success();
-      Alert.alert('Saved', 'Your USDT QR is in your gallery.');
+      Alert.alert('Saved', `Your ${coin} QR is in your gallery.`);
     } catch {
       Alert.alert('Couldn’t save', 'Try again, or share it instead.');
     } finally {
@@ -65,7 +65,7 @@ export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address
     try {
       setBusy('share');
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(await capture(), { mimeType: 'image/png', dialogTitle: 'Share your USDT address' });
+        await Sharing.shareAsync(await capture(), { mimeType: 'image/png', dialogTitle: `Share your ${coin} address` });
         return;
       }
       await Share.share({ message });
@@ -80,10 +80,10 @@ export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address
     <View style={styles.wrap}>
       <View ref={cardRef} collapsable={false} style={styles.card}>
         <View style={styles.cardHead}>
-          <CoinMark coin="USDT" size={28} />
+          <CoinMark coin={coin} size={28} />
           <View style={styles.flex}>
-            <Text style={styles.coin}>USDT</Text>
-            <Text style={styles.coinSub}>Tether</Text>
+            <Text style={styles.coin}>{coin}</Text>
+            <Text style={styles.coinSub}>{coin === 'USDC' ? 'USD Coin' : 'Tether'}</Text>
           </View>
           <View style={styles.networkChip}>
             <NetworkMark code={network.code} size={16} />
@@ -99,7 +99,7 @@ export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address
             backgroundColor="#FFFFFF"
             ecl="H"
             quietZone={6}
-            logo={userImages.tetherMark}
+            logo={coin === 'USDT' ? userImages.tetherMark : undefined}
             logoSize={Math.round(size * 0.19)}
             logoBackgroundColor="#FFFFFF"
             logoMargin={3}
@@ -107,7 +107,7 @@ export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address
           />
         </View>
 
-        <Text style={styles.addressLabel}>YOUR USDT ADDRESS ON {network.name.toUpperCase()}</Text>
+        <Text style={styles.addressLabel}>YOUR {coin} ADDRESS ON {network.name.toUpperCase()}</Text>
         <Text style={styles.address} selectable>
           {grouped(address)}
         </Text>
@@ -115,7 +115,7 @@ export function UsdtQrCard({ network, address }: { network: UsdtNetwork; address
         <View style={styles.rule}>
           <AppIcon name="warning" size={14} color="#B45309" weight="fill" />
           <Text style={styles.ruleText}>
-            Send only <Text style={styles.bold}>USDT</Text> on <Text style={styles.bold}>{network.label}</Text>
+            Send only <Text style={styles.bold}>{coin}</Text> on <Text style={styles.bold}>{network.label}</Text>
           </Text>
         </View>
 

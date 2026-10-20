@@ -7,6 +7,7 @@ use App\Models\UsdtDeposit;
 use App\Models\UsdtDepositAddress;
 use App\Models\User;
 use App\Services\UsdtDepositService;
+use App\Services\UsdtSendService;
 use App\Support\UsdtNetworks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,9 +15,9 @@ use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
 
 /**
- * Adding money with USDT: the customer's own address on the network they pick, and what has
- * arrived on any of them. ZiiroPay's
- * webhook for it comes in with the card one (VirtualCardController::providerWebhook).
+ * Adding money with USDT or USDC: the customer's own address for the coin on the network they
+ * pick, and what has arrived on any of them. ZiiroPay's webhook for it comes in with the card one
+ * (VirtualCardController::providerWebhook).
  */
 class UsdtDepositController extends Controller
 {
@@ -27,7 +28,7 @@ class UsdtDepositController extends Controller
         /** @var User $user */
         $user = $request->user();
         try {
-            $address = $this->deposits->addressFor($user, $this->network($request));
+            $address = $this->deposits->addressFor($user, $this->network($request), $this->coin($request));
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 503);
         }
@@ -50,7 +51,7 @@ class UsdtDepositController extends Controller
         /** @var User $user */
         $user = $request->user();
         try {
-            $address = $this->deposits->addressFor($user, $this->network($request));
+            $address = $this->deposits->addressFor($user, $this->network($request), $this->coin($request));
             $this->deposits->setCreditCurrency($user, (string) $validated['currency']);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 503);
@@ -71,13 +72,21 @@ class UsdtDepositController extends Controller
         RateLimiter::hit($key, 60);
 
         try {
-            $address = $this->deposits->addressFor($user, $this->network($request));
+            $address = $this->deposits->addressFor($user, $this->network($request), $this->coin($request));
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 503);
         }
         $this->deposits->sync($address);
 
         return response()->json($this->payload($address, $user));
+    }
+
+    /** The coin asked for (?coin=USDC), or USDT. */
+    private function coin(Request $request): string
+    {
+        $coin = strtoupper(trim((string) $request->input('coin', 'USDT')));
+
+        return $coin !== '' ? $coin : 'USDT';
     }
 
     /** The network asked for (?network=BEP20), or TRON. */
@@ -101,33 +110,43 @@ class UsdtDepositController extends Controller
             ->get()
             ->map(fn (UsdtDeposit $deposit): array => [
                 'id' => $deposit->id,
+                'coin' => $deposit->coin ?: 'USDT',
                 'amount' => (float) $deposit->amount,
                 'credited_amount' => (float) $deposit->credited_amount,
                 'credited_currency' => $deposit->credited_currency,
                 'status' => $deposit->status === UsdtDeposit::CREDITED ? 'credited' : ($deposit->status === UsdtDeposit::REJECTED ? 'rejected' : 'checking'),
                 'tx_hash' => $deposit->tx_hash,
                 'network' => $deposit->depositAddress->network ?? UsdtNetworks::DEFAULT,
+                'explorer_url' => UsdtNetworks::explorerUrl((string) ($deposit->depositAddress->network ?? UsdtNetworks::DEFAULT), (string) $deposit->tx_hash),
                 'transaction_ref' => $deposit->transaction_ref,
                 'created_at' => $deposit->created_at?->toIso8601String(),
             ])
             ->all();
 
+        $coin = $address->coin ?: 'USDT';
+
         return [
             'address' => $address->address,
             'network' => $address->network,
             'network_label' => UsdtNetworks::label($address->network),
-            // Every network USDT can be sent on, in the order the app shows them, and the
-            // customer's address on each one already made.
-            'networks' => UsdtNetworks::forApp(),
-            'addresses' => (object) $this->deposits->readyAddresses($user),
-            'asset' => 'USDT',
-            'credits_currency' => 'USDT',
+            'coin' => $coin,
+            // The coins that can be received, and every network the coin can be sent on, in the
+            // order the app shows them, with the customer's address on each one already made.
+            'coins' => UsdtNetworks::coinsForApp(),
+            'networks' => UsdtNetworks::forApp($coin),
+            'addresses' => (object) $this->deposits->readyAddresses($user, $coin),
+            'asset' => $coin,
+            'credits_currency' => $this->deposits->balanceFor($user, $coin),
+            // The balances this coin can go to: USDT to USDT or USD, USDC only to USD.
+            'credit_options' => $coin === 'USDC' ? ['USD'] : ['USDT', 'USD'],
             'min_deposit' => (float) config('services.usdt.min_deposit', 5),
             'review_above' => (float) config('services.usdt.review_above', 2000),
             'fee_percent' => (float) config('services.usdt.fee_percent', 1.5),
             'fee_fixed' => (float) config('services.usdt.fee_fixed', 0.2),
-            // The balance what arrives is added to: USDT, or USD one to one.
+            // The balance USDT arriving is added to: USDT, or USD one to one.
             'credit_currency' => $this->deposits->creditCurrencyFor($user),
+            // Whether the customer can send USDT out too.
+            'can_send' => $coin === 'USDT' && app(UsdtSendService::class)->isAvailable(),
             'deposits' => $deposits,
         ];
     }

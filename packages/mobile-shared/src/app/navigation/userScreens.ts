@@ -1,5 +1,6 @@
 export { AddMoneyHistoryScreen } from '../../features/add-money/screens/AddMoneyHistoryScreen';
 export { UsdtDepositScreen } from '../../features/add-money/screens/UsdtDepositScreen';
+export { UsdtSendScreen } from '../../features/add-money/screens/UsdtSendScreen';
 export { AddMoneyScreen } from '../../features/add-money/screens/AddMoneyScreen';
 export { AddMoneyAmountScreen } from '../../features/add-money/screens/AddMoneyAmountScreen';
 export { AddMoneyReviewScreen } from '../../features/add-money/screens/AddMoneyReviewScreen';

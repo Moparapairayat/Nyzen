@@ -23,6 +23,8 @@ class TransactionTaxonomyService
                 'bank_account_monthly_fee',
                 'virtual_card_fund',
                 'virtual_card_issue',
+                'usdt_send',
+                'usdt_send_refund',
             ],
             'payments' => [
                 'make_payment',
@@ -114,6 +116,8 @@ class TransactionTaxonomyService
             'bank_account_monthly_fee' => 'Bank Account Monthly Fee',
             'virtual_card_fund' => 'Virtual Card Funding',
             'virtual_card_issue' => 'Virtual Card Issue Fee',
+            'usdt_send' => 'USDT Sent',
+            'usdt_send_refund' => 'USDT Send Returned',
             default => ucwords(str_replace(['_', '-'], ' ', $normalized !== '' ? $normalized : 'transaction')),
         };
     }
@@ -146,6 +150,8 @@ class TransactionTaxonomyService
             'investment', 'investment_return', 'investment_exit', 'investment_cancel', 'investment_maturity' => 'trending-up-outline',
             'bank_account_setup_fee', 'bank_account_monthly_fee' => 'business-outline',
             'virtual_card_fund', 'virtual_card_issue' => 'card-outline',
+            'usdt_send' => 'send-outline',
+            'usdt_send_refund' => 'download-outline',
             default => 'wallet-outline',
         };
     }

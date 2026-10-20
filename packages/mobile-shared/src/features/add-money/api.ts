@@ -1,8 +1,12 @@
 import { UI_ROUTES } from '../../lib/api/routes';
 import { backendGet, backendPost } from '../../lib/api/transport';
 
+export type StableCoin = 'USDT' | 'USDC';
+
 export type UsdtDeposit = {
   id: number;
+  /** The coin that arrived. */
+  coin?: StableCoin;
   amount: number;
   credited_amount: number;
   /** The balance it was added to: USDT, or USD one to one. */
@@ -12,10 +16,12 @@ export type UsdtDeposit = {
   /** The network it arrived on: TRC20, BEP20, SOL, ... */
   network?: string;
   transaction_ref?: string | null;
+  /** Where the transfer can be looked up on the network's explorer. */
+  explorer_url?: string | null;
   created_at?: string | null;
 };
 
-/** A network USDT can be sent on, as the server offers it. */
+/** A network stablecoins can be sent on, as the server offers it. */
 export type UsdtNetwork = {
   code: string;
   chain: string;
@@ -24,6 +30,8 @@ export type UsdtNetwork = {
   standard: string;
   /** Networks of one family can share an address: tron, bsc, solana, evm. */
   family?: string;
+  /** The coins that run on it. */
+  coins?: StableCoin[];
 };
 
 export type UsdtDepositInfo = {
@@ -31,8 +39,16 @@ export type UsdtDepositInfo = {
   /** The network this address is on. */
   network: string;
   network_label?: string;
-  /** Every network USDT can be sent on, in the order to show them. */
+  /** The coin this address takes. */
+  coin?: StableCoin;
+  /** Every coin that can be received. */
+  coins?: Array<{ code: StableCoin; name: string; networks?: number }>;
+  /** Every network the coin can be sent on, in the order to show them. */
   networks?: UsdtNetwork[];
+  /** The balances this coin can go to: USDT to USDT or USD, USDC only to USD. */
+  credit_options?: Array<'USDT' | 'USD'>;
+  /** Whether USDT can be sent out too. */
+  can_send?: boolean;
   /** The customer's address on each network already made, by network code. */
   addresses?: Record<string, string>;
   asset: string;
@@ -46,10 +62,48 @@ export type UsdtDepositInfo = {
   deposits: UsdtDeposit[];
 };
 
+/** A network USDT can be sent out on, with what it costs extra there. */
+export type UsdtSendNetwork = UsdtNetwork & { fee_extra?: number };
+
+/** USDT sent out, as the app shows it. */
+export type UsdtSend = {
+  id: number;
+  coin: 'USDT';
+  network: string;
+  network_name?: string;
+  to_address: string;
+  amount: number;
+  fee: number;
+  total: number;
+  /** checking (a person is on it), sending (on chain), completed, or returned (paid back). */
+  status: 'checking' | 'sending' | 'completed' | 'returned';
+  tx_hash?: string | null;
+  explorer_url?: string | null;
+  transaction_ref?: string | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+};
+
+export type UsdtSendInfo = {
+  available: boolean;
+  coin: 'USDT';
+  balance: number;
+  networks: UsdtSendNetwork[];
+  fee_fixed: number;
+  fee_percent: number;
+  limits: { min: number; max: number; daily_max: number; sent_today: number; left_today: number };
+  review_above: number;
+  sends: UsdtSend[];
+};
+
+/** What sending this much costs on the network, as the server prices it. */
+export const usdtSendFee = (info: Pick<UsdtSendInfo, 'fee_fixed' | 'fee_percent'>, network: UsdtSendNetwork | undefined, amount: number) =>
+  Math.round((info.fee_fixed + (amount * info.fee_percent) / 100 + (network?.fee_extra ?? 0)) * 100) / 100;
+
 export const addMoneyApi = {
-  /** The customer's own USDT address on a network, made on first use, and what has arrived. */
-  getUsdtDeposit(network = 'TRC20') {
-    return backendGet<UsdtDepositInfo>(UI_ROUTES.user.usdtDeposit, { requiresAuth: true, params: { network } });
+  /** The customer's own address for a coin on a network, made on first use, and what has arrived. */
+  getUsdtDeposit(network = 'TRC20', coin: StableCoin = 'USDT') {
+    return backendGet<UsdtDepositInfo>(UI_ROUTES.user.usdtDeposit, { requiresAuth: true, params: { network, coin } });
   },
   /** Which balance USDT arriving from now on goes to: USDT, or USD one to one. */
   setUsdtCreditCurrency(currency: 'USDT' | 'USD', network = 'TRC20') {
@@ -59,8 +113,23 @@ export const addMoneyApi = {
     });
   },
   /** Looks for a deposit now, rather than waiting for the network to tell us. */
-  checkUsdtDeposit(network = 'TRC20') {
-    return backendPost<UsdtDepositInfo>(UI_ROUTES.user.usdtDepositCheck, { requiresAuth: true, body: { network } });
+  checkUsdtDeposit(network = 'TRC20', coin: StableCoin = 'USDT') {
+    return backendPost<UsdtDepositInfo>(UI_ROUTES.user.usdtDepositCheck, { requiresAuth: true, body: { network, coin } });
+  },
+  /** What sending USDT out costs and allows, and the customer's recent sends. */
+  getUsdtSend() {
+    return backendGet<UsdtSendInfo>(UI_ROUTES.user.usdtSend, { requiresAuth: true });
+  },
+  /** Sends USDT to an address: the amount and fee leave the USDT balance now. */
+  sendUsdt(payload: { network: string; address: string; amount: number; pin: string }, idempotencyKey?: string) {
+    return backendPost<{ send: UsdtSend; balance: number }>(UI_ROUTES.user.usdtSend, {
+      requiresAuth: true,
+      body: payload,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  },
+  getUsdtSendStatus(id: number) {
+    return backendGet<{ send: UsdtSend }>(UI_ROUTES.user.usdtSendStatus(id), { requiresAuth: true });
   },
   createWalletAddMoneyIntent(
     payload: { method_code: string; amount: number; currency?: string; note?: string },

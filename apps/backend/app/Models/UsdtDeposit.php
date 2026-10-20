@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $user_id
  * @property int $usdt_deposit_address_id
+ * @property string $coin
  * @property string $tx_hash
  * @property string $amount
  * @property string $fee
@@ -30,7 +31,7 @@ class UsdtDeposit extends Model
     public const REJECTED = 'rejected';
 
     protected $fillable = [
-        'user_id', 'usdt_deposit_address_id', 'tx_hash', 'amount', 'fee', 'credited_amount', 'credited_currency',
+        'user_id', 'usdt_deposit_address_id', 'coin', 'tx_hash', 'amount', 'fee', 'credited_amount', 'credited_currency',
         'status', 'hold_reason', 'transaction_ref', 'provider_payload', 'credited_at',
     ];
 

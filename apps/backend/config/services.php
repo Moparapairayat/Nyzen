@@ -169,13 +169,16 @@ return [
         'timeout_seconds' => (int) env('ZIIROPAY_TIMEOUT_SECONDS', 25),
     ],
 
-    // USDT (TRON, TRC20) deposits: each customer gets a permanent address in a ZiiroPay
-    // sub-account of their own; what arrives is checked against ZiiroPay's history of it.
+    // Stablecoin (USDT, USDC) deposits and USDT sends: each customer gets permanent addresses in
+    // a ZiiroPay sub-account of their own; what arrives is checked against ZiiroPay's history of it.
     'usdt' => [
         // sandbox | live for USDT addresses only; empty follows ZIIROPAY_MODE.
         'mode' => env('USDT_MODE'),
-        // Networks USDT can be sent on, in the order shown: TRC20, BEP20, SOL, POLYGON.
-        'networks' => env('USDT_NETWORKS', 'TRC20,BEP20,SOL'),
+        // Networks offered, in the order shown: TRC20, BEP20, SOL, POLYGON, ETHEREUM, ARBITRUM,
+        // BASE, OPTIMISM, AVALANCHE, PLASMA (UsdtNetworks lists the coins that run on each).
+        'networks' => env('USDT_NETWORKS', 'TRC20,BEP20,SOL,POLYGON,ETHEREUM,ARBITRUM,BASE,OPTIMISM,AVALANCHE,PLASMA'),
+        // Coins that can be received: USDT goes to the USDT or USD balance, USDC to USD.
+        'coins' => env('USDT_COINS', 'USDT,USDC'),
         // Below this nothing is credited (network fees would eat it); it waits for review.
         'min_deposit' => (float) env('USDT_MIN_DEPOSIT', 5),
         // Above this a deposit waits for a person to look at it before it is credited.
@@ -184,6 +187,20 @@ return [
         // (0.20 USDT + 1.5%).
         'fee_percent' => (float) env('USDT_DEPOSIT_FEE_PERCENT', 1.5),
         'fee_fixed' => (float) env('USDT_DEPOSIT_FEE_FIXED', 0.2),
+        // Sending USDT out to an address of the customer's choosing (ZiiroPay SendCoins).
+        'send_enabled' => (bool) env('USDT_SEND_ENABLED', true),
+        'send_min' => (float) env('USDT_SEND_MIN', 10),
+        'send_max' => (float) env('USDT_SEND_MAX', 5000),
+        // What one customer may send in a rolling 24 hours.
+        'send_daily_max' => (float) env('USDT_SEND_DAILY_MAX', 10000),
+        // Above this a send waits for a person before it goes.
+        'send_review_above' => (float) env('USDT_SEND_REVIEW_ABOVE', 1000),
+        // What a send costs the customer: covers ZiiroPay's network fee (1.50 USDT on Solana in
+        // its docs), a fixed part plus a share, with more on networks where gas costs more.
+        'send_fee_fixed' => (float) env('USDT_SEND_FEE_FIXED', 2.0),
+        'send_fee_percent' => (float) env('USDT_SEND_FEE_PERCENT', 0.5),
+        // NETWORK:extra pairs, e.g. "ETHEREUM:5".
+        'send_network_fees' => env('USDT_SEND_NETWORK_FEES', 'ETHEREUM:5'),
         // Where the daily check writes when the numbers don't add up.
         'ops_inbox' => env('USDT_OPS_INBOX', env('CONTACT_INBOX', 'hello@nyzen.one')),
     ],

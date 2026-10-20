@@ -426,7 +426,8 @@ class WalletFlowService
     public static function counterPurposeFor(string $type): string
     {
         return match ($type) {
-            'add_money', 'deposit' => LedgerService::PURPOSE_PROVIDER_FLOAT,
+            // USDT sent out leaves the float ZiiroPay holds for us, as deposits came into it.
+            'add_money', 'deposit', 'usdt_send', 'usdt_send_refund' => LedgerService::PURPOSE_PROVIDER_FLOAT,
             'transfer', 'transfer_receive', 'request_money_paid', 'request_money_received',
             'payment_link_paid', 'payment_link_received',
             'make_payment', 'make_payment_received' => LedgerService::PURPOSE_P2P_TRANSIT,
@@ -554,6 +555,11 @@ class WalletFlowService
             'request_money_paid' => ['Request paid', "You paid a request of {$amount} {$currency}."],
             'request_money_received' => ['Request received', "You received {$amount} {$currency} from a money request."],
             'add_money' => ['Wallet funded', "Your wallet was funded with {$amount} {$currency}."],
+            'usdt_send' => [
+                'USDT on its way',
+                sprintf('%.2f USDT is leaving your wallet for %s on %s.', (float) ($meta['recipient_gets'] ?? $transaction->amount), (string) data_get($meta, 'counterparty.name', 'your address'), (string) ($meta['network_name'] ?? 'its network')),
+            ],
+            'usdt_send_refund' => ['USDT returned', "Your USDT send didn’t go through: {$amount} {$currency} is back in your wallet."],
             'rewards_cashback' => [
                 'Rewards cashback credited',
                 sprintf(
