@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { AppIcon } from '../../../ui/AppIcon';
@@ -8,16 +9,23 @@ import { SettingsGroup, SettingsRow, UserAvatar, fonts, radius, spacing } from '
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { profileApi } from '../api';
 import { useTheme } from '../../../lib/hooks/useTheme';
+import { haptics } from '../../../lib/device/haptics';
 import { useTabBarSpace } from '../../home/tabBarSpace';
 
 type KycState = 'verified' | 'pending' | 'rejected' | 'required';
+type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
+/**
+ * The customer's own page: who they are and how verified they are at a glance, the few things
+ * they do often (edit, their QR, sharing their @tag), then every setting in plain groups.
+ */
 export function ProfileAndSettingsScreen() {
   const tabBarSpace = useTabBarSpace();
   const { session, signOut } = useAuth();
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const [copied, setCopied] = useState(false);
   const { data: profileData } = useQuery({
     queryKey: ['user-info'],
     queryFn: () => profileApi.getUserInfo(),
@@ -27,17 +35,17 @@ export function ProfileAndSettingsScreen() {
     ...(profileData?.user ?? {}),
   };
   const name = [profile.firstname, profile.lastname].filter(Boolean).join(' ') || profile.name || 'User';
-  const usernameRaw = String(profile.username ?? profile.user_name ?? profile.handle ?? '').trim();
-  const username = usernameRaw ? `@${usernameRaw.replace(/^@+/, '')}` : '';
+  const usernameRaw = String(profile.username ?? profile.user_name ?? profile.handle ?? '').trim().replace(/^@+/, '');
+  const username = usernameRaw ? `@${usernameRaw}` : '';
   const email = String(profile.email ?? '').trim();
   const mobileValue = String(profile.mobile ?? profile.phone ?? '').trim();
   const phone = mobileValue ? (mobileValue.startsWith('+') ? mobileValue : `${profile.dial_code ?? ''}${mobileValue}`) : '';
   const kycValue = Number(profile.kv ?? 0);
   const kyc: KycState = kycValue === 1 ? 'verified' : kycValue === 2 ? 'pending' : kycValue === 3 ? 'rejected' : 'required';
-  const emailVerified = Number(profile.ev ?? 0) === 1;
-  const phoneVerified = Number(profile.sv ?? 0) === 1;
   const activeCurrency = String(profile.active_currency ?? 'USD').toUpperCase();
   const version = Constants.expoConfig?.version;
+  const countryName = String(profile.country_name ?? '').trim();
+  const memberSince = memberSinceLabel(profile.member_since);
 
   const confirmSignOut = () => {
     Alert.alert('Log out?', 'You will need your password to sign back in.', [
@@ -46,20 +54,34 @@ export function ProfileAndSettingsScreen() {
     ]);
   };
 
+  const copyTag = async () => {
+    if (!username) return;
+    await Clipboard.setStringAsync(username);
+    haptics.success();
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const shareTag = () => {
+    void Share.share({
+      message: username ? `Send me money on NyZen: ${username}` : `Send me money on NyZen`,
+    });
+  };
+
   const kycCopy = {
     required: {
       title: 'Verify your identity',
-      body: 'Unlock virtual cards and higher limits. It only takes a few minutes.',
+      body: 'Unlock virtual cards and higher limits. It takes a few minutes.',
       action: 'Verify now',
     },
     pending: {
       title: 'Verification in review',
-      body: "We're checking your documents. We'll let you know as soon as it's done.",
+      body: "We're checking your documents and will let you know when it's done.",
       action: 'View status',
     },
     rejected: {
       title: 'Verification needs attention',
-      body: 'We could not verify your documents. Please try again with clear photos.',
+      body: 'We could not verify your documents. Try again with clear photos.',
       action: 'Try again',
     },
   } as const;
@@ -70,64 +92,71 @@ export function ProfileAndSettingsScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
+        <View style={styles.topBar}>
           <Text style={styles.title}>Profile</Text>
-          <Pressable
-            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
-            onPress={() => navigation.navigate('MyQrCodeScreen')}
-            accessibilityRole="button"
-            accessibilityLabel="My QR code"
-            hitSlop={6}
-          >
-            <AppIcon name="qr" size={20} color={colors.primary} />
-          </Pressable>
+          <View style={styles.topActions}>
+            <IconButton icon="qr" label="My QR code" onPress={() => navigation.navigate('MyQrCodeScreen')} colors={colors} styles={styles} />
+            <IconButton icon="share" label="Share your tag" onPress={shareTag} colors={colors} styles={styles} />
+          </View>
         </View>
 
+        {/* Who they are: photo, name and @tag, nothing more. Everything else lives in the rows below. */}
         <View style={styles.identity}>
           <Pressable
             onPress={() => navigation.navigate('ProfileEditScreen')}
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
+            style={({ pressed }) => pressed && styles.pressed}
           >
             <UserAvatar user={profile} name={name} size={84} imageSize={84} self />
             <View style={styles.editBadge}>
-              <AppIcon name="edit" size={13} color={colors.white} weight="bold" />
+              <AppIcon name="edit" size={12} color={colors.white} weight="bold" />
             </View>
           </Pressable>
+
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
               {name}
             </Text>
-            {kyc === 'verified' ? <AppIcon name="shieldCheck" size={18} color={colors.success} weight="fill" /> : null}
+            {kyc === 'verified' ? <AppIcon name="checkCircle" size={18} color={colors.primary} weight="fill" /> : null}
           </View>
-          {username ? <Text style={styles.username}>{username}</Text> : null}
-          <Pressable
-            style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}
-            onPress={() => navigation.navigate('ProfileEditScreen')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.editButtonText}>Edit profile</Text>
-          </Pressable>
+
+          {username ? (
+            <Pressable
+              onPress={() => void copyTag()}
+              style={({ pressed }) => [styles.tagRow, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Copy ${username}`}
+              hitSlop={8}
+            >
+              <Text style={styles.tag2}>{copied ? 'Copied' : username}</Text>
+              <AppIcon name={copied ? 'check' : 'copy'} size={13} color={copied ? colors.primary : colors.muted} />
+            </Pressable>
+          ) : null}
+
+          {countryName || memberSince ? (
+            <Text style={styles.meta} numberOfLines={1}>
+              {[countryName, memberSince ? `Member since ${memberSince}` : ''].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
         </View>
 
         {kyc !== 'verified' ? (
           <View style={[styles.kycCard, kyc === 'rejected' && styles.kycCardAlert]}>
-            <View style={styles.kycHead}>
-              <View style={[styles.kycIcon, kyc === 'rejected' && styles.kycIconAlert]}>
-                <AppIcon
-                  name={kyc === 'pending' ? 'clock' : kyc === 'rejected' ? 'warning' : 'shieldCheck'}
-                  size={20}
-                  color={kyc === 'rejected' ? colors.danger : colors.primary}
-                  weight="fill"
-                />
-              </View>
-              <View style={styles.kycText}>
-                <Text style={styles.kycTitle}>{kycCopy[kyc].title}</Text>
-                <Text style={styles.kycBody}>{kycCopy[kyc].body}</Text>
-              </View>
+            <View style={[styles.kycIcon]}>
+              <AppIcon
+                name={kyc === 'pending' ? 'clock' : kyc === 'rejected' ? 'warning' : 'shieldCheck'}
+                size={18}
+                color={kyc === 'rejected' ? colors.danger : colors.primary}
+                weight="fill"
+              />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.kycTitle}>{kycCopy[kyc].title}</Text>
+              <Text style={styles.kycBody}>{kycCopy[kyc].body}</Text>
             </View>
             <Pressable
-              style={({ pressed }) => [styles.kycButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.kycButton, kyc === 'rejected' && styles.kycButtonAlert, pressed && styles.pressed]}
               onPress={() => navigation.navigate('KycScreen')}
               accessibilityRole="button"
             >
@@ -144,40 +173,23 @@ export function ProfileAndSettingsScreen() {
             onPress={() => navigation.navigate('ProfileInformationScreen')}
           />
           <SettingsRow
-            icon="mail"
-            title="Email"
-            subtitle={email || 'Not added'}
-            right={<VerifiedTag verified={emailVerified} colors={colors} styles={styles} />}
-            onPress={() => navigation.navigate('ProfileInformationScreen')}
-          />
-          <SettingsRow
-            icon="phone"
-            title="Phone"
-            subtitle={phone || 'Not added'}
-            right={<VerifiedTag verified={phoneVerified} colors={colors} styles={styles} />}
-            onPress={() => navigation.navigate('ProfileInformationScreen')}
-          />
-          <SettingsRow
             icon="shieldCheck"
-            title="Identity"
-            subtitle="Required for cards and higher limits"
-            right={<VerifiedTag verified={kyc === 'verified'} pending={kyc === 'pending'} colors={colors} styles={styles} />}
+            title="Identity verification"
+            subtitle={kyc === 'verified' ? 'Cards and limits unlocked' : 'Needed for cards and higher limits'}
+            right={<StatusTag verified={kyc === 'verified'} pending={kyc === 'pending'} colors={colors} styles={styles} />}
             onPress={() => navigation.navigate('KycScreen')}
           />
         </SettingsGroup>
 
         <SettingsGroup title="Security">
+          <SettingsRow icon="key" title="Transaction PIN" subtitle="Approves every payment" onPress={() => navigation.navigate('ChangePinScreen')} />
+          <SettingsRow icon="lock" title="Password" subtitle="Change your login password" onPress={() => navigation.navigate('ChangePasswordScreen')} />
+          <SettingsRow icon="laptop" title="Logged-in devices" subtitle="See and sign out other phones" onPress={() => navigation.navigate('ActiveDevicesScreen')} />
           <SettingsRow
-            icon="lock"
-            title="Security"
-            subtitle="PIN, fingerprint and two-step login"
+            icon="fingerprint"
+            title="Fingerprint and more"
+            subtitle="Biometrics, app lock and two-step login"
             onPress={() => navigation.navigate('SecurityScreen')}
-          />
-          <SettingsRow
-            icon="eyeOff"
-            title="Privacy"
-            subtitle="Your data, policies and terms"
-            onPress={() => navigation.navigate('PrivacyScreen')}
           />
         </SettingsGroup>
 
@@ -196,6 +208,7 @@ export function ProfileAndSettingsScreen() {
             onPress={() => navigation.navigate('AppPreferencesScreen')}
           />
           <SettingsRow icon="language" title="Language" value="English" onPress={() => navigation.navigate('LanguageScreen')} />
+          <SettingsRow icon="eyeOff" title="Privacy" subtitle="Your data, policies and terms" onPress={() => navigation.navigate('PrivacyScreen')} />
         </SettingsGroup>
 
         <SettingsGroup title="Help">
@@ -208,13 +221,18 @@ export function ProfileAndSettingsScreen() {
           />
         </SettingsGroup>
 
-        <SettingsGroup>
-          <SettingsRow icon="trash" title="Close account" danger onPress={() => navigation.navigate('DeleteAccountScreen')} />
-        </SettingsGroup>
-
         <Pressable style={({ pressed }) => [styles.logout, pressed && styles.pressed]} onPress={confirmSignOut} accessibilityRole="button">
-          <AppIcon name="logOut" size={18} color={colors.danger} weight="bold" />
+          <AppIcon name="logOut" size={17} color={colors.danger} weight="bold" />
           <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => navigation.navigate('DeleteAccountScreen')}
+          style={({ pressed }) => [styles.closeAccount, pressed && styles.pressed]}
+          accessibilityRole="button"
+          hitSlop={6}
+        >
+          <Text style={styles.closeAccountText}>Close my account</Text>
         </Pressable>
 
         <Text style={styles.version}>NyZen{version ? ` · Version ${version}` : ''}</Text>
@@ -223,7 +241,41 @@ export function ProfileAndSettingsScreen() {
   );
 }
 
-function VerifiedTag({
+/** A small round button in the top bar. */
+function IconButton({
+  icon,
+  label,
+  onPress,
+  colors,
+  styles,
+}: {
+  icon: 'qr' | 'share';
+  label: string;
+  onPress: () => void;
+  colors: ThemeColors;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={4}
+    >
+      <AppIcon name={icon} size={19} color={colors.text} />
+    </Pressable>
+  );
+}
+
+/** "Oct 2026" from the account's opening date, or nothing when it isn't known. */
+function memberSinceLabel(value: unknown): string {
+  const date = new Date(String(value ?? ''));
+  if (!value || Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
+function StatusTag({
   verified,
   pending,
   colors,
@@ -237,7 +289,7 @@ function VerifiedTag({
   if (verified) {
     return (
       <View style={[styles.tag, styles.tagOk]}>
-        <AppIcon name="checkCircle" size={12} color={colors.success} weight="fill" />
+        <AppIcon name="checkCircle" size={11} color={colors.success} weight="fill" />
         <Text style={[styles.tagText, { color: colors.success }]}>Verified</Text>
       </View>
     );
@@ -249,108 +301,16 @@ function VerifiedTag({
   );
 }
 
-type ThemeColors = typeof import('../../../ui/theme').lightColors;
-
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
-    content: {
-      paddingHorizontal: spacing.m,
-      paddingTop: spacing.m,
-      // Clears the Scan QR button that rises above the tab bar.
-      paddingBottom: spacing.xxl * 2,
-    },
-    pressed: {
-      opacity: 0.85,
-      transform: [{ scale: 0.98 }],
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    title: {
-      fontSize: 26,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    headerButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.max,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primarySoft,
-    },
-    identity: {
-      marginTop: spacing.m,
-      alignItems: 'center',
-    },
-    editBadge: {
-      position: 'absolute',
-      right: -2,
-      bottom: 0,
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primary,
-      borderWidth: 3,
-      borderColor: colors.background,
-    },
-    nameRow: {
-      marginTop: spacing.s + 4,
-      maxWidth: '90%',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    name: {
-      flexShrink: 1,
-      fontSize: 22,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    username: {
-      marginTop: 2,
-      fontSize: 14,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
-    editButton: {
-      marginTop: spacing.s + 4,
-      paddingHorizontal: spacing.m + 4,
-      height: 36,
-      borderRadius: radius.max,
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-    },
-    editButtonText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    kycCard: {
-      marginTop: spacing.l,
-      padding: spacing.m,
-      borderRadius: radius.xl,
-      backgroundColor: colors.primarySoft,
-    },
-    kycCardAlert: {
-      backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC',
-    },
-    kycHead: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.s + 4,
-    },
-    kycIcon: {
+    screen: { flex: 1, backgroundColor: colors.background },
+    content: { paddingHorizontal: spacing.m, paddingTop: spacing.m },
+    flex: { flex: 1, minWidth: 0 },
+    pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+    topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    title: { fontSize: 24, fontFamily: fonts.bold, color: colors.text },
+    topActions: { flexDirection: 'row', gap: 8 },
+    iconButton: {
       width: 40,
       height: 40,
       borderRadius: 20,
@@ -358,80 +318,72 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       justifyContent: 'center',
       backgroundColor: colors.surface,
     },
-    kycIconAlert: {
+    identity: { alignItems: 'center', paddingTop: 20, paddingBottom: 8 },
+    editBadge: {
+      position: 'absolute',
+      right: 0,
+      bottom: 0,
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
+      borderWidth: 2,
+      borderColor: colors.background,
+    },
+    nameRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '90%' },
+    name: { flexShrink: 1, fontSize: 20, fontFamily: fonts.bold, color: colors.text },
+    tagRow: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 2 },
+    tag2: { fontSize: 14, fontFamily: fonts.regular, color: colors.body },
+    meta: { marginTop: 4, fontSize: 12, fontFamily: fonts.regular, color: colors.muted },
+    kycCard: {
+      marginTop: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: 12,
+      borderRadius: radius.xl,
+      backgroundColor: colors.primarySoft,
+    },
+    kycCardAlert: { backgroundColor: isDark ? 'rgba(248,113,113,0.12)' : '#FDECEC' },
+    kycIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      alignItems: 'center',
+      justifyContent: 'center',
       backgroundColor: colors.surface,
     },
-    kycText: {
-      flex: 1,
-    },
-    kycTitle: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.text,
-    },
-    kycBody: {
-      marginTop: 2,
-      fontSize: 13,
-      lineHeight: 19,
-      fontFamily: fonts.regular,
-      color: colors.body,
-    },
+    kycTitle: { fontSize: 13.5, fontFamily: fonts.bold, color: colors.text },
+    kycBody: { marginTop: 1, fontSize: 11.5, lineHeight: 16, fontFamily: fonts.regular, color: colors.body },
     kycButton: {
-      marginTop: spacing.m,
-      height: 44,
+      paddingHorizontal: 12,
+      height: 32,
       borderRadius: radius.max,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.primary,
     },
-    kycButtonText: {
-      fontSize: 14,
-      fontFamily: fonts.bold,
-      color: colors.white,
-    },
-    tag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: 8,
-      height: 24,
-      borderRadius: 12,
-    },
-    tagOk: {
-      backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8',
-    },
-    tagPending: {
-      backgroundColor: isDark ? 'rgba(251,191,36,0.14)' : '#FEF3C7',
-    },
-    tagTodo: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    tagText: {
-      fontSize: 11,
-      fontFamily: fonts.bold,
-    },
+    kycButtonAlert: { backgroundColor: colors.danger },
+    kycButtonText: { fontSize: 12, fontFamily: fonts.bold, color: colors.white },
+    tag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 22, borderRadius: 11 },
+    tagOk: { backgroundColor: isDark ? 'rgba(52,211,153,0.14)' : '#E3F4E8' },
+    tagPending: { backgroundColor: isDark ? 'rgba(251,191,36,0.14)' : '#FEF3C7' },
+    tagTodo: { backgroundColor: colors.surfaceAlt },
+    tagText: { fontSize: 10.5, fontFamily: fonts.bold },
     logout: {
       marginTop: spacing.l,
-      height: 52,
+      height: 48,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.s,
-      borderRadius: radius.max,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
+      borderRadius: radius.l,
+      backgroundColor: isDark ? 'rgba(248,113,113,0.10)' : '#FDECEC',
     },
-    logoutText: {
-      fontSize: 15,
-      fontFamily: fonts.bold,
-      color: colors.danger,
-    },
-    version: {
-      marginTop: spacing.m,
-      textAlign: 'center',
-      fontSize: 12,
-      fontFamily: fonts.regular,
-      color: colors.muted,
-    },
+    logoutText: { fontSize: 14.5, fontFamily: fonts.bold, color: colors.danger },
+    closeAccount: { marginTop: 14, alignSelf: 'center', paddingVertical: 4 },
+    closeAccountText: { fontSize: 12.5, fontFamily: fonts.regular, color: colors.muted, textDecorationLine: 'underline' },
+    version: { marginTop: 10, textAlign: 'center', fontSize: 11.5, fontFamily: fonts.regular, color: colors.muted },
   });

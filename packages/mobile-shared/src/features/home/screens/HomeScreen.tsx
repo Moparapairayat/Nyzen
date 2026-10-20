@@ -27,6 +27,7 @@ import { SetupChecklist } from '../components/SetupChecklist';
 import { AccountReadyBanner } from '../../accounts/components/AccountReadyBanner';
 import { HomeActionGlyph, type HomeActionGlyphName } from '../components/HomeActionGlyph';
 import { GetPaidSheet } from '../components/GetPaidSheet';
+import { CurrencySheet } from '../components/CurrencySheet';
 import {
   HERO_RIBBONS_FAN_HEIGHT,
   HERO_RIBBONS_FAN_REACH,
@@ -54,12 +55,16 @@ import { cardsFrom, cardsQueryOptions } from '../../cards/cardData';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
-// The hero ribbons fill the free space on the right: under the currency chips, above the
-// action buttons and clear of the eye beside the balance, keeping these gaps.
+// The hero ribbons fill the free space on the right: under the header row and above the
+// action buttons, keeping these gaps. Their size depends on the phone only, never on the
+// amount, so switching currency doesn't make them grow or shrink.
 const RIBBON_GAP = 6;
 const RIBBON_TOP_GAP = 8;
-const RIBBON_EYE_GAP = 14;
 const RIBBON_MAX_SIZE = 1.2;
+/** How far left the ribbons may reach, as a share of the screen width. */
+const RIBBON_REACH_FROM = 0.56;
+/** When a long amount runs under them, they fade back rather than shrink. */
+const RIBBON_FADED = 0.3;
 
 export function HomeScreen() {
   const tabBarSpace = useTabBarSpace();
@@ -78,7 +83,8 @@ export function HomeScreen() {
   const [getPaidOpen, setGetPaidOpen] = useState(false);
   // Where the action buttons start, so the ribbons can sit just above them on any phone.
   const [actionsTop, setActionsTop] = useState<number | null>(null);
-  const [chipsBottom, setChipsBottom] = useState<number | null>(null);
+  const [headerBottom, setHeaderBottom] = useState<number | null>(null);
+  const [currencySheetOpen, setCurrencySheetOpen] = useState(false);
   const [balanceRowX, setBalanceRowX] = useState(0);
   const [eyeRight, setEyeRight] = useState<number | null>(null);
   const { width: screenWidth } = useWindowDimensions();
@@ -181,11 +187,18 @@ export function HomeScreen() {
     : false;
   const isBalanceLoading = (isDashboardLoading || isSummaryLoading) && !walletSummaryData && !dashboardData;
 
-  // One balance shown in the currency the user picks; the chips switch it.
+  // One balance shown in the currency the user picks, chosen from the wallets sheet.
   const currencyOptions = useMemo(
     () => currencyChips(walletSummaryData, activeCurrency),
     [walletSummaryData, activeCurrency],
   );
+  const walletBalances = useMemo(() => {
+    const byCode: Record<string, number> = {};
+    for (const row of Array.isArray(walletSummaryData?.wallets) ? walletSummaryData.wallets : []) {
+      byCode[String(row?.currency ?? '').toUpperCase()] = Number(row?.available_balance ?? 0) || 0;
+    }
+    return byCode;
+  }, [walletSummaryData]);
 
   const cards: HomeCard[] = useMemo(() => {
     return cardsFrom(cardsData).map(toHomeCard);
@@ -212,9 +225,8 @@ export function HomeScreen() {
   ).trim();
 
   const ribbonSpace =
-    actionsTop !== null && chipsBottom !== null ? actionsTop - RIBBON_GAP - chipsBottom - RIBBON_TOP_GAP : 0;
-  const ribbonRoom =
-    eyeRight !== null ? screenWidth + HERO_RIBBONS_PIVOT_OUTSIDE - (balanceRowX + eyeRight + RIBBON_EYE_GAP) : 0;
+    actionsTop !== null && headerBottom !== null ? actionsTop - RIBBON_GAP - headerBottom - RIBBON_TOP_GAP : 0;
+  const ribbonRoom = screenWidth + HERO_RIBBONS_PIVOT_OUTSIDE - screenWidth * RIBBON_REACH_FROM;
   const ribbonFit = Math.min(
     RIBBON_MAX_SIZE,
     ribbonSpace / HERO_RIBBONS_FAN_HEIGHT,
@@ -222,6 +234,8 @@ export function HomeScreen() {
   );
   // Too cramped to look like anything: leave it out.
   const ribbonSize = ribbonFit >= 0.55 ? ribbonFit : 0;
+  const ribbonLeft = screenWidth + HERO_RIBBONS_PIVOT_OUTSIDE - HERO_RIBBONS_FAN_REACH * ribbonSize;
+  const ribbonCovered = eyeRight !== null && balanceRowX + eyeRight > ribbonLeft;
 
   const heroActions: Array<{ key: HomeActionGlyphName; label: string; onPress: () => void }> = [
     { key: 'add', label: 'Add', onPress: () => navigation.navigate('AddMoneyScreen') },
@@ -264,11 +278,17 @@ export function HomeScreen() {
           {ribbonSize ? (
             <HeroRibbons
               size={ribbonSize}
-              style={[styles.heroRibbons, { top: (actionsTop ?? 0) - HERO_RIBBONS_PIVOT_Y - RIBBON_GAP }]}
+              style={[
+                styles.heroRibbons,
+                { top: (actionsTop ?? 0) - HERO_RIBBONS_PIVOT_Y - RIBBON_GAP, opacity: ribbonCovered ? RIBBON_FADED : 1 },
+              ]}
             />
           ) : null}
 
-          <View style={styles.headerRow}>
+          <View
+            style={styles.headerRow}
+            onLayout={(event) => setHeaderBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
+          >
             <Pressable
               style={styles.profile}
               onPress={() => navigation.navigate('ProfileInformationScreen')}
@@ -305,39 +325,18 @@ export function HomeScreen() {
             </View>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            onLayout={(event) => setChipsBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
-            style={styles.currencyScroller}
-            contentContainerStyle={styles.currencyRow}
+          {/* The balance names its wallet; tapping it opens every wallet to switch between. */}
+          <Pressable
+            onPress={() => setCurrencySheetOpen(true)}
+            style={({ pressed }) => [styles.walletPicker, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`${activeCurrency} balance. Change wallet`}
+            hitSlop={8}
           >
-            {currencyOptions.map((code) => {
-              const selected = code === activeCurrency;
-              const hasFunds = Array.isArray(walletSummaryData?.wallets) &&
-                walletSummaryData.wallets.some(
-                  (row: any) => String(row?.currency ?? '').toUpperCase() === code && Number(row?.available_balance ?? 0) > 0,
-                );
-              return (
-                <Pressable
-                  key={code}
-                  style={[styles.currencyChip, selected && styles.currencyChipActive]}
-                  onPress={() => {
-                    if (!selected) void applyCurrency(code);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Show balance in ${code}`}
-                >
-                  <Text style={styles.currencyFlag}>{flagForCurrency(code)}</Text>
-                  <Text style={[styles.currencyChipText, selected && styles.currencyChipTextActive]}>{code}</Text>
-                  {hasFunds && !selected ? <View style={styles.currencyFundDot} /> : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <Text style={styles.balanceLabel}>{activeCurrency} balance</Text>
+            <Text style={styles.walletFlag}>{flagForCurrency(activeCurrency)}</Text>
+            <Text style={styles.balanceLabel}>{activeCurrency} balance</Text>
+            <AppIcon name="chevronDown" size={14} color="rgba(255,255,255,0.8)" weight="bold" />
+          </Pressable>
           <View style={styles.balanceRow} onLayout={(event) => setBalanceRowX(event.nativeEvent.layout.x)}>
             {isBalanceLoading ? (
               <View style={styles.balanceSkeleton} />
@@ -459,6 +458,16 @@ export function HomeScreen() {
         style={[styles.statusBarBackdrop, { height: insets.top, backgroundColor: gradients.hero[0] }]}
       />
 
+      <CurrencySheet
+        visible={currencySheetOpen}
+        onClose={() => setCurrencySheetOpen(false)}
+        currencies={currencyOptions}
+        active={activeCurrency}
+        balances={walletBalances}
+        showBalance={showBalance}
+        onPick={(code) => void applyCurrency(code)}
+      />
+
       <GetPaidSheet
         visible={getPaidOpen}
         onClose={() => setGetPaidOpen(false)}
@@ -562,60 +571,33 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderWidth: 1,
       borderColor: 'rgba(255,255,255,0.18)',
     },
-    currencyScroller: {
+    walletPicker: {
       marginTop: spacing.l,
-      marginHorizontal: -(spacing.l - 4),
-    },
-    currencyRow: {
-      paddingHorizontal: spacing.l - 4,
-      gap: spacing.s,
-    },
-    currencyChip: {
+      alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      height: 36,
-      paddingHorizontal: spacing.m - 4,
+      paddingLeft: 8,
+      paddingRight: 10,
+      height: 32,
       borderRadius: radius.max,
       backgroundColor: 'rgba(255,255,255,0.10)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.16)',
     },
-    currencyChipActive: {
-      backgroundColor: colors.white,
-      borderColor: colors.white,
-    },
-    currencyFlag: {
-      fontSize: 16,
-    },
-    currencyChipText: {
-      fontSize: 13,
-      fontFamily: fonts.bold,
-      color: 'rgba(255,255,255,0.85)',
-      letterSpacing: 0.3,
-    },
-    currencyChipTextActive: {
-      color: '#0E1B1F',
-    },
-    currencyFundDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: '#3FD1A8',
-      marginLeft: -2,
+    walletFlag: {
+      fontSize: 15,
+      color: '#7FE3C4',
     },
     heroRibbons: {
       position: 'absolute',
       right: 0,
     },
     balanceLabel: {
-      marginTop: spacing.l - 4,
-      fontSize: 14,
-      fontFamily: fonts.regular,
-      color: 'rgba(255,255,255,0.72)',
+      fontSize: 13.5,
+      fontFamily: fonts.bold,
+      color: 'rgba(255,255,255,0.9)',
     },
     balanceRow: {
-      marginTop: spacing.xs,
+      marginTop: spacing.s,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.s + 2,

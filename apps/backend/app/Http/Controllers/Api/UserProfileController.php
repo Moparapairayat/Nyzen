@@ -1160,6 +1160,8 @@ class UserProfileController extends Controller
             'image_src' => $avatarUrl,
             'balance' => (float) ($wallet['available_balance'] ?? 0),
             'active_currency' => $activeCurrency,
+            // When the account was opened, for "Member since" on the profile.
+            'member_since' => $user->created_at?->toIso8601String(),
             'kv' => $kv,
             'sv' => $sv,
             'ev' => $ev,
