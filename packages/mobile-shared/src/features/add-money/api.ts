@@ -171,6 +171,7 @@ export const addMoneyApi = {
             fee_percent: method?.fee_percent ?? method?.processing_fee_percent ?? 0,
             fee_fixed: method?.fee_fixed ?? method?.processing_fee_fixed ?? 0,
             networks: Array.isArray(method?.networks) ? method.networks : undefined,
+            coins: Array.isArray(method?.coins) ? method.coins : undefined,
           }))
         : [],
       image_path: data?.image_path ?? '',

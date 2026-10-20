@@ -172,18 +172,22 @@ export function AddMoneyScreen() {
                       : method.subtitle}
                   </Text>
                   {usdt && method.networks && method.networks.length > 0 ? (
-                    <View style={styles.networkRow}>
-                      {method.networks.slice(0, NETWORK_CHIPS).map((network) => (
-                        <View key={network.code} style={styles.networkChip}>
-                          <NetworkMark code={network.code} size={13} />
-                          <Text style={styles.networkChipText}>{network.name === 'BNB Smart Chain' ? 'BNB Chain' : network.name}</Text>
-                        </View>
-                      ))}
-                      {method.networks.length > NETWORK_CHIPS ? (
-                        <View style={styles.networkChip}>
-                          <Text style={styles.networkChipText}>+{method.networks.length - NETWORK_CHIPS} more</Text>
-                        </View>
-                      ) : null}
+                    // The networks as one row of overlapping marks and a count: ten names would
+                    // take two lines of chips.
+                    <View
+                      style={styles.networkRow}
+                      accessibilityLabel={`On ${method.networks.map((network) => network.name).join(', ')}`}
+                    >
+                      <View style={styles.networkStack}>
+                        {method.networks.slice(0, NETWORK_MARKS).map((network, index) => (
+                          <View key={network.code} style={[styles.networkMark, index > 0 && styles.networkMarkOverlap]}>
+                            <NetworkMark code={network.code} size={16} />
+                          </View>
+                        ))}
+                      </View>
+                      <Text style={styles.networkCount}>
+                        {method.networks.length === 1 ? method.networks[0].name : `${method.networks.length} networks`}
+                      </Text>
                     </View>
                   ) : null}
                   <View style={styles.tagRow}>
@@ -192,7 +196,7 @@ export function AddMoneyScreen() {
                     </View>
                     <View style={styles.tag}>
                       <AppIcon name="lightning" size={10} color={colors.muted} weight="fill" />
-                      <Text style={styles.tagText}>{usdt ? 'Minutes after it confirms' : speedLabel(method)}</Text>
+                      <Text style={styles.tagText}>{usdt ? 'In minutes' : speedLabel(method)}</Text>
                     </View>
                   </View>
                 </View>
@@ -213,8 +217,8 @@ export function AddMoneyScreen() {
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
-/** Network chips shown on the stablecoin row before the rest are counted. */
-const NETWORK_CHIPS = 4;
+/** Network marks shown on the stablecoin row; the count names them all. */
+const NETWORK_MARKS = 6;
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
@@ -303,20 +307,11 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     },
     methodTitle: { fontSize: 14.5, fontFamily: fonts.bold, color: colors.text },
     methodBody: { marginTop: 2, fontSize: 12.5, lineHeight: 17, fontFamily: fonts.regular, color: colors.muted },
-    networkRow: { marginTop: 7, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-    networkChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingLeft: 3,
-      paddingRight: 7,
-      height: 21,
-      borderRadius: radius.max,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      backgroundColor: colors.background,
-    },
-    networkChipText: { fontSize: 10.5, fontFamily: fonts.bold, color: colors.text },
+    networkRow: { marginTop: 7, flexDirection: 'row', alignItems: 'center', gap: 6 },
+    networkStack: { flexDirection: 'row', alignItems: 'center' },
+    networkMark: { padding: 1.5, borderRadius: 10, backgroundColor: colors.surface },
+    networkMarkOverlap: { marginLeft: -6 },
+    networkCount: { fontSize: 11.5, fontFamily: fonts.bold, color: colors.muted },
     tagRow: { marginTop: 7, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
     tag: {
       flexDirection: 'row',
