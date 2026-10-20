@@ -35,7 +35,7 @@ const SLIDES: Slide[] = [
   {
     key: 'balances',
     title: 'Four currencies.\nOne balance each.',
-    body: 'Hold dollars, euros, pounds and taka side by side. Convert only when you choose, at the rate you see.',
+    body: 'Hold dollars, USDT, pounds and taka side by side. Convert only when you choose, at the rate you see.',
   },
   {
     key: 'moves',
