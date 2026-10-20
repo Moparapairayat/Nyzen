@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Controllers\Admin\OpenSupportAttachmentController;
 use App\Http\Middleware\SetAdminLocale;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
@@ -19,6 +20,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /**
@@ -93,7 +95,12 @@ class AdminPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
                 SetAdminLocale::class,
-            ]);
+            ])
+            // A customer's support file, through a fresh short-lived link (see the controller).
+            ->authenticatedRoutes(function (): void {
+                Route::get('support-attachments/{attachment}', OpenSupportAttachmentController::class)
+                    ->name('support-attachment');
+            });
 
         $domain = trim((string) config('services.admin.domain', ''));
         if ($domain !== '') {

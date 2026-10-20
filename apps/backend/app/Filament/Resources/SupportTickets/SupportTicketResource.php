@@ -6,9 +6,11 @@ use App\Filament\Concerns\GuardedByAbility;
 use App\Filament\Resources\SupportTickets\Pages\ListSupportTickets;
 use App\Filament\Resources\SupportTickets\Pages\ViewSupportTicket;
 use App\Models\SupportTicket;
+use App\Models\SupportTicketAttachment;
 use App\Models\SupportTicketReply;
 use BackedEnum;
 use Filament\Actions\ViewAction;
+use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
@@ -116,7 +118,7 @@ class SupportTicketResource extends Resource
             ]),
             Section::make('Conversation')->schema([
                 RepeatableEntry::make('replies')->label('')
-                    ->state(fn (SupportTicket $ticket) => $ticket->replies()->oldest('id')->get())
+                    ->state(fn (SupportTicket $ticket) => $ticket->replies()->with(['user', 'attachmentItems'])->oldest('id')->get())
                     ->schema([
                         TextEntry::make('from')->label('')
                             ->state(fn (SupportTicketReply $reply): string => strtoupper((string) $reply->sender_type) === 'USER'
@@ -125,10 +127,43 @@ class SupportTicketResource extends Resource
                             ->weight('bold')
                             ->color(fn (SupportTicketReply $reply): string => strtoupper((string) $reply->sender_type) === 'USER' ? 'gray' : 'primary'),
                         TextEntry::make('message')->label('')->prose(),
+                        // Files the customer sent with this message. Each opens through a fresh
+                        // two-minute link, and every opening is written to the audit log.
+                        RepeatableEntry::make('attachmentItems')->label('Attachments')
+                            ->visible(fn (SupportTicketReply $reply): bool => $reply->attachmentItems->isNotEmpty())
+                            ->contained(false)
+                            ->grid(3)
+                            ->schema([
+                                ImageEntry::make('preview')->label('')
+                                    ->state(fn (SupportTicketAttachment $file): string => self::attachmentUrl($file))
+                                    ->visible(fn (SupportTicketAttachment $file): bool => str_starts_with((string) $file->content_type, 'image/'))
+                                    ->imageHeight(96)
+                                    ->url(fn (SupportTicketAttachment $file): string => self::attachmentUrl($file), shouldOpenInNewTab: true),
+                                TextEntry::make('name')->label('')
+                                    ->icon(Heroicon::OutlinedPaperClip)
+                                    ->color('primary')
+                                    ->url(fn (SupportTicketAttachment $file): string => self::attachmentUrl($file), shouldOpenInNewTab: true)
+                                    ->helperText(fn (SupportTicketAttachment $file): string => self::fileSize((int) $file->size)),
+                            ]),
                         TextEntry::make('created_at')->label('')->since()->color('gray'),
                     ]),
             ]),
         ]);
+    }
+
+    public static function attachmentUrl(SupportTicketAttachment $file): string
+    {
+        return route('filament.admin.support-attachment', ['attachment' => $file]);
+    }
+
+    /** "2.4 MB" from a size in bytes. */
+    public static function fileSize(int $bytes): string
+    {
+        return match (true) {
+            $bytes >= 1048576 => number_format($bytes / 1048576, 1).' MB',
+            $bytes >= 1024 => number_format($bytes / 1024).' KB',
+            default => $bytes.' bytes',
+        };
     }
 
     public static function getPages(): array
