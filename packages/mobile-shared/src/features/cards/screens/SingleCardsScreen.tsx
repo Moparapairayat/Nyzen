@@ -383,7 +383,7 @@ export function SingleCardsScreen() {
 
   const secretRows = revealed
     ? [
-        { key: 'number', label: 'Card number', value: revealed.card_number.replace(/(.{4})/g, '$1 ').trim() },
+        { key: 'number', label: 'Card number', value: revealed.card_number.replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 ') },
         { key: 'expiry', label: 'Expiry', value: revealed.valid_thru || card?.validThru || '--/--' },
         { key: 'cvv', label: 'CVV', value: revealed.cvv },
       ]
