@@ -25,6 +25,11 @@ const LINE_TWO = ['in', 'motion.'];
 
 const ORBIT: FlagCode[] = ['USD', 'USDT', 'BDT'];
 
+// The app's Android package id (apps/user/app.config.js). Set NEXT_PUBLIC_PLAY_STORE_URL to
+// override it once the listing's final URL is known.
+const PLAY_STORE_URL =
+  process.env.NEXT_PUBLIC_PLAY_STORE_URL || 'https://play.google.com/store/apps/details?id=com.nyzen.user';
+
 /** A piece that drifts with the pointer; deeper pieces move further, which reads as depth. */
 function Depth({
   children,
@@ -233,13 +238,19 @@ export function Hero() {
                 <b>App Store</b>
               </span>
             </span>
-            <span className="store-pill" aria-label="Get it on Google Play">
+            <a
+              className="store-pill"
+              href={PLAY_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Get it on Google Play"
+            >
               <PlayLogo size={22} />
               <span className="store-text">
                 <small>Get it on</small>
                 <b>Google Play</b>
               </span>
-            </span>
+            </a>
           </div>
           <a className="scroll-cue" href="#features" aria-label="Scroll to features">
             <span className="scroll-mouse">
