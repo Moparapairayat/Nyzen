@@ -130,7 +130,7 @@ export function Hero() {
           <div className="hero-copy">
             <m.span className="hero-pill" {...rise(0.05)}>
               <span className="live-dot" />
-              Coming soon to iPhone &amp; Android
+              Now available on iPhone &amp; Android
             </m.span>
 
             <h1 className="hero-title">
@@ -225,21 +225,19 @@ export function Hero() {
 
         <m.div className="container hero-foot" {...rise(1)}>
           <div className="hero-stores">
-            <span className="store-pill" aria-label="Coming soon to the App Store">
+            <span className="store-pill" aria-label="Download on the App Store">
               <AppleLogo size={24} />
               <span className="store-text">
                 <small>Download on the</small>
                 <b>App Store</b>
               </span>
-              <em className="store-soon">Soon</em>
             </span>
-            <span className="store-pill" aria-label="Coming soon to Google Play">
+            <span className="store-pill" aria-label="Get it on Google Play">
               <PlayLogo size={22} />
               <span className="store-text">
                 <small>Get it on</small>
                 <b>Google Play</b>
               </span>
-              <em className="store-soon">Soon</em>
             </span>
           </div>
           <a className="scroll-cue" href="#features" aria-label="Scroll to features">
