@@ -21,6 +21,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshCardData } from '../cardData';
 import { serverAnswered, useIdempotencyKey } from '../idempotency';
+import { refreshMoneyData } from '../../../lib/api/queryClient';
 
 type RouteParams = {
   cardType?: 'virtual' | 'physical';
@@ -85,6 +86,7 @@ export function VirtualCardReviewScreen() {
       orderKey.renew();
 
       refreshCardData(queryClient);
+      refreshMoneyData(queryClient);
       const createdCard = response?.card ?? {};
       navigation.replace('VirtualCardSuccessScreen', {
         cardId: String(createdCard?.card_id ?? createdCard?.id ?? ''),

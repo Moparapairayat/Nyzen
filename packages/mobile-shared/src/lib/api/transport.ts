@@ -3,6 +3,7 @@ import { api } from './client';
 import { ensureSuccess } from './helpers';
 import { getAuthToken } from './sessionHolder';
 import { apiFetch } from './apiFetch';
+import { bindIdempotencyKey } from './idempotency';
 import type { ApiResponse } from './types';
 
 type ApiClient = typeof api;
@@ -112,6 +113,8 @@ async function backendRequest<T>(
     if (!token) throwBackendError(401, { message: 'Authentication required' });
     headers.Authorization = `Bearer ${token}`;
   }
+
+  if (method === 'POST') bindIdempotencyKey(headers, options.body ?? {});
 
   const response = await apiFetch(endpoint, {
     method,

@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import type { ApiResponse } from './types';
 import { getAuthToken } from './sessionHolder';
 import { apiFetch } from './apiFetch';
+import { bindIdempotencyKey } from './idempotency';
 
 type RequestConfig = {
   params?: Record<string, any>;
@@ -116,9 +117,9 @@ const backendRequest = async (
       if (!headers['Content-Type']) {
         headers['Content-Type'] = 'application/json';
       }
-      body = JSON.stringify(
-        payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {},
-      );
+      const jsonPayload = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+      bindIdempotencyKey(headers, jsonPayload);
+      body = JSON.stringify(jsonPayload);
     }
   }
 

@@ -22,6 +22,7 @@ import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/curr
 import { haptics } from '../../../lib/device/haptics';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { STATUS_LABELS, expiresIn, firstName, formatDateTime, requestStatus, statusTone, timeAgo } from '../requestKit';
+import { refreshMoneyData } from '../../../lib/api/queryClient';
 
 /** Someone asked you for money: who, how much, from which balance, then pay with your PIN or decline. */
 export function RequestMoneyApproveScreen() {
@@ -74,6 +75,7 @@ export function RequestMoneyApproveScreen() {
       queryClient.invalidateQueries({ queryKey: ['request-money-received-history'] }),
       queryClient.invalidateQueries({ queryKey: ['wallet-transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }),
+      Promise.resolve(refreshMoneyData(queryClient)),
     ]);
 
   const finish = (action: 'approve' | 'reject', response: any, reply?: string) => {

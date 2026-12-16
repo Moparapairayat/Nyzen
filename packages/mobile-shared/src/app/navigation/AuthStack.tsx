@@ -15,6 +15,7 @@ import { RegisterEmailScreen } from '../../features/auth/screens/RegisterEmailSc
 import { RegisterPasswordScreen } from '../../features/auth/screens/RegisterPasswordScreen';
 import { RegisterPhoneScreen } from '../../features/auth/screens/RegisterPhoneScreen';
 import { RegisterPhoneOtpScreen } from '../../features/auth/screens/RegisterPhoneOtpScreen';
+import { screenErrorLayout } from '../../ui/ErrorBoundary';
 import { RegisterPinScreen } from '../../features/auth/screens/RegisterPinScreen';
 import { RegisterNameScreen } from '../../features/auth/screens/RegisterNameScreen';
 import { RegisterBirthdayScreen } from '../../features/auth/screens/RegisterBirthdayScreen';
@@ -33,6 +34,9 @@ import { AuthTheme } from '../../lib/hooks/useTheme';
 
 const Stack = createNativeStackNavigator();
 
+// A screen that throws while rendering shows a way out instead of blanking the app.
+const screenLayout = screenErrorLayout('OnboardScreen');
+
 // Auth flow mirrors Flutter logic and keeps screens centralized.
 export function AuthStack() {
   const { session } = useAuth();
@@ -45,6 +49,7 @@ export function AuthStack() {
     <Stack.Navigator
       key={initialRoute}
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#021A17' } }}
+      screenLayout={screenLayout}
       initialRouteName={initialRoute}
     >
       <Stack.Screen name="OnboardScreen" component={OnboardScreen} />

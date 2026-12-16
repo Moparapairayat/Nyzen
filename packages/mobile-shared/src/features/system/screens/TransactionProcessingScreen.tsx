@@ -6,6 +6,7 @@ import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from 'react-native-s
 import { AppIcon } from '../../../ui/AppIcon';
 import { UserAvatar, fonts, radius, spacing } from '../../../ui';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
+import { refreshMoneyData } from '../../../lib/api/queryClient';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { clearTransactionProcessingTask, getTransactionProcessingTask } from '../transactionProcessing';
 
@@ -74,6 +75,8 @@ export function TransactionProcessingScreen() {
     const run = async () => {
       try {
         const [result] = await Promise.all([task.execute(), delay(Math.max(900, task.minDurationMs ?? 1800))]);
+        // The money has moved, even if this screen is no longer on show.
+        refreshMoneyData();
         if (!mounted) return;
         clearInterval(interval);
         setActiveStep(steps.length);

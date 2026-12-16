@@ -2,6 +2,7 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as UserScreens from './userScreens';
 import { RequireVerified } from './RequireVerified';
+import { screenErrorLayout } from '../../ui/ErrorBoundary';
 
 const Stack = createNativeStackNavigator();
 
@@ -57,6 +58,9 @@ const MONEY_OUT = new Set([
   'VirtualCardReviewScreen',
 ]);
 
+// A screen that throws while rendering shows a way out instead of blanking the app.
+const screenLayout = screenErrorLayout('DashboardScreen');
+
 const gated = new Map<string, React.ComponentType<any>>();
 function screenFor(name: string, Component: React.ComponentType<any>) {
   if (!MONEY_OUT.has(name)) return Component;
@@ -78,6 +82,7 @@ export function UserStack() {
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false }}
+      screenLayout={screenLayout}
       initialRouteName="DashboardScreen"
     >
       {routes.map(([name, Component]) => (

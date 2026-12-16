@@ -21,6 +21,7 @@ import { haptics } from '../../../lib/device/haptics';
 import { extractApiErrorMessage } from '../../../lib/api/helpers';
 import { paymentLinksApi } from '../api';
 import { STATUS_LABELS, mapPaymentLink } from '../linkKit';
+import { refreshMoneyData } from '../../../lib/api/queryClient';
 
 type ThemeColors = typeof import('../../../ui/theme').lightColors;
 
@@ -68,7 +69,7 @@ export function PayLinkScreen() {
       haptics.success();
       setPinOpen(false);
       setPaidRef(String(response?.reference ?? response?.transaction?.reference ?? response?.trx ?? ''));
-      void queryClient.invalidateQueries({ queryKey: ['wallet-transactions-history'] });
+      refreshMoneyData(queryClient);
     } catch (error) {
       haptics.error();
       setPinError(extractApiErrorMessage(error, 'Payment did not go through. Please try again.'));

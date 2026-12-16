@@ -1,4 +1,5 @@
 export { Screen, OtpCodeInput, EmptyState, colors, spacing, radius, gradients, fonts, isDark } from './ui';
+export { ErrorBoundary } from './ui/ErrorBoundary';
 export { userImages } from './assets/userImages';
 export { AuthProvider, useAuth } from './app/providers/AuthProvider';
 export { queryClient } from './lib/api/queryClient';

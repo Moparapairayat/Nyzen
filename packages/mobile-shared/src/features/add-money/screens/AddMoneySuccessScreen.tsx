@@ -9,6 +9,7 @@ import { ReceiptActions, buildSuccessDetails, fonts, radius, spacing } from '../
 import { formatCurrencyAmount, getActiveCurrency } from '../../../lib/money/currencyStore';
 import { useTheme } from '../../../lib/hooks/useTheme';
 import { MethodMark, currencyFlag, normalizeTopUpCurrency } from '../components/addMoneyMethods';
+import { refreshMoneyData } from '../../../lib/api/queryClient';
 
 const AnimatedView = Animated.View as unknown as React.ComponentType<any>;
 // Rows the summary already shows above "More details".
@@ -53,7 +54,7 @@ export function AddMoneySuccessScreen() {
 
   // Balances changed, so every screen that shows one should reload it.
   useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: ['wallet-summary'] });
+    refreshMoneyData(queryClient);
   }, [queryClient]);
 
   const goHome = () => navigation.navigate('DashboardScreen');

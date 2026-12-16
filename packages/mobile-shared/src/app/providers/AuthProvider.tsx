@@ -3,6 +3,7 @@ import { setUnauthorizedHandler } from '../../lib/api/client';
 import { onSessionRenewed } from '../../lib/api/sessionRenewal';
 import { getActiveSession, setActiveSession } from '../../lib/api/sessionHolder';
 import { sessionStore, Session, AuthStage } from '../../lib/storage/secureStore';
+import { queryClient } from '../../lib/api/queryClient';
 import { deviceKey } from '../../lib/storage/deviceKey';
 import { authService } from '../../lib/api/auth';
 import { appLock } from '../../lib/storage/appLock';
@@ -203,6 +204,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
     syncSessionHolder(null);
     setStatus('signedOut');
+    // Cached balances, transactions and profile belong to this account; the next
+    // person to sign in on this phone must never see them.
+    queryClient.clear();
     void sessionStore.clear();
   };
 

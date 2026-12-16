@@ -22,6 +22,7 @@ import { walletApi } from '../../../lib/api/wallet';
 import { refreshCardData } from '../cardData';
 import { CARD_FUND_FEE, cardFundFee } from '../components/cardTheme';
 import { serverAnswered, useIdempotencyKey } from '../idempotency';
+import { refreshMoneyData } from '../../../lib/api/queryClient';
 
 const TOP_UPS = [10, 25, 50, 100];
 
@@ -98,6 +99,7 @@ export function CardMoveMoneyScreen() {
       const onItsWay = Boolean((result as any)?.pending);
 
       refreshCardData(queryClient);
+      refreshMoneyData(queryClient);
       const moved = formatCurrencyAmount(amount, funding ? 'USD' : currency);
       setPinOpen(false);
       // The card's own screen reloads whenever it comes back into view.

@@ -10,6 +10,7 @@ export { PinPad, usePinPolicy } from './PinPad';
 export { PageHeader, HeaderIconButton, SettingsGroup, SettingsRow } from './SettingsKit';
 export { FormField } from './FormField';
 export { BrandWordmark } from './BrandWordmark';
+export { ErrorBoundary, screenErrorLayout } from './ErrorBoundary';
 export { colors, spacing, radius, gradients, fonts, shadows, isDark, lightColors, darkColors } from './theme';
 export type { ThemeColors, ThemeGradients, ThemeShadows } from './theme';
 export {

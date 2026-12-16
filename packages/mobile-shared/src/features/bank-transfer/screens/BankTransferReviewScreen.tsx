@@ -21,6 +21,7 @@ import {
 } from '../../cross-border/components/ReviewParts';
 import { rateText } from '../../cross-border/quote';
 import { OTHER_CORRIDOR, type Rail, arrivalLabel, corridorFor, groupIban } from '../corridors';
+import { refreshMoneyData } from '../../../lib/api/queryClient';
 
 /** Send to a bank, step 4: everything once more, a word of caution for new recipients, then the PIN. */
 export function BankTransferReviewScreen() {
@@ -109,7 +110,7 @@ export function BankTransferReviewScreen() {
         if (draft.save) {
           queryClient.invalidateQueries({ queryKey: ['bank-transfer-beneficiaries'] }).catch(() => undefined);
         }
-        queryClient.invalidateQueries({ queryKey: ['wallet-summary'] }).catch(() => undefined);
+        refreshMoneyData(queryClient);
         return {
           nextScreen: 'BankTransferSuccessScreen',
           nextParams: {
